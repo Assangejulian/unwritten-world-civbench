@@ -19,7 +19,7 @@ export function validateEncounters(g){
  for(const t of g.map.tiles){if(t.village!==undefined&&typeof t.village!=='boolean'||t.campNextTurn!==undefined&&!integer(t.campNextTurn))throw Error('Invalid village or camp schedule.');}
  for(const p of g.players)if(p.villageResources!==undefined&&(!object(p.villageResources)||Object.entries(p.villageResources).some(([k,n])=>RESOURCES[k]?.category!=='strategic'||!integer(n,0,1000))))throw Error('Invalid village strategic reserves.');
 }
-export function initializeEncounters(g,{populate=false}={}){
+export function initializeEncounters(g,{populate=false,preserveCamps=false}={}){
  if(g.encounters)return;
  g.encounters={version:1,rngState:seedNumber(g.seed+':encounters'),nextCampTurn:0};
  g.encounters.nextCampTurn=g.turn+campDelay(g);
@@ -31,7 +31,7 @@ export function initializeEncounters(g,{populate=false}={}){
   }
  }
  for(const t of g.map.tiles)if(t.camp)t.campNextTurn=g.turn+reinforceDelay(g);
- clearEmptyCamps(g);
+ if(!preserveCamps)clearEmptyCamps(g);
 }
 export function isCampGuard(g,u){return u.owner===-1&&!u.mutiny&&!!g.map.tiles[u.tile]?.camp;}
 export function clearEmptyCamps(g,{event,credit}={}){

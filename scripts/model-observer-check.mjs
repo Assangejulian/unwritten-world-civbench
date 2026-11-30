@@ -137,7 +137,7 @@ try {
   await view.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
   await view.evaluate(id=>{window.__civ.selectTile(window.__civ.game.map.tiles[id]);},tile(4,4).id);
   await view.locator('#inspector>.selection-close').click();assert.equal(await view.locator('#inspector').getAttribute('aria-hidden'),'true');
-  await view.evaluate(id=>window.__civ.selectTile(window.__civ.game.map.tiles[id]),tile(10,10).id);await view.locator('#inspector>.selection-close').click();assert.equal(await view.locator('#inspector').getAttribute('aria-hidden'),'true');
+  await view.evaluate(id=>window.__civ.selectTile(window.__civ.game.map.tiles[id]),tile(10,10).id);await view.locator('[data-cud-details]').click();await view.locator('#inspector>.selection-close').click();assert.equal(await view.locator('#inspector').getAttribute('aria-hidden'),'true');
   const evidence=await view.evaluate(async({id,to})=>{
     const c=window.__civ,r=c.renderer;await c.refresh(true);r.menuOpen=false;r.focus(to);await new Promise(resolve=>{const settled=()=>!r.targetCam?resolve():requestAnimationFrame(settled);settled();});r.menuOpen=true;
     const state=structuredClone(c.game),u=state.units.find(item=>item.id===id);u.tile=to;r.reduced=false;r.setState(state);r.selected={type:'unit',id,tile:to};

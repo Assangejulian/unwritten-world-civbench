@@ -1,12 +1,18 @@
 import {spawn} from 'node:child_process';
-import {readFile,writeFile,mkdir,readdir,rename,stat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,readdir,rename,stat,unlink} from 'node:fs/promises';
+import {StringDecoder} from 'node:string_decoder';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {CIVS} from './rules.mjs';
 export const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const playerDir=path.join(ROOT,'players'),binDir=path.join(ROOT,'bin');
+const playerDir=path.join(ROOT,'players'),binDir=path.join(ROOT,'bin'),EXE_EXT=process.platform==='win32'?'.exe':'';
+export function driverEnv(extra={}){
+  const env={};
+  for(const key of ['PATH','Path','SYSTEMROOT','SystemRoot','COMSPEC','ComSpec','TEMP','TMP','HOME','USERPROFILE'])if(process.env[key]!==undefined)env[key]=process.env[key];
+  return {...env,...extra};
+}
 let compilerPromise;
 export function validFile(file){return typeof file==='string'&&/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,90}\.cpp$/.test(file);}
 export async function compiler(){
@@ -19,25 +25,27 @@ export async function compiler(){
     throw new Error('未找到 C++ 编译器。请运行 Setup-Compiler.ps1，或设置 CIV_CPP_COMPILER。');
   })();
 }
-export async function runProcess(executable,args,{input='',timeout=1500,maxOutput=256*1024,env={}}={}){
+export async function runProcess(executable,args,{input='',timeout=1500,maxOutput=256*1024,env={},minimalEnv=false}={}){
   return new Promise((resolve,reject)=>{
-    const started=performance.now(),child=spawn(executable,args,{cwd:ROOT,windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,...env}});
+    const started=performance.now(),child=spawn(executable,args,{cwd:ROOT,windowsHide:true,stdio:['pipe','pipe','pipe'],env:minimalEnv?driverEnv(env):{...process.env,...env}});
+    const outDec=new StringDecoder('utf8'),errDec=new StringDecoder('utf8');
     let stdout='',stderr='',finished=false,bytes=0;
     const done=(error,result)=>{if(finished)return;finished=true;clearTimeout(timer);error?reject(error):resolve(result);};
     const timer=setTimeout(()=>{child.kill();done(new Error(`进程超过 ${timeout}ms 限制。`));},timeout);
     child.on('error',e=>done(e));
-    child.stdout.on('data',chunk=>{bytes+=chunk.length;if(bytes>maxOutput){child.kill();done(new Error('驱动输出超过上限。'));}else stdout+=chunk.toString('utf8');});
-    child.stderr.on('data',chunk=>{if(stderr.length<6000)stderr+=chunk.toString('utf8');});
-    child.on('close',code=>done(null,{code,stdout,stderr,ms:Math.round(performance.now()-started)}));
+    child.stdout.on('data',chunk=>{bytes+=chunk.length;if(bytes>maxOutput){child.kill();done(new Error('驱动输出超过上限。'));}else stdout+=outDec.write(chunk);});
+    child.stderr.on('data',chunk=>{if(stderr.length<6000)stderr+=errDec.write(chunk);});
+    child.on('close',code=>{stdout+=outDec.end();if(stderr.length<6000)stderr+=errDec.end();done(null,{code,stdout,stderr,ms:Math.round(performance.now()-started)});});
     child.stdin.on('error',()=>{});child.stdin.end(input);
   });
 }
 async function fingerprint(file){return createHash('sha256').update(await readFile(path.join(playerDir,file))).update(await readFile(path.join(ROOT,'sdk','civ.hpp'))).update((await compiler()).name).digest('hex');}
 export async function driverInfo(file){
   if(!validFile(file))throw new Error('Invalid player filename');
-  const stem=file.replace(/\.cpp$/,''),legacyBinary=path.join(binDir,stem+(process.platform==='win32'?'.exe':''));
-  const meta=JSON.parse(await readFile(legacyBinary+'.json','utf8').catch(()=>'{}'));
-  const published=typeof meta.binary==='string'&&/^[A-Za-z0-9_.-]+\.exe$/.test(meta.binary)&&meta.binary.startsWith(stem+'.'+String(meta.hash).slice(0,16)+'.');
+  const stem=file.replace(/\.cpp$/,''),legacyBinary=path.join(binDir,stem+EXE_EXT);
+  const rawMeta=await readFile(legacyBinary+'.json','utf8').catch(()=>'{}');
+  let meta={};try{meta=JSON.parse(rawMeta)||{};}catch{meta={};}
+  const published=typeof meta.binary==='string'&&/^[A-Za-z0-9_.-]+$/.test(meta.binary)&&(!EXE_EXT||meta.binary.endsWith(EXE_EXT))&&meta.binary.startsWith(stem+'.'+String(meta.hash).slice(0,16)+'.');
   const binary=published?path.join(binDir,meta.binary):legacyBinary;
   let sourceHash;try{sourceHash=await fingerprint(file);}catch{return {file,status:'unavailable',message:'Compiler or source unavailable'};}
   const exists=await stat(binary).then(()=>true).catch(()=>false);
@@ -54,27 +62,36 @@ export async function compileDriver(file,force=false){
   const promise=(async()=>{
     const info=await driverInfo(file);if(!force&&info.status==='ready')return info;
     const tool=await compiler();await mkdir(binDir,{recursive:true});
-    const binary=path.join(binDir,file.replace(/\.cpp$/,process.platform==='win32'?'.exe':'')),temporary=binary.replace(/\.exe$/,'')+'.building.exe';
-    const args=[...tool.prefix,'-std=c++17','-O2','-DNDEBUG','-I',path.join(ROOT,'sdk'),path.join(playerDir,file),'-o',temporary];
-    const result=await runProcess(tool.executable,args,{timeout:180000,maxOutput:256*1024,env:{ZIG_LOCAL_CACHE_DIR:path.join(ROOT,'tools','cache'),ZIG_GLOBAL_CACHE_DIR:path.join(ROOT,'tools','global-cache')}});
-    if(result.code!==0)throw new Error(result.stderr||result.stdout||`Compiler exited with ${result.code}`);
-    const builtHash=await fingerprint(file);if(builtHash!==info.hash)throw new Error('编译过程中源码发生变化，请重新编译。');
-    let published;
-    try{await rename(temporary,binary);}catch(error){
-      if(!['EPERM','EBUSY'].includes(error.code)||process.platform!=='win32')throw error;
-      // A live Windows process locks its executable. Publish a new artifact
-      // rather than terminating the user's game or replacing its running file.
-      published=file.replace(/\.cpp$/,'')+'.'+builtHash.slice(0,16)+'.'+Date.now().toString(36)+'.exe';
-      await rename(temporary,path.join(binDir,published));
-    }
+    const binary=path.join(binDir,file.replace(/\.cpp$/,EXE_EXT)),tempBase=(EXE_EXT?binary.slice(0,-EXE_EXT.length):binary)+'.building',temporary=tempBase+EXE_EXT;
+    const args=[...tool.prefix,'-std=c++17','-O2','-g0','-DNDEBUG','-I',path.join(ROOT,'sdk'),path.join(playerDir,file),'-o',temporary];
     const metadata=binary+'.json',pending=metadata+'.pending';
-    await writeFile(pending,JSON.stringify({hash:builtHash,builtAt:new Date().toISOString(),compiler:tool.name,ms:result.ms,...(published?{binary:published}:{})},null,2));
-    await publishMetadata(pending,metadata);
-    return {...await driverInfo(file),ms:result.ms};
+    try{
+      const result=await runProcess(tool.executable,args,{timeout:180000,maxOutput:256*1024,env:{ZIG_LOCAL_CACHE_DIR:path.join(ROOT,'tools','cache'),ZIG_GLOBAL_CACHE_DIR:path.join(ROOT,'tools','global-cache')}});
+      if(result.code!==0)throw new Error(result.stderr||result.stdout||`Compiler exited with ${result.code}`);
+      const builtHash=await fingerprint(file);if(builtHash!==info.hash)throw new Error('编译过程中源码发生变化，请重新编译。');
+      let published;
+      try{await rename(temporary,binary);}catch(error){
+        if(!['EPERM','EBUSY'].includes(error.code)||process.platform!=='win32')throw error;
+        // A live Windows process locks its executable. Publish a new artifact
+        // rather than terminating the user's game or replacing its running file.
+        published=file.replace(/\.cpp$/,'')+'.'+builtHash.slice(0,16)+'.'+Date.now().toString(36)+EXE_EXT;
+        await rename(temporary,path.join(binDir,published));
+      }
+      await writeFile(pending,JSON.stringify({hash:builtHash,builtAt:new Date().toISOString(),compiler:tool.name,ms:result.ms,...(published?{binary:published}:{})},null,2));
+      await publishMetadata(pending,metadata);
+      return {...await driverInfo(file),ms:result.ms};
+    }finally{
+      for(const extra of [temporary,tempBase+'.pdb',tempBase+'.lib',path.join(binDir,file.slice(0,-4)+'.lib'),pending])await unlink(extra).catch(()=>{});
+    }
   })();
   compiling.set(file,promise);try{return await promise;}finally{compiling.delete(file);}
 }
-export async function buildPlayers(){const results=[];for(const civ of CIVS){process.stdout.write(`Compiling ${civ.file} ... `);const result=await compileDriver(civ.file);process.stdout.write(`ready${result.ms?` (${result.ms}ms)`:''}\n`);results.push(result);}return results;}
+export async function buildPlayers(){
+  const results=new Array(CIVS.length);let next=0;
+  const worker=async()=>{while(next<CIVS.length){const i=next++,civ=CIVS[i];process.stdout.write(`Compiling ${civ.file} ... `);const result=await compileDriver(civ.file);results[i]=result;process.stdout.write(`ready ${civ.file}${result.ms?` (${result.ms}ms)`:''}\n`);}};
+  await Promise.all(Array.from({length:Math.min(4,CIVS.length)},worker));
+  return results;
+}
 export async function listDrivers(){const files=(await readdir(playerDir)).filter(validFile).sort();return Promise.all(files.map(async file=>{const info=await driverInfo(file);const {binary,hash,...publicInfo}=info;return publicInfo;}));}
 export async function readSource(file){if(!validFile(file))throw new Error('Invalid player filename');return readFile(path.join(playerDir,file),'utf8');}
 export async function importSource(name,source){
@@ -84,7 +101,7 @@ export async function importSource(name,source){
 }
 export async function executeDriver(p,obs){
   const info=await driverInfo(p.driver.file);if(info.status!=='ready')throw new Error('源码已变更或尚未编译，请重新编译此驱动。');
-  const result=await runProcess(info.binary,[],{input:JSON.stringify(obs)+'\n',timeout:2000});
+  const result=await runProcess(info.binary,[],{input:JSON.stringify(obs)+'\n',timeout:2000,minimalEnv:true});
   if(result.code!==0)throw new Error(result.stderr||`驱动异常退出：${result.code}`);
   let response;try{response=JSON.parse(result.stdout.trim());}catch{throw new Error('驱动必须向 stdout 输出一个 JSON 对象。');}
   if(!response||!Array.isArray(response.orders))throw new Error('驱动响应必须包含 orders 数组。');

@@ -1,4 +1,6 @@
-import {unitDetected} from './movement-rules.mjs';
+import {unitDetected,movementBlocked} from './movement-rules.mjs';
+import {governorHas} from './governors.mjs';
+import {coastalWorkBlocked} from './climate.mjs';
 import * as E from './engine.mjs';
 import {UNITS,dist,isWater,unitTransport,veteranChoices,improvementFor,canChop} from './rules.mjs';
 import {religionActions} from './religion.mjs';
@@ -14,19 +16,19 @@ export function playerTasks(g,view){
  for(const c of E.cityDispositionOptions(g,p))result.tasks.push({id:'capture:'+c.city,kind:'capture',city:c.city,tile:c.tile,title:'城市占领处置',subtitle:c.name,choices:[{label:'占领城市',action:{type:'keepCity',city:c.city}},{label:'摧毁城市',disabled:!c.canRaze,reason:c.reason||'摧毁城市及其中的建筑、巨作，原有领土恢复无主。',action:{type:'razeCity',city:c.city}}]});
  if(religionActions(g,p).some(a=>a.type==='pantheon'))result.tasks.push({id:'pantheon',kind:'pantheon',title:'选择万神殿',subtitle:'信仰已足够',modal:'religion'});
  for(const c of own){
-  const nearby=g.units.filter(u=>u.owner!==view&&!UNITS[u.type].civilian&&E.atWar(g,view,u.owner)&&visible.has(u.tile)&&u.hp>0&&dist(g.map.tiles[c.tile],g.map.tiles[u.tile],g.map)<=2&&unitDetected(g,u,view));const targets=nearby.filter(u=>E.canCityAttackUnit(g,p,c,u));
+  const nearby=g.units.filter(u=>u.owner!==view&&!UNITS[u.type].civilian&&E.atWar(g,view,u.owner)&&visible.has(u.tile)&&u.hp>0&&dist(g.map.tiles[c.tile],g.map.tiles[u.tile],g.map)<=(governorHas(g,c,'gov_warlord','b')?3:2)&&unitDetected(g,u,view));const targets=nearby.filter(u=>E.canCityAttackUnit(g,p,c,u));
   if(nearby.length)result.tasks.push({id:'defense:'+c.id,kind:'defense',city:c.id,tile:c.tile,title:targets.length?'城市可攻击':'敌军逼近',subtitle:c.name,command:'cityAttack',targets:targets.map(u=>u.id)});
   if(!c.capturePending&&!c.production&&E.productionOptions(g,p,c).length)result.tasks.push({id:'production:'+c.id,kind:'production',city:c.id,tile:c.tile,title:'选择城市生产',subtitle:c.name});
  }
  for(const u of g.units.filter(u=>u.owner===view&&u.hp>0)){
-  const s=UNITS[u.type],t=g.map.tiles[u.tile],ready=!u.activity&&!u.acted&&u.moves>0&&(u.cooldownUntil||0)<=time,actions=[];
+  const s=UNITS[u.type],t=g.map.tiles[u.tile],ready=!u.activity&&!u.acted&&u.moves>0&&(u.cooldownUntil||0)<=time&&!movementBlocked(g,u),actions=[];
   if(ready&&!u.moveOrder){
    if(!s.civilian)actions.push({label:'警戒待命',icon:'alert',action:{type:'alert',unit:u.id}});
    if(u.type==='settler'&&!unitTransport(u,t)&&E.canSettle(g,p,t))actions.push({label:'建造城市',icon:'capture',action:{type:'found',unit:u.id}});
    for(const op of E.unitUpgradeOptions(g,p,u).filter(o=>o.available))actions.push({label:'升级为'+UNITS[op.item].name,icon:'upgrade',action:{type:'upgrade',unit:u.id,item:op.item,expectedCost:op.goldCost}});
    for(const key of veteranChoices(u))if(E.canTrainVeteran(g,p,u,key))actions.push({label:'专长晋升',icon:'promotion',command:'trainVeteran',item:key});
-   if(u.type==='builder'&&!unitTransport(u,t)&&t.owner===view){const item=improvementFor(p,t);if(item)actions.push({label:'修建改良',icon:'production',action:{type:'improve',unit:u.id,item}});if(canChop(p,t)&&own.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3))actions.push({label:'清理地貌',icon:'work',command:'chop'});}
-   for(const a of fieldActions(g,p,u))actions.push({label:{buildFort:'建造堡垒',buildRoad:'铺设道路',repair:'修复设施',pillage:'掠夺',destroyRoad:'拆除道路',destroyFort:'拆除堡垒'}[a.type]||a.type,icon:'work',action:{type:a.type,unit:u.id}});
+   if(u.type==='builder'&&!unitTransport(u,t)&&t.owner===view&&!coastalWorkBlocked(g,t)){const item=improvementFor(p,t);if(item)actions.push({label:'修建改良',icon:'production',action:{type:'improve',unit:u.id,item}});if(canChop(p,t)&&own.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3))actions.push({label:'清理地貌',icon:'work',command:'chop'});}
+   for(const a of fieldActions(g,p,u))if(a.type!=='repair'||!coastalWorkBlocked(g,t))actions.push({label:{buildFort:'建造堡垒',buildRoad:'铺设道路',repair:'修复设施',pillage:'掠夺',destroyRoad:'拆除道路',destroyFort:'拆除堡垒'}[a.type]||a.type,icon:'work',action:{type:a.type,unit:u.id}});
    for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{excavate:'发掘文物',establishPark:'建立国家公园',concert:'举办巡演',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
    if(s.religious&&!s.religiousHealer&&E.religionTargets(g,p,u).length)actions.push({label:'传播信仰',icon:'pantheon',command:'spread'});
    if(s.medical&&E.healingTargets(g,p,u).length)actions.push({label:'治疗伤员',icon:'work',command:'heal'});

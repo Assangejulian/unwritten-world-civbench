@@ -1,6 +1,6 @@
 // Host-owned local clients. Each process receives exactly one seat credential.
 import {spawn} from 'node:child_process';
-import {existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, openSync, readSync, closeSync, fstatSync} from 'node:fs';
+import {existsSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, openSync, readSync, closeSync, fstatSync, unlinkSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -89,7 +89,7 @@ export class AgentLauncher {
       run.child = this.spawnClient(this.executable, args, {cwd: directory, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});
       run.child.stdout.on('data', chunk => {
         run.lastActivity = Date.now();
-        appendFileSync(path.join(directory, 'transcript.jsonl'), chunk);
+        appendFileSync(path.join(directory, 'transcript.jsonl'), String(chunk).split(run.token).join('[redacted]'));
       });
       run.child.stderr.on('data', chunk => appendFileSync(path.join(directory, 'stderr.log'), String(chunk).split(run.token).join('[redacted]')));
       run.child.once('error', error => this.finish(run, 'failed', `Grok 启动失败：${error.code || 'unknown'}`));
@@ -114,12 +114,13 @@ export class AgentLauncher {
   }
 
   waitForExit(run) {
-    if (run.child?.exitCode !== null) return Promise.resolve();
+    const exited = () => !run.child || run.child.exitCode !== null || run.child.signalCode !== null;
+    if (exited()) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const done = () => {clearTimeout(timer); run.child.removeListener('exit', done); resolve();};
       const timer = setTimeout(() => {run.child.removeListener('exit', done); reject(new EnvironmentError('client_stopping', '原客户端仍在退出，请稍后继续接入。'));}, 5000);
       run.child.once('exit', done);
-      if (run.child.exitCode !== null) done();
+      if (exited()) done();
     });
   }
 
@@ -208,18 +209,28 @@ export class AgentLauncher {
   tick(run) {
     if (!['starting', 'running'].includes(run.state)) return;
     if (run.runtime.seatTokens.get(run.seat) !== run.token) return this.finish(run, 'failed', '席位凭证已失效，请重新接入。');
+    let dirty = false;
     const progress = run.runtime.managedPlayProgress(run.seat);
     if (!run.runtime.started) run.lastProgress = Date.now();
-    if (progress?.completed !== run.completed) {run.completed = progress.completed; run.lastProgress = Date.now(); this.persist(run);}
+    if (progress?.completed !== run.completed) {run.completed = progress.completed; run.lastProgress = Date.now(); dirty = true;}
     if (progress?.complete) return this.finish(run, 'completed');
     if (run.runtime.game.winner || !run.runtime.game.players[run.seat].alive) return this.finish(run, 'ended');
-    const completion = run.provider === 'grok' && readClientCompletion(run.sessionLog, run.sessionId, run.startedAt);
+    let completion = null;
+    if (run.provider === 'grok') {
+      try {
+        const info = statSync(run.sessionLog);
+        if (info.size !== run.lastSessionSize || info.mtimeMs !== run.lastSessionMtime) {
+          run.lastSessionSize = info.size; run.lastSessionMtime = info.mtimeMs;
+          completion = readClientCompletion(run.sessionLog, run.sessionId, run.startedAt);
+        }
+      } catch {}
+    }
     if (completion) return this.finish(run, 'failed', completion.category === 'max_turns_reached' ? 'Grok 达到本次调用上限；可一键接入继续剩余回合。' : `Grok 已结束本次运行，完成 ${run.completed} / ${run.target} 回合；可一键接入继续。`);
-    if (run.runtime.connectionState(run.seat).state === 'connected') run.state = 'running';
+    if (run.runtime.connectionState(run.seat).state === 'connected' && run.state !== 'running') {run.state = 'running'; dirty = true;}
     const ownTurn = run.provider !== 'api' || run.runtime.simulation.activePlayer === run.seat;
     if (Date.now() - run.lastActivity > 600000 || (run.runtime.started && ownTurn && !run.recovering && Date.now() - run.lastProgress > 1200000)) return this.finish(run, 'failed', 'AI 长时间没有进展，已停止；可重新接入。');
     if (run.target !== null && Date.now() - Date.parse(run.startedAt) > 10800000) return this.finish(run, 'failed', '达到三小时运行上限，已停止。');
-    this.persist(run);
+    if (dirty) this.persist(run);
   }
 
   finish(run, state, error = null) {
@@ -229,6 +240,7 @@ export class AgentLauncher {
     clearInterval(run.timer);
     run.contextStore?.close();
     run.contextStore = null;
+    try { unlinkSync(path.join(run.directory, '.grok', 'config.toml')); } catch {}
     run.runtime.pauseManagedPlay(run.seat);
     if (run.child && run.child.exitCode == null && !run.child.killed) {
       if (process.platform === 'win32' && Number.isInteger(run.child.pid)) {
@@ -305,5 +317,5 @@ export class AgentLauncher {
     return this.status(seat);
   }
 
-  dispose() {for (const seat of this.runs.keys()) this.stop(seat); this.#apiSettings = new WeakMap();}
+  dispose() {for (const seat of this.runs.keys()) this.stop(seat); for (const run of this.runs.values()) {run.contextStore?.close(); run.contextStore = null;} this.#apiSettings = new WeakMap();}
 }

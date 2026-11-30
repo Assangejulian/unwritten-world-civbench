@@ -30,8 +30,8 @@ export function settleMilitaryPay(g,p,yields,{event,visual,unlink}){
  const value=u=>{const spec=UNITS[u.type],t=g.map.tiles[u.tile],defending=cities.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3)&&g.units.some(e=>e.hp>0&&!UNITS[e.type].civilian&&e.owner!==p.id&&(e.owner<0||p.relations[e.owner]?.status==='war')&&visible.has(e.tile)&&dist(t,g.map.tiles[e.tile],g.map)<=4);return (defending?10000:0)+Math.max(spec.strength,spec.ranged||0)*.8+(u.xp||0)*.3-unitUpkeep(u.type,p).total*18;};
  candidates.sort((a,b)=>value(a)-value(b)||a.id-b.id);const cap=Math.min(3,Math.max(1,Math.ceil(candidates.length*.1))),removed=new Set();let relief=0;
  for(const u of candidates.slice(0,cap)){
-  const cost=unitUpkeep(u.type,p).total,old={...u},spec=UNITS[u.type],rebel=p.unpaidPeriods>=4&&u.linkedUnit===undefined&&!spec.civilian&&(spec.domain||'land')==='land'&&!spec.ranged&&u.type!=='scout'&&gameRandom(g)<Math.min(.6,.25+p.militaryArrears/Math.max(1,upkeep)*.05);
-  unlink(g,u);delete u.activity;delete u.airPatrolCity;removed.add(u.id);
+  const cost=unitUpkeep(u.type,p).total,old={...u},spec=UNITS[u.type],rebel=p.unpaidPeriods>=4&&u.linkedUnit===undefined&&!spec.civilian&&(spec.domain||'land')==='land'&&!spec.ranged&&u.type!=='scout'&&g.map.tiles[u.tile]?.cityId===null&&gameRandom(g)<Math.min(.6,.25+p.militaryArrears/Math.max(1,upkeep)*.05);
+  unlink(g,u);delete u.activity;delete u.airPatrolCity;delete u.moveOrder;delete u.levied;delete u.stance;delete u.borderExitOwner;removed.add(u.id);
   if(rebel){u.owner=-1;u.mutiny=true;u.fortified=false;u.acted=true;u.moves=0;u.cooldownUntil=(g.realtime?.time??g.turn*20)+5;visual(g,'work',old,{action:'mutiny'});event(g,'military',`${p.short} 的 ${spec.name} 因长期欠饷叛变为叛军。`,p.id,u.tile);}
   else{g.units=g.units.filter(v=>v!==u);visual(g,'work',old,{action:'disband',retired:true});event(g,'military',`${p.short} 的 ${spec.name} 因欠饷遣散，每周期减支 ${cost} 金币。`,p.id,u.tile);}
   relief+=cost;if(relief>=shortfall)break;

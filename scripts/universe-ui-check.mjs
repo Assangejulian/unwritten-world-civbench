@@ -39,9 +39,9 @@ try {
       await page.locator('[data-controller="1"]').selectOption(observer ? 'native' : 'agent');
       if (!observer) assert.equal(await page.locator('[data-ai-name="1"]').getAttribute('readonly'),'');
       await page.locator('#setup-observer').setChecked(observer);
-      await page.locator('#setup-wait-policy').selectOption('wait');
       await page.locator('#setup-prepare').click();
-      await page.waitForFunction(() => document.getElementById('setup-mcp-readiness')?.textContent.includes('0 / 1'));
+      await page.waitForFunction(() => document.getElementById('setup-mcp-readiness')?.textContent.includes('就绪'));
+      await lobby.runtime.session(lobby.runtime.seatTokens.get(observer ? 0 : 1));
       assert.notEqual(lobby.url, front.url, 'The regression must cross real local origins');
       const seed = await context.newPage();
       await seed.goto(lobby.url, {waitUntil: 'domcontentloaded'});

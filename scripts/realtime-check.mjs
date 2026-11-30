@@ -5,9 +5,11 @@ import {RealtimeSimulation,migrateRealtime} from '../src/realtime.mjs';
 import {NativeDriverPool} from '../src/driver-pool.mjs';
 import {UNITS,dist} from '../src/rules.mjs';
 import {tileYield} from '../src/world.mjs';
+import {transferCityTerritory} from '../src/territory.mjs';
+import {beginWar} from '../src/warfare.mjs';
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],metrics={};
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
-function field(seed='RT-RULES',players=2){const g=createGame({seed,players,size:'small',barbarians:false});for(const t of g.map.tiles){t.terrain='grass';t.hill=false;t.feature=null;t.river=false;t.camp=false;t.ruin=false;}for(const p of g.players){p.explored=g.map.tiles.map(t=>t.id);p.visible=[...p.explored];}return g;}
+function field(seed='RT-RULES',players=2){const g=createGame({seed,players,size:'small',barbarians:false,naturalWondersEnabled:false});for(const t of g.map.tiles){t.terrain='grass';t.hill=false;t.feature=null;t.river=false;t.camp=false;t.ruin=false;}for(const p of g.players){p.explored=g.map.tiles.map(t=>t.id);p.visible=[...p.explored];}return g;}
 const warrior=(g,owner,tile,type='warrior')=>{const template=g.units.find(u=>!UNITS[u.type].civilian);const u={...template,id:g.nextId++,owner,tile,type,hp:100,moves:UNITS[type].moves,acted:false,fortified:false};delete u.activity;delete u.linkedUnit;g.units.push(u);return u;};
 {
  const g=createGame({seed:'SNOW-HILLS-0',players:8,size:'small',barbarians:false}),polar=g.map.tiles.filter(t=>t.terrain==='snow');assert(polar.some(t=>t.hill));assert(polar.some(t=>!t.hill));
@@ -42,6 +44,23 @@ const warrior=(g,owner,tile,type='warrior')=>{const template=g.units.find(u=>!UN
  try{for(let cycle=0;cycle<100;cycle++){for(let batch=0;batch<4;batch++)await s.plan({force:true});s.tick(2);peakActiveOwners=Math.max(peakActiveOwners,new Set(g.units.filter(u=>u.activity).map(u=>u.owner)).size);if(cycle===8){const clone=new RealtimeSimulation(restore(serialize(g)));assert.equal(clone.game.realtime.time,g.realtime.time);clone.dispose();}}
   assert.equal(g.turn,11);assert(g.players.every(p=>p.driver.calls>=90&&p.driver.failures===0));assert.equal(pool.spawnCount,8);assert(s.stats.peakDrivers<=2);assert(peakActiveOwners>=4);assert(g.units.every(u=>Number.isFinite(u.hp)&&g.map.tiles[u.tile]));metrics.native={milliseconds:Math.round(performance.now()-start),calls:g.players.reduce((n,p)=>n+p.driver.calls,0),processSpawns:pool.spawnCount,peakActiveOwners,stats:s.stats,units:g.units.length,cities:g.cities.length};pass('Eight native C++ strategies complete 200 seconds / ten economy periods with persistent processes, bounded concurrency and overlapping actions');
  }finally{s.dispose();pool.dispose();}
+}
+{
+ const g=field('RT-CITY-KEYS',2),s=new RealtimeSimulation(g),p=g.players[0];applyAction(g,p,{type:'found',unit:g.units.find(u=>u.owner===0&&u.type==='settler').id});const c=g.cities.find(v=>v.owner===0).id,queue=()=>g.realtime.queues[p.id],types=()=>queue().map(q=>q.action.type+':'+(q.action.item||q.action.governor||''));
+ s.enqueue(p,[{type:'produce',city:c,item:'warrior'},{type:'worship',city:c,item:'cathedral'},{type:'faithBuilding',city:c,item:'shrine'},{type:'keepCity',city:c},{type:'assignGovernor',city:c,governor:'gov_a'},{type:'cityAttack',city:c,targetUnit:g.units[0].id},{type:'trade',city:c,target:2}]);
+ assert.deepEqual(types(),['produce:warrior','worship:cathedral','faithBuilding:shrine','keepCity:','assignGovernor:gov_a','cityAttack:','trade:']);
+ s.enqueue(p,[{type:'purchase',city:c,item:'builder'},{type:'razeCity',city:c},{type:'assignGovernor',city:c,governor:'gov_b'},{type:'worship',city:c,item:'mosque'}]);
+ assert.deepEqual(types(),['purchase:builder','worship:mosque','faithBuilding:shrine','razeCity:','assignGovernor:gov_a','cityAttack:','trade:','assignGovernor:gov_b']);
+ s.enqueue(p,[{type:'worship',city:c,item:'pagoda'}],{manual:true});assert.equal(queue().length,8);assert(queue().some(q=>q.manual&&q.action.item==='pagoda'));assert(!queue().some(q=>q.action.item==='mosque'));assert(queue().some(q=>q.action.type==='purchase'));
+ s.dispose();pass('Native city orders refresh only within their own family; unrelated orders for one city never overwrite each other');
+}
+{
+ const launch=c=>({owner:0,nuclearReserved:true,action:{type:'nuke',city:c.id,tile:0},started:0,ends:5});
+ const g=field('RT-NUKE-CEDE',2),p=g.players[0],q=g.players[1];applyAction(g,p,{type:'found',unit:g.units.find(u=>u.owner===0&&u.type==='settler').id});const c=g.cities.find(v=>v.owner===0);
+ c.activity=launch(c);p.nuclearStockpile=0;c.owner=1;transferCityTerritory(g,c,1);assert.equal(p.nuclearStockpile,1);assert(!c.activity);transferCityTerritory(g,c,1);assert.equal(p.nuclearStockpile,1);
+ c.owner=0;transferCityTerritory(g,c,0);c.activity=launch(c);p.nuclearStockpile=0;p.met=[1];q.met=[0];beginWar(g,q,p,()=>{},{kind:'standard'});c.hp=0;c.walls=0;g.units=g.units.filter(u=>u.tile!==c.tile&&u.tile!==c.tile+1);const raider=warrior(g,1,c.tile+1);q.visible=g.map.tiles.map(t=>t.id);
+ applyAction(g,q,{type:'move',unit:raider.id,tile:c.tile});assert.equal(c.owner,1);assert.equal(p.nuclearStockpile,1);assert(!c.activity);
+ pass('A reserved warhead returns to its nation when the launching city is ceded or captured before impact');
 }
 assert((await readFile(new URL('../saves/autosave.json',import.meta.url))).equals(before));pass('Current autosave remains byte-exact; no game server or desktop was launched');
 await writeFile(new URL('../output/realtime-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics},null,2));

@@ -7,7 +7,7 @@ import {beginWar,ACTION_LIMITS} from '../src/warfare.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
 const checks=[],metrics={},pass=s=>{checks.push(s);console.log('PASS '+s);};
 function field(){
- const g=E.createGame({players:12,size:'small',seed:'URGENT-ADMISSION',barbarians:false});g.units=[];
+ const g=E.createGame({players:12,size:'small',seed:'URGENT-ADMISSION',barbarians:false,naturalWondersEnabled:false});g.units=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
  for(const p of g.players)Object.assign(p,{manual:true,gold:1000000,met:g.players.filter(o=>o.id!==p.id).map(o=>o.id),visible:g.map.tiles.map(t=>t.id),explored:g.map.tiles.map(t=>t.id)});
  const sim=new RealtimeSimulation(g),tile=(x,y)=>g.map.tiles[y*g.map.width+x];

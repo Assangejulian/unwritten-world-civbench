@@ -109,13 +109,36 @@ export class MatchRuntime {
     this.managedPlay = new Map();
     this.actionRevision = 0;
     this.actionCaches = new Map();
+    this.waiters = new Set();
+  }
+
+  #notify() {
+    if (!this.waiters.size) return;
+    const list = [...this.waiters];
+    this.waiters.clear();
+    for (const resolve of list) resolve();
+  }
+
+  waitForChange(ms, signal) {
+    if (ms <= 0 || signal?.aborted) return Promise.resolve();
+    return new Promise(resolve => {
+      const done = () => {clearTimeout(timer); this.waiters.delete(done); signal?.removeEventListener('abort', done); resolve();};
+      const timer = setTimeout(done, ms);
+      this.waiters.add(done);
+      signal?.addEventListener('abort', done, {once: true});
+    });
+  }
+
+  #recordLedger(key, entry) {
+    this.ledger.set(key, entry);
+    if (this.ledger.size > 2048) this.ledger.delete(this.ledger.keys().next().value);
   }
 
   setManagedPlay(seat, target, resume = false) {
     const previous = this.managedPlayProgress(seat);
-    if (resume && previous?.target === target && !previous.complete) {this.managedPlay.get(seat).paused = false; return;}
+    if (resume && previous?.target === target && !previous.complete) {this.managedPlay.get(seat).paused = false; this.#notify(); return;}
     const baseline = this.commands.filter(command => command.kind === 'end-turn' && command.seat === seat && command.status === 'applied').length;
-    this.managedPlay.set(seat, {target, baseline, paused: false});
+    this.managedPlay.set(seat, {target, baseline, paused: false}); this.#notify();
   }
 
   managedPlayProgress(seat) {
@@ -126,7 +149,7 @@ export class MatchRuntime {
     return {...(run.client || {}), target: run.target, completed, complete: run.target !== null && completed >= run.target, paused: run.paused};
   }
 
-  pauseManagedPlay(seat) {const run = this.managedPlay.get(seat); if (run) run.paused = true;}
+  pauseManagedPlay(seat) {const run = this.managedPlay.get(seat); if (run) {run.paused = true; this.#notify();}}
 
   #checkManaged(grant) {
     const progress = this.managedPlayProgress(grant.seat);
@@ -434,8 +457,9 @@ export class MatchRuntime {
     const city = projected.cities?.find(city => city.id === action.city && city.owner === grant.seat);
     const alternatives = status === 'rejected' && (actor || city) ? cleanActions(this.game, player).filter(option => actor ? option.unit === actor.id : option.city === city.id) : [];
     const result = {status, request_id: body.request_id || null, turn: this.game.turn, next_observation_token: next, result: {activePlayer: this.simulation.activePlayer,...(actor?{unit:current?{id:current.id,tile:current.tile,moves:current.moves,acted:current.acted,hp:current.hp,charges:current.charges}:{id:actor.id,retired:true}}:{}),...(city?{city:{id:city.id,production:city.production,productionStatus:city.productionStatus},balance:{gold:player.gold,faith:player.faith}}:{})},...(alternatives.length?{alternatives:alternatives.slice(0,6),alternatives_truncated:alternatives.length>6}:{}), events: (projected.events||[]).filter(e=>e.id>eventCursor), error};
-    if (body.request_id) this.ledger.set(key, {hash, result});
+    if (body.request_id) this.#recordLedger(key, {hash, result});
     this.commands.push({kind: 'act', seat: grant.seat, action, requestId: body.request_id || null, status});
+    if (status === 'applied') this.#notify();
     return result;
   }
 
@@ -456,6 +480,7 @@ export class MatchRuntime {
           observation = result.next_observation_token;
           if (result.status !== 'applied' && body.stop_on_error !== false) break;
         } catch (error) {
+          if (index === 0 && error instanceof EnvironmentError && ['stale_observation', 'missing_observation', 'out_of_turn', 'managed_complete', 'managed_paused', 'stale_match', 'eliminated', 'terminal', 'request_conflict', 'forbidden', 'not_started'].includes(error.code)) throw error;
           results.push({status: 'rejected', request_id: item?.request_id || null, error: error.message, code: error.code || 'invalid_action'});
           break;
         }
@@ -489,13 +514,15 @@ export class MatchRuntime {
       this.actionRevision++;
       const {token: next} = this.#projected(grant.seat);
       const result = {status: 'applied', request_id: body.request_id || null, turn: this.game.turn, activePlayer: this.simulation.activePlayer, next_observation_token: next, error: null};
-      if (body.request_id) this.ledger.set(key, {hash, result});
+      if (body.request_id) this.#recordLedger(key, {hash, result});
       this.commands.push({kind: 'end-turn', seat: grant.seat, force: body.force === true, requestId: body.request_id || null, status: 'applied', nativeScript: this.nativeBuffer.splice(0)});
+      this.#notify();
       return result;
     });
   }
 
   events(token, query = {}) {
+    return this.#exclusive(() => {
     const grant = this.#grant(token);
     const cursor = Math.max(0, query.cursor || 0);
     const view = grant.role === 'seat' ? grant.seat : -1;
@@ -503,6 +530,7 @@ export class MatchRuntime {
     const events = (projected.events || []).filter(event => event.id > cursor).sort((a, b) => a.id - b.id).slice(0, 50);
     const session = this.#sessionFor(grant);
     return {match_id: this.id, world_epoch: this.epoch, observation_token: observation, cursor, next: events.at(-1)?.id || cursor, yourTurn: session.yourTurn, activePlayer: session.activePlayer, terminal: session.terminal, eliminated: session.eliminated, events};
+    });
   }
 
   rules(token, query = {}) {
@@ -535,6 +563,7 @@ export class MatchRuntime {
       if (active && !this.game.winner) await this.simulation.endTurn(seat, {force: true, system: true});
       this.actionRevision++;
       this.commands.push({kind: 'forfeit', seat, nativeScript: this.nativeBuffer.splice(0)});
+      this.#notify();
       return this.#sessionFor(grant);
     });
   }
@@ -583,6 +612,7 @@ export class MatchRuntime {
         throw new EnvironmentError('invalid_action', failure.message || '国家战略或国策无效。');
       }
       this.commands.push({kind: 'strategy', seat: grant.seat, doctrine: body.doctrine, strategy: body.strategy});
+      this.#notify();
       return {status: 'applied', turn: this.game.turn, doctrine: player.doctrine, strategy: player.strategy};
     });
   }
@@ -592,6 +622,7 @@ export class MatchRuntime {
       if (this.started) return {started: true};
       this.started = true;
       this.commands.push({kind: 'start'});
+      this.#notify();
       return {started: true};
     });
   }
@@ -774,8 +805,10 @@ export class MatchRuntime {
       if (record) this.commands.push({kind: 'load', save: JSON.parse(serialize(loaded))});
       this.#mountSimulation(loaded);
       this.actionRevision++;
+      this.ledger.clear();
       this.managedPlay.clear();
       this.#reissueSeats();
+      this.#notify();
       return this.#sessionFor(grant);
     });
   }
@@ -786,6 +819,7 @@ export class MatchRuntime {
       if (grant.role !== 'host') throw new EnvironmentError('forbidden', '只有主机可以改派座位。', 403);
       const player = this.game.players[seat];
       if (!player) throw new EnvironmentError('invalid_action', '座位不存在。');
+      for (const key of [...this.ledger.keys()]) if (key.startsWith(`${seat}:`)) this.ledger.delete(key);
       this.managedPlay.delete(seat);
       assignController(player, spec.kind, {displayName: spec.autoName ? '待识别' : spec.displayName, agentId: spec.agentId || player.controller?.agentId || `seat-${seat}`, bump: true, autoName: spec.autoName});
       this.actionRevision++;
@@ -794,6 +828,7 @@ export class MatchRuntime {
       else this.seatTokens.delete(player.id);
       this.epoch = `epoch-${randomBytes(8).toString('hex')}`;
       if (record) this.commands.push({kind: 'reassign', seat, spec: {kind: player.controller.kind, displayName: player.controller.displayName, agentId: player.controller.agentId, ...(player.controller.autoName ? {autoName: true} : {})}});
+      this.#notify();
       return {seat, controller: publicControllers(this.game, -1).find(item => item.seat === seat), token: this.seatTokens.get(seat) || null};
     });
   }

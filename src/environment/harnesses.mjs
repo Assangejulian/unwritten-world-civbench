@@ -1,5 +1,6 @@
 // Host-only client setup. Persistent MCP entries contain a binding path, never a match credential.
 import {readFile, writeFile, mkdir, rename, unlink, stat, readdir} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import path from 'node:path';
@@ -52,7 +53,18 @@ async function json(file, fallback) {
 async function atomicText(file, text) {
   await mkdir(path.dirname(file), {recursive: true, mode: 0o700});
   const temporary = file + '.' + randomUUID() + '.tmp';
-  try {await writeFile(temporary, text, {mode: 0o600}); await rename(temporary, file);}
+  try {
+    await writeFile(temporary, text, {mode: 0o600});
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(temporary, file);
+        break;
+      } catch (error) {
+        if (process.platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error.code) || attempt >= 8) throw error;
+        await delay(50 * (attempt + 1));
+      }
+    }
+  }
   finally {await unlink(temporary).catch(() => {});}
 }
 const atomic = (file, value) => atomicText(file, JSON.stringify(value, null, 2) + '\n');
@@ -172,7 +184,7 @@ export class HarnessConnections {
           'mcp_servers.'+SERVER_KEY+'.env.CIV_BINDING_FILE='+JSON.stringify(files.binding)
         ];
         const cliArguments = overrides.flatMap(value=>['-c',value]);
-        const launcher = "// Preserve embedded TOML quotes on Windows PowerShell 5 and PowerShell 7.\nimport {spawn} from 'node:child_process';\nconst child=spawn('codex',"+JSON.stringify(cliArguments)+".concat(process.argv.slice(2)),{stdio:'inherit',windowsHide:true});\nchild.on('error',()=>{console.error('Unable to start Codex CLI. Check that it is installed on PATH.');process.exitCode=1;});\nchild.on('exit',code=>{process.exitCode=code??1;});\n";
+        const launcher = "// Preserve embedded TOML quotes on Windows PowerShell 5 and PowerShell 7.\nimport {spawn, spawnSync} from 'node:child_process';\nconst args="+JSON.stringify(cliArguments)+".concat(process.argv.slice(2));\nlet command='codex',shell=false;\nif(process.platform==='win32'){const w=spawnSync('where.exe',['codex'],{encoding:'utf8',windowsHide:true});const hit=(w.stdout||'').split(/\\r?\\n/).map(s=>s.trim()).find(Boolean);if(hit&&hit.toLowerCase().endsWith('.exe'))command=hit;else{command='codex.cmd';shell=true;}}\nconst child=spawn(command,args,{stdio:'inherit',windowsHide:true,shell});\nchild.on('error',()=>{console.error('Unable to start Codex CLI. Check that it is installed on PATH.');process.exitCode=1;});\nchild.on('exit',code=>{process.exitCode=code??1;});\n";
         const nodeLauncher = path.join(files.workspace,'Start-Codex.mjs');
         const savedNodeLauncher = await readFile(nodeLauncher,'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error;});
         if (savedNodeLauncher !== null && savedNodeLauncher !== launcher) throw new EnvironmentError('client_config_conflict','独立会话启动脚本已被修改，未覆盖。',409);
@@ -323,7 +335,13 @@ export class HarnessConnections {
     return {harness, configured: true, bound: false};
   }
 
-  async releaseMatch(matchId) {
+  releaseMatch(matchId) {
+    const next = this.queue.then(() => this.#releaseMatch(matchId));
+    this.queue = next.catch(() => {});
+    return next;
+  }
+
+  async #releaseMatch(matchId) {
     for (const client of CLIENTS) {
       const file = this.#binding(client.id), binding = await json(file, null).catch(() => null);
       if (binding?.match_id === matchId) await unlink(file).catch(() => {});

@@ -35,8 +35,11 @@ async function readBody(req) {
   if (!bytes) return {};
   const text = Buffer.concat(chunks.map(chunk => Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))).toString('utf8');
   try {
-    return JSON.parse(text);
-  } catch {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw fail('invalid_action', '请求体必须是 JSON 对象。');
+    return parsed;
+  } catch (error) {
+    if (error?.code === 'invalid_action') throw error;
     throw fail('invalid_action', '请求不是有效的 JSON。');
   }
 }
@@ -55,7 +58,14 @@ function localRequest(req, host, port) {
 }
 
 async function serveStatic(req, res, route) {
-  const staticPath = route === '/' ? 'web/index.html' : SOURCE_FILES.includes(route.slice(1)) ? 'src' + route : 'web' + decodeURIComponent(route);
+  let decodedRoute;
+  try {
+    decodedRoute = decodeURIComponent(route);
+  } catch {
+    send(res, 400, {error: 'Invalid path'});
+    return;
+  }
+  const staticPath = route === '/' ? 'web/index.html' : SOURCE_FILES.includes(route.slice(1)) ? 'src' + route : 'web' + decodedRoute;
   const file = path.resolve(ROOT, staticPath);
   const allowedSource = SOURCE_FILES.some(name => file === path.join(ROOT, 'src', name));
   if (!file.startsWith(path.join(ROOT, 'web') + path.sep) && !allowedSource) {
@@ -66,10 +76,44 @@ async function serveStatic(req, res, route) {
   const headers = {'Content-Type': mime, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'"};
   if (mime.startsWith('audio/')) {
     const info = await stat(file);
+    if (!info.isFile()) {
+      send(res, 404, {error: 'Not found'});
+      return;
+    }
     headers['Accept-Ranges'] = 'bytes';
-    headers['Content-Length'] = info.size;
-    res.writeHead(200, headers);
-    createReadStream(file).pipe(res);
+    if (info.size === 0) {
+      headers['Content-Length'] = 0;
+      res.writeHead(200, headers);
+      res.end();
+      return;
+    }
+    let start = 0, end = info.size - 1, status = 200;
+    if (req.headers.range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+      if (!match || (!match[1] && !match[2])) {
+        res.writeHead(416, {'Content-Range': 'bytes */' + info.size});
+        res.end();
+        return;
+      }
+      if (!match[1]) start = Math.max(0, info.size - Number(match[2]));
+      else {
+        start = Number(match[1]);
+        if (match[2]) end = Math.min(end, Number(match[2]));
+      }
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || start >= info.size) {
+        res.writeHead(416, {'Content-Range': 'bytes */' + info.size});
+        res.end();
+        return;
+      }
+      status = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
+    }
+    headers['Content-Length'] = end - start + 1;
+    res.writeHead(status, headers);
+    const stream = createReadStream(file, {start, end, highWaterMark: 64 * 1024});
+    stream.on('error', error => res.destroy(error));
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
     return;
   }
   const content = await readFile(file);
@@ -152,7 +196,6 @@ async function handle(runtime, server, req, res, lobby = null) {
     return;
   }
   if (req.method === 'POST' && route === '/api/ui-bridge') {
-    const body = await readBody(req);
     const match = active();
     if (!match) {
       send(res, 200, {ok: false, error: '尚未连接界面'});
@@ -163,6 +206,7 @@ async function handle(runtime, server, req, res, lobby = null) {
       send(res, 401, {ok: false, error: '需要持有连接凭证。', code: 'unauthorized'});
       return;
     }
+    const body = await readBody(req);
     send(res, 200, await match.uiExchange(header[1], body));
     return;
   }
@@ -250,7 +294,7 @@ async function environmentRoute(runtime, req, res, route, token) {
   else if (route === '/v1/act') send(res, 200, await runtime.act(token, body));
   else if (route === '/v1/batch') send(res, 200, await runtime.batch(token, body));
   else if (route === '/v1/end-turn') send(res, 200, await runtime.endTurn(token, body));
-  else if (route === '/v1/events') send(res, 200, await waitForEvents(runtime, token, body));
+  else if (route === '/v1/events') send(res, 200, await waitForEvents(runtime, token, body, req, res));
   else if (route === '/v1/rules') send(res, 200, runtime.rules(token, body));
   else if (route === '/v1/strategy') send(res, 200, await runtime.strategy(token, body));
   else if (route === '/v1/ui/observe') send(res, 200, await runtime.uiObserve(token));
@@ -274,13 +318,24 @@ async function environmentRoute(runtime, req, res, route, token) {
   } else throw fail('invalid_action', 'Unknown environment route', 404);
 }
 
-async function waitForEvents(runtime, token, body) {
+async function waitForEvents(runtime, token, body, req, res) {
   const wait = Math.max(0, Math.min(30000, Number(body.wait_ms) || 0));
-  const started = Date.now();
-  let page = runtime.events(token, body);
-  while (wait && !page.events.length && !page.yourTurn && !page.terminal && !page.eliminated && Date.now() - started < wait) {
-    await new Promise(resolve => setTimeout(resolve, 200));
-    page = runtime.events(token, body);
+  const deadline = Date.now() + wait;
+  let page = await runtime.events(token, body);
+  if (!wait || page.events.length || page.yourTurn || page.terminal || page.eliminated) return page;
+  const controller = new AbortController();
+  const onClose = () => controller.abort();
+  res?.once('close', onClose);
+  try {
+    while (!page.events.length && !page.yourTurn && !page.terminal && !page.eliminated && !controller.signal.aborted) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await runtime.waitForChange(remaining, controller.signal);
+      if (controller.signal.aborted) break;
+      page = await runtime.events(token, body);
+    }
+  } finally {
+    res?.removeListener('close', onClose);
   }
   return page;
 }

@@ -2,7 +2,7 @@
 import {controlGlyph} from './ui-b/ui-b-icons.js';
 const paths={
  alert:'M12 2l9 5v7c0 5-9 9-9 9S3 19 3 14V7z M12 7v8 M12 18v1',
- unit:'M10 2H14L13 16H11Z M10 20H14V22H10Z',
+ unit:'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1z M12 8.5v7 M8.5 12h7',
  pantheon:'M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0 M7 10L1 4v5l5 5 M17 10l6-6v5l-5 5 M2 10l4 7 M22 10l-4 7 M9 19l3 3 3-3',
  capture:'M2 22h20 M4 22V10l8-6 8 6v12 M8 22v-7h8v7 M3 10h18 M7 10v3 M17 10v3 M12 4V1h7l-2 2-5 1',
  defense:'M3 22C2 9 8 3 20 4 M15 1l6 3-4 6 M3 22l7-7',
@@ -13,10 +13,10 @@ const paths={
  research:'M8 2h8 M10 2v8L3 22h18l-7-12V2 M7 16h10',
  congress:'M2 21h20 M4 10h16 M5 10v9 M12 10v9 M19 10v9 M2 7l10-5 10 5',
  civic:'M3 8l9-6 9 6 M3 10h18 M5 10v11 M12 10v11 M19 10v11 M2 22h20',
- end:'M2 12h18 M13 5l7 7-7 7',
+ end:'M6 2h12 M6 22h12 M7 2c0 5 5 6 5 10s-5 5-5 10 M17 2c0 5-5 6-5 10s5 5 5 10 M9.5 19h5',
  battle:'M3 3l18 18 M4 1l-3 3 5 5 3-3 M21 3L3 21 M20 1l3 3-5 5-3-3'
 };
-export const taskIcon=kind=>kind==='production'?controlGlyph(kind):`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path ${kind==='unit'?'fill="currentColor" stroke="none"':''} d="${paths[kind]||paths.unit}"/></svg>`;
+export const taskIcon=kind=>kind==='production'?controlGlyph(kind):`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[kind]||paths.unit}"/></svg>`;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 export function incomingBattles(previous,game,view){

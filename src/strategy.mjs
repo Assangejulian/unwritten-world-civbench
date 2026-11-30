@@ -21,7 +21,7 @@ export function developmentPlan(g,p){
   weights.commerce+=Math.min(.4,owned.filter(t=>RESOURCES[t.resource]?.category==='luxury').length*.07);
   weights.growth+=cities.length<3?.5:0;weights.science+=p.spaceStage*.35;if(p.spaceStage>=2)weights.science+=1;if(p.tourism>=(gamePace(g).legacy?1500:4000)*gamePace(g).factor*.65)weights.culture+=1;
   weights.aggression+=Math.min(1,cities.filter(c=>c.isCapital&&c.originalOwner!==p.id).length*.5);
-  if(p.religion&&Object.values(p.knownCities||{}).some(c=>c.owner!==p.id&&c.religion===p.id))weights.faith+=.4;
+  if(p.religion&&g.cities.some(c=>c.owner!==p.id&&p.visible.includes(c.tile)&&c.religion===p.id))weights.faith+=.4;
   if(p.religion)weights.faith+=.35;
   for(const [k,n]of Object.entries(leaderFor(p).weights||{}))weights[k]+=n;
   const nation=NATIONAL_POLICIES[p.doctrine||'balanced'];for(const [k,n]of Object.entries(nation?.weights||{}))weights[k]+=n;

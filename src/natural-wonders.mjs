@@ -72,7 +72,7 @@ export function naturalTileProjection(g,p,tile){
   if(!g.naturalWonders?.enabled)return {};
   const original=g.map.tiles[tile.id],keys=(original?.naturalAuras||[]).filter(key=>sourceKnown(p,key));
   const naturalYield=naturalAuraYield({...tile,naturalYield:undefined,naturalAuras:keys},p||{});
-  return {naturalWonder:tile.naturalWonder&&sourceKnown(p,tile.naturalWonder)?tile.naturalWonder:undefined,naturalYield:Object.keys(naturalYield).length?naturalYield:undefined};
+  return {naturalWonder:original?.naturalWonder&&sourceKnown(p,original.naturalWonder)?original.naturalWonder:undefined,naturalYield:Object.keys(naturalYield).length?naturalYield:undefined};
 }
 
 export function discoverNaturalWonders(g,p,known,{event,era}={}){
@@ -90,6 +90,7 @@ export function discoverNaturalWonders(g,p,known,{event,era}={}){
 function refreshNaturalKnowledge(g,p){
   if(!p.knownTiles)return;
   for(const id of geometry(g).plots.keys())if(p.knownTiles[id])Object.assign(p.knownTiles[id],naturalTileProjection(g,p,p.knownTiles[id]));
+  for(const t of geometry(g).landmarks)if(p.knownTiles[t.id])Object.assign(p.knownTiles[t.id],naturalTileProjection(g,p,p.knownTiles[t.id]));
 }
 
 export function naturalAdjacency(g,p,tile,item){

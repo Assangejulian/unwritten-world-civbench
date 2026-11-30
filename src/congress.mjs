@@ -22,7 +22,7 @@ export function diplomaticFavorIncome(g,p,suzerain=()=>null){
  const tiers={chiefdom:0,republic:1,oligarchy:1,autocracy:1,merchant:2,monarchy:2,theocracy:2,democracy:3,communism:3,fascism:3,digital:4,synthetic:4};
  const government=tiers[p.government]||0,cityStates=(g.cityStates?.states||[]).filter(s=>suzerain(g,s)===p.id).length;
  const alliances=Object.entries(p.relations).filter(([id,r])=>g.players[id]?.alive&&r.status==='alliance'&&r.allianceUntil>time).reduce((n,[,r])=>n+Math.min(3,1+Math.floor((r.alliancePoints||0)/30)),0);
- const occupiedCapitals=g.players.filter(o=>o.id!==p.id&&o.capital!==null&&g.cities.find(c=>c.id===o.capital)?.owner===p.id).length,occupation=occupiedCapitals?-5*occupiedCapitals:0;
+ const occupiedCapitals=g.players.filter(o=>o.id!==p.id&&(o.originalCapital??o.capital)!==null&&g.cities.find(c=>c.id===(o.originalCapital??o.capital))?.owner===p.id).length,occupation=occupiedCapitals?-5*occupiedCapitals:0;
  return {government,cityStates,alliances,occupation,total:government+cityStates+alliances+occupation};
 }
 export function settleDiplomaticFavor(g,suzerain){for(const p of g.players)if(p.alive)p.diplomaticFavor=Math.min(1e7,Math.max(0,(p.diplomaticFavor||0)+diplomaticFavorIncome(g,p,suzerain).total));}

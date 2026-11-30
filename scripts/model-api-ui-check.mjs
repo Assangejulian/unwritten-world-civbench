@@ -18,7 +18,7 @@ const provider=http.createServer(async(req,res)=>{
   if(failModel&&body.model==='UI Model 0'&&!body.tools.some(tool=>(tool.function?.name||tool.name)==='connection_ready')){res.writeHead(401);res.end('{}');return;}
   const tools=body.tools.map(tool=>tool.function?.name||tool.name),check=tools.includes('connection_ready'),responses=req.url.endsWith('/responses');
   const context=check?null:JSON.parse((responses?body.input:body.messages).find(message=>message.role==='user').content);
-  const name=check?'connection_ready':'game_end_turn',args=check?{}:{force:true,observation_token:context.summary.observation_token},id='ui_call_'+providerRequests.length;
+  const name=check?'connection_ready':'game_end_turn',args=check?{}:{force:true,observation_token:context.observation_token},id='ui_call_'+providerRequests.length;
   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(responses?{status:'completed',output:[{type:'function_call',call_id:id,name,arguments:JSON.stringify(args)}],usage:{input_tokens:10,output_tokens:5}}:{choices:[{message:{role:'assistant',content:null,tool_calls:[{id,type:'function',function:{name,arguments:JSON.stringify(args)}}]}}],usage:{prompt_tokens:10,completion_tokens:5}}));
 });
 await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve));

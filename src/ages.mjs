@@ -1,5 +1,5 @@
 // Era score / ages (时代系统). Symmetric for every civilization; deterministic (no RNG); save-compatible.
-import {AGE_BONUSES,AGE_TIERS,civilizationEra,gamePace,dedicationOptions,UNITS,BUILDINGS,unitTransport} from './rules.mjs';
+import {AGE_BONUSES,AGE_TIERS,civilizationEra,gamePace,dedicationOptions,UNITS,BUILDINGS,WONDERS,TECHS,CIVICS,ERAS,unitTransport} from './rules.mjs';
 import {baseItem,buildingOperational} from './unique-content.mjs';
 
 export const AGE_BASE_PERIODS=60;
@@ -113,7 +113,7 @@ export function validateAges(g){
 export function computeEffects(tier,bonuses){const e={...(AGE_TIERS[tier]?.effects||{})};for(const k of bonuses){for(const [x,n] of Object.entries(AGE_BONUSES[k]?.effects||{}))e[x]=Math.round(((e[x]||0)+n)*1000)/1000;}return e;}
 function weights(p){const f=p.focus||'balanced',s=p.strategy||'adaptive',w={science:1,culture:1,gold:1,production:1,food:.8,faith:.6,combat:.8,tourism:.5,housing:.6,xpMultiplier:.4,upgradeDiscount:.3,congressVotes:.4,builderCharges:.4};
   const boost={science:['science'],culture:['culture','tourism'],gold:['gold'],growth:['food','housing'],industry:['production','builderCharges'],military:['combat','xpMultiplier','upgradeDiscount'],naval:['combat','production'],faith:['faith','culture']}[f]||[];for(const k of boost)w[k]=(w[k]||1)+1.2;
-  if(/war|conquest|military/.test(s)){w.combat+=1;w.xpMultiplier+=.5;}if(Object.values(p.relations||{}).some(r=>r.status==='war')){w.combat+=.8;}return w;}
+  if(/war|conquest|military|domination/.test(s)){w.combat+=1;w.xpMultiplier+=.5;}if(Object.values(p.relations||{}).some(r=>r.status==='war')){w.combat+=.8;}return w;}
 export function autoPick(p,tier,count,g=null,options=p.age?.pending?.options||dedicationOptions(tier,civilizationEra(p))){const pool=poolOf(tier),w=weights(p);
   const cities=g?g.cities.filter(c=>c.owner===p.id):[],units=g?g.units.filter(u=>u.owner===p.id&&u.hp>0):[],war=Object.values(p.relations||{}).some(r=>r.status==='war'),queued=cities.map(c=>c.production?.item).filter(Boolean);
   const stressed=(p.militaryArrears||0)>0||(p.gold||0)<30;if(stressed)w.gold+=3;
@@ -122,7 +122,7 @@ export function autoPick(p,tier,count,g=null,options=p.age?.pending?.options||de
       if(x==='xpMultiplier')utility=war?1.5:.3;if(x==='upgradeDiscount')utility=units.length?1:.1;v+=utility*n*scale;}
     if(g){for(const c of cities){const local=ageCityBonuses(g,p,c,[b]);for(const [k,n]of Object.entries(local.flat))v+=(w[k]??.5)*n*.04/Math.max(1,cities.length);for(const [k,n]of Object.entries(local.multipliers))v+=(w[k]??.5)*n/Math.max(1,cities.length);}
       for(const r of b.units||[])v+=r.combat*.035*(war?1.6:.2)*Math.min(1,units.filter(u=>!UNITS[u.type].civilian&&(r.when!=='siegeAttack'||UNITS[u.type].siege)).length/3);
-      if(b.objective){const e=b.objective.events,potential={ownTech:p.research?3:1,ownCivic:p.civic?3:1,city:units.some(u=>u.type==='settler')?2:.1,improvement:units.some(u=>u.type==='builder')?4:.2,route:units.filter(u=>u.type==='trader').length,foreignRoute:units.filter(u=>u.type==='trader').length*.7,greatperson:p.focus==='faith'?1.5:.5,conquest:war?1.5:0,alliance:Object.values(p.relations||{}).filter(r=>r.status==='peace').length*.2,space:p.spaceStage>0?1:0};
+      if(b.objective){const e=b.objective.events,routeCount=g.routes.filter(r=>r.owner===p.id).length,potential={ownTech:p.research?3:1,ownCivic:p.civic?3:1,city:units.some(u=>u.type==='settler')?2:.1,improvement:units.some(u=>u.type==='builder')?4:.2,route:routeCount,foreignRoute:routeCount*.7,greatperson:p.focus==='faith'?1.5:.5,conquest:war?1.5:0,alliance:Object.values(p.relations||{}).filter(r=>r.status==='peace').length*.2,space:p.spaceStage>0?1:0};
         for(const item of queued){const base=baseItem(item),kind=BUILDINGS[item]?.kind;potential[base]=(potential[base]||0)+1;if(kind)potential[kind]=(potential[kind]||0)+1;if(UNITS[item]&&!UNITS[item].civilian){potential.military=(potential.military||0)+1;if(UNITS[item].domain==='sea')potential.naval=(potential.naval||0)+1;}}
         v+=Math.min(b.objective.cap,Object.entries(e).reduce((n,[key,pts])=>n+pts*(potential[key]||0),0))*.12;
       }
@@ -143,15 +143,14 @@ export function ageTurn(g,{event}={}){
     else if(e.type==='conquest'&&/占领了/.test(e.text))award(g,p,'conquest',e.text,emit,CAPS.conquest);}
   for(const c of g.cities)if(c.id>A.lastCityId){const p=g.players[c.originalOwner];if(p?.alive&&p.age&&c.owner===c.originalOwner)award(g,p,'city',`建立 ${c.name}`,emit,CAPS.city);}
   A.lastCityId=Math.max(A.lastCityId,...g.cities.map(c=>c.id));
-  for(const [k,w] of Object.entries(g.wonders||{}))if(!A.wonders.includes(k)){A.wonders.push(k);const p=g.players[w.owner];if(p?.alive&&p.age)award(g,p,'wonder',`奇观落成：${k}`,emit);}
+  for(const [k,w] of Object.entries(g.wonders||{}))if(!A.wonders.includes(k)){A.wonders.push(k);const p=g.players[w.owner];if(p?.alive&&p.age)award(g,p,'wonder',`奇观落成：${WONDERS[k]?.name||k}`,emit);}
   for(const p of g.players){if(!p.alive||!p.age)continue;const a=p.age;
-    for(const k of p.techs||[])if(!A.knownTech[k]){A.knownTech[k]=1;award(g,p,'tech',k,emit,CAPS.tech);}
-    for(const k of p.civics||[])if(!A.knownCivic[k]){A.knownCivic[k]=1;award(g,p,'civic',k,emit,CAPS.civic);}
-    const era=civilizationEra(p);while(a.era<era){a.era++;if(!A.eraFirst[a.era]){A.eraFirst[a.era]=1;award(g,p,'eraFirst',String(a.era),emit);}else award(g,p,'era',String(a.era),emit);}
+    for(const k of p.techs||[])if(!A.knownTech[k]){A.knownTech[k]=1;award(g,p,'tech',TECHS[k]?.name||k,emit,CAPS.tech);}
+    for(const k of p.civics||[])if(!A.knownCivic[k]){A.knownCivic[k]=1;award(g,p,'civic',CIVICS[k]?.name||k,emit,CAPS.civic);}
+    const era=civilizationEra(p);while(a.era<era){a.era++;if(!A.eraFirst[a.era]){A.eraFirst[a.era]=1;award(g,p,'eraFirst',ERAS[a.era]||String(a.era),emit);}else award(g,p,'era',ERAS[a.era]||String(a.era),emit);}
     if(p.religion&&!a.religion){a.religion=true;award(g,p,'religion','创立宗教',emit);}
     if((p.spaceStage||0)>a.space){a.space=p.spaceStage;award(g,p,'space','太空计划阶段',emit);}
-    for(const [id,r] of Object.entries(p.relations||{}))if(r.status==='alliance'&&!a.allies.includes(+id)){a.allies.push(+id);award(g,p,'alliance',String(id),emit);}
-    a.allies=a.allies.filter(id=>p.relations?.[id]?.status==='alliance');
+    for(const [id,r] of Object.entries(p.relations||{}))if(r.status==='alliance'&&!a.allies.includes(+id)){a.allies.push(+id);award(g,p,'alliance',g.players[+id]?.name||String(id),emit);}
     if(a.pending&&g.turn>=a.pending.deadline)apply(p,autoPick(p,a.pending.tier,a.pending.count,g));
   }
   // age boundary

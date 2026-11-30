@@ -3,7 +3,7 @@
 // Inputs are limited to legitimate knowledge: own state, relations, knownCities memory, cityAppearances, visible
 // units/cities, public score/era, the public victory aggregate of MET civilizations (main-project contract), and
 // gradually acquired intelligence in p.intel (rules in acquireIntel). No unlearned current hidden state is read.
-import {UNITS,dist,isWater,occupationUnit,siegeMatchesWall,cityWallTier,WALL_TIERS} from './rules.mjs';
+import {UNITS,dist,isWater,occupationUnit,siegeMatchesWall,cityWallTier,WALL_TIERS,unitTransport} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {victoryEnabled} from './victory-rules.mjs';
 
@@ -92,7 +92,7 @@ export function computeAttitude(g,p,o,ctx){
   add('denounced','公开谴责我方',-mem.denouncedBy);add('friend','宣布与我友好',mem.friendBy);
   // Religion: the player's OWN cities (authoritative own state) converted to o's religion; no foreign city religion read.
   if(o.religion!==undefined&&o.religion!==null){const converted=ownCities.filter(c=>c.religion===o.id).length;add('missionary','我方城市被其宗教转化',-Math.min(20,converted*5));
-    if(p.religion!==undefined&&p.religion!==null&&p.religion!==o.id&&converted>0)add('religion','信仰冲突',-6);}
+    if(p.religion!==undefined&&p.religion!==null&&p.religion!==o.religion&&converted>0)add('religion','信仰冲突',-6);}
   // Government only through acquired intelligence; stale knowledge counts half.
   const gov=knownGovernment(g,p,o.id);
   if(gov&&gov.value&&p.government){const w=gov.age>INTEL.staleAfter?.5:1;add('government',gov.value===p.government?'政体相同':'政体不同',(gov.value===p.government?4:-4)*w);}
@@ -194,7 +194,7 @@ const landArmy=(g,p)=>g.units.filter(u=>u.owner===p.id&&u.hp>40&&!UNITS[u.type].
 export function homeReserve(g,p,army){
   const tileOf=u=>g.map.tiles[u.tile],keep=new Set();
   // Only healthy fighting land units actually standing on land can guard: no units at sea, embarked or carried.
-  army=army.filter(u=>u.owner===p.id&&u.hp>40&&!UNITS[u.type]?.civilian&&(UNITS[u.type]?.domain||'land')==='land'&&!UNITS[u.type]?.airOnly&&tileOf(u)&&!isWater(tileOf(u))&&!u.embarked&&(u.transport===undefined||u.transport===null));
+  army=army.filter(u=>u.owner===p.id&&u.hp>40&&!UNITS[u.type]?.civilian&&(UNITS[u.type]?.domain||'land')==='land'&&!UNITS[u.type]?.airOnly&&tileOf(u)&&!isWater(tileOf(u))&&!unitTransport(u,tileOf(u)));
   for(const c of g.cities.filter(c=>c.owner===p.id)){const ct=g.map.tiles[c.tile];const best=army.filter(u=>!keep.has(u.id)&&dist(tileOf(u),ct,g.map)<=OPS.cityGuardRadius).sort((a,b)=>dist(tileOf(a),ct,g.map)-dist(tileOf(b),ct,g.map)||a.id-b.id)[0];if(best)keep.add(best.id);}
   const share=Math.ceil(army.length*OPS.reserveShare);
   for(const u of [...army].sort((a,b)=>a.id-b.id)){if(keep.size>=share)break;keep.add(u.id);}
@@ -207,7 +207,7 @@ export function operationReadiness(g,p,op){
   const wallLevel=live?Math.max(0,WALL_TIERS.indexOf(cityWallTier(live))):appearance?.wallLevel||0;
   const breached=!!live&&live.hp<=0&&live.walls<=0,wall=wallLevel>0&&(live?live.walls>0:appearance?.wallIntegrity!==0);
   const power=u=>Math.max(UNITS[u.type].strength||0,UNITS[u.type].ranged||0)*u.hp/(UNITS[u.type].maxHp||100);
-  const strength=members.reduce((n,u)=>n+power(u),0),capture=members.some(u=>occupationUnit(u.type)&&!u.embarked&&(u.transport==null));
+  const strength=members.reduce((n,u)=>n+power(u),0),capture=members.some(u=>occupationUnit(u.type)&&!unitTransport(u,g.map.tiles[u.tile]));
   const defenders=g.units.filter(u=>u.owner===op.enemy&&u.hp>0&&visible.has(u.tile)&&unitDetected(g,u,p.id)&&!UNITS[u.type].civilian&&dist(g.map.tiles[u.tile],g.map.tiles[op.tile],g.map)<=4);
   const opposition=Math.max(20+wallLevel*12,defenders.reduce((n,u)=>n+power(u),0));
   const breaker=members.some(u=>siegeMatchesWall(u.type,{wallLevel},p));

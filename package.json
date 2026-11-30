@@ -7,6 +7,7 @@
   "description": "An offline desktop civilization game with sequential human turns, native C++ opponents, painted unit actions, religion and sixteen-nation worlds.",
   "scripts": {
     "start": "node server.mjs",
+    "build:epic-css": "node scripts/gen-epic-css.cjs",
     "build:players": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
     "check:universe-ui": "node scripts/universe-ui-check.mjs",

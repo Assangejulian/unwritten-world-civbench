@@ -51,7 +51,7 @@ export function civilizationTemplate(id){const template=CIVS[id%8],colors=['#bb6
 export function eraScore(player){return civilizationEra(player)*20+(player.techs?.length||0)*2+(player.civics?.length||0)+(player.heritageEraScore||0);}
 export const ERAS = ['远古时代', '古典时代', '中古时代', '文艺复兴', '工业时代', '现代', '原子能时代', '信息时代', '未来时代'];
 export const YIELD_KEYS = ['food', 'production', 'gold', 'science', 'culture', 'faith'];
-export const YIELD_LABELS = {food:'食物', production:'生产力', gold:'金币', science:'科技', culture:'文化', faith:'信仰'};
+export const YIELD_LABELS = {food:'食物', production:'生产力', gold:'金币', science:'科技', culture:'文化', faith:'信仰', tourism:'旅游'};
 export const CIVS = [
   {id:0,name:'苍穹学邦',short:'苍穹',leader:'星河议长',color:'#6fc1d0',symbol:'✦',trait:'大学之光',description:'科技产出 +20%，学院额外 +2 科技。',focus:'science',capital:'观星城',cityNames:['天文港','镜湖','白塔','弦月','北辰','星门'],file:'01_astra.cpp'},
   {id:1,name:'赤金军团',short:'赤金',leader:'奥勒将军',color:'#dd806e',symbol:'⚔',trait:'军团意志',description:'战斗力 +4，军事单位生产 +20%。',focus:'military',capital:'赤金城',cityNames:['铁壁','凯旋','烽火','雄关','战旗','鹰巢'],file:'02_legion.cpp'},
@@ -228,7 +228,7 @@ export const TECHS = {
   radio:{...tech('无线电',245,5,['electricity','scientifictheory'],'每座城市 +3 文化，解锁广播中心。',''),effects:{culture:3}},
   advflight:{...tech('高级航空',275,6,['flight','radio','refining'],'每座城市 +2 科技、+2 生产力，解锁喷气战斗机。',''),effects:{science:2,production:2}},
   combinedarms:{...tech('联合作战',290,6,['steel','refining'],'军事单位战斗力 +3，解锁混凝土军事化城墙。',''),combat:3},
-  advballistics:{...tech('高级弹道学',300,6,['ballistics','combinedarms'],'军事单位战斗力 +3，解锁混凝土军事化城墙。',''),combat:3},
+  advballistics:{...tech('高级弹道学',300,6,['ballistics','combinedarms'],'军事单位战斗力 +3，解锁火箭炮。',''),combat:3},
   nuclearfission:{...tech('核裂变',315,6,['atomic','scientifictheory'],'每座城市 +4 生产力，解锁核电站、原子弹与核弹发射井。',''),effects:{production:4}},
   telecommunications:{...tech('电信',330,7,['computers','satellites'],'每座城市 +4 科技。',''),effects:{science:4}},
   satellites:{...tech('卫星技术',340,6,['rocketry','computers'],'每座城市 +3 科技，解锁人造卫星与载人登月项目；实际发射卫星后无人机射程提升。',''),effects:{science:3}},
@@ -1528,7 +1528,7 @@ export function movementDuration(type,cost,moves=UNITS[type].moves){return Math.
 export function cityGrowth(g,city,yields){
   const capacity=(14+city.population*8)*gamePace(g).factor;
   const multiplier=city.population>=yields.housing?.35:city.population>=yields.housing-1?.7:1;
-  const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=yields.netFood*multiplier*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)),food=city.food||0;
+  const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=yields.netFood>0?yields.netFood*multiplier*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)):yields.netFood,food=city.food||0;
   return {capacity,multiplier,rate,turns:rate>0?Math.max(1,Math.ceil((capacity-food)/rate)):null,starvationTurns:rate<0&&city.population>1?Math.max(1,Math.ceil(food/-rate)):null};
 }
 export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}

@@ -1,5 +1,5 @@
 // Bounded event hooks. They never reset movement, actions, cooldowns or identities.
-import {UNITS,BUILDINGS,PRODUCTION,RESOURCES,dist,leaderFor,civilizationEra,nationalEffects} from './rules.mjs';
+import {UNITS,BUILDINGS,PRODUCTION,RESOURCES,dist,leaderFor,civilizationEra,nationalEffects,resourceRevealed} from './rules.mjs';
 import {baseItem,hasBuilding,uniqueEnabled,buildingOperational} from './unique-content.mjs';
 import {neighbors} from './world.mjs';
 const time=g=>g.realtime?.time??g.turn*20;
@@ -19,7 +19,7 @@ export function uniqueCityBonuses(g,p,c,adjacency){
   if(spec.flightTourism&&p.techs.includes('flight'))add('tourism',spec.flightTourism);
   if(spec.fortYields){const n=(c.worked||[]).filter(id=>g.map.tiles[id].fort?.owner===p.id&&g.map.tiles[id].fort.hp>0&&!g.map.tiles[id].pillaged).length;for(const [k,value]of Object.entries(spec.fortYields))add(k,n*value);}
   if(spec.gardenAdjacency){const d=c.districts.find(d=>d.item===Object.keys(BUILDINGS).find(k=>BUILDINGS[k]===spec));if(d&&neighbors(g.map,g.map.tiles[d.tile]).some(t=>['commercial','theater'].includes(baseItem(t.district?.item))&&t.owner===p.id&&!t.pillaged)){add('gold',spec.gardenAdjacency);add('culture',spec.gardenAdjacency);}}
-  if(spec.resourceGold)add('gold',Math.min(3,plots.filter(n=>n.improvement==='mine'||n.improvement&&RESOURCES[n.resource]?.category==='strategic').length)*spec.resourceGold);
+  if(spec.resourceGold)add('gold',Math.min(3,plots.filter(n=>n.improvement==='mine'||n.improvement&&RESOURCES[n.resource]?.category==='strategic'&&resourceRevealed(n.resource,p)).length)*spec.resourceGold);
   if(spec.diplomaticYields){const n=Math.min(3,p.met.filter(id=>p.relations[id]?.status==='alliance'||p.relations[id]?.openBorders).length);add('science',n*spec.diplomaticYields);add('culture',n*spec.diplomaticYields);}
   if(spec.districtYields){const n=c.districts.filter(d=>['campus','holy','industrial','commercial','theater'].includes(baseItem(d.item))&&!g.map.tiles[d.tile].pillaged).length;add('culture',n*spec.districtYields);add('production',n*spec.districtYields);}
   for(const [district,key,scale]of [['campus','culture',spec.campusCulture],['holy','science',spec.holyScience]])if(scale){const d=c.districts.find(d=>baseItem(d.item)===district&&!g.map.tiles[d.tile].pillaged);if(d)add(key,adjacency(g,p,g.map.tiles[d.tile],district)*scale);}

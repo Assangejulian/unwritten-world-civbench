@@ -14,8 +14,23 @@ export function initializeTerritories(g){
     if(city){t.territoryCity=city.id;t.owner=city.owner;if(t.fort)t.fort.owner=city.owner;}
   }
 }
+export function relocateCapital(g,playerId){
+  const p=g.players[playerId];if(!p)return;
+  const orig=p.originalCapital??(p.capital!==null&&g.cities.some(c=>c.id===p.capital&&c.isCapital&&c.originalOwner===p.id)?p.capital:null);
+  if(orig!==null&&g.cities.some(c=>c.id===orig&&c.owner===playerId)){p.capital=orig;return;}
+  if(p.capital!==null&&g.cities.some(c=>c.id===p.capital&&c.owner===playerId))return;
+  const next=g.cities.filter(c=>c.owner===playerId).sort((a,b)=>b.population-a.population||a.id-b.id)[0];
+  if(next)p.capital=next.id;
+}
 export function transferCityTerritory(g,city,newOwner){
   delete city.loyaltyStatus;
+  delete city.capturePending;
+  if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;delete city.activity;}
   for(const t of g.map.tiles)if(t.territoryCity===city.id||t.cityId===city.id||t.district?.city===city.id){t.owner=newOwner;t.territoryCity=city.id;if(t.fort)t.fort.owner=newOwner;}
   for(const w of Object.values(g.wonders))if(w.city===city.id)w.owner=newOwner;
+  for(const p of g.players)for(const r of Object.values(p.governors?.roster||{}))if(r.city===city.id){r.city=null;r.establishedAt=0;}
+  for(const u of g.units)if(u.airPatrolCity===city.id)delete u.airPatrolCity;
+  for(const w of g.heritage?.works||[])if(w.transfer&&(w.transfer.city===city.id||w.city===city.id))delete w.transfer;
+  for(const u of g.units)if(u.owner>=0&&u.owner!==newOwner&&g.players[u.owner]?.alive&&g.players[u.owner]?.relations?.[newOwner]?.status!=='war'&&g.map.tiles[u.tile]?.owner===newOwner)u.borderExitOwner=newOwner;
+  for(const p of g.players)relocateCapital(g,p.id);
 }

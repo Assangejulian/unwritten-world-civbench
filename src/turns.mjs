@@ -15,7 +15,7 @@ export class GameSimulation extends RealtimeSimulation {
     this.onNative=options.onNative||null;
     this.replayNative=options.replayNative||null;
     if(saved)for(const old of saved){const u=game.units.find(u=>u.id===old.id);if(u)Object.assign(u,old);}
-    if(game.settings.playMode==='turns'||game.players.some(p=>p.manual))this.enterTurns();
+    if(game.settings.playMode==='turns'||game.players.some(p=>p.alive&&p.manual))this.enterTurns();
   }
   get turnBased(){return this.game.settings.playMode==='turns';}
   get activePlayer(){return this.game.turnOrder?.order[this.game.turnOrder.index];}
@@ -33,6 +33,7 @@ export class GameSimulation extends RealtimeSimulation {
     }else{
       const t=g.turnOrder;
       if(t.version!==1||t.round!==g.turn||!Array.isArray(t.order)||!t.order.length||new Set(t.order).size!==t.order.length||t.order.some(id=>!Number.isInteger(id)||!g.players[id])||!Number.isInteger(t.index)||t.index<0||t.index>=t.order.length)throw Error('Invalid saved turn order.');
+      if(!g.players.some(x=>x.alive&&isDecisionSeat(x))){delete g.turnOrder;g.settings.playMode='realtime';this.phase=null;super.ready();this.onChange();return;}
       g.settings.playMode='turns';
     }
     this.phase='human';this.onChange();
@@ -84,7 +85,7 @@ export class GameSimulation extends RealtimeSimulation {
   }
   async endTurn(player,{force=false,system=false}={}){
     const actor=this.game.players[player];
-    const allowed=system?isDecisionSeat(actor)||isInactiveSeat(actor):isDecisionSeat(actor);
+    const allowed=system?true:isDecisionSeat(actor);
     if(!this.turnBased||this.phase==='ai'||player!==this.activePlayer||!allowed)throw Error('无法结束当前回合。');
     const pending=this.game.cities.filter(c=>c.owner===player&&c.capturePending);if(pending.length&&!force)throw Error('请先决定保留或摧毁新占领的城市。');if(force)for(const c of pending)applyAction(this.game,this.game.players[player],{type:'keepCity',city:c.id});
     const g=this.game;this.phase='ai';this.onChange();
@@ -120,9 +121,10 @@ export class GameSimulation extends RealtimeSimulation {
               if(!accepted)break;
               continue;
             }
-            const obs=await this.prepareObservation(g,p),extra=developmentAIOrders(obs),response=await this.execute(p,obs);
+            const obs=await this.prepareObservation(g,p),extra=developmentAIOrders(obs),committedFaith=extra.reduce((n,a)=>n+(a.hint?.faithCost||0),0),response=await this.execute(p,{...obs,player:{...obs.player,committedFaith}});
+            const combined=[...extra,...(response.orders||[])].slice(0,128);
             if(this.onNative){
-              const orders=JSON.parse(JSON.stringify([...(response.orders||[]),...extra].slice(0,128)));
+              const orders=JSON.parse(JSON.stringify(combined));
               const memory=response.memory===undefined?null:JSON.parse(JSON.stringify(response.memory));
               this.onNative({seat:p.id,orders,memory,error:null});
               p.driver.calls++;p.driver.lastMs=response.ms;p.driver.status='ready';p.driver.message=response.stderr;p.memory=memory;
@@ -132,7 +134,7 @@ export class GameSimulation extends RealtimeSimulation {
             }else{
               p.driver.calls++;p.driver.lastMs=response.ms;p.driver.status='ready';p.driver.message=response.stderr;p.memory=response.memory;
               let accepted=0;
-              for(const action of [...(response.orders||[]),...extra].slice(0,128))try{this.command(p,action);accepted++;}catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,reason:error.message,time:g.realtime.time});}
+              for(const action of combined)try{this.command(p,action);accepted++;}catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,reason:error.message,time:g.realtime.time});}
               if(!accepted)break;
             }
           }catch(error){
@@ -143,6 +145,9 @@ export class GameSimulation extends RealtimeSimulation {
       }
     }finally{this.phase='human';this.onChange();}
   }
+  leaveTurns(){const g=this.game;if(!this.turnBased||this.phase==='ai'||g.winner||g.players.some(p=>p.alive&&isDecisionSeat(p)))return false;delete g.turnOrder;g.settings.playMode='realtime';this.phase=null;super.ready();this.onChange();return true;}
+  get stalled(){const p=this.game.players[this.activePlayer];return this.turnBased&&this.phase!=='ai'&&!this.game.winner&&!(p?.alive&&isDecisionSeat(p));}
+  async resume(){if(this.stalled)await this.endTurn(this.activePlayer,{force:true,system:true});}
   state(view=-1){
     if(!this.turnBased)return super.state(view);
     return {...super.state(view),mode:'turns',running:false,turn:this.game.turn,activePlayer:this.activePlayer,phase:this.phase||'human',canEndTurn:view>=0&&view===this.activePlayer&&this.phase!=='ai'&&isDecisionSeat(this.game.players[view]),players:this.game.players.filter(p=>view<0||p.id===view).map(p=>({id:p.id,planning:this.phase==='ai'&&p.id===this.activePlayer,queued:0,active:0}))};

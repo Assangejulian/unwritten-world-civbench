@@ -1,19 +1,20 @@
-import {UNITS,dist} from './rules.mjs';
+import {UNITS,dist,unitTransport} from './rules.mjs';
+import {baseItem} from './unique-content.mjs';
 import {workSlots} from './heritage.mjs';
 const time=g=>g.realtime?.time??g.turn*20;
 const room=(g,p)=>g.cities.filter(c=>c.owner===p.id&&c.buildings.includes('museum')).flatMap(c=>workSlots(g,c)).find(s=>s.active&&s.type==='art'&&!g.heritage.works.some(w=>w.slot===s.id||w.transfer?.slot===s.id));
 export function siegeSupport(g,u,viewer=null){
  const s=UNITS[u.type];if(!s||s.civilian||s.ranged||s.class==='cavalry'||s.domain==='sea'||s.domain==='air'||['tank','modernarmor'].includes(u.type))return {};
- const near=g.units.filter(v=>v.owner===u.owner&&v.hp>0&&UNITS[v.type]?.support&&!v.embarked&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=1&&(viewer===null||v.owner===viewer||g.players[viewer]?.visible.includes(v.tile)));
+ const near=g.units.filter(v=>v.owner===u.owner&&v.hp>0&&UNITS[v.type]?.support&&!unitTransport(v,g.map.tiles[v.tile])&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=1&&(viewer===null||v.owner===viewer||g.players[viewer]?.visible.includes(v.tile)));
  return {ram:near.some(v=>UNITS[v.type].support==='ram'),tower:near.some(v=>UNITS[v.type].support==='tower')};
 }
 export function civilianMissionActions(g,p,u,{buildable}={}){
- if(!u||u.owner!==p.id||u.hp<=0||u.charges<=0||u.acted||u.moves<=0||u.activity||u.embarked||(u.supportUntil||0)>time(g))return [];
+ if(!u||u.owner!==p.id||u.hp<=0||u.charges<=0||u.acted||u.moves<=0||u.activity||unitTransport(u,g.map.tiles[u.tile])||(u.supportUntil||0)>time(g))return [];
  const t=g.map.tiles[u.tile],actions=[];
  if(u.type==='archaeologist'&&t.ruin&&(t.owner===null||t.owner===p.id)&&room(g,p))actions.push({type:'excavate',unit:u.id,hint:{utility:180}});
  if(u.type==='naturalist'){const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id);if(c&&buildable?.(g,p,c,'nationalpark',t.id))actions.push({type:'establishPark',unit:u.id,city:c.id,hint:{utility:160}});}
- if(u.type==='rockband'){const c=g.cities.find(c=>c.id===(t.cityId??t.district?.city));if(c&&c.owner!==p.id&&p.knownCities?.[c.id]&&p.visible.includes(t.id)&&p.relations[c.owner]?.status!=='war'&&(t.cityId!==null||['theater','entertainment'].includes(t.district?.item)||t.district?.kind==='wonder'))actions.push({type:'concert',unit:u.id,hint:{utility:180,targetPlayer:c.owner,tourism:400}});}
- if(u.type==='guru')for(const v of g.units)if(v.owner===p.id&&v.id!==u.id&&UNITS[v.type]?.religious&&v.religionOwner===u.religionOwner&&v.hp>0&&v.hp<100&&!v.activity&&!v.embarked&&(v.medicalUntil||0)<=time(g)&&dist(g.map.tiles[v.tile],t,g.map)<=1)actions.push({type:'religiousHeal',unit:u.id,targetUnit:v.id,hint:{utility:160,healing:Math.min(40,100-v.hp)}});
+ if(u.type==='rockband'){const c=g.cities.find(c=>c.id===(t.cityId??t.district?.city));if(c&&c.owner!==p.id&&p.knownCities?.[c.id]&&p.visible.includes(t.id)&&p.relations[c.owner]?.status!=='war'&&(t.cityId!==null||['theater','entertainment'].includes(baseItem(t.district?.item))||t.district?.kind==='wonder'))actions.push({type:'concert',unit:u.id,hint:{utility:180,targetPlayer:c.owner,tourism:400}});}
+ if(u.type==='guru')for(const v of g.units)if(v.owner===p.id&&v.id!==u.id&&UNITS[v.type]?.religious&&v.religionOwner===u.religionOwner&&v.hp>0&&v.hp<100&&!v.activity&&!unitTransport(v,g.map.tiles[v.tile])&&(v.medicalUntil||0)<=time(g)&&dist(g.map.tiles[v.tile],t,g.map)<=1)actions.push({type:'religiousHeal',unit:u.id,targetUnit:v.id,hint:{utility:160,healing:Math.min(40,100-v.hp)}});
  return actions;
 }
 export function civilianMissionGoals(g,p,u,{buildable}={}){

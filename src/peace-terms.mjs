@@ -58,7 +58,7 @@ export function lendableSupply(g,payer,resource,excluded=new Set()){
  const owned=g.map.tiles.filter(t=>t.owner===payer&&!excluded.has(t.id)&&t.resource===resource&&!t.pillaged&&t.improvement===r.improvement).reduce((n,t)=>n+depositSupply(g,t),0);
  const committed=(g.diplomacy?.pacts||[]).filter(v=>active(g,v)&&v.from===payer&&v.resource===resource).reduce((n,v)=>n+v.resourceAmount,0);const courtCommitted=(g.court?.deals||[]).filter(v=>v.status==='active'&&time(g)<v.endsAt&&v.from===payer&&g.players[v.to]?.alive&&g.players[payer].relations[v.to]?.status!=='war').reduce((n,v)=>n+v.resources.filter(r=>r.key===resource).reduce((v,r)=>v+r.amount,0),0);return Math.max(0,owned-committed-courtCommitted);
 }
-export function routeGold(g,p,route){const other=g.cities.find(c=>c.id===route.to);if(!other)return 0;return heritageRouteGold(g,p,route,(other.owner===p.id?0:5)+((p.leaderRulesVersion===2?traditionIndex(p)===3:p.id===3)?3:0)+(p.policies.includes('caravans')?3:0)+(p.techs.includes('steam')?2:0)+(p.techs.includes('globalization')?4:0));}
+export function routeGold(g,p,route){const other=g.cities.find(c=>c.id===route.to);if(!other)return 0;return heritageRouteGold(g,p,route,(other.owner===p.id?0:5)+((p.leaderRulesVersion===2?traditionIndex(p)===3:p.id===3)?3:0)+(p.policies.includes('caravans')?3:0)+(p.techs.includes('steam')?2:0)+(p.civics.includes('globalization')?4:0));}
 export function tradeIncome(g,p){return g.routes.filter(r=>r.owner===p.id&&g.cities.some(c=>c.id===r.from&&c.owner===p.id)).reduce((n,r)=>n+routeGold(g,p,r),0);}
 export function treatyGoldDelta(g,id,{includeIncoming=true}={}){let delta=0;for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&(pact.from===id||includeIncoming&&pact.to===id)){const value=Math.round(tradeIncome(g,g.players[pact.from])*pact.tradeShare/10)/10;delta+=pact.to===id?value:-value;}return delta;}
 
@@ -72,7 +72,7 @@ export function validateTerms(g,offer,{accept=false}={}){
  const terms=normalizeTerms(offer.terms),{payer,recipient}=termParties({...offer,terms});
  if(offer.kind==='jointWar'&&terms.mode!=='concession')throw Error('求援只能提供本国补偿，不能索取赔付或要求投降。');
  if(!g.players[payer]?.alive||!g.players[recipient]?.alive)throw Error('条约中的国家已不存在。');
- if(terms.cities.some(id=>{const c=g.cities.find(c=>c.id===id);return !c||c.owner!==payer||c.isCapital||g.players.some(p=>p.capital===id)||!accept&&payer!==offer.from&&!g.players[offer.from].knownCities?.[id];}))throw Error('割让城池必须为已知的非首都城市，且仍属于赔付方。');
+ if(terms.cities.some(id=>{const c=g.cities.find(c=>c.id===id);return !c||c.owner!==payer||c.isCapital||g.players.some(p=>p.capital===id||p.originalCapital===id)||!accept&&payer!==offer.from&&!g.players[offer.from].knownCities?.[id];}))throw Error('割让城池必须为已知的非首都城市，且仍属于赔付方。');
  if(g.cities.filter(c=>c.owner===payer).length<=terms.cities.length)throw Error('条约须保留赔付方至少一座城市。');
  if(accept||payer===offer.from){
   const senderFee=accept?0:10;if(g.players[payer].gold<terms.gold+senderFee)throw Error('赔付方当前金币不足。');
@@ -90,14 +90,14 @@ function militaryContext(g,p,other){
 export function recommendedTerms(g,p,to){
  const ctx=militaryContext(g,p,g.players[to]);
  if(ctx.ratio<.8||p.warWeariness>=18)return normalizeTerms({mode:'concession',gold:Math.min(80,Math.max(0,Math.floor((p.gold-10)*.12))),tradeShare:10,message:'愿以赔付结束战争，让双方恢复发展。'});
- if(ctx.ratio>1.6&&!ctx.uncertain){const cities=Object.values(p.knownCities||{}).filter(c=>c.owner===to&&!g.players.some(o=>o.capital===c.id));return normalizeTerms({mode:'demand',gold:80,tradeShare:10,cities:ctx.ratio>2.8&&cities.length?[cities[0].id]:[],message:'停止抵抗并接受条款，双方军队将停止交战。'});}
+ if(ctx.ratio>1.6&&!ctx.uncertain){const cities=Object.values(p.knownCities||{}).filter(c=>c.owner===to&&!c.isCapital&&!g.players.some(o=>o.capital===c.id||o.originalCapital===c.id));return normalizeTerms({mode:'demand',gold:80,tradeShare:10,cities:ctx.ratio>2.8&&cities.length?[cities[0].id]:[],message:'停止抵抗并接受条款，双方军队将停止交战。'});}
  return normalizeTerms({message:'提议停止交战，保留双方目前控制的城池。'});
 }
 export function recommendedAidTerms(g,p){
  const reserve=Math.max(40,committedMilitaryUpkeep(g,p)*6+(p.militaryArrears||0)),available=Math.max(0,p.gold-reserve-10);
- const availableResources={};for(const t of g.map.tiles){const spec=RESOURCES[t.resource];if(t.owner===p.id&&spec&&!t.pillaged&&t.improvement===spec.improvement&&(!spec.tech||p.techs.includes(spec.tech)||p.civics.includes(spec.tech)))availableResources[t.resource]=(availableResources[t.resource]||0)+1;}
- for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&pact.from===p.id&&pact.resource)availableResources[pact.resource]=(availableResources[pact.resource]||0)-pact.resourceAmount;
- const resources=Object.entries(availableResources).map(([key,spare])=>({key,spec:RESOURCES[key],spare})).filter(r=>r.spare>=2).sort((a,b)=>(a.spec.category==='luxury'?3:a.spec.category==='bonus'?2:1)-(b.spec.category==='luxury'?3:b.spec.category==='bonus'?2:1)).reverse();
+
+
+ const resources=Object.entries(RESOURCES).map(([key,spec])=>({key,spec,spare:lendableSupply(g,p.id,key)})).filter(r=>r.spare>=2).sort((a,b)=>(a.spec.category==='luxury'?3:a.spec.category==='bonus'?2:1)-(b.spec.category==='luxury'?3:b.spec.category==='bonus'?2:1)).reverse();
  const resource=resources[0]?.key||null;
  return normalizeTerms({mode:'concession',gold:Math.min(400,Math.floor(Math.min(available,p.gold*.2))),resource,resourceAmount:resource?1:0,tradeShare:0,durationTurns:20,message:'愿提供补偿，请共同对敌作战。'});
 }
@@ -131,4 +131,4 @@ export function fulfillTerms(g,offer){
  offer.terms=t;offer.cityNames=t.cities.map(id=>({id,name:g.cities.find(c=>c.id===id).name}));
 }
 export function expirePacts(g){for(const p of g.diplomacy?.pacts||[])if(p.status==='active'&&!active(g,p)){p.status='ended';if(p.kind==='jointWar')for(const u of g.units)if(u.owner===p.from&&g.map.tiles[u.tile].owner===p.to||u.owner===p.to&&g.map.tiles[u.tile].owner===p.from){const other=g.map.tiles[u.tile].owner,r=g.players[u.owner].relations[other];if(r.status==='peace'&&!r.openBorders)u.borderExitOwner=other;}}}
-export function negotiationOptions(g,p,supplies=effectiveSupplies(g)){return {player:p.id,budgets:g.players.filter(o=>o.id!==p.id&&p.met.includes(o.id)&&p.relations[o.id]?.status==='war').map(o=>({other:o.id,...envoyBudget(g,p.id,o.id),recommended:recommendedTerms(g,p,o.id)})),cities:g.cities.filter(c=>c.owner===p.id&&!c.isCapital&&!g.players.some(p=>p.capital===c.id)).map(c=>({id:c.id,name:c.name,owner:c.owner})),knownCities:Object.values(p.knownCities||{}).filter(c=>!g.players.some(p=>p.capital===c.id)),resources:supplies[p.id]};}
+export function negotiationOptions(g,p,supplies=effectiveSupplies(g)){return {player:p.id,budgets:g.players.filter(o=>o.id!==p.id&&p.met.includes(o.id)&&p.relations[o.id]?.status==='war').map(o=>({other:o.id,...envoyBudget(g,p.id,o.id),recommended:recommendedTerms(g,p,o.id)})),cities:g.cities.filter(c=>c.owner===p.id&&!c.isCapital&&!g.players.some(p=>p.capital===c.id||p.originalCapital===c.id)).map(c=>({id:c.id,name:c.name,owner:c.owner})),knownCities:Object.values(p.knownCities||{}).filter(c=>!c.isCapital&&!g.players.some(p=>p.capital===c.id||p.originalCapital===c.id)),resources:supplies[p.id]};}

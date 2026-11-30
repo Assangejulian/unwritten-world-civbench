@@ -70,7 +70,7 @@ function linkedFixture(){
 }
 await check('A rejected operative move cannot report its linked member as successfully merged',async()=>{
  const {g,p,lead,other,target}=linkedFixture(),sim=new R.RealtimeSimulation(g);
- g.realtime.queues[p.id]=Array.from({length:128},(_,i)=>({id:900000+i,action:{type:'fortify',unit:800000+i},manual:true,priority:0,queuedAt:g.realtime.time}));
+ g.realtime.queues[p.id]=Array.from({length:128},(_,i)=>({id:900000+i,action:{type:'reserved:'+i},manual:true,priority:0,queuedAt:g.realtime.time}));
  const out=executeBatch(sim,g,p,{kind:'move',units:[other.id,lead.id],tile:target});sim.dispose();
  assert.equal(out.results.find(r=>r.unit===lead.id).status,'rejected');
  assert.equal(out.results.find(r=>r.unit===other.id).status,'rejected');

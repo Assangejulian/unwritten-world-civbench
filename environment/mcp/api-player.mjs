@@ -110,12 +110,13 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
   const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => typeof value === 'string' && !/^CIV_MODEL_|^CIV_MATCH_/.test(key)));
   Object.assign(env, {CIV_MATCH_URL: boot.url, CIV_MATCH_TOKEN: boot.token});
   const makeTransport = () => new StdioClientTransport({command: process.execPath, args: [fileURLToPath(new URL('./server.mjs', import.meta.url))], env, stderr: 'pipe'});
-  let heartbeat, requests = 0, inputTokens = 0, outputTokens = 0, usageReported = false, note = '', eventCursor = 0, store = null, activeSeat = null;
+  const connectFresh = async () => {const transport = makeTransport(); transport.stderr?.on('data', () => {}); try {await client.connect(transport);} catch (error) {await transport.close().catch(() => {}); throw error;}};
+  let heartbeat, requests = 0, inputTokens = 0, outputTokens = 0, usageReported = false, note = '', eventCursor = 0, store = null, activeSeat = null, failedCalls = 0, stallPauses = 0;
   const memory = boot.memory && typeof boot.memory === 'object' ? boot.memory : {plans: [], actions: []};
   const stop = () => {abort.abort(); void client.close().catch(() => {});};
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
   try {
-    await client.connect(makeTransport());
+    await connectFresh();
     const {tools} = await client.listTools();
     const names = new Set(tools.map(tool => tool.name));
     const call = async (name, args = {}) => {
@@ -124,9 +125,9 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
       let failures = 0, reconnect = false;
       while (!abort.signal.aborted) {
         try {
-          if (reconnect) {await client.close().catch(() => {}); client = makeClient(); await client.connect(makeTransport()); reconnect = false;}
+          if (reconnect) {await client.close().catch(() => {}); client = makeClient(); await connectFresh(); reconnect = false;}
           const result = await client.callTool({name, arguments: args}, undefined, {timeout: 180000}), value = unpack(result);
-          if (!result.isError || !['unreachable','invalid_json','internal'].includes(value.code)) {if(failures)emit({type:'recovered'});return {result,value};}
+          if (!result.isError || !['unreachable','invalid_json'].includes(value.code)) {if(failures)emit({type:'recovered'});return {result,value};}
           if (!retrySafe) return uncertain();
         } catch {if (abort.signal.aborted) break; if (!retrySafe) return uncertain(); reconnect = true;}
         const retrySeconds = Math.min(30, 2 ** Math.min(failures++, 5));
@@ -206,13 +207,15 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
           if (!reply) {
             // An omitted retry key receives a stable key for this one call; model-supplied keys stay exact.
             if (['game_act', 'game_end_turn'].includes(tool.name) && !args.request_id) args.request_id = randomUUID();
-            if (tool.name === 'game_batch') for (const command of args.commands || []) if (!command.request_id) command.request_id = randomUUID();
+            if (tool.name === 'game_batch' && Array.isArray(args.commands)) for (const command of args.commands) if (command && typeof command === 'object' && !command.request_id) command.request_id = randomUUID();
             const {result, value} = await call(tool.name, args);
             reply = {isError: !!result.isError, result: forModel(tool.name, value)};
             if (tool.name === 'game_end_turn' && toolSucceeded(reply)) ended = true;
-            if (['managed_complete', 'managed_paused', 'out_of_turn', 'eliminated'].includes(value?.code) || value?.results?.some(result => result.code === 'eliminated')) ended = true;
+            if (['managed_complete', 'managed_paused', 'out_of_turn', 'eliminated'].includes(value?.code) || value?.results?.some(result => ['managed_complete', 'managed_paused', 'out_of_turn', 'eliminated'].includes(result?.code))) ended = true;
           }
           conversation.result(tool, reply);
+          if (!toolSucceeded(reply)) failedCalls++;
+          else if (['game_act', 'game_batch', 'game_end_turn'].includes(tool.name)) {failedCalls = 0; stallPauses = 0;}
           if (['game_act', 'game_batch', 'game_end_turn'].includes(tool.name)) {
             const action = args?.action || args?.commands;
             memory.actions = [...(memory.actions || []), {turn:session.turn, tool:tool.name, action:JSON.stringify(action ?? {}).slice(0, 180), ok:toolSucceeded(reply), code:reply.result?.code}].slice(-6);
@@ -220,6 +223,14 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
           emit({type:'checkpoint', memory});
           remember('tool', JSON.stringify({arguments: args, result: reply.result}), session.turn, {name: names.has(tool.name) ? tool.name : 'unknown_tool', ok: toolSucceeded(reply), fidelity: 'tool_result'});
           if (store) store.appendMessage({seat: activeSeat, turn: session.turn, role: 'tool', kind: tool.name, text: reply.result?.status || reply.result?.error || tool.name, body: {arguments: args, result: reply.result}});
+        }
+        // A model that keeps repeating rejected calls must not spend requests without limit.
+        if (failedCalls >= 8 && !ended && !abort.signal.aborted) {
+          const retrySeconds = Math.min(300, 30 * 2 ** Math.min(stallPauses++, 4));
+          emit({type: 'recovering', code: 'api_no_progress', error: '模型连续多次工具调用未被接受，暂停后继续；可在 API 设置中更换模型。', retrySeconds, turn: session.turn});
+          await delay(retrySeconds * 1000, undefined, {signal: abort.signal}).catch(() => {});
+          failedCalls = 0; conversation.compact(true);
+          conversation.remind('连续多次调用未被接受。先用 game_observe 读取最新的 observation_ref，再行动或调用 game_end_turn。');
         }
       }
       if (ended && store) store.compress(activeSeat);

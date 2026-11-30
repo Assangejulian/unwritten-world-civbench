@@ -1,6 +1,6 @@
 import {unitDetected} from './movement-rules.mjs';
 import {heritageRangeBonus} from './heritage.mjs';
-import {UNITS,dist,isWater} from './rules.mjs';
+import {UNITS,dist,isWater,unitTransport} from './rules.mjs';
 
 export const FLEET_RULES={radius:3,strength:20,range:2};
 const caches=new WeakMap();
@@ -37,11 +37,10 @@ export function groupFor(g,u,viewer=null){
 }
 export function fleetStrength(g,u,viewer=null){return groupFor(g,u,viewer)?FLEET_RULES.strength:0;}
 export function baseRange(g,u){if(UNITS[u.type]?.rangedTech&&!g.players[u.owner]?.techs.includes(UNITS[u.type].rangedTech))return 1;return u.type==='drone'&&(g.players[u.owner]?.spaceLaunchDone||g.players[u.owner]?.spaceStage>0)?24:UNITS[u.type]?.range||1;}
-export function fleetRange(g,u,viewer=null){const s=UNITS[u.type],spotter=s?.siege&&!['sea','air'].includes(s.domain)&&g.units.some(v=>v.owner===u.owner&&v.hp>0&&UNITS[v.type]?.support==='spotter'&&!v.embarked&&dist(g.map.tiles[u.tile],g.map.tiles[v.tile],g.map)<=1&&(viewer===null||v.owner===viewer||g.players[viewer]?.visible.includes(v.tile)));return baseRange(g,u)+Math.max(heritageRangeBonus(g,u,viewer),spotter?1:0)+(groupFor(g,u,viewer)?FLEET_RULES.range:0);}
+export function fleetRange(g,u,viewer=null){const s=UNITS[u.type],spotter=s?.siege&&!['sea','air'].includes(s.domain)&&g.units.some(v=>v.owner===u.owner&&v.hp>0&&UNITS[v.type]?.support==='spotter'&&!unitTransport(v,g.map.tiles[v.tile])&&dist(g.map.tiles[u.tile],g.map.tiles[v.tile],g.map)<=1&&(viewer===null||v.owner===viewer||g.players[viewer]?.visible.includes(v.tile)));return baseRange(g,u)+Math.max(heritageRangeBonus(g,u,viewer),spotter?1:0)+(groupFor(g,u,viewer)?FLEET_RULES.range:0);}
 export function fleetReach(g,u,target,viewer=null){
- const origin=g.map.tiles[u.tile],distance=dist(origin,target,g.map),base=baseRange(g,u)+heritageRangeBonus(g,u,viewer);if(distance<=base)return true;
- const group=groupFor(g,u,viewer),range=base+(group?FLEET_RULES.range:0);
- if(distance<=range)return true;if(!group)return false;
+ const origin=g.map.tiles[u.tile],distance=dist(origin,target,g.map),range=fleetRange(g,u,viewer);if(distance<=range)return true;
+ const group=groupFor(g,u,viewer);if(!group)return false;
  // Connected overlapping firing disks share their union, never chain through another group.
  const candidates=g.units.filter(v=>group.members.includes(v.id)),connected=new Set([u.id]);let changed=true;
  while(changed){changed=false;for(const v of candidates)if(!connected.has(v.id)&&candidates.some(w=>connected.has(w.id)&&dist(g.map.tiles[v.tile],g.map.tiles[w.tile],g.map)<=fleetRange(g,v,viewer)+fleetRange(g,w,viewer))){connected.add(v.id);changed=true;}}

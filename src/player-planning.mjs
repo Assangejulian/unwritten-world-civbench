@@ -10,7 +10,7 @@ function planningWorld(g,p){
  return {...g,map:indexMap({...g.map,tiles}),cities,units:g.units.filter(u=>u.owner===p.id||visible.has(u.tile)&&unitDetected(g,u,p.id)),known};
 }
 export function settlementLens(g,p){
- const world=planningWorld(g,p);return world.map.tiles.filter(t=>world.known.has(t.id)&&t.terrain).map(t=>{const legal=E.settlementValue(world,p,t,world.known,true)>-100;return {tile:t.id,legal,score:legal?E.settlementValue(world,p,t,world.known,true):null,reason:legal?'':isWater(t)?'水面不可建城':t.terrain==='mountain'?'山脉不可建城':t.cityState||t.cityStateTerritory?'城邦领地':t.owner!==null&&t.owner!==p.id?'他国领地':t.fort||t.district?'已有设施':'距离已知城市不足四格'};});
+ const world=planningWorld(g,p);return world.map.tiles.filter(t=>world.known.has(t.id)&&t.terrain).map(t=>{const legal=E.settlementValue(world,p,t,world.known,true)>-100;return {tile:t.id,legal,score:legal?E.settlementValue(world,p,t,world.known,true):null,reason:legal?'':isWater(t)?'水面不可建城':t.terrain==='mountain'?'山脉不可建城':t.naturalWonder?'自然奇观不可建城':t.cityState||t.cityStateTerritory?'城邦领地':t.owner!==null&&t.owner!==p.id?'他国领地':t.fort||t.district?'已有设施':'距离已知城市不足四格'};});
 }
 class Queue{
  constructor(){this.nodes=[];}
@@ -38,8 +38,9 @@ export function unitRoute(g,p,u,destination){
 // Each leg is admitted again using the real engine, including new blockers and fog discoveries.
 export function advanceMoveOrder(g,p,u,command){
  if(!u.moveOrder||u.acted||u.moves<=0)return false;
- if(g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2)){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);return false;}
+ const enemyNear=()=>g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
+ if(enemyNear()){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);return false;}
  const route=unitRoute(g,p,u,u.moveOrder.destination);if(!route){delete u.moveOrder;E.event(g,'military','路线已受阻，请重新下达行军命令。',p.id,u.tile);return false;}
- let moved=false;for(let i=1;i<route.path.length;i++){if(u.acted||u.moves<=0||route.arrivals[i]>1)break;const tile=route.path[i];if(!E.reachable(g,p,u).some(v=>v.tile===tile)){delete u.moveOrder;E.event(g,'military','前方出现新的阻碍，自动行军已停止。',p.id,u.tile);break;}command({type:'move',unit:u.id,tile,continueRoute:true});moved=true;if(u.tile===route.destination){delete u.moveOrder;break;}}
+ let moved=false;for(let i=1;i<route.path.length;i++){if(u.acted||u.moves<=0||route.arrivals[i]>1)break;if(i>1&&enemyNear()){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);break;}const tile=route.path[i];if(!E.reachable(g,p,u).some(v=>v.tile===tile)){delete u.moveOrder;E.event(g,'military','前方出现新的阻碍，自动行军已停止。',p.id,u.tile);break;}command({type:'move',unit:u.id,tile,continueRoute:true});moved=true;if(u.tile===route.destination){delete u.moveOrder;break;}}
  return moved;
 }

@@ -3,6 +3,7 @@
 // revalidation at start/impact). There is no army entity and no merged capacity slot.
 import {UNITS,dist} from './rules.mjs';
 import {reachable,linkedPartner} from './engine.mjs';
+import {unitDetected} from './movement-rules.mjs';
 
 export const BATCH_LIMIT=64,BATCH_KINDS=['move','fortify','cancel'];
 const entityKey=a=>a.unit!==undefined?'u'+a.unit:a.city!==undefined?'c'+a.city:a.type;
@@ -26,7 +27,7 @@ export class BatchError extends Error{constructor(status,message){super(message)
 export function perspectiveWorld(g,p){
   const visible=new Set(p.visible||[]),tiles=g.map.tiles.map(t=>visible.has(t.id)?t:{...t,terrain:'mountain'}),index={};
   for(const [key,t]of Object.entries(g.map.index||{}))index[key]=tiles[t.id];
-  const units=g.units.filter(u=>u.owner===p.id||visible.has(u.tile)).map(u=>u.owner===p.id?u:{...u,activity:undefined});
+  const units=g.units.filter(u=>u.owner===p.id||visible.has(u.tile)&&unitDetected(g,u,p.id)).map(u=>u.owner===p.id?u:{...u,activity:undefined});
   return {world:{...g,map:{...g.map,tiles,index},units},visible};
 }
 

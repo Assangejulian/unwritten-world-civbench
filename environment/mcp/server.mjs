@@ -94,7 +94,7 @@ async function call(method, route, body) {
       body = {...body, observation_token: reference.token};
     }
     // Resolve once per call; an in-flight request can never switch to another world.
-    const payload = bindingFile && method === 'POST' && ['/v1/act', '/v1/batch', '/v1/end-turn'].includes(route)
+    const payload = bindingFile && method === 'POST' && ['/v1/act', '/v1/batch', '/v1/end-turn', '/v1/strategy'].includes(route)
       ? {match_id: destination.match_id, world_epoch: destination.world_epoch, ...body} : body;
     let response, text;
     // Only the read-only event poll can retry, against the same captured binding.
@@ -109,7 +109,7 @@ async function call(method, route, body) {
             ...(method === 'POST' ? {'Content-Type': 'application/json'} : {})
           },
           body: method === 'POST' ? JSON.stringify(polling && attempt ? {...payload, wait_ms: 0} : payload ?? {}) : undefined,
-          ...(polling ? {signal: AbortSignal.timeout(attempt ? 5000 : 35000)} : {})
+          signal: AbortSignal.timeout(polling ? (attempt ? 5000 : 35000) : route === '/v1/end-turn' ? 120000 : 30000)
         });
         text = await response.text();
         break;
@@ -144,7 +144,8 @@ server.registerTool('game_session', {
 }, async args => {
   if (args.model !== undefined && clientInfo) {
     const reported = await call('POST', '/v1/client', {id: clientId, ...clientInfo, model: args.model});
-    if (reported.isError) return reported;
+    if (reported.isError) {let err; try {err = JSON.parse(reported.content?.[0]?.text || '{}');} catch {} if (err?.code !== 'forbidden') return reported;}
+    else selectedModel = args.model;
     selectedModel = args.model;
   }
   return call('GET', '/v1/session');
@@ -303,6 +304,6 @@ server.server.oninitialized = () => {
   void report();
   clientTimer = setInterval(report, 15000); clientTimer.unref();
 };
-server.server.onclose = () => {clearInterval(clientTimer);};
+server.server.onclose = () => {clearInterval(clientTimer); if (clientInfo) void call('POST', '/v1/client', {id: clientId, ...clientInfo, connected: false}).catch(() => {});};
 await server.connect(transport);
 console.error('hex-civilizations MCP adapter ready');

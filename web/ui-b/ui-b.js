@@ -7,7 +7,7 @@ import * as V4 from '/ui-b/ui-b-v4.js';
 const itemName=k=>{for(const T of [UNITS,BUILDINGS,WONDERS,PROJECTS]){const v=T&&T[k];if(v)return v.name||k;}return k;};
 let on=false,state=null,raf=0,observers=[],history=new Map(),built=false;
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 const num=n=>{if(n===undefined||n===null||Number.isNaN(+n))return '—';const a=Math.abs(+n);return a>=1e6?(+n/1e6).toFixed(1)+'M':a>=1e4?(+n/1e3).toFixed(1)+'k':(Math.round(+n*10)/10).toLocaleString('zh-CN');};
 const icon=k=>`<svg class="b-ic"><use href="#i-${k}"/></svg>`;
@@ -24,7 +24,7 @@ function build(){
   hud.innerHTML=`<button class="b-mark" data-b4-mainmenu title="主菜单"><svg class="b4i b-burger" aria-hidden="true"><use href="#b4-menu"/></svg><img src="/assets/branding/favicon.png" width="26" height="26" alt=""><span>诸文明</span></button>
 <div class="b-clock"><small id="b-era"></small><strong id="b-turn"></strong><small id="b-year"></small></div>
 <i class="b-orn" aria-hidden="true">❖</i><div class="b-yields" id="b-yields"></div><i class="b-orn" aria-hidden="true">❖</i><div class="b-victory" id="b-victory"></div>
-<nav class="b-nav"><button data-b4-roster title="列国" aria-label="列国"><svg class="b-ic"><use href="#i-diplomacy"/></svg><span>列国</span></button>${[['leaders','crown','领袖与国家战略'],['tech','science','科技树'],['civic','culture','市政树 · 政体'],['governors','crown','行省总督'],['worldsystems','world','城邦 · 密使 · 游观'],['greatpeople','quill','伟人名录'],['wonders','monument','世界奇观'],['diplomacy','diplomacy','外交 · 世界议会']].map(([m,i,t])=>m==='tech'||m==='civic'||m==='greatpeople'?`<button data-b4-codex="${m==='greatpeople'?'gp':m}" title="${t}">${icon(i)}<span>${t}</span></button>`:`<button data-b-click='button[data-modal="${m}"]' title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}<div class="b-menu" id="b-menu"><button class="b-menu-btn" data-b-menu title="更多">${'<i></i>'.repeat(3)}<span>更多</span></button><div class="b-menu-pop" role="menu">${[['button[data-modal="religion"]','faith','信仰议会'],['button[data-modal="congress"]','world','世界大会'],['button[data-modal="climate"]','world','气候与灾害'],['button[data-modal="drivers"]','code','C++ 驱动'],['button[data-modal="saves"]','save','存档'],['button[data-modal="audio"]','audio','音乐与声音'],['#toggle-panels','eye','隐藏面板 · Tab'],['#fullscreen','','全屏 · F11'],['button[data-modal="help"]','help','说明']].map(([sel,i,t])=>`<button data-b-click='${sel}' role="menuitem">${i?icon(i):'<b class="b-glyph">⛶</b>'}<span>${t}</span></button>`).join('')}</div></div></nav>`;
+<nav class="b-nav"><button data-b4-roster title="列国" aria-label="列国"><svg class="b-ic"><use href="#i-banners"/></svg><span>列国</span></button>${[['leaders','crown','领袖与国家战略'],['tech','science','科技树'],['civic','lyre','市政树 · 政体'],['governors','seal','行省总督'],['worldsystems','citystate','城邦 · 密使 · 游观'],['greatpeople','quill','伟人名录'],['wonders','pyramid','世界奇观'],['diplomacy','diplomacy','外交 · 世界议会']].map(([m,i,t])=>m==='tech'||m==='civic'||m==='greatpeople'?`<button data-b4-codex="${m==='greatpeople'?'gp':m}" title="${t}">${icon(i)}<span>${t}</span></button>`:`<button data-b-click='button[data-modal="${m}"]' title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}<div class="b-menu" id="b-menu"><button class="b-menu-btn" data-b-menu title="更多">${'<i></i>'.repeat(3)}<span>更多</span></button><div class="b-menu-pop" role="menu">${[['button[data-modal="religion"]','faith','信仰议会'],['button[data-modal="congress"]','scales','世界大会'],['button[data-modal="climate"]','climate','气候与灾害'],['button[data-modal="drivers"]','code','C++ 驱动'],['button[data-modal="saves"]','save','存档'],['button[data-modal="audio"]','audio','音乐与声音'],['#toggle-panels','eye','隐藏面板 · Tab'],['#fullscreen','','全屏 · F11'],['button[data-modal="help"]','help','说明']].map(([sel,i,t])=>`<button data-b-click='${sel}' role="menuitem">${i?icon(i):'<b class="b-glyph">⛶</b>'}<span>${t}</span></button>`).join('')}</div></div></nav>`;
   const roster=document.createElement('aside');roster.id='b-roster';roster.className='b-layer';
   roster.innerHTML=`<button class="b-rtoggle" data-b-roster title="收起 / 展开列国" aria-label="收起 / 展开列国"><i></i></button><header><h2>列国</h2><small id="b-alive"></small></header><div class="b-cols"><span>#</span><span>文明</span><span>分数</span><span title="对你的态度">态度</span></div><ol id="b-rows"></ol><footer id="b-roster-foot"></footer>`;
   app.append(hud,roster);
@@ -61,6 +61,8 @@ function roster(){
 }
 
 /* ---------- dossier (unit / city): 2-4 key numbers, rest behind "⋯" ---------- */
+const CITY_YIELDS=[['food','食物'],['production','生产力'],['gold','金币'],['science','科技'],['culture','文化'],['faith','信仰']];
+function crow(k,label,pct,value,cls='',title=''){return `<div class="b-crow k-${k} ${cls}" title="${esc(title)}">${icon(k)}<span>${label}</span><b>${value}</b><i><em style="width:${clamp(pct).toFixed(1)}%"></em></i></div>`;}
 function bar(label,v,max,cls=''){const pct=clamp(max?v/max*100:0);return `<div class="b-meter ${cls}" title="${label} ${num(v)} / ${num(max)}"><span>${label}</span><i><em style="width:${pct.toFixed(1)}%"></em></i><b>${num(v)}</b></div>`;}
 let lastSel='';
 let dbox=null;
@@ -78,17 +80,20 @@ function morph(a,b){ // patch a's children to match b's in place: text/attrs onl
 }
 function reattach(){const ins=$('inspector');if(on&&dbox&&ins&&ins.classList.contains('b-has-dossier')&&dbox.parentNode!==ins)ins.prepend(dbox);}
 function dossier(){
-  const ins=$('inspector'),g=state.game,sel=state.selection;if(!ins)return;let box=dbox;
+  const ins=$('inspector'),g=state.game,sel=state.selection;if(!ins)return;let box=dbox;ins.classList.toggle('b-has-selection',!!sel);
   const key=sel?sel.type+':'+sel.id:'';if(key!==lastSel){lastSel=key;ins.classList.remove('b-expanded');}
   let html='';const more='<button class="b-more" data-b-more title="展开全部详情">⋯</button>';
   if(sel?.type==='unit'){const u=g.units.find(x=>x.id===sel.id),spec=u&&UNITS[u.type];if(u&&spec){const o=g.players[u.owner]||g.cityStates?.states.find(s=>-s.id-1===u.owner),hp=u.hp??100,person=GREAT_PEOPLE.find(p=>p.key===u.greatPerson);
     const busy=u.activity?.action?.type||u.receivingTreatment||u.acted;
     html=`<h2>${esc(person?.name||spec.name)}</h2><p class="b-owner" style="--civ:${esc(o?.color||(u.cityState?'#adbdc1':'#a55'))}" title="${esc(o?.name||(u.mutiny?'叛军':'蛮族'))}"><i class="b-dot"></i>${esc(o?.short||o?.name||'—')}${u.level?`<span class="b-pips" title="晋升 ${u.level} 级">${'▴'.repeat(Math.min(5,u.level))}</span>`:''}<span class="b-state ${busy?'busy':'ready'}" title="${busy?'行动中 / 冷却':'待命'}"></span>${more}</p>
 ${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['战力',spec.strength??spec.combat],['远程',u.ranged===false?0:spec.ranged],['移动',u.moves!==undefined?u.moves+'/'+(u.movementAllowance??spec.moves??'—'):spec.moves]].filter(([,v])=>v!==undefined&&v!==null&&v!==0).slice(0,3).map(([k,v])=>`<div><dd>${esc(v)}</dd><dt>${k}</dt></div>`).join('')}</dl>${(u.zocUntil||0)>(g.realtime?.time??g.turn*20)?'<p class="b-person-charge">控制区停步 · '+num(u.zocUntil-(g.realtime?.time??g.turn*20))+' 秒</p>':''}${ins.querySelector('[data-civilian-mission]')?'<p class="b-person-charge">剩余 '+u.charges+' 次任务</p><button class="b-person-activate" data-b-mission>'+esc(ins.querySelector('[data-civilian-mission]').textContent)+'</button>':''}${u.type==='giantdeathrobot'?'<p class="b-person-charge">'+(u.ranged?'远程火炮 · 3 格':'远程火炮与跳跃 · 未来科技解锁')+'</p><button class="b-person-activate" data-b-jump '+(!ins.querySelector('[data-unit-action="jump"]')||ins.querySelector('[data-unit-action="jump"]').disabled?'disabled':'')+'>动力跳跃 · 2 移动力</button>':''}${spec.engineer?'<p class="b-person-charge">工务次数 '+u.charges+'</p><div>'+[['buildFort','建造堡垒'],['buildRoad','铺路'],['repair','修复']].map(([key,n])=>'<button class="b-person-activate" data-b-engineer="'+key+'">'+n+'</button>').join('')+'</div>':''}${person?'<p class="b-person-charge">剩余 '+u.charges+' 次能力</p>'+(ins.querySelector('[data-open-great-person]')?'<button class="b-person-activate" data-b-great-person>能力档案 · 激活</button>':''):''}`;}}
-  else if(sel?.type==='city'){const c=g.cities.find(x=>x.id===sel.id);if(c){const o=g.players[c.owner],y=c.yields||{},w=c.production,spec=w&&(c.productionStatus?.cost??w.cost),mhp=c.maxHp||200;
+  else if(sel?.type==='city'){const c=g.cities.find(x=>x.id===sel.id);if(c){const o=g.players[c.owner],y=c.yields||{},w=c.production,ps=c.productionStatus,spec=w&&(ps?.cost??w.cost),mhp=c.maxHp||200,gs=c.growthStatus,mine=c.owner===state.selectedPlayer&&!!window.__hexUi?.canControl?.(c.owner);
+    const growth=gs?(gs.starvationTurns?['饥荒 '+gs.starvationTurns+' 周期','bad']:gs.turns?[gs.turns+' 周期',gs.multiplier<1?'warn':'']:['停滞','warn']):null;
     html=`<h2>${esc(c.name)}${c.isCapital?'<span class="b-cap" title="首都">★</span>':''}</h2><p class="b-owner" style="--civ:${esc(o?.color||'#888')}" title="${esc(o?.name||'')}"><i class="b-dot"></i>${esc(o?.short||o?.name||'')}<span class="b-pop" title="人口">${c.population??'—'}</span>${more}</p>
-<dl class="b-yrow">${[['food','食物'],['production','生产'],['gold','金币'],['science','科技']].map(([k,l])=>y[k]!==undefined?`<div title="${l}">${icon(k)}<dd>${num(y[k])}</dd></div>`:'').join('')}</dl>
-${w&&spec?bar(esc(w.name||itemName(w.item)),w.progress||0,spec,'prod'):''}${c.hp!==undefined&&c.hp<mhp?bar('城防',c.hp,mhp,c.hp<mhp/3?'bad':'warn'):''}`;}}
+<dl class="b-yrow">${CITY_YIELDS.map(([k,l])=>y[k]!==undefined?`<div class="y-${k}" title="${l} ${num(y[k])}">${icon(k)}<dd>${num(y[k])}</dd></div>`:'').join('')}</dl>
+${growth?crow('food','人口增长'+(gs.multiplier<1?'<em class="b-tag">住房受限</em>':''),(c.food||0)/gs.capacity*100,growth[0],growth[1],`食物 ${num(c.food)} / ${num(gs.capacity)} · 每周期 ${gs.rate>=0?'+':''}${num(gs.rate)}${y.housing!==undefined?' · 住房 '+num(c.population)+' / '+num(y.housing):''}${gs.multiplier<1?' · 住房不足，增长速度 ×'+gs.multiplier:''}`):''}
+${w&&spec?crow('production',esc(w.name||itemName(w.item)),(w.progress||0)/spec*100,ps?.turns?ps.turns+' 周期':'—','prod',`已投入 ${num(w.progress||0)} / ${num(spec)}${ps?.rate?' · 每周期 +'+num(ps.rate):''}`):mine?crow('production','尚未选择生产',0,'空闲','idle','用下方「生产」选择项目'):''}${c.hp!==undefined&&c.hp<mhp?bar('城防',c.hp,mhp,c.hp<mhp/3?'bad':'warn'):''}
+${mine?`<div class="b-cacts" role="group" aria-label="城市指令">${[['production','production','生产'],['gold','gold','金币购买'],['faith','faith','信仰购买']].map(([m,k,l])=>{const n=m==='production'?(c.options||[]).length:(c.purchases||[]).filter(x=>x.currency===m&&x.available).length;return `<button type="button" class="b-cact k-${m}${n?'':' muted'}" data-b-city-act="${m}" data-b-city="${c.id}" title="${l}${m==='production'?' · 可选 '+n+' 项':' · 当前可购买 '+n+' 项'}">${icon(k)}<span>${l}</span></button>`;}).join('')}</div>`:''}`;}}
   if(!html){box?.remove();ins.classList.remove('b-has-dossier','b-expanded');return;}
   if(!box){box=dbox=document.createElement('section');box.id='b-dossier';}
   if(box.parentNode!==ins)ins.prepend(box);ins.classList.add('b-has-dossier');
@@ -100,6 +105,8 @@ const openRows=new Set();
 function diploRow(row){
   const h=row.querySelector('h3'),name=h?.textContent||'',p=row.querySelector(':scope>div>p'),t=p?.textContent||'',attEl=row.querySelector('.diplomatic-attitude'),att=attEl?.textContent||'',all=row.textContent||'';
   const sig=name+'|'+all.length+'|'+t;if(row.dataset.bSig===sig)return;row.dataset.bSig=sig;
+  // Icon-only court actions still announce their purpose on hover.
+  for(const b of row.querySelectorAll('.buttons button'))if(!b.title.trim())b.title=b.textContent.trim();
   const st=/已覆灭/.test(t)?'dead':/尚未相遇/.test(t)?'unmet':/战争/.test(t)?'war':/联盟/.test(t)?'ally':'peace';row.dataset.bState=st;
   row.classList.toggle('b-open',openRows.has(name));
   const era=(t.match(/时代分 (\d+)/)||[])[1],ten=+((t.match(/不满度 (\d+)/)||[])[1]||0),op=attEl?clamp(+attEl.dataset.opinion||0,-100,100):null;
@@ -143,11 +150,30 @@ function onDocClick(e){
   const gp=e.target.closest('[data-b-great-person]');if(gp){$('inspector')?.querySelector('[data-open-great-person]')?.click();return;}
   const j=e.target.closest('[data-b-jump]');if(j){$('inspector')?.querySelector('[data-unit-action="jump"]')?.click();return;}
   const m=e.target.closest('[data-b-more]');if(m){$('inspector')?.classList.toggle('b-expanded');return;}
+  const ca=e.target.closest('[data-b-city-act]');if(ca){window.__hexUi?.openWorkshop?.(+ca.dataset.bCity,ca.dataset.bCityAct);return;}
   const row=e.target.closest('#modal-body .diplomatic-row');if(row&&!e.target.closest('button,a,input,select')){const n=row.querySelector('h3')?.textContent||'';row.classList.toggle('b-open');row.classList.contains('b-open')?openRows.add(n):openRows.delete(n);}
 }
 
-function paint(){raf=0;if(!on||!state?.game)return;try{build();mapTools();hud();roster();dossier();modal();V4.paint(state);}catch(e){console.warn('[ui-b]',e);}}
+/* ---------- selection slot: one bottom-right place for city / tile / unit details, beside the turn orb ---------- */
+let slotKey='',slotRaf=0;
+function slotBox(el){if(!el||el.hidden)return null;const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')return null;const r=el.getBoundingClientRect();return r.width&&r.height?r:null;}
+function slot(){
+  slotRaf=0;const app=$('app'),ins=$('inspector');if(!on||!app||!ins)return;
+  const W=app.clientWidth||innerWidth,H=app.clientHeight||innerHeight,controls=app.classList.contains('player-controls'),dock=app.classList.contains('has-unit-command')&&app.classList.contains('unit-details-open')?slotBox($('civ-unit-dock')):null;
+  let right,bottom;
+  if(dock){const top=Math.min(dock.top,...[...$('civ-unit-dock').querySelectorAll('.cud-actions')].map(el=>slotBox(el)?.top??dock.top));right=Math.max(8,Math.round(W-dock.right));bottom=Math.ceil(H-top+10);}
+  else{
+    right=controls?(W<620?132:188):58;bottom=controls?92:148;
+    const width=Math.min(ins.offsetWidth||330,W-right-8),left=W-right-width;
+    for(const el of document.querySelectorAll('#city-workshop-launcher,#b4-age-dock,#turn-phase,.turnbar')){const r=slotBox(el);if(r&&r.left<W-right&&r.right>left&&r.top<H)bottom=Math.max(bottom,Math.ceil(H-r.top+10));}
+  }
+  const key=right+'|'+bottom;if(key===slotKey)return;slotKey=key;app.style.setProperty('--hud-sel-right',right+'px');app.style.setProperty('--hud-sel-bottom',bottom+'px');
+}
+function scheduleSlot(){if(on&&!slotRaf)slotRaf=requestAnimationFrame(slot);}
+function paint(){raf=0;if(!on||!state?.game)return;try{build();mapTools();hud();roster();dossier();modal();V4.paint(state);}catch(e){console.warn('[ui-b]',e);}scheduleSlot();}
 function schedule(){if(on&&!raf)raf=requestAnimationFrame(paint);}
-function onRendered(e){state=e.detail;if(on&&state?.game){try{dossier();}catch(err){}}schedule();}
+function onRendered(e){state=e.detail;if(on&&state?.game){try{dossier();}catch(err){}}schedule();scheduleSlot();}
 export function mount(){if(on)return;on=true;V4.mount();window.addEventListener('hex:rendered',onRendered);document.addEventListener('click',onDocClick);rosterState();if(window.__hexUiState)state=window.__hexUiState;
-  for(const [id,sub] of [['players',false],['inspector',false],['modal-body',true]]){const el=$(id);if(!el)continue;const mo=new MutationObserver(id==='inspector'?()=>{reattach();schedule();}:schedule);mo.observe(el,{childList:true,subtree:sub});observers.push(mo);}schedule();}
+  for(const [id,sub] of [['players',false],['inspector',false],['modal-body',true]]){const el=$(id);if(!el)continue;const mo=new MutationObserver(id==='inspector'?()=>{reattach();schedule();}:schedule);mo.observe(el,{childList:true,subtree:sub});observers.push(mo);}
+  const app=$('app');if(app){const mo=new MutationObserver(scheduleSlot);mo.observe(app,{attributes:true,attributeFilter:['class']});observers.push(mo);}
+  window.addEventListener('resize',scheduleSlot);schedule();}

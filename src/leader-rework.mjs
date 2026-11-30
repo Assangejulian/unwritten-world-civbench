@@ -1382,7 +1382,7 @@ function effectDescription(key,n){
  if(key==='xpMultiplier')return '战斗经验 +'+percent(n);
  if(key==='capitalBuildingEcho')return '其他城市建造首都已有建筑时生产 +'+percent(n);
  if(key==='freeMonumentOnFound')return '新建城市自带纪念碑';
- if(key==='congressVotes')return '大会开幕时额外 +'+n+' 投票权（总票数最多四票）';
+ if(key==='congressVotes')return '大会开幕时额外 +'+n+' 投票权（总票数最多八票）';
  if(key==='wonderCultureRefund')return '完成区域或奇观返还基础造价的 '+percent(n)+' 为文化储备';
  if(key==='siegeTierFlex')return '攻城兵攻击高一阶城墙时不受错阶减半';
  if(key==='purchaseSpeedBonus')return '资助生产额外加速 '+percent(n)+'（总加速 '+percent(.5+n)+'）';

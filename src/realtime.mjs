@@ -7,9 +7,9 @@ import {religionAIOrders} from './religion.mjs';
 import {movementBlocked} from './movement-rules.mjs';
 import {heritageAIOrders} from './heritage.mjs';
 import {nuclearTargets} from './engine.mjs';
-import {nuclearStock} from './air-warfare.mjs';
+import {nuclearStock,nuclearFootprint} from './air-warfare.mjs';
 import {carrierFor,carrierBusy,validateDecks} from './carrier-groups.mjs';
-import {applyAction,finishTurn,reachable,movementCost,attackTargets,canCityAttackUnit,observation,event,visual,withVisibilityBatch,canOccupyCity,rebaseTargets,flightAllowed,healingTargets,receivingTreatment,linkedPartner,tileReserved,movementAllowance} from './engine.mjs';
+import {applyAction,finishTurn,reachable,movementCost,attackTargets,canCityAttackUnit,observation,event,visual,withVisibilityBatch,canOccupyCity,rebaseTargets,flightAllowed,healingTargets,receivingTreatment,linkedPartner,tileReserved,movementAllowance,atWar} from './engine.mjs';
 import {UNITS,dist,movementDuration} from './rules.mjs';
 import {VETERAN_TRAINING_SECONDS,veteranChoices} from './rules.mjs';
 import {canTrainVeteran,unitUpgradeOptions,UNIT_UPGRADE_SECONDS} from './engine.mjs';
@@ -19,7 +19,7 @@ import {unitCooldown,ACTION_LIMITS,fortConstructionSeconds,maintainFortresses,pr
 
 export const ECONOMY_PERIOD=20,STEP=.05;
 export const timed=new Set(['excavate','establishPark','concert','religiousHeal','nuke','move','rebase','attack','cityAttack','found','improve','chop','fortify','upgrade','spread','buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
-const entityKey=a=>a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.city!==undefined?'c'+a.city:['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
+const entityKey=a=>a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.type==='assignGovernor'&&a.governor!==undefined?'gov'+a.governor:a.city!==undefined?(a.type==='cityAttack'?'ca'+a.city:a.type==='nuke'?'cn'+a.city:a.type==='trade'?'ct'+a.city:['keepCity','razeCity'].includes(a.type)?'cd'+a.city:['produce','purchase','recruitFaith'].includes(a.type)?'c'+a.city:'c:'+a.type+':'+a.city):['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
 const cooldown=a=>['move','attack','cityAttack','fortify'].includes(a.type)?.4:2;
 const NATIVE_UNIT_QUEUE_LIMIT=112;
 export const admissionUrgency=(q,time)=>{
@@ -57,15 +57,15 @@ export function migrateRealtime(g){
 // Scheduler candidate selection shared by advance() and read-only diagnostics. It reflects the current
 // tick only: start() may still return false or reject, so it is never a guarantee of future execution.
 export function admissionCandidates(g,cursor){
-  const r=g.realtime,players=g.players,admissionUnits=new Map(g.units.map(u=>[u.id,u])),active=g.units.filter(u=>u.activity),patients=new Set(active.filter(u=>u.activity.action.type==='heal').map(u=>u.activity.action.targetUnit));const activeOwners=new Map(),reservedCells=new Map();let moving=0;for(const v of active){activeOwners.set(v.owner,(activeOwners.get(v.owner)||0)+1);if(['move','rebase'].includes(v.activity.action.type)){moving++;const ids=reservedCells.get(v.activity.to)||[];ids.push(v.id);reservedCells.set(v.activity.to,ids);}}
+  const r=g.realtime,players=g.players,admissionUnits=new Map(g.units.map(u=>[u.id,u])),citiesById=new Map(g.cities.map(c=>[c.id,c])),active=g.units.filter(u=>u.activity),patients=new Set(active.filter(u=>u.activity.action.type==='heal').map(u=>u.activity.action.targetUnit));const activeOwners=new Map(),reservedCells=new Map(),departingCells=new Set();let moving=0;for(const v of active){activeOwners.set(v.owner,(activeOwners.get(v.owner)||0)+1);if(['move','rebase'].includes(v.activity.action.type)){moving++;const ids=reservedCells.get(v.activity.to)||[];ids.push(v.id);reservedCells.set(v.activity.to,ids);if(v.activity.action.type==='move')departingCells.add(v.tile);}}
   const candidates=[];
   for(let n=0;n<players.length;n++){const p=players[(cursor+n)%players.length],queue=r.queues[p.id];if(!p.alive||!queue?.length)continue;
     let index=-1,score=-Infinity;
     for(let i=0;i<queue.length;i++){
-      const q=queue[i],a=q.action,u=admissionUnits.get(a.unit);
-      if(u&&(u.activity||(u.cooldownUntil||0)>r.time||patients.has(u.id)||a.type==='attack'&&(u.attackUntil||0)>r.time||a.type==='move'&&(u.moveUntil||0)>r.time||a.type==='fortify'&&(u.healUntil||0)>r.time||a.type==='heal'&&(u.supportUntil||0)>r.time))continue;
+      const q=queue[i],a=q.action,u=admissionUnits.get(a.unit),c=a.city!==undefined?citiesById.get(a.city):null;if(c&&['cityAttack','nuke'].includes(a.type)&&(c.activity||(c.cooldownUntil||0)>r.time||(c.attackUntil||0)>r.time))continue;
+      if(u&&(u.activity||(u.cooldownUntil||0)>r.time||patients.has(u.id)||['attack','nuke'].includes(a.type)&&(u.attackUntil||0)>r.time||a.type==='move'&&(u.moveUntil||0)>r.time||a.type==='fortify'&&(u.healUntil||0)>r.time||a.type==='heal'&&(u.supportUntil||0)>r.time))continue;
       if(u&&timed.has(a.type)&&(active.length>=ACTION_LIMITS.active||(activeOwners.get(p.id)||0)>=ACTION_LIMITS.perNation||['move','rebase'].includes(a.type)&&moving>=ACTION_LIMITS.moving))continue;
-      if(u&&a.type==='move'&&(reservedCells.get(a.tile)||[]).some(id=>id!==u.id&&id!==u.linkedUnit))continue;
+      if(u&&a.type==='move'){if(UNITS[u.type].airCapacity&&carrierBusy(g,u))continue;if((reservedCells.get(a.tile)||[]).some(id=>id!==u.id&&id!==u.linkedUnit)||departingCells.has(a.tile))continue;if(!a.detach){const partner=linkedPartner(g,u);if(partner?.tile===u.tile&&(partner.activity||partner.acted||patients.has(partner.id)||(partner.moveUntil||0)>r.time||active.length+2>ACTION_LIMITS.active||(activeOwners.get(p.id)||0)+2>ACTION_LIMITS.perNation||moving+2>ACTION_LIMITS.moving))continue;}}
       const urgency=admissionUrgency(q,r.time);
       if(urgency>score){score=urgency;index=i;}
     }
@@ -88,10 +88,11 @@ export class RealtimeSimulation{
   play(){if(this.game.winner)throw new Error('本局已结束。');this.running=true;}
   pause(){this.running=false;this.generation++;this.nextDecision.clear();}
   dispose(){this.pause();this.disposed=true;}
+  scrubQueues(){const g=this.game,queues=g.realtime?.queues;if(!queues)return;const unitOwners=new Map(g.units.map(u=>[u.id,u.owner])),cityOwners=new Map(g.cities.map(c=>[c.id,c.owner]));for(const [ownerKey,queue]of Object.entries(queues)){if(!Array.isArray(queue)||!queue.length)continue;const owner=Number(ownerKey);let w=0;for(let i=0;i<queue.length;i++){const q=queue[i],a=q?.action;if(!a)continue;if(a.unit!==undefined&&unitOwners.get(a.unit)!==owner)continue;if(a.city!==undefined&&a.type!=='spyMission'&&cityOwners.get(a.city)!==owner)continue;if(!q.manual&&['attack','cityAttack','heal'].includes(a.type)&&a.targetUnit!==undefined&&!unitOwners.has(a.targetUnit))continue;queue[w++]=q;}queue.length=w;}}
   enqueue(p,orders,{manual=false,continuation=false}={}){
     if(!p?.alive||this.game.winner)throw new Error('文明已覆灭或对局已结束。');
     if(!Array.isArray(orders)||orders.length>128)throw new Error('最多提交 128 条指令。');
-    const r=this.game.realtime,queue=r.queues[p.id]??=[];
+    this.scrubQueues();const r=this.game.realtime,queue=r.queues[p.id]??=[];
     const lowest=(unitsOnly=false)=>{let index=-1;for(let i=0;i<queue.length;i++){const entry=queue[i];if(entry.manual||unitsOnly&&entry.action.unit===undefined)continue;const value=entry.priority??(entry.action.type==='attack'?1800:0),old=index<0?Infinity:queue[index].priority??(queue[index].action.type==='attack'?1800:0);if(value<old)index=i;}return index;};
     const defer=()=>{this.stats.deferred=(this.stats.deferred||0)+1;};
     // Reserve national planning space without cancelling actions already in flight.
@@ -108,7 +109,7 @@ export class RealtimeSimulation{
           if(!(pendingAttack||pendingCapture)||priority>=(old.priority??(pendingCapture?2600:1800))){old.action={...action};old.priority=priority;}
           else old.priority??=pendingCapture?2600:1800;
           old.queuedAt??=r.time;
-        }continue;}
+        }else if(action.unit===undefined&&!old.manual){old.action={...action};old.priority=priority;old.queuedAt??=r.time;}continue;}
       }
       const unitFull=!manual&&action.unit!==undefined&&queue.filter(q=>!q.manual&&q.action.unit!==undefined).length>=NATIVE_UNIT_QUEUE_LIMIT;
       if(unitFull||queue.length>=128){const index=lowest(unitFull),old=index<0?Infinity:queue[index].priority??(queue[index].action.type==='attack'?1800:0);if(index<0||!manual&&(priority<old||priority===old&&!continuation)){if(manual)throw new Error('此文明的指令队列已满。');defer();continue;}queue.splice(index,1);defer();}
@@ -160,8 +161,8 @@ export class RealtimeSimulation{
     if(a.type==='trainVeteran'&&!canTrainVeteran(g,p,u,a.item))throw new Error('训练需要可用专长名额、空闲部队及本国领土。');
     if(a.type==='upgrade'){const op=unitUpgradeOptions(g,p,u).find(o=>o.item===a.item);if(!op?.available)throw Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(a.expectedCost!==undefined&&a.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');a={...a,expectedCost:op.goldCost};}
     if(!entity)throw new Error('此动作缺少单位或城市。');
-    if(a.type==='nuke'){if((entity.attackUntil||0)>r.time)throw Error('核载具正在冷却。');if(!nuclearTargets(g,p,entity).some(t=>t.tile===a.tile))throw Error('核打击不可用。');p.nuclearStockpile=nuclearStock(p)-1;}
-    entity.activity={owner:p.id,...(a.type==='nuke'?{nuclearReserved:true}:{}),action:a,started:r.time,ends:r.time+(['heal','religiousHeal'].includes(a.type)?2:a.type==='trainVeteran'?VETERAN_TRAINING_SECONDS:a.type==='buildFort'?fortConstructionSeconds(g,p,u):a.type==='destroyFort'?6:impactDuration(a,u?.type==='giantdeathrobot'&&!unitHasRanged(p,u.type)?'warrior':u?.type||'city'))};
+    if(a.type==='nuke'){if((entity.attackUntil||0)>r.time)throw Error('核载具正在冷却。');if(!nuclearTargets(g,p,entity).some(t=>t.tile===a.tile))throw Error('核打击不可用。');if(u&&UNITS[u.type].domain==='air'&&!flightAllowed(g,p,u,g.map.tiles[a.tile]))throw Error('飞行路线经过未开放领空。');const footprint=new Set(nuclearFootprint(g,a.tile));if([...g.cities,...g.units.filter(unit=>UNITS[unit.type].domain!=='air'&&!protectedEnvoy(unit)),...g.map.tiles.filter(t=>t.improvement||t.district||t.fort).map(t=>({owner:t.owner,tile:t.id}))].some(ent=>footprint.has(ent.tile)&&ent.owner>=0&&ent.owner!==p.id&&!atWar(g,p.id,ent.owner)))throw Error('核打击范围涉及未交战国家。');p.nuclearStockpile=nuclearStock(p)-1;}
+    const queued=r.queues[p.id]?.find(q=>q.action===a);entity.activity={owner:p.id,manual:queued?.manual??true,...(a.type==='nuke'?{nuclearReserved:true}:{}),action:a,started:r.time,ends:r.time+(['heal','religiousHeal'].includes(a.type)?2:a.type==='trainVeteran'?VETERAN_TRAINING_SECONDS:a.type==='buildFort'?fortConstructionSeconds(g,p,u):a.type==='destroyFort'?6:impactDuration(a,u?.type==='giantdeathrobot'&&!unitHasRanged(p,u.type)?'warrior':u?.type||'city'))};
     if(u){u.acted=true;u.moves=0;}else c.attacked=true;
     const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);
     if(a.type==='attack'||a.type==='cityAttack'){if(target)visual(g,'attack',u||{...c,type:'city'},{target:{...target},duration:1.1});}
@@ -171,18 +172,18 @@ export class RealtimeSimulation{
   barbarianPlayer(unit={}){return barbarianPlayer(this.game,unit);}
   complete(entity){
     const g=this.game,r=g.realtime,a=entity.activity,p=entity.owner===-1?this.barbarianPlayer(entity):g.players[entity.owner];
-    if(a.owner!==entity.owner||entity.hp<=0||entity.type&&!g.units.includes(entity)){delete entity.activity;return;}
+    if(a.owner!==entity.owner||entity.hp<=0||entity.type&&!g.units.includes(entity)){if(a.nuclearReserved&&(!entity.type||entity.hp>0&&g.units.includes(entity))&&g.players[a.owner])g.players[a.owner].nuclearStockpile=(g.players[a.owner].nuclearStockpile||0)+1;delete entity.activity;return;}
     const partner=linkedPartner(g,entity),paired=a.action.type==='move'&&!a.action.detach&&partner?.activity?.action.type==='move'&&partner.activity.from===a.from&&partner.activity.to===a.to&&partner.activity.started===a.started;
     if(paired){const b=partner.activity;delete entity.activity;delete partner.activity;for(const u of [entity,partner]){u.acted=false;u.moves=movementAllowance(g,u);}
       try{if(entity.tile!==a.from||partner.tile!==b.from||this.reserved(entity,a.to))throw Error('编队路径已被占用。');applyAction(g,p,{type:'move',unit:entity.id,tile:a.to},{presentation:false});a.index++;b.index++;if(a.index<a.path.length&&![entity,partner].some(u=>movementBlocked(g,u))){for(const [u,path] of [[entity,a],[partner,b]]){u.acted=false;u.moves=movementAllowance(g,u);this.moveSegment(u,path,p);}const ends=Math.max(entity.activity.ends,partner.activity.ends);entity.activity.ends=partner.activity.ends=ends;}else for(const u of [entity,partner]){u.cooldownUntil=r.time+.4;u.moveUntil=r.time+unitCooldown(u.type,'move');}}
       catch(error){delete entity.activity;delete partner.activity;for(const u of [entity,partner])u.cooldownUntil=r.time+.5;this.stats.rejected++;this.onRejected?.({stage:"impact",owner:p.id,type:a.action.type,unit:entity.id,partner:partner.id,reason:error.message,time:r.time});if(p.manual)event(g,'order',error.message,p.id,entity.tile);}return;
     }
-    delete entity.activity;entity.acted=false;entity.moves=UNITS[entity.type]?.moves||0;entity.attacked=false;
+    delete entity.activity;if(entity.type){entity.acted=false;entity.moves=movementAllowance(g,entity);}else entity.attacked=false;
     try{
       const action=a.action.type==='move'?{type:'move',unit:entity.id,tile:a.to,...(a.action.detach?{detach:true}:{})}:a.action;
       if(a.action.type==='move'&&(entity.tile!==a.from||this.reserved(entity,a.to)))throw new Error('移动目的地已被占用。');
       const returnSequence=entity.returnSequence||0;
-      applyAction(g,p,action,{presentation:false,nuclearReserved:a.action.type==='nuke'&&a.nuclearReserved===true});
+      if(['attack','cityAttack'].includes(a.action.type)&&a.action.targetUnit!==undefined){const target=g.units.find(v=>v.id===a.action.targetUnit&&v.hp>0);if(!target||a.manual===false&&(a.action.type==='attack'?!attackTargets(g,p,entity).some(t=>t.targetUnit===target.id):!canCityAttackUnit(g,p,entity,target))){entity.cooldownUntil=r.time+.4;return;}}applyAction(g,p,action,{presentation:false,nuclearReserved:a.action.type==='nuke'&&a.nuclearReserved===true});
       if((entity.returnSequence||0)!==returnSequence)return;
       if(a.action.detach)delete a.action.detach;
       if(a.action.type==='move'&&++a.index<a.path.length&&!movementBlocked(g,entity)){
@@ -200,7 +201,7 @@ export class RealtimeSimulation{
         this.moveSegment(entity,a,p);return;
       }
       entity.cooldownUntil=r.time+cooldown(a.action);if(['move','rebase'].includes(a.action.type))entity.moveUntil=r.time+unitCooldown(entity.type,a.action.type);if(a.action.type==='nuke')entity.attackUntil=r.time+20;else if(['attack','cityAttack'].includes(a.action.type))entity.attackUntil=r.time+unitCooldown(entity.type||'city','attack');if(a.action.type==='fortify')entity.healUntil=r.time+20;
-    }catch(error){entity.cooldownUntil=r.time+.5;this.stats.rejected++;this.onRejected?.({stage:"impact",owner:p?.id,type:a.action.type,...(a.action.unit!==undefined?{unit:a.action.unit}:{city:a.action.city}),reason:error.message,time:r.time});if(p?.manual)event(g,'order',error.message,p.id,entity.tile);}
+    }catch(error){if(a.action.type==='nuke'&&a.nuclearReserved&&p){p.nuclearStockpile=(p.nuclearStockpile||0)+1;a.nuclearReserved=false;}entity.cooldownUntil=r.time+.5;this.stats.rejected++;this.onRejected?.({stage:"impact",owner:p?.id,type:a.action.type,...(a.action.unit!==undefined?{unit:a.action.unit}:{city:a.action.city}),reason:error.message,time:r.time});if(p?.manual)event(g,'order',error.message,p.id,entity.tile);}
   }
   tick(seconds){return this.advance(seconds);}
   advance(seconds){
@@ -211,7 +212,7 @@ export class RealtimeSimulation{
       withVisibilityBatch(g,()=>{
       for(const entity of [...g.units,...g.cities])if(entity.activity&&entity.activity.ends<=r.time+1e-9) {this.complete(entity);changed=true;}
       if(this.ready())changed=true;
-      if(Math.round(r.time/STEP)%20===0&&maintainFortresses(g))changed=true;
+      if(Math.round(r.time/STEP)%20===0&&maintainFortresses(g))changed=true;this.scrubQueues();
       // Global urgency precedes admission; round-robin breaks ties without raising concurrency limits.
       const players=g.players;let budget=4;
       const candidates=admissionCandidates(g,this.cursor);
@@ -234,14 +235,14 @@ export class RealtimeSimulation{
       if(this.jobs.size>=this.maxDrivers)break;
       if(!p.alive||p.manual||this.jobs.has(p.id)||!force&&(this.nextDecision.get(p.id)||0)>wall)continue;
       this.nextDecision.set(p.id,wall+this.decisionInterval);
-      let heritageOrders=[];const file=p.driver.file,planRevision=p.planRevision||0,prepared=this.prepareObservation(this.game,p);
+      let heritageOrders=[];const readyObservedUnits=new Set(),file=p.driver.file,planRevision=p.planRevision||0,prepared=this.prepareObservation(this.game,p);
       const job=Promise.resolve(prepared).then(obs=>{
         if(this.disposed||generation!==this.generation||p.manual||!p.alive||file!==p.driver.file||planRevision!==(p.planRevision||0))return null;
-        heritageOrders=developmentAIOrders(obs);const committedFaith=heritageOrders.reduce((n,a)=>n+(a.hint?.faithCost||0),0);return this.execute(p,{...obs,player:{...obs.player,committedFaith}});
+        for(const act of obs.legalActions||[])if(act?.unit!==undefined)readyObservedUnits.add(act.unit);heritageOrders=developmentAIOrders(obs);const committedFaith=heritageOrders.reduce((n,a)=>n+(a.hint?.faithCost||0),0);return this.execute(p,{...obs,player:{...obs.player,committedFaith}});
       }).then(response=>{
         if(!response)return;
         if(this.disposed||generation!==this.generation||p.manual||!p.alive||file!==p.driver.file||planRevision!==(p.planRevision||0))return;
-        p.driver.calls++;p.driver.lastMs=response.ms;p.driver.status='ready';p.driver.message=response.stderr;p.memory=response.memory;this.enqueue(p,response.orders);this.enqueue(p,heritageOrders);
+        const renewed=new Set([...(response.orders||[]),...heritageOrders].filter(a=>a?.unit!==undefined).map(a=>a.unit)),q=this.game.realtime.queues[p.id];if(Array.isArray(q))this.game.realtime.queues[p.id]=q.filter(entry=>entry.manual||entry.action.unit===undefined||!readyObservedUnits.has(entry.action.unit)||renewed.has(entry.action.unit));p.driver.calls++;p.driver.lastMs=response.ms;p.driver.status='ready';p.driver.message=response.stderr;p.memory=response.memory;this.enqueue(p,response.orders);this.enqueue(p,heritageOrders);
       }).catch(error=>{if(this.disposed||generation!==this.generation)return;p.driver.calls++;p.driver.failures++;p.driver.status='error';p.driver.message=error.message.slice(0,1500);if(p.driver.failures<=3)event(this.game,'driver',`${p.short} 驱动执行失败：${p.driver.message}`,p.id);this.onChange();}).finally(()=>{this.jobs.delete(p.id);});
       this.jobs.set(p.id,job);started.push(job);this.stats.peakDrivers=Math.max(this.stats.peakDrivers,this.jobs.size);
     }

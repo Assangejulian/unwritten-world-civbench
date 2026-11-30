@@ -29,7 +29,7 @@ export function airDefenders(g,owner,target,{visibleOnly=false,ballistic=false}=
     const base=g.map.tiles[u.tile],carrier=carrierFor(g,u),range=attackRange(g,u);if(visibleOnly)return (carrier||base.owner===u.owner&&base.district?.item==='airport'&&!base.pillaged)&&fleetReach(g,u,target,owner);
     if(carrier)return !carrier.activity&&fleetReach(g,u,target);
     const city=g.cities.find(c=>c.id===u.airPatrolCity&&c.owner===u.owner);
-    return city&&base.owner===u.owner&&base.district?.item==='airport'&&!base.pillaged&&dist(base,g.map.tiles[city.tile],g.map)<=spec.range&&dist(g.map.tiles[city.tile],target,g.map)<=3&&dist(base,target,g.map)<=spec.range;
+    return city&&base.owner===u.owner&&base.district?.item==='airport'&&!base.pillaged&&dist(base,g.map.tiles[city.tile],g.map)<=range&&dist(g.map.tiles[city.tile],target,g.map)<=3&&dist(base,target,g.map)<=range;
   }).sort((a,b)=>(UNITS[b.type].ranged||0)+fleetStrength(g,b,visibleOnly?owner:null)-(UNITS[a.type].ranged||0)-fleetStrength(g,a,visibleOnly?owner:null)||a.id-b.id).slice(0,3);
 }
 export function nuclearPreview(g,p,tile){

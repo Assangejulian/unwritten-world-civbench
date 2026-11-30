@@ -2,6 +2,7 @@ import {normalizeAiAlgorithm} from './src/ai.mjs';
 import {playerTasks} from './src/player-tasks.mjs';
 import {unitRoute,settlementLens} from './src/player-planning.mjs';
 import http from 'node:http';
+import {setTimeout as delay} from 'node:timers/promises';
 import {readFile,writeFile,mkdir,readdir,rename,stat,unlink} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import path from 'node:path';
@@ -55,7 +56,7 @@ function recordRejection(e){if(!e||!Number.isInteger(e.owner)||e.owner<0)return;
 let saving=Promise.resolve();
 const saveMetadata=new Map();
 function writeSave(file,contents){
-  const task=saving.catch(()=>{}).then(async()=>{const destination=path.join(saveDir,file),temporary=destination+'.pending';try{await writeFile(temporary,contents);await rename(temporary,destination);saveMetadata.delete(file);lastSaved={file,at:new Date().toISOString()};}finally{await unlink(temporary).catch(()=>{});}});
+  const task=saving.catch(()=>{}).then(async()=>{const destination=path.join(saveDir,file),temporary=destination+'.pending';try{await writeFile(temporary,contents);for(let attempt=0;;attempt++){try{await rename(temporary,destination);break;}catch(error){if(process.platform!=='win32'||!['EPERM','EBUSY'].includes(error.code)||attempt>=8)throw error;await delay(50*(attempt+1));}}saveMetadata.delete(file);lastSaved={file,at:new Date().toISOString()};}finally{await unlink(temporary).catch(()=>{});}});
   saving=task;return task;
 }
 async function listSaves(){
@@ -68,8 +69,9 @@ function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=
   if(world.settings.autosaveEnabled!==false&&(world.turn%(world.settings.autosaveEvery||3)===0||world.winner)){const contents=serialize(world);void writeSave('autosave.json',contents).catch(error=>{lastError=error.message;changed();});}
 }});}
 let simulation=makeSimulation(game),lastTick=performance.now();
+if(simulation.stalled){busy=true;simulation.resume().catch(error=>{lastError=error.message;}).finally(()=>{simulation.leaveTurns();busy=false;changed();});}
 function sessionState(view=-1){return {...simulation.state(view),busy,speed,revision,world:worldToken,lastError,lastSaved,nextTurnAt:null,controllers:publicControllers(game,view),lastRound:lastRound?{...lastRound,players:lastRound.players.filter(p=>view<0||p.id===view)}:null};}
-function replaceGame(world){const next=makeSimulation(world);simulation.dispose();pool.invalidate();simulation=next;simulation.rate=speed;game=world;resetStateCaches();lastRound=null;lastError='';changed();}
+function replaceGame(world){const next=makeSimulation(world);simulation.dispose();pool.invalidate();observations.cancelFor(game.id);simulation=next;simulation.rate=speed;game=world;resetStateCaches();lastRound=null;lastError='';changed();}
 function pause(){simulation.pause();changed();}
 async function lobbyPost(route,data){
   if(route==='/api/lobby/prepare')return setupLobby.prepare(data);
@@ -93,7 +95,8 @@ async function lobbyPost(route,data){
 function schedule(){lastTick=performance.now();simulation.rate=speed;simulation.play();}
 const timer=setInterval(()=>{const now=performance.now(),elapsed=Math.max(0,Math.min(.25,(now-lastTick)/1000));lastTick=now;if(!simulation.running||busy)return;try{simulation.tick(elapsed*speed);const active=simulation;void active.plan().catch(error=>{if(active!==simulation)return;pause();lastError=error.message;changed();});if(game.winner)pause();}catch(error){pause();lastError=error.message;changed();}},50);
 const json=(res,code,value)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
-async function body(req){const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>64*1024*1024)throw new Error('请求超过 64 MB 上限。');chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');}
+function bearerToken(req){return (/^Bearer ([A-Fa-f0-9]{16,128})$/.exec(req.headers.authorization||'')||[])[1]||'';}
+async function body(req,limit=1024*1024){const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>limit)throw new Error(`请求超过 ${Math.round(limit/(1024*1024))} MB 上限。`);chunks.push(chunk);}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('请求体必须是 JSON 对象。');return parsed;}
 function safeLocal(req){const host=req.headers.host;if(![`127.0.0.1:${PORT}`,`localhost:${PORT}`].includes(host))return false;const origin=req.headers.origin;if(origin&&![`http://127.0.0.1:${PORT}`,`http://localhost:${PORT}`].includes(origin))return false;return true;}
 const server=http.createServer(async(req,res)=>{
   try{
@@ -115,40 +118,46 @@ const server=http.createServer(async(req,res)=>{
       json(res,200,{world:worldToken,game:game.id,revision,...executionStatus(game,view,{units,rejections:history})});return;
     }
     if(req.method==='GET'&&route==='/api/drivers'){json(res,200,{drivers:await listDrivers()});return;}
-    if(req.method==='GET'&&route==='/api/lobby'){if(!setupLobby.authorize((/^Bearer ([A-Fa-f0-9]{16,128})$/.exec(req.headers.authorization||'')||[])[1]||'')){json(res,401,{error:'只有主机可以管理准备中的对局。',code:'unauthorized'});return;}json(res,200,setupLobby.status());return;}
+    if(req.method==='GET'&&route==='/api/lobby'){if(!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'只有主机可以管理准备中的对局。',code:'unauthorized'});return;}json(res,200,setupLobby.status());return;}
     if(req.method==='GET'&&route==='/api/source'){json(res,200,{file:url.searchParams.get('file'),source:await readSource(url.searchParams.get('file'))});return;}
     if(req.method==='GET'&&route==='/api/observation'){const p=game.players[Number(url.searchParams.get('player'))];if(!p)throw new Error('玩家不存在。');const target=url.searchParams.get('unit'),unit=target===null?undefined:Number(target);if(target!==null&&(!Number.isInteger(unit)||!game.units.some(u=>u.id===unit&&u.owner===p.id)))throw new Error('单位不存在。');json(res,200,await observations.prepare(game,p,{pathsForUnit:unit,nativeRoutes:false}));return;}
     if(req.method==='GET'&&route==='/api/saves'){json(res,200,await listSaves());return;}
     if(req.method==='GET'&&route==='/api/save'){
       const name=url.searchParams.get('name');if(name&&!/^[A-Za-z0-9_-]+\.json$/.test(name))throw new Error('Invalid save filename');
+      if(!name&&busy){json(res,409,{error:'正在推进回合或准备世界，请稍后再导出存档。'});return;}
       const contents=name?await readFile(path.join(saveDir,name),'utf8'):serialize(game);
       res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Disposition':`attachment; filename="civilization-${game.seed.replace(/[^A-Za-z0-9_-]/g,'_')}-turn-${game.turn}.json"`});res.end(contents);return;
     }
     if(req.method==='POST'&&route.startsWith('/api/')){
       if(!req.headers['content-type']?.startsWith('application/json')){json(res,415,{error:'JSON content type required.'});return;}
-      const data=await body(req);
       if(route.startsWith('/api/lobby/')){
-        if(!setupLobby.authorize((/^Bearer ([A-Fa-f0-9]{16,128})$/.exec(req.headers.authorization||'')||[])[1]||'')){json(res,401,{error:'只有主机可以管理准备中的对局。',code:'unauthorized'});return;}
+        if(!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'只有主机可以管理准备中的对局。',code:'unauthorized'});return;}
+        const data=await body(req);
         try{json(res,200,await lobbyPost(route,data));}
         catch(error){json(res,error.status||400,{error:error.message,code:error.code||'invalid_action'});}
         return;
       }
+      if(!['/api/pause','/api/speed','/api/end-turn','/api/play','/api/step','/api/new','/api/settings','/api/strategy','/api/action','/api/batch','/api/cancel-order','/api/control','/api/compile','/api/import-driver','/api/set-driver','/api/save','/api/load'].includes(route)){json(res,404,{error:'Unknown API route'});return;}
+      if(['/api/compile','/api/import-driver','/api/set-driver'].includes(route)&&!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'只有主机可以管理或编译 C++ 驱动。',code:'unauthorized'});return;}
+      const data=await body(req,route==='/api/load'?64*1024*1024:1024*1024);
       detailEpoch++;
       if(route==='/api/pause'){pause();json(res,200,{ok:true});return;}
       if(route==='/api/speed'){const rate=Number(data.rate);if(![.5,1,2,4].includes(rate))throw new Error('无效的模拟速度。');speed=rate;simulation.rate=rate;changed();json(res,200,{ok:true});return;}
       if(busy){json(res,409,{error:'正在准备世界或驱动，请稍后重试。'});return;}
-      if(route==='/api/end-turn'){if(!simulation.turnBased)throw Error('当前为实时观战。');if(data.view!==data.player||!Number.isInteger(data.view)||data.view<0)throw Error('观察者不能结束回合。');busy=true;changed();try{await simulation.endTurn(data.player,{force:data.force===true});}finally{busy=false;changed();}json(res,200,{ok:true,turn:game.turn});return;}
+      if(route==='/api/end-turn'){if(!simulation.turnBased)throw Error('当前为实时观战。');if(data.view!==data.player||!Number.isInteger(data.view)||data.view<0)throw Error('观察者不能结束回合。');busy=true;changed();try{await simulation.endTurn(data.player,{force:data.force===true});simulation.leaveTurns();}finally{busy=false;changed();}json(res,200,{ok:true,turn:game.turn});return;}
       if(route==='/api/play'){if(game.winner)throw new Error('本局已结束。');changed();schedule();json(res,200,{ok:true});return;}
       if(route==='/api/step'){
-        if(simulation.turnBased)throw Error('回合制对局请结束回合。');pause();busy=true;const seconds=Math.max(.1,Math.min(10,Number(data.seconds)||1));try{for(let i=0;i<Math.ceil(game.players.length/2);i++)await simulation.plan({force:true});simulation.tick(seconds);}finally{busy=false;}json(res,200,{ok:true,turn:game.turn,winner:game.winner});return;
+        if(simulation.turnBased)throw Error('回合制对局请结束回合。');pause();busy=true;const seconds=Math.max(.1,Math.min(10,Number(data.seconds)||1));try{if(simulation.jobs.size)await Promise.allSettled([...simulation.jobs.values()]);for(let i=0;i<Math.ceil(game.players.length/2);i++)await simulation.plan({force:true});simulation.tick(seconds);}finally{busy=false;}json(res,200,{ok:true,turn:game.turn,winner:game.winner});return;
       }
       if(route==='/api/new'){
+        const count=Math.max(1,Math.min(16,Math.floor(Number(data.players)||(MAP_SIZES[data.size]||MAP_SIZES.huge).players))),files=Array.from({length:count},(_,i)=>data.drivers?.[i]||CIVS[i%8].file);
+        normalizeAiAlgorithm(data.aiAlgorithm);
+        selectLeaderKeys(count,data.leaders);
+        for(const file of files)if(!validFile(file))throw new Error('无效的 C++ 驱动文件。');
+        const created=createGame(data);
         pause();busy=true;try{
-          const count=Math.max(1,Math.min(16,Math.floor(Number(data.players)||(MAP_SIZES[data.size]||MAP_SIZES.huge).players))),files=Array.from({length:count},(_,i)=>data.drivers?.[i]||CIVS[i%8].file);
-          normalizeAiAlgorithm(data.aiAlgorithm);
-          selectLeaderKeys(count,data.leaders);
-          for(const file of files){if(!validFile(file))throw new Error('无效的 C++ 驱动文件。');await compileDriver(file);}
-          await writeSave('before-new-'+Date.now().toString(36)+'.json',serialize({...game,saveLabel:'新游戏前保留 · 第 '+game.turn+' 周期'}));const created=createGame(data);for(let i=0;i<count;i++)created.players[i].driver.file=files[i];replaceGame(created);await writeSave('autosave.json',serialize(game));
+          for(const file of files)await compileDriver(file);
+          await writeSave('before-new-'+Date.now().toString(36)+'.json',serialize({...game,saveLabel:'新游戏前保留 · 第 '+game.turn+' 周期'}));for(let i=0;i<count;i++)created.players[i].driver.file=files[i];replaceGame(created);await writeSave('autosave.json',serialize(game));
         }finally{busy=false;}json(res,200,{ok:true});return;
       }
       if(route==='/api/settings'){
@@ -189,18 +198,22 @@ const server=http.createServer(async(req,res)=>{
         pause();busy=true;try{let saved=data.save;
           if(data.file){if(!/^[A-Za-z0-9_-]+\.json$/.test(data.file))throw new Error('无效存档名称。');saved=JSON.parse(await readFile(path.join(saveDir,data.file),'utf8'));}
           const loaded=restore(JSON.stringify(saved));for(const p of loaded.players){if(!validFile(p.driver.file))throw new Error('存档中的驱动路径无效。');await compileDriver(p.driver.file);}
-          migrateRealtime(loaded);replaceGame(loaded);json(res,200,{ok:true});
+          migrateRealtime(loaded);replaceGame(loaded);await simulation.resume().catch(error=>{lastError=error.message;});simulation.leaveTurns();json(res,200,{ok:true});
         }finally{busy=false;}return;
       }
       json(res,404,{error:'Unknown API route'});return;
     }
     if(req.method!=='GET'){json(res,405,{error:'Method not allowed'});return;}
-    const staticPath=route==='/'?'web/index.html':['/heritage-data.mjs','/age-data.mjs','/governor-data.mjs','/rules.mjs','/river-network.mjs','/nations.mjs','/congress.mjs','/victory-rules.mjs','/leader-rework.mjs','/unique-content.mjs','/leader-badge.mjs'].includes(route)?'src'+route:`web${decodeURIComponent(route)}`;
+    let decodedRoute;try{decodedRoute=decodeURIComponent(route);}catch{json(res,400,{error:'Invalid path'});return;}
+    const staticPath=route==='/'?'web/index.html':['/heritage-data.mjs','/age-data.mjs','/governor-data.mjs','/rules.mjs','/river-network.mjs','/nations.mjs','/congress.mjs','/victory-rules.mjs','/leader-rework.mjs','/unique-content.mjs','/leader-badge.mjs'].includes(route)?'src'+route:`web${decodedRoute}`;
     const file=path.resolve(ROOT,staticPath);if(!file.startsWith(path.join(ROOT,'web')+path.sep)&&!['heritage-data.mjs','age-data.mjs','governor-data.mjs','rules.mjs','river-network.mjs','nations.mjs','congress.mjs','victory-rules.mjs','leader-rework.mjs','unique-content.mjs','leader-badge.mjs'].some(name=>file===path.join(ROOT,'src',name))){json(res,404,{error:'Not found'});return;}
     const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.ogg':'audio/ogg','.mp3':'audio/mpeg','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.woff2':'font/woff2'}[path.extname(file)]||'application/octet-stream';
     const headers={'Content-Type':mime,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'"};
     if(mime.startsWith('audio/')){
-      const info=await stat(file);let start=0,end=info.size-1,status=200;headers['Accept-Ranges']='bytes';
+      const info=await stat(file);if(!info.isFile()){json(res,404,{error:'Not found'});return;}
+      headers['Accept-Ranges']='bytes';
+      if(info.size===0){headers['Content-Length']=0;res.writeHead(200,headers);res.end();return;}
+      let start=0,end=info.size-1,status=200;
       if(req.headers.range){
         const match=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
         if(!match||!match[1]&&!match[2]){res.writeHead(416,{'Content-Range':'bytes */'+info.size});res.end();return;}
@@ -215,5 +228,5 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){if(e.code==='ENOENT')json(res,404,{error:'文件不存在。'});else json(res,400,{error:e.message});}
 });
 server.on('error',e=>{console.error(e.message);process.exitCode=1;});
-server.listen(PORT,HOST,()=>{if(process.send)process.send({type:'desktop-setup',url:`http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`});console.log(`Hex Civilizations is ready: http://${HOST}:${PORT}/\nNative C++ players, deterministic hex world. Press Ctrl+C to stop.`);console.error(`New Game host setup (operator only, not an agent credential): http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`);});
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();saving.finally(()=>server.close(()=>process.exit()));});
+server.listen(PORT,HOST,()=>{if(process.send)process.send({type:'desktop-setup',url:`http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`});else console.error(`New Game host setup (operator only, not an agent credential): http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`);console.log(`Hex Civilizations is ready: http://${HOST}:${PORT}/\nNative C++ players, deterministic hex world. Press Ctrl+C to stop.`);});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();saving.catch(()=>{}).finally(()=>server.close(()=>process.exit()));});

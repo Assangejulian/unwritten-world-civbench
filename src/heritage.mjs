@@ -4,9 +4,10 @@ import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,
 import {retreatDestination,movementBlocked} from './movement-rules.mjs';
 import {improvementTourism} from './rules.mjs';
 import {HERITAGE_DESIGN,HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES} from './heritage-data.mjs';
-import {UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra} from './rules.mjs';
+import {UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra,cityWallCapacity} from './rules.mjs';
 import {baseItem,hasBuilding,buildingOperational} from './unique-content.mjs';
 import {neighbors,tilesInRange,gameRandom,tileYield} from './world.mjs';
+import {publicEncounterTile} from './encounters.mjs';
 
 export {HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES};
 const people=new Map(GREAT_PEOPLE.map(p=>[p.key,p]));
@@ -40,7 +41,7 @@ export function legacyWonderOrder(g,p,c,key,tile){const legacy=g.heritage?.legac
 export function reconcileHeritagePolicies(g){for(const p of g.players){if(!p.politics||!Array.isArray(p.policies))continue;const pending=p.politics.suspendedCards||[];if(!Array.isArray(pending)||pending.length>Object.keys(POLICIES).length||new Set(p.policies).size!==p.policies.length||[...p.policies,...pending].some(k=>!POLICIES[k]||!p.civics.includes(POLICIES[k].civic)))throw Error('Invalid political policy state.');const all=[...new Set([...p.policies,...pending])],assignment=assignPolicyCards(g,p,all);p.policies=all.filter(k=>!assignment.remaining.includes(k));p.politics.suspendedCards=assignment.remaining;}}
 export function operationalWonder(g,key,owner){const w=g.wonders[key],c=w&&g.cities.find(c=>c.id===w.city);return !!w&&!!c&&c.owner===owner;}
 export function wonderEffects(g,p){const result={};for(const w of HERITAGE_WONDERS)if(operationalWonder(g,w.key,p.id))for(const [key,value]of Object.entries(w.passiveEffects||{}))if(typeof value==='number')result[key]=(result[key]||0)+value;return result;}
-function operational(g,c,key){return key==='palace'?c.isCapital:buildingOperational(g,c,key,BUILDINGS);}
+function operational(g,c,key){return key==='palace'?(c.isCapital||c.id===g.players[c.owner]?.capital):buildingOperational(g,c,key,BUILDINGS);}
 export function greatPersonRate(g,p,classKey){
  const cls=classes.get(classKey);if(!cls)return 0;
  let n=0;
@@ -65,7 +66,7 @@ export function recruitmentTerms(g,p,key){
 export function workSlots(g,c){
  const result=[];
  const add=(host,spec)=>{for(const [type,count]of Object.entries(spec||{}))for(let i=0;i<count;i++)result.push({id:`${c.id}:${host}:${type}:${i}`,city:c.id,host,type,active:operational(g,c,host)});};
- for(const [host,spec]of Object.entries(HERITAGE_DESIGN.greatWorkSlotRules.buildingSlots))if(host==='palace'?c.isCapital:hasBuilding(c,host))add(host,spec);
+ for(const [host,spec]of Object.entries(HERITAGE_DESIGN.greatWorkSlotRules.buildingSlots))if(host==='palace'?(c.isCapital||c.id===g.players[c.owner]?.capital):hasBuilding(c,host))add(host,spec);
  for(const [host,w]of Object.entries(g.wonders))if(w.city===c.id){const effects=wonders.get(host)?.passiveEffects||{},inferred=Object.fromEntries([['Writing','writing'],['Art','art'],['Music','music'],['Relic','relic']].map(([label,type])=>[type,effects['greatWork'+label+'Slots']||0]));add(host,{...inferred,...HERITAGE_DESIGN.greatWorkSlotRules.wonderSlots[host]});for(const s of result.filter(s=>s.host===host))s.active=operationalWonder(g,host,c.owner);}
  if(c.worship==='cathedral')result.push({id:c.id+':cathedral:religious:0',city:c.id,host:'cathedral',type:'religious',active:worshipOperational(g,c)});
  return result;
@@ -97,7 +98,7 @@ export function heritagePeriod(g,ctx){
  initializeHeritage(g);
  for(const p of g.players.filter(p=>p.alive))for(const cls of GREAT_PERSON_CLASSES)p.greatPeople.points[cls.key]=(p.greatPeople.points[cls.key]||0)+greatPersonRate(g,p,cls.key);
  for(const cls of GREAT_PERSON_CLASSES){const candidate=greatPersonCandidate(g,cls.key);if(!candidate)continue;const all=g.players.filter(p=>p.alive).every(p=>p.greatPeople.passed.includes(candidate.key));if(all){g.heritage.allPassed[candidate.key]??=g.turn;if(g.turn-g.heritage.allPassed[candidate.key]>=2)g.heritage.skipped.push(candidate.key);}else delete g.heritage.allPassed[candidate.key];}
- for(const w of g.heritage.works)if(w.transfer&&time(g)>=w.transfer.arrives){const c=g.cities.find(c=>c.id===w.transfer.city),slot=c&&workSlots(g,c).find(s=>s.id===w.transfer.slot);if(c&&slot){w.city=c.id;w.slot=slot.id;}delete w.transfer;}
+ for(const w of g.heritage.works)if(w.transfer&&time(g)>=w.transfer.arrives){const origin=g.cities.find(c=>c.id===w.city),c=g.cities.find(c=>c.id===w.transfer.city),slot=origin&&c&&origin.owner===c.owner&&workSlots(g,c).find(s=>s.id===w.transfer.slot);if(slot){w.city=c.id;w.slot=slot.id;}delete w.transfer;}
  for(const w of Object.values(g.wonders)){const c=g.cities.find(c=>c.id===w.city);if(c)w.owner=c.owner;}
  if(ctx)g.heritage.pendingGrants=(g.heritage.pendingGrants||[]).filter(v=>{const p=g.players[v.owner],c=g.cities.find(c=>c.id===v.city&&c.owner===v.owner);if(!c||!p?.alive)return false;const u=grantUnit(g,p,c,v.type,ctx,v.carrier);if(u&&v.copy){Object.assign(u,structuredClone(v.copy),{isDuplicated:true});}return !u;});
 }
@@ -185,7 +186,7 @@ export function heritageCityBonuses(g,c){
  buildingYield('campus','science',empire.campusScience||0);
  buildingYield('campus','faith',empire.campusFaith||0);
  buildingYield('lab','science',empire.labScience||0);
- for(const host of POWER_PLANTS){buildingYield(host,'science',empire.powerplantScience||0);buildingYield(host,'production',empire.powerplantProduction||0);}
+ const activePlant=[...POWER_PLANTS].reverse().find(host=>operational(g,c,host));if(activePlant){buildingYield(activePlant,'science',empire.powerplantScience||0);buildingYield(activePlant,'production',empire.powerplantProduction||0);}
  if(operational(g,c,'industrial')){add(flat,'science',local.industrialScience);add(flat,'production',local.industrialProduction);}
  add(flat,'production',c.districts.filter(d=>!g.map.tiles[d.tile].pillaged).length*(local.districtProduction||0));
  if(operational(g,c,'harbor'))add(flat,'gold',(empire.harborCityGold||0)+(local.harborCityGold||0));
@@ -286,7 +287,7 @@ export function activateGreatPerson(g,p,action,ctx){
  for(const [from,to]of Object.entries(unitKeys))route(from,to,v[from],'target_unit');
  if(target){if(v.targetFullHeal)target.hp=100;else if(person.effectScopes?.targetUnitsHeal!=='target_units_within_radius')target.hp=Math.min(100,target.hp+(v.targetUnitsHeal||0));if(v.targetPromotion||v.freeNavalPromotion){target.level+=(v.targetPromotion||v.freeNavalPromotion);target.xp=Math.max(target.xp,target.level*25);}if(v.flagshipOncePerLifetimeShield)unit.shieldSeconds=v.deathDefyingShieldSeconds;}
  if(v.targetAndAdjacentMovement||v.targetAndAdjacentAttackStrength)for(const t of g.units.filter(t=>t.owner===p.id&&alive(t)&&!UNITS[t.type].civilian&&target&&dist(g.map.tiles[t.tile],g.map.tiles[target.tile],g.map)<=1))addEffect(t,key,{movement:v.targetAndAdjacentMovement||0,attack:v.targetAndAdjacentAttackStrength||0},time(g)+(v.durationCycles||1)*20);
- if(v.cityLoyaltyRestoreMax)c.loyalty=100;c.loyalty=Math.min(100,c.loyalty+(v.cityLoyaltyRestored||0));if(v.cityWallRepairHp)c.walls=Math.min(Math.max(c.wallMax||0,...c.buildings.map(k=>BUILDINGS[k]?.defense||0)),c.walls+v.cityWallRepairHp);
+ if(v.cityLoyaltyRestoreMax)c.loyalty=100;c.loyalty=Math.min(100,c.loyalty+(v.cityLoyaltyRestored||0));if(v.cityWallRepairHp)c.walls=Math.min(cityWallCapacity(c),c.walls+v.cityWallRepairHp);
  if(v.warWearinessReductionInstant)p.warWeariness=(p.warWeariness||0)*(1-v.warWearinessReductionInstant);
  if(v.freeReligionFounding&&!p.religion&&action.religionParent!==undefined)affiliateReligion(g,p,action.religionParent,c,{free:true});
  if(v.freeReligionFounding&&!p.religion&&action.religionParent===undefined){p.religion=action.religion;c.faithPressure??={secular:30};c.faithPressure[p.id]=Math.max(180,c.population*80);ctx.updateFollowers(g,c);}
@@ -307,7 +308,7 @@ export function activateGreatPerson(g,p,action,ctx){
  if(area.all_naval_units)for(const t of g.units.filter(t=>t.owner===p.id&&alive(t)&&UNITS[t.type].domain==='sea'&&!UNITS[t.type].civilian))addEffect(t,key,area.all_naval_units,until);
  if(v.coastalRaidGoldAndCultureBurst){p.gold+=v.coastalRaidGoldAndCultureBurst;p.heritageCultureReserve+=v.coastalRaidGoldAndCultureBurst;}
  if(v.annexUnownedAdjacentTilesCount){for(const t of neighbors(g.map,g.map.tiles[c.tile]).filter(t=>t.owner===null).slice(0,v.annexUnownedAdjacentTilesCount)){t.owner=p.id;t.territoryCity=c.id;}}
- const reveal=v.revealTilesRadius||v.revealWaterRadius;if(reveal){const ids=tilesInRange(g.map,g.map.tiles[u.tile],reveal).filter(t=>!v.revealWaterRadius||isWater(t)).map(t=>t.id);p.explored=[...new Set([...p.explored,...ids])];for(const id of ids){p.knownTiles??={};p.knownTiles[id]={...structuredClone(g.map.tiles[id]),...naturalTileProjection(g,p,g.map.tiles[id])};}}
+ const reveal=v.revealTilesRadius||v.revealWaterRadius;if(reveal){const ids=tilesInRange(g.map,g.map.tiles[u.tile],reveal).filter(t=>!v.revealWaterRadius||isWater(t)).map(t=>t.id);p.explored=[...new Set([...p.explored,...ids])];for(const id of ids){p.knownTiles??={};p.knownTiles[id]={...publicEncounterTile(structuredClone(g.map.tiles[id])),...naturalTileProjection(g,p,g.map.tiles[id])};}}
  if(v.relicGrant){const slot=vacantSlot(g,c,'relic');g.heritage.works.push({id:g.heritage.nextWork++,creator:key,type:'relic',title:person.name+'的圣物',faith:4,tourism:4,city:c.id,slot:slot.id});}
  if(v.religionPressureRadius4||v.spreadForeignCitiesInstant){const targets=g.cities.filter(other=>p.explored.includes(other.tile)&&(!v.spreadForeignCitiesInstant||other.owner!==p.id)).filter(other=>!v.religionPressureRadius4||dist(g.map.tiles[c.tile],g.map.tiles[other.tile],g.map)<=4).slice(0,v.spreadForeignCitiesInstant||Infinity);for(const other of targets){other.faithPressure??={secular:30};other.faithPressure[p.id]=(other.faithPressure[p.id]||0)+180;ctx.updateFollowers(g,other);}}
  addEffect(c,v.chargeAmenity?key+':'+u.activations:key,city,until);addEffect(p,key,empire,until);
@@ -335,11 +336,11 @@ export function heritageDamage(g,target,amount,source){
  if(source&&UNITS[source.type]?.domain==='air'&&!UNITS[source.type].airOnly){const carrier=source.carrierId===undefined?null:g.units.find(u=>u.id===source.carrierId&&u.owner===source.owner),base=!carrier&&g.cities.find(c=>c.owner===source.owner&&c.districts.some(d=>d.item==='airport'&&d.tile===source.tile&&!g.map.tiles[d.tile].pillaged));amount*=1+Math.max(empire.carrierBomberDamageMultiplier||0,heritageEffects(g,carrier||base).carrierBomberDamageMultiplier||0);}
  const evasion=Math.max(own.lowHpEvasionChance||0,UNITS[target.type]?.domain==='sea'?heritageEffects(g,g.players[target.owner]).lowHpEvasionChance||0:0,0);if(target.hp<50&&evasion&&gameRandom(g)<evasion)return 0;
  const retreat=heritageAura(g,target).retreatSafeRate||0,destination=target.hp<50&&retreat?retreatDestination(g,target,source):null;
- if(destination&&gameRandom(g)<retreat){target.tile=destination.id;target.moves=0;target.acted=true;target.moveUntil=time(g)+3;target.revealedUntil=time(g)+3;return 0;}
+ if(destination&&gameRandom(g)<retreat){target.tile=destination.id;target.moves=0;target.acted=true;target.moveUntil=time(g)+3;target.revealedUntil=time(g)+3;delete target.activity;delete target.moveOrder;delete target.airPatrolCity;return 0;}
  const before=target.hp;
  if(amount>=before&&own.shieldSeconds&&!target.heritageShieldUsed){target.heritageShieldUsed=true;target.heritageShieldUntil=time(g)+own.shieldSeconds;target.hp=1;return before-1;}
  const capture=Math.max(empire.boardingCaptureChance||0,UNITS[source?.type]?.domain==='sea'?heritageAura(g,source).boardingCaptureBonus||0:0);
- if(source&&amount>=before&&UNITS[source.type]?.domain==='sea'&&UNITS[target.type]?.domain==='sea'&&!UNITS[target.type].civilian&&target.owner!==source.owner&&capture&&gameRandom(g)<capture){target.owner=source.owner;target.hp=30;target.acted=true;target.moves=0;delete target.activity;return Math.max(0,before-30);}
+ if(source&&amount>=before&&UNITS[source.type]?.domain==='sea'&&UNITS[target.type]?.domain==='sea'&&!UNITS[target.type].civilian&&target.owner!==source.owner&&capture&&gameRandom(g)<capture){target.owner=source.owner;target.hp=30;target.acted=true;target.moves=0;target.fortified=false;delete target.activity;delete target.moveOrder;delete target.airPatrolCity;delete target.borderExitOwner;delete target.carrierId;return Math.max(0,before-30);}
  target.hp-=Math.round(amount);return Math.min(before,Math.round(amount));
 }
 export function heritageKillReward(g,p,u,enemy){const e=heritageEffects(g,u),nation=heritageEffects(g,p);p.gold+=Math.max(e.killGold||0,nation.killGold||0,UNITS[enemy.type]?.domain==='sea'?e.navalKillGold||0:0,UNITS[enemy.type]?.domain==='sea'?nation.navalKillGold||0:0);}

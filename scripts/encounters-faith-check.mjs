@@ -12,7 +12,7 @@ import {zocSources} from '../src/movement-rules.mjs';
 
 const checks=[],metrics={},out=new URL('../output/encounters-faith-20261018/',import.meta.url);
 function field(){
- const g=E.createGame({players:2,size:'small',seed:'ENCOUNTER-CHECK',barbarians:false});g.units=[];g.cities=[];delete g.encounters;g.cityStates={version:1,seeded:true,states:[]};
+ const g=E.createGame({players:2,size:'small',seed:'ENCOUNTER-CHECK',barbarians:false,naturalWondersEnabled:false});g.units=[];g.cities=[];delete g.encounters;delete g.climate;g.cityStates={version:1,seeded:true,states:[]};
  g.map=indexMap({width:26,height:20,wrapX:false,roadRules:1,tiles:Array.from({length:520},(_,id)=>({id,col:id%26,row:Math.floor(id/26),q:id%26-Math.floor(Math.floor(id/26)/2),r:Math.floor(id/26),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[],camp:false,ruin:false,village:false}))});
  for(const p of g.players){p.techs=['pottery','mining','bronze','ironwork'];p.civics=['code','mysticism','training'];p.research='writing';p.boosts=[];p.inspirations=[];p.manual=true;p.religion=null;p.gold=10000;p.faith=10000;p.visible=[];p.explored=[];p.knownTiles={};p.faithOrders=0;p.faithOrdersByType={missionary:0,apostle:0,inquisitor:0};}
  const tile=(x,y)=>g.map.tiles[y*26+x];

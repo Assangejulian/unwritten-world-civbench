@@ -4,7 +4,7 @@ import {DIRECTIONS,canonicalTileKey,civilizationEra,cityWallTier,WALL_TIERS,city
 export function repairCongressContacts(g){
  if((g.settings.contactRulesVersion||0)>=2)return;
  const sessions=[g.congress?.current,...(g.congress?.history||[])].filter(Boolean),opened=new Set(sessions.map(c=>c.openedTurn));
- const evidence=(p,o)=>{const r=p.relations[o.id]||{};return Object.values(p.knownTiles||{}).some(t=>t.owner===o.id&&!t.intelligence)||Object.entries(p.cityAppearances||{}).some(([id])=>p.knownCities?.[id]?.owner===o.id)||g.events.some(e=>e.text?.includes('首次相遇')&&e.text.includes(p.name)&&e.text.includes(o.name))||r.status&&r.status!=='peace'||r.embassy||r.delegation||r.friendshipUntil>0||r.grievances>0||g.routes.some(route=>[route.from,route.to].every(id=>g.cities.some(c=>c.id===id&&[p.id,o.id].includes(c.owner)))&&g.cities.find(c=>c.id===route.from)?.owner!==g.cities.find(c=>c.id===route.to)?.owner);};
+ const evidence=(p,o)=>{const r=p.relations[o.id]||{};return Object.values(p.knownTiles||{}).some(t=>t.owner===o.id&&!t.intelligence)||Object.entries(p.cityAppearances||{}).some(([id])=>p.knownCities?.[id]?.owner===o.id)||g.events.some(e=>e.text?.includes('首次相遇')&&e.text.includes(p.name)&&e.text.includes(o.name))||r.status&&r.status!=='peace'||r.embassy||r.delegation||r.friendUntil>0||r.grievances>0||g.routes.some(route=>[route.from,route.to].every(id=>g.cities.some(c=>c.id===id&&[p.id,o.id].includes(c.owner)))&&g.cities.find(c=>c.id===route.from)?.owner!==g.cities.find(c=>c.id===route.to)?.owner);};
  const removals=new Map(g.players.map(p=>[p.id,new Set()]));
  for(const p of g.players)for(const id of p.met){const o=g.players[id];if(!o||!opened.has(p.contacts?.[id])||!opened.has(o.contacts?.[p.id])||evidence(p,o)||evidence(o,p))continue;removals.get(p.id).add(id);}
  for(const p of g.players){const removed=removals.get(p.id);p.met=p.met.filter(id=>!removed.has(id));for(const id of removed)delete p.contacts?.[id];const tiles=new Set();for(const [id,t]of Object.entries(p.knownTiles||{}))if(removed.has(t.owner)&&t.intelligence&&!p.visible.includes(+id)){tiles.add(+id);delete p.knownTiles[id];}for(const [id,c]of Object.entries(p.knownCities||{}))if(removed.has(c.owner)&&tiles.has(c.tile)&&!p.cityAppearances?.[id])delete p.knownCities[id];p.explored=p.explored.filter(id=>!tiles.has(id));}
@@ -27,14 +27,14 @@ function rememberPublicTile(g,p,t){
   // Diplomatic reports disclose static geography and city names, not troops,
   // private city defenses, build orders, facilities or resource discoveries.
   if(p.knownTiles[t.id]&&!p.knownTiles[t.id].intelligence)p.knownTiles[t.id]={...p.knownTiles[t.id],owner:t.owner,cityId:t.cityId};
-  else p.knownTiles[t.id]={...t,resource:null,improvement:null,district:null,fort:null,fortRuin:null,camp:false,ruin:false,pillaged:false,intelligence:true};
+  else {const {campNextTurn,...clean}=t;p.knownTiles[t.id]={...clean,resource:null,improvement:null,district:null,fort:null,fortRuin:null,camp:false,village:false,ruin:false,pillaged:false,intelligence:true};}
   if(!p.explored.includes(t.id))p.explored.push(t.id);
   const c=g.cities.find(c=>c.tile===t.id);if(c)p.knownCities[c.id]={id:c.id,name:c.name,owner:c.owner,tile:c.tile,isCapital:!!c.isCapital};
 }
 export function diplomaticIntelligence(g){
   for(const p of g.players){
     if(!p.alive)continue;p.contacts??={};
-    for(const id of p.met){const capital=g.cities.find(c=>c.id===g.players[id]?.capital);if(p.contacts[id]===undefined||capital&&!p.knownCities?.[capital.id]){p.contacts[id]??=g.turn;if(capital&&!p.knownTiles?.[capital.tile])rememberPublicTile(g,p,g.map.tiles[capital.tile]);if(capital){p.knownCities??={};p.knownCities[capital.id]={id:capital.id,name:capital.name,owner:capital.owner,tile:capital.tile,isCapital:true};}}}
+    for(const id of p.met){const capital=g.cities.find(c=>c.id===g.players[id]?.capital&&c.owner===id)||g.cities.find(c=>c.id===g.players[id]?.capital);if(p.contacts[id]===undefined||capital&&!p.knownCities?.[capital.id]){p.contacts[id]??=g.turn;if(capital&&!p.knownTiles?.[capital.tile])rememberPublicTile(g,p,g.map.tiles[capital.tile]);if(capital){p.knownCities??={};p.knownCities[capital.id]={id:capital.id,name:capital.name,owner:capital.owner,tile:capital.tile,isCapital:!!capital.isCapital};}}}
     for(const id of p.met){const remembered=p.knownCities?.[g.players[id]?.capital];if(remembered)remembered.isCapital??=true;}
     if(g.turn%5!==0||p.frontierReportTurn===g.turn)continue;
     p.frontierReportTurn=g.turn;

@@ -4313,7 +4313,7 @@ export const HERITAGE_DESIGN = {
         "duplicateNavalUnits": true,
         "greatEngineerPoints": 2,
         "greatAdmiralPoints": 2,
-        "description": "本国任何港口城市每训练完成一艘海军舰艇，立即免费额外获赠一艘完全相同的复制舰艇（复制舰带 isDuplicated 标记绝不递归）；每周期 +6 生产力、+4 金币、+4 旅游、+2 大工程师点数、+2 大海军家点数。"
+        "description": "本国任何港口城市每训练完成一艘海军舰艇，立即免费额外获赠一艘完全相同的复制舰艇（复制舰艇不会再次触发复制）；每周期 +6 生产力、+4 金币、+4 旅游、+2 大工程师点数、+2 大海军家点数。"
       },
       "historicalBackground": "威尼斯共和国于12至16世纪建立的巨型国有造船厂与军械综合体，开创标准化零件装配线流水作业，一天即可下水一艘战舰。",
       "artBrief": "红砖水道船坞、水门塔楼与带威尼斯飞狮标志的石门，水闸内排列着正在吊装桅杆与火炮的加莱战船。",
@@ -5466,7 +5466,7 @@ export const HERITAGE_DESIGN = {
       "passiveEffects": {
         "greatScientistPoints": 4,
         "cityScienceMultiplier": 0.3,
-        "description": "需相邻建有实验室的学院建造。建成时立即免费解锁 1 项当前时代内符合前置条件的随机科技（freeTechs: 1）；所在城市科技总产出提升 30%；每周期 +16 科技、+6 生产力、+10 旅游、+4 大科学家点数。"
+        "description": "需相邻建有实验室的学院建造。建成时立即免费解锁 1 项当前时代内符合前置条件的随机科技；所在城市科技总产出提升 30%；每周期 +16 科技、+6 生产力、+10 旅游、+4 大科学家点数。"
       },
       "optionalExtendedDesign": {
         "originalField": "empireLabScienceBonus: 4",
@@ -10613,7 +10613,7 @@ export const HERITAGE_DESIGN = {
         "freeNavalUnit": "galley",
         "harborCityDefenseStrength": 6
       },
-      "effectDescription": "常态光环：2格范围内古典海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：尤里乌斯港筑垒——港口获赠一艘免费战船（galley），所在港口城防战力永久 +6。",
+      "effectDescription": "常态光环：2格范围内古典海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：尤里乌斯港筑垒——港口获赠一艘免费桨帆船，所在港口城防战力永久 +6。",
       "historicalBiography": "罗马帝国奠基重臣与海军主帅，发明铁锚投射器（Harpax），在亚克兴海战中彻底击溃安东尼与克利奥帕特拉舰队，为主公屋大维开创罗马和平时代。",
       "effectScopes": {
         "freeNavalUnit": "empire",
@@ -12186,7 +12186,7 @@ export const HERITAGE_DESIGN = {
         "instantCulture": 100,
         "freeCivicInspiration": "reform"
       },
-      "effectDescription": "在圣地激活：获得 250 信仰与 100 文化储备，立即解锁市政《宗教改革》（reform）鼓舞，全国城市忠诚度稳固提升。",
+      "effectDescription": "在圣地激活：获得 250 信仰与 100 文化储备，立即解锁市政《宗教改革》鼓舞，全国城市忠诚度稳固提升。",
       "historicalBiography": "欧洲宗教改革巨匠、加尔文宗（归正宗）创始人，著有《基督教要义》，确立严格的神权共和政制与预定论神学体系，深刻塑造近代西方契约与伦理观念。",
       "effectScopes": {
         "instantFaith": "empire",

@@ -1,7 +1,8 @@
 import {spawn} from 'node:child_process';
 import {mkdir,appendFile,stat,rename} from 'node:fs/promises';
 import path from 'node:path';
-import {driverInfo,readSource,executeDriver,ROOT} from './drivers.mjs';
+import {StringDecoder} from 'node:string_decoder';
+import {driverInfo,readSource,executeDriver,driverEnv,ROOT} from './drivers.mjs';
 
 // Only SDK run() opts into the newline streaming protocol. Custom programs
 // that consume stdin to EOF retain the bounded one-shot protocol.
@@ -10,23 +11,24 @@ export class NativeDriverPool{
   async execute(p,obs){
     if(this.disposed)throw new Error('Driver pool is closed.');
     const file=p.driver.file;let cache=this.info.get(file);
-    if(!cache||Date.now()-cache.checked>3000){const info=await driverInfo(file),source=await readSource(file);cache={...info,stream:/\bciv::run\s*\(/.test(source),checked:Date.now()};this.info.set(file,cache);}
+    if(!cache||Date.now()-cache.checked>3000){const info=await driverInfo(file),source=await readSource(file),stripped=source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'');cache={...info,stream:/\bciv::run\s*\(/.test(stripped),checked:Date.now()};this.info.set(file,cache);}
     if(cache.status!=='ready'){this.invalidate(file);throw new Error('源码已变更，请重新编译驱动。');}
     if(!cache.stream)return executeDriver(p,obs);
     const key=p.id+':'+file;let entry=this.entries.get(key);
     for(const other of [...this.entries.values()])if(other.key.startsWith(p.id+':')&&other.key!==key)this.close(other);
     if(entry&&entry.hash!==cache.hash){this.close(entry);entry=null;}
     if(!entry){
-      const child=spawn(cache.binary,[],{cwd:ROOT,windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,CIV_DRIVER_STREAM:'1',CIV_AI_TRACE:this.traceDir?'1':'0'}});
-      entry={key,file,child,hash:cache.hash,buffer:'',stderr:'',pending:null,closed:false};this.entries.set(key,entry);this.spawnCount++;
+      const child=spawn(cache.binary,[],{cwd:ROOT,windowsHide:true,stdio:['pipe','pipe','pipe'],env:driverEnv({CIV_DRIVER_STREAM:'1',CIV_AI_TRACE:this.traceDir?'1':'0'})});
+      entry={key,file,child,hash:cache.hash,buffer:'',stderr:'',outDecoder:new StringDecoder('utf8'),errDecoder:new StringDecoder('utf8'),pending:null,closed:false};this.entries.set(key,entry);this.spawnCount++;
+      const maxBuf=this.traceDir?512*1024:256*1024;
       child.stdout.on('data',bytes=>{
-        entry.buffer+=bytes.toString('utf8');if(Buffer.byteLength(entry.buffer)>256*1024){this.close(entry,new Error('驱动输出超过上限。'));return;}
+        entry.buffer+=entry.outDecoder.write(bytes);if(Buffer.byteLength(entry.buffer)>maxBuf){this.close(entry,new Error('驱动输出超过上限。'));return;}
         let index;while((index=entry.buffer.indexOf('\n'))>=0){const line=entry.buffer.slice(0,index);entry.buffer=entry.buffer.slice(index+1);const request=entry.pending;if(!request){this.close(entry,new Error('驱动输出了未经请求的响应。'));return;}
           entry.pending=null;clearTimeout(request.timer);
           try{const response=JSON.parse(line);if(!Array.isArray(response.orders)||response.orders.length>128||Buffer.byteLength(JSON.stringify(response.memory??null))>32768)throw new Error('驱动响应格式或长度无效。');const ms=Math.round(performance.now()-request.started);this.recordTrace(p,request.observation,response.diagnostics,ms);request.resolve({orders:response.orders,memory:response.memory??null,ms,stderr:entry.stderr});entry.stderr='';}catch(error){request.reject(error);this.close(entry);}
         }
       });
-      child.stderr.on('data',bytes=>{entry.stderr=(entry.stderr+bytes.toString('utf8')).slice(-1500);});
+      child.stderr.on('data',bytes=>{entry.stderr=(entry.stderr+entry.errDecoder.write(bytes)).slice(-1500);});
       child.on('error',error=>this.close(entry,error));child.on('close',code=>this.close(entry,new Error('C++ 驱动已退出：'+code)));child.stdin.on('error',error=>this.close(entry,error));
     }
     if(this.disposed){this.close(entry);throw new Error('Driver pool is closed.');}

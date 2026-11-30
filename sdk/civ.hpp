@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -12,6 +13,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace civ {
@@ -27,7 +30,7 @@ struct Json {
     Json(double v) : type(Number), number(v) {}
     Json(int v) : Json(static_cast<double>(v)) {}
     Json(bool v) : type(Boolean), boolean(v) {}
-    Json(const char* v) : type(String), string(v) {}
+    Json(const char* v) : type(v ? String : Null), string(v ? v : "") {}
     Json(std::string v) : type(String), string(std::move(v)) {}
     static Json arr() { Json v; v.type = Array; return v; }
     static Json obj(std::initializer_list<std::pair<const std::string, Json>> pairs = {}) {
@@ -40,7 +43,7 @@ struct Json {
     Json& operator[](const std::string& key) { type = Object; return object[key]; }
     const Json& operator[](std::size_t i) const { static const Json empty; return i < array.size() ? array[i] : empty; }
     double num(double fallback = 0) const { return type == Number ? number : fallback; }
-    int integer(int fallback = 0) const { return static_cast<int>(num(fallback)); }
+    int integer(int fallback = 0) const { if (type != Number || !std::isfinite(number) || number < static_cast<double>(std::numeric_limits<int>::min()) || number > static_cast<double>(std::numeric_limits<int>::max())) return fallback; return static_cast<int>(number); }
     bool flag(bool fallback = false) const { return type == Boolean ? boolean : fallback; }
     std::string str(const std::string& fallback = "") const { return type == String ? string : fallback; }
     bool isNull() const { return type == Null; }
@@ -54,7 +57,7 @@ struct Json {
     }
     struct Parser {
         const std::string& source; std::size_t pos = 0; int depth = 0;
-        void space() { while (pos < source.size() && std::isspace(static_cast<unsigned char>(source[pos]))) ++pos; }
+        void space() { while (pos < source.size() && (source[pos] == ' ' || source[pos] == '\t' || source[pos] == '\r' || source[pos] == '\n')) ++pos; }
         char take() { if (pos >= source.size()) throw std::runtime_error("Unexpected end of JSON"); return source[pos++]; }
         unsigned hex4() { unsigned cp = 0; for (int i = 0; i < 4; ++i) { char h = take(); cp <<= 4; if (h >= '0' && h <= '9') cp += h - '0'; else if (h >= 'a' && h <= 'f') cp += h - 'a' + 10; else if (h >= 'A' && h <= 'F') cp += h - 'A' + 10; else throw std::runtime_error("Invalid Unicode escape"); } return cp; }
         std::string text() {
@@ -62,7 +65,7 @@ struct Json {
             std::string out;
             for (;;) { char c = take(); if (c == '"') break; if (c == '\\') { c = take();
                 switch (c) { case 'n': out += '\n'; break; case 'r': out += '\r'; break; case 't': out += '\t'; break; case 'b': out += '\b'; break; case 'f': out += '\f'; break;
-                    case 'u': { unsigned cp = hex4(); if (cp >= 0xd800 && cp <= 0xdbff) { if (take() != '\\' || take() != 'u') throw std::runtime_error("Missing Unicode surrogate"); unsigned lo = hex4(); if (lo < 0xdc00 || lo > 0xdfff) throw std::runtime_error("Invalid Unicode surrogate"); cp = 0x10000 + ((cp - 0xd800) << 10) + lo - 0xdc00; } Json::appendUtf8(out, cp); break; }
+                    case 'u': { unsigned cp = hex4(); if (cp >= 0xd800 && cp <= 0xdbff) { if (take() != '\\' || take() != 'u') throw std::runtime_error("Missing Unicode surrogate"); unsigned lo = hex4(); if (lo < 0xdc00 || lo > 0xdfff) throw std::runtime_error("Invalid Unicode surrogate"); cp = 0x10000 + ((cp - 0xd800) << 10) + lo - 0xdc00; } else if (cp >= 0xdc00 && cp <= 0xdfff) throw std::runtime_error("Invalid Unicode surrogate"); Json::appendUtf8(out, cp); break; }
                     case '\\': case '"': case '/': out += c; break; default: throw std::runtime_error("Invalid JSON escape"); }
                 } else out += c;
             } return out;
@@ -70,13 +73,13 @@ struct Json {
         Json value() {
             space(); if (++depth > 80) throw std::runtime_error("JSON too deep");
             Json result; char c = pos < source.size() ? source[pos] : '\0';
-            if (c == '{') { ++pos; result = Json::obj(); space(); if (source.at(pos) == '}') ++pos; else for (;;) { space(); std::string key = text(); space(); if (take() != ':') throw std::runtime_error("Expected colon"); result.object[key] = value(); space(); char sep = take(); if (sep == '}') break; if (sep != ',') throw std::runtime_error("Expected comma"); } }
-            else if (c == '[') { ++pos; result = Json::arr(); space(); if (source.at(pos) == ']') ++pos; else for (;;) { result.array.push_back(value()); space(); char sep = take(); if (sep == ']') break; if (sep != ',') throw std::runtime_error("Expected comma"); } }
+            if (c == '{') { ++pos; result = Json::obj(); space(); if (pos >= source.size()) throw std::runtime_error("Unexpected end of JSON"); if (source[pos] == '}') ++pos; else for (;;) { space(); std::string key = text(); space(); if (take() != ':') throw std::runtime_error("Expected colon"); result.object[key] = value(); space(); char sep = take(); if (sep == '}') break; if (sep != ',') throw std::runtime_error("Expected comma"); } }
+            else if (c == '[') { ++pos; result = Json::arr(); space(); if (pos >= source.size()) throw std::runtime_error("Unexpected end of JSON"); if (source[pos] == ']') ++pos; else for (;;) { result.array.push_back(value()); space(); char sep = take(); if (sep == ']') break; if (sep != ',') throw std::runtime_error("Expected comma"); } }
             else if (c == '"') result = Json(text());
             else if (c == 't' && source.substr(pos, 4) == "true") { pos += 4; result = Json(true); }
             else if (c == 'f' && source.substr(pos, 5) == "false") { pos += 5; result = Json(false); }
             else if (c == 'n' && source.substr(pos, 4) == "null") pos += 4;
-            else { std::size_t end = pos; while (end < source.size() && (std::isdigit(static_cast<unsigned char>(source[end])) || source[end] == '-' || source[end] == '+' || source[end] == '.' || source[end] == 'e' || source[end] == 'E')) ++end; if (end == pos) throw std::runtime_error("Invalid JSON value"); result = Json(std::stod(source.substr(pos, end - pos))); pos = end; }
+            else { std::size_t end = pos; while (end < source.size() && (std::isdigit(static_cast<unsigned char>(source[end])) || source[end] == '-' || source[end] == '+' || source[end] == '.' || source[end] == 'e' || source[end] == 'E')) ++end; if (end == pos) throw std::runtime_error("Invalid JSON value"); std::size_t consumed = 0; std::string tok = source.substr(pos, end - pos); double parsed = std::stod(tok, &consumed); if (consumed != tok.size() || !std::isfinite(parsed)) throw std::runtime_error("Invalid JSON number"); result = Json(parsed); pos = end; }
             --depth; return result;
         }
     };
@@ -85,7 +88,7 @@ struct Json {
     std::string dump() const {
         switch (type) {
             case Null: return "null";
-            case Number: { std::ostringstream out; out.precision(15); out << number; return out.str(); }
+            case Number: { if (!std::isfinite(number)) return "0"; std::ostringstream out; out.precision(15); out << number; return out.str(); }
             case Boolean: return boolean ? "true" : "false";
             case String: return quote(string);
             case Array: { std::string out = "["; for (std::size_t i = 0; i < array.size(); ++i) { if (i) out += ','; out += array[i].dump(); } return out + ']'; }
@@ -100,7 +103,7 @@ struct Strategy {
     std::vector<std::string> techPriority, civicPriority;
 };
 inline const Json& entity(const Json& values, int id) { for (const auto& v : values.array) if (v["id"].integer(-1) == id) return v; static const Json empty; return empty; }
-inline double noise(int turn, int unit, int tile) { std::uint32_t x = static_cast<std::uint32_t>(turn * 1237 + unit * 4153 + tile * 2099); x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; return (x % 1000) / 1000.0; }
+inline double noise(int turn, int unit, int tile) { std::uint32_t x = static_cast<std::uint32_t>(turn) * 1237u + static_cast<std::uint32_t>(unit) * 4153u + static_cast<std::uint32_t>(tile) * 2099u; x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; return (x % 1000) / 1000.0; }
 inline double priority(const std::vector<std::string>& list, const std::string& item) { auto it = std::find(list.begin(), list.end(), item); return it == list.end() ? 0 : 28 - std::distance(list.begin(), it) * .75; }
 
 using ScoreAdjustment = std::function<double(const Json&, const Json&, double)>;
@@ -123,24 +126,33 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     const int turn = obs["turn"].integer(), cities = static_cast<int>(obs["cities"].array.size());
     int military = 0, captureUnits = 0, landMilitary = 0, landCaptureUnits = 0, siegeUnits = 0; std::map<std::string, int> counts;
     double readyMilitary = 0;
-    std::map<int, const Json*> tiles;
-    std::map<std::pair<int, int>, int> coordinates;
-    std::map<int, int> positions;
-    std::set<int> peaceful, reservedCaptures; std::map<int, double> allocatedDamage, allocatedCityDamage;
-    std::set<int> reservedDistricts, reservedNuclearCells;
+    std::unordered_map<int, const Json*> tiles, unitsById, citiesById;
+    std::unordered_map<int, int> positions, airportUsed, carrierUsed;
+    std::set<int> peaceful, reservedCaptures, reservedDistricts, reservedNuclearCells;
+    std::unordered_set<int> atWarOwners, realtimeReservedTiles;
+    const bool isRealtime = !obs["realtime"].isNull();
+    atWarOwners.insert(-1);
+    for (const auto& other : obs["opponents"].array) if (other["relation"]["status"].str() == "war") atWarOwners.insert(other["id"].integer());
     for (const auto& cell : player["pendingNuclearCells"].array) reservedNuclearCells.insert(cell.integer());
     std::vector<int> reservedCities;
-    for (const auto& t : obs["tiles"].array) { tiles[t["id"].integer()] = &t; coordinates[{t["q"].integer(), t["r"].integer()}] = t["id"].integer(); }
-    std::set<std::pair<int, int>> fortZones;
-    for (const auto& t : obs["tiles"].array) if (t["fort"]["owner"].integer(-1) == player["id"].integer() && t["fort"]["hp"].num() > 0) {
-        for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) {
-            int col = t["col"].integer() + dx;
-            if (wraps) col = (col + worldWidth) % worldWidth;
-            fortZones.insert({col, t["row"].integer() + dy});
-        }
+    tiles.reserve(obs["tiles"].array.size() * 2 + 1);
+    for (const auto& t : obs["tiles"].array) tiles[t["id"].integer()] = &t;
+    citiesById.reserve(obs["cities"].array.size() * 2 + 1);
+    for (const auto& c : obs["cities"].array) citiesById[c["id"].integer()] = &c;
+    unitsById.reserve(obs["units"].array.size() * 2 + 1);
+    for (const auto& u : obs["units"].array) {
+        const int uid = u["id"].integer(), ut = u["tile"].integer();
+        unitsById[uid] = &u;
+        positions[uid] = ut;
+        if (isRealtime) realtimeReservedTiles.insert(ut);
+        if (u["domain"].str() == "air" && u["carrierId"].isNull()) airportUsed[ut]++;
+        if (u["deck"].type == Json::Array) carrierUsed[uid] = static_cast<int>(u["deck"].array.size());
     }
-    for (const auto& u : obs["units"].array) positions[u["id"].integer()] = u["tile"].integer();
-    double goldBudget = std::max(0.0, player["gold"].num() - player["committedGold"].num());
+    static const Json emptyJson;
+    auto unitAt = [&](int id) -> const Json& { auto it = unitsById.find(id); return it == unitsById.end() ? emptyJson : *it->second; };
+    auto cityAt = [&](int id) -> const Json& { auto it = citiesById.find(id); return it == citiesById.end() ? emptyJson : *it->second; };
+        std::map<int, double> allocatedDamage, allocatedCityDamage;
+        double goldBudget = std::max(0.0, player["gold"].num() - player["committedGold"].num());
     const auto& finance = player["finance"];
     double projectedUpkeep = finance["projectedUpkeep"].num();
     const double grossGold = finance["grossGold"].num(player["yields"]["gold"].num() + projectedUpkeep), arrears = finance["arrears"].num();
@@ -161,7 +173,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     };
     auto movementValid = [&](const Json& action) {
         const int id = action["unit"].integer(), dest = action["tile"].integer();
-        const auto& unit = entity(obs["units"], id);
+        const auto& unit = unitAt(id);
         // Engine actions already validate costs, traits, borders and terrain.
         // Recheck only reservations changed by earlier orders in this response.
         auto free = [&](int tile) {
@@ -169,18 +181,19 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 const int otherId = other["id"].integer();
                 if (otherId != id && otherId != unit["linkedUnit"].integer(-1) && positions.count(otherId) && positions[otherId] == tile) return false;
             }
+            if (isRealtime && realtimeReservedTiles.count(tile) && tile != positions[id]) return false;
             return true;
         };
         if (!free(dest)) return false;
         for (const auto& step : action["hint"]["transit"].array) if (step.integer() != positions[id] && !free(step.integer())) return false;
         return true;
     };
-    for (const auto& u : obs["units"].array) { std::string kind = baseKind(u); counts[kind]++; if (!civilian(kind)) { military++; readyMilitary += u["hp"].num(100) / u["maxHp"].num(100); } if (u["canCapture"].flag()) captureUnits++; if (u["domain"].str() == "land") { if (!civilian(kind)) landMilitary++; if (u["canCapture"].flag()) landCaptureUnits++; } if (u["siege"].flag()) siegeUnits++; }
-    for (const auto& city : obs["cities"].array) { for (const auto& building : city["buildings"].array) if (building.str() == "missilesilo") counts["missilesilo"]++; const auto item = city["productionBaseItem"].str(city["production"]["item"].str()); if (!item.empty()) counts[item]++; if (city["productionMilitary"].flag()) military++; if (city["productionCapture"].flag()) captureUnits++; if (city["productionDomain"].str() == "land") { if (city["productionMilitary"].flag()) landMilitary++; if (city["productionCapture"].flag()) landCaptureUnits++; } if (city["productionSiege"].flag()) siegeUnits++; }
+    for (const auto& u : obs["units"].array) { std::string kind = baseKind(u); counts[kind]++; if (!civilian(kind)) { military++; readyMilitary += u["hp"].num(100) / std::max(1.0, u["maxHp"].num(100)); } if (u["canCapture"].flag()) captureUnits++; if (u["domain"].str() == "land") { if (!civilian(kind)) landMilitary++; if (u["canCapture"].flag()) landCaptureUnits++; } if (u["siege"].flag()) siegeUnits++; }
+    for (const auto& city : obs["cities"].array) { for (const auto& building : city["buildings"].array) { const auto b = building.str(); if (b == "missilesilo") counts["missilesilo"]++; else if (b == "airport") counts["airport"]++; } const auto item = city["productionBaseItem"].str(city["production"]["item"].str()); if (!item.empty()) counts[item]++; if (city["productionMilitary"].flag()) military++; if (city["productionCapture"].flag()) captureUnits++; if (city["productionDomain"].str() == "land") { if (city["productionMilitary"].flag()) landMilitary++; if (city["productionCapture"].flag()) landCaptureUnits++; } if (city["productionSiege"].flag()) siegeUnits++; }
     auto reserveRole = [&](const std::string& kind, const std::string& domain, bool siege, bool armed) { return armed && domain == "land" && !siege && kind != "scout" && kind != "antiair" && kind != "sam"; };
     double reserveDefenders = 0;
     int reserveAdmissions = 0;
-    for (const auto& u : obs["units"].array) if (reserveRole(u["type"].str(), u["domain"].str(), u["siege"].flag(), !civilian(u["type"].str())) && u["transport"].isNull()) reserveDefenders += u["hp"].num(100) / u["maxHp"].num(100);
+    for (const auto& u : obs["units"].array) if (reserveRole(u["type"].str(), u["domain"].str(), u["siege"].flag(), !civilian(u["type"].str())) && u["transport"].isNull()) reserveDefenders += u["hp"].num(100) / std::max(1.0, u["maxHp"].num(100));
     for (const auto& city : obs["cities"].array) if (reserveRole(city["production"]["item"].str(), city["productionDomain"].str(), city["productionSiege"].flag(), city["productionMilitary"].flag())) reserveDefenders++;
     int supplyWorkers = 0;
     std::map<int, std::string> supplyCommitments;
@@ -211,7 +224,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     std::map<std::string, std::vector<Json>> groups;
     for (const auto& action : obs["legalActions"].array) {
         std::string type = action["type"].str(), group = type;
-        if (action.contains("unit")) group = (medical(entity(obs["units"], action["unit"].integer())["type"].str()) ? "medical:" : "unit:") + std::to_string(action["unit"].integer());
+        if (action.contains("unit")) group = (medical(unitAt(action["unit"].integer())["type"].str()) ? "medical:" : "unit:") + std::to_string(action["unit"].integer());
         else if (type == "government" || type == "policies") group = "constitution";
         else if (type == "appointGovernor" || type == "promoteGovernor" || type == "assignGovernor") group = "governors";
         else if (type == "recruitSpy" || type == "spyMission") group = "espionage";
@@ -237,6 +250,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
         if (h["trafficYield"].flag() || h["blockedEvacuation"].flag()) urgency = std::max(urgency, 2800.0);
         if (type == "heal") urgency = std::max(urgency, 2200.0);
         if (type == "attack") urgency = std::max(urgency, 1800 + h["expectedDamage"].num());
+        if (type == "cityAttack") urgency = std::max(urgency, 1900.0);
+        if (type == "keepCity" || type == "razeCity") urgency = std::max(urgency, 2500.0);
         if (type == "move" && h["defenseDuty"].flag() && h["homeDefenseProgress"].num() > 0) urgency = std::max(urgency, 2350.0);
         if (type == "move" && h["localCombat"].flag() && h["routeProgress"].num() > 0) urgency = std::max(urgency, 2000.0);
         if (type == "move" && h["currentIncomingDamage"].num() >= 10 && h["incomingDamage"].num() < h["currentIncomingDamage"].num() * .65) urgency = std::max(urgency, 2450.0);
@@ -262,19 +277,23 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
         if (unitGroup && orders.array.size() >= static_cast<size_t>(128 - nationalReserve)) continue;
         // Only currently unreserved legal shots qualify. Keep wounded escapes and batch damage budgets.
         double readyShotScore = -1e9; int currentDanger = 0; bool favorableMelee = false;
+        if (unitGroup) {
+            const int uid = group.second.front()["unit"].integer();
+            const int actorTile = positions.count(uid) ? positions[uid] : unitAt(uid)["tile"].integer(-1);
+            for (const auto& enemy : obs["enemies"].array) if (atWarOwners.count(enemy["owner"].integer(-99)) && hexDistance(actorTile, enemy["tile"].integer(-1)) <= 1) ++currentDanger;
+        }
         for (const auto& shot : group.second) {
             const auto& h = shot["hint"];
-            if (shot["type"].str() == "attack" && !h["ranged"].flag() && !peaceful.count(shot["enemy"].integer(-1)) && h["expectedDamage"].num() >= h["retaliation"].num() * 1.2 && h["retaliation"].num() < entity(obs["units"], shot["unit"].integer())["hp"].num() * .5 && (!shot.contains("targetUnit") || allocatedDamage[shot["targetUnit"].integer()] < shot["health"].num(100) * .9)) favorableMelee = true;
+            if (shot["type"].str() == "attack" && !h["ranged"].flag() && !peaceful.count(shot["enemy"].integer(-1)) && h["expectedDamage"].num() >= h["retaliation"].num() * 1.2 && h["retaliation"].num() < unitAt(shot["unit"].integer())["hp"].num() * .5 && (!shot.contains("targetUnit") || allocatedDamage[shot["targetUnit"].integer()] < shot["health"].num(100) * .9)) favorableMelee = true;
             if (shot["type"].str() != "attack" || h["interception"].num() > 0 || h["consumable"].flag() && h["expectedDamage"].num() < 12 || !h["ranged"].flag() || h["retaliation"].num() > 0 || h["expectedDamage"].num() <= 0 || peaceful.count(shot["enemy"].integer(-1))) continue;
             if (shot.contains("targetUnit") && allocatedDamage[shot["targetUnit"].integer()] >= shot["health"].num(100) * .9) continue;
             if (shot.contains("targetCity") && allocatedCityDamage[shot["targetCity"].integer()] >= shot["health"].num()) continue;
-            const auto& unit = entity(obs["units"], shot["unit"].integer());
+            const auto& unit = unitAt(shot["unit"].integer());
             if (unit["hp"].num() < 45 && h["danger"].num() > 0) continue;
             readyShotScore = std::max(readyShotScore, 240 + std::min(60.0, h["expectedDamage"].num()) * .8);
-            currentDanger = std::max(currentDanger, h["danger"].integer());
         }
         double bestScore = -1e9; Json best;
-        const bool traceGroup = tracing && traceGroups.array.size() < 32 && (!unitGroup || tracedUnits < 16);
+        const bool traceGroup = tracing && traceGroups.array.size() < 24 && (!unitGroup || tracedUnits < 12);
         Json candidates = Json::arr(), vetoes = Json::obj();
         auto veto = [&](const char* reason) { if (traceGroup) vetoes[reason] = vetoes[reason].integer() + 1; };
         const double goldBefore = goldBudget, upkeepBefore = projectedUpkeep;
@@ -284,14 +303,18 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             const double improvementValue = std::max(0.0, h["improvementValue"].num() - (reservedResourceTypes.count(h["resourceType"].str()) ? h["resourceFirstValue"].num() : 0));
             const bool captureNeeded = h["captureNeeded"].flag() && (!h.contains("captureTargets") || std::any_of(h["captureTargets"].array.begin(), h["captureTargets"].array.end(), [&](const Json& id) { return !captureRecruitments.count(id.integer()); }));
             // Another city's selected capturer already covers this interruption.
-            if (type == "produce" && h["captureNeeded"].flag() && !captureNeeded && h["defenseUrgency"].num() == 0 && !entity(obs["cities"], a["city"].integer())["production"].isNull()) { veto("covered_capture"); continue; }
+            if (type == "produce" && h["captureNeeded"].flag() && !captureNeeded && h["defenseUrgency"].num() == 0 && !cityAt(a["city"].integer())["production"].isNull()) { veto("covered_capture"); continue; }
             if (type == "move" && !movementValid(a)) { veto("occupancy"); continue; }
+            if (type == "rebase") {
+                if (a.contains("carrier")) { const int cid = a["carrier"].integer(), cap = unitAt(cid)["airCapacity"].integer(2); if (carrierUsed[cid] >= cap) { veto("carrier_capacity"); continue; } }
+                else if (airportUsed[a["tile"].integer()] >= 1) { veto("airport_capacity"); continue; }
+            }
             if (type == "found" && std::any_of(reservedCities.begin(), reservedCities.end(), [&](int tile) { return hexDistance(tile, positions[a["unit"].integer()]) < 4; })) { veto("settlement_spacing"); continue; }
             if (type == "trade" && routeBudget <= 0) { veto("trade_capacity"); continue; }
             if (type == "produce" && h["kind"].str() == "wonder" && counts[item] > 0) { veto("duplicate_wonder"); continue; }
             if (a.contains("unit") && (assignedPatients.count(a["unit"].integer()) || orderedUnits.count(a["unit"].integer()))) { veto("unit_already_assigned"); continue; }
             if (type == "heal" && (assignedPatients.count(a["targetUnit"].integer()) || orderedUnits.count(a["targetUnit"].integer()))) { veto("patient_already_assigned"); continue; }
-            if ((type == "upgrade" || type == "government" || type == "policies" || type == "purchase") && h["goldCost"].num() > goldBudget) { veto("gold_budget"); continue; }
+            if ((type == "upgrade" || type == "government" || type == "policies" || type == "purchase" || type == "buildFort" || type == "delegation" || type == "embassy" || type == "tradeDeal") && h["goldCost"].num() > goldBudget || type == "voteAid" && a["choice"].str() == "aid" && goldBudget < 30) { veto("gold_budget"); continue; }
             if (type == "recruitFaith" && (faithRecruitments > 0 || h["faithCost"].num() > faithBudget)) { veto("faith_budget"); continue; }
             if (type == "attack" && (peaceful.count(a["enemy"].integer(-1)) || a.contains("targetUnit") && allocatedDamage[a["targetUnit"].integer()] >= a["health"].num(100) * .9)) { veto("damage_or_peace"); continue; }
             if (type == "attack" && a.contains("targetCity") && (reservedCaptures.count(a["targetCity"].integer()) && h["occupationEligible"].flag() || allocatedCityDamage[a["targetCity"].integer()] >= a["health"].num() && !h["occupationEligible"].flag())) { veto("city_damage_or_capture"); continue; }
@@ -313,10 +336,12 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             else if (type == "voteCongress") score = 80;
             else if (type == "appointGovernor" || type == "promoteGovernor" || type == "assignGovernor" || type == "sendCityEnvoy" || type == "levyCityState" || type == "recruitSpy" || type == "spyMission" || type == "friendship" || type == "delegation" || type == "embassy" || type == "typedAlliance" || type == "tradeDeal" || type == "demand" || type == "denounce" || type == "plunderTrade" || type == "attackCityState") score = h["goldCost"].num() <= goldBudget ? h["utility"].num(-100) : -100;
             else if (type == "leaderAbility") score = cities ? h["utility"].num(120) : -100;
-            else if (type == "religion") { score = 20; if (item == "wisdom") score += cfg.science * 10; if (item == "art") score += cfg.culture * 10; if (item == "harvest") score += cfg.growth * 10; if (item == "industry") score += cfg.industry * 10; }
+            else if (type == "religion") { score = 20; if (item == "wisdom") score += cfg.science * 10; else if (item == "art") score += cfg.culture * 10; else if (item == "harvest") score += cfg.growth * 10; else if (item == "industry") score += cfg.industry * 10; else if (item == "sea") score += cfg.naval * 10; else if (item == "healing") score += cfg.aggression * 8 + cfg.growth * 4; else if (item == "ancestors") score += cfg.faith * 10; else if (item == "stars") score += (cfg.science + cfg.culture) * 7; else if (item == "harmony") score += (cfg.growth + cfg.culture) * 6; else if (item == "craft") score += cfg.industry * 8 + cfg.commerce * 6; }
             else if (type == "trade") score = 50 + (h["foreign"].flag() ? cfg.commerce * 10 : cfg.growth * 10);
             else if (type == "nuke") score = nuclearBudget > 0 && !h["neutral"].flag() && h["friendlyUnits"].num() == 0 && h["friendlyCities"].num() == 0 && h["friendlyFacilities"].num() == 0 && h["interception"].num() == 0 && (h["enemyCityValue"].num() >= 140 || h["enemyUnits"].num() >= 3) ? 360 + h["enemyUnits"].num() * 15 : -1000;
-            else if (type == "cityAttack") score = 100;
+            else if (type == "cityAttack") score = 180 + h["expectedDamage"].num();
+            else if (type == "keepCity") score = 220;
+            else if (type == "razeCity") score = -100;
             else if (type == "war") {
                 // One authoritative commitment model; retain the original hard solvency gate.
                 const bool solvent = arrears <= .01 && (grossGold >= projectedUpkeep || goldBudget >= projectedUpkeep * 5);
@@ -355,17 +380,17 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if (h["defenseUrgency"].num() > 0 || h["religionOwner"].integer(player["id"].integer()) != player["id"].integer()) score = -100;
             }
             else if (type == "produce") {
-                const auto& city = entity(obs["cities"], a["city"].integer());
+                const auto& city = cityAt(a["city"].integer());
                 // A reserves forward air infrastructure before generic district scoring.
                 // A second airport must wait until existing and pending capacity is useful.
-                if (item == "airport" && h["airBaseNeeded"].flag() &&
-                    (!war || !h["airfield"].flag() || h["airTargets"].num() <= 0 ||
+                if (item == "airport" && war && h["airBaseNeeded"].flag() &&
+                    (!h["airfield"].flag() || h["airTargets"].num() <= 0 ||
                      forwardAirports >= desiredAircraft - counts["bomber"] - counts["stealthbomber"] - counts["drone"])) continue;
                 score = 5 - h["turns"].num() * .4;
                 if (item == "settler") score += cities < cfg.maxCities && counts["settler"] == 0 && turn > 6 ? 140 * cfg.growth - cities * 9 : -200;
                 else if (item == "builder") { int improvements = 0; for (const auto& t : obs["tiles"].array) if (t["owner"].integer(-1) == player["id"].integer() && !t["improvement"].isNull()) improvements++; score += counts["builder"] < std::max(1, cities / 2) && improvements < cities * 5 ? 75 + cfg.growth * 20 : -100; }
                 else if (item == "scout" || item == "skirmisher" || item == "ranger" || item == "specops") score += counts["scout"] + counts["skirmisher"] + counts["ranger"] + counts["specops"] < 2 ? 90 : -250;
-                else if (h["specialty"].flag()) { const int support = counts["batteringram"] + counts["siegetower"] + counts["balloon"] + counts["observationdrone"]; score += item == "archaeologist" ? (h["knownRuins"].num() > 0 && counts[item] < 1 ? 150 : -300) : item == "militaryengineer" ? (war && counts[item] < 1 ? 100 : -300) : war && military >= 3 && support < std::min(3, std::max(1, siegeUnits)) ? 130 : -300; }
+                else if (h["specialty"].flag() && h["civilian"].flag()) { const int support = counts["batteringram"] + counts["siegetower"] + counts["balloon"] + counts["observationdrone"]; score += item == "archaeologist" ? (h["knownRuins"].num() > 0 && counts[item] < 1 ? 150 : -300) : item == "militaryengineer" ? (war && counts[item] < 1 ? 100 : -300) : war && military >= 3 && support < std::min(3, std::max(1, siegeUnits)) ? 130 : -300; }
                 else if (h["medical"].flag()) score += medicalCount < std::min(4, std::max(1, (military + 4) / 5)) && (war || h["wounded"].num() > 0 || military >= 5) ? 160 + h["medicalTier"].num() * .6 : -180;
                 else if (religious(item)) score += (cfg.faith > 1.2 || player["plan"]["goal"].str() == "religion") && counts["missionary"] + counts["apostle"] + counts["inquisitor"] < 4 ? 95 : -140;
                 else if (h["kind"].str() == "unit") {
@@ -389,7 +414,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                         const int navy = navyCount(), subs = counts["submarine"] + counts["nuclearsubmarine"];
                         const bool carrierPlan = h["carrier"].flag() && h["carrierAirReady"].flag() && navy >= 2 && counts["aircraftcarrier"] == 0;
                         const bool mission = war && h["navalTargets"].num() > 0 && (navy < desiredNavy || carrierPlan);
-                        score = mission ? 155 + strength * .3 + cfg.naval * 8 - h["turns"].num() * .6 : -400;
+                        const bool peacePatrol = !war && cfg.naval >= 1.2 && navy < std::min(2, desiredNavy) && !h["carrier"].flag() && !h["submarine"].flag();
+                        score = mission ? 155 + strength * .3 + cfg.naval * 8 - h["turns"].num() * .6 : peacePatrol ? 55 + strength * .2 + cfg.naval * 8 - h["turns"].num() * .6 : -400;
                         if (h["submarine"].flag()) {
                             if (subs >= std::max(1, desiredNavy / 3)) score -= 450;
                             else if (mission && navy - subs > 0) score += 85;
@@ -438,7 +464,11 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     score += spaceCommitments < h["spaceLimit"].integer(1) && h["spaceRank"].integer(99) < h["spaceLimit"].integer(1) ? (h["scienceGoal"].flag() ? 140 : 45) * cfg.science : -450;
                 }
                 else if (item == "satellite" || item == "moon" || item == "colony") score += spaceProjects == 0 ? (h["scienceGoal"].flag() ? 180 : 85) * cfg.science : -450;
-                else if (item == "airport") score += cfg.culture * 50;
+                else if (item == "airport") score += (!war && counts["airport"] < std::max(1, (cities + 2) / 3)) ? cfg.culture * 45 : -200;
+                else if (item == "watermill") score += 35 + cfg.growth * 15 + cfg.industry * 12;
+                else if (item == "sewer" || item == "neighborhood") score += h["housing"].num() <= h["population"].num() + 2 ? 70 + cfg.growth * 16 : 15 + cfg.growth * 8;
+                else if (item == "entertainment" || item == "stadium") score += 32 + cfg.culture * 18 + (city["loyalty"].num(100) < 75 ? 30 : 0);
+                else if (item == "nationalpark") score += 45 + cfg.culture * 26;
                 else if (item == "library" || item == "university" || item == "lab" || item == "nuclear") score += 40 + cfg.science * 25;
                 else if (item == "shrine" || item == "temple") score += 35 + cfg.faith * 25;
                 else if (item == "amphitheater" || item == "museum" || item == "opera" || item == "broadcast") score += 40 + cfg.culture * 25;
@@ -452,8 +482,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 score -= h["obsolete"].flag() ? 200 : 0;
                 if (city["population"].integer() <= 2 && item == "granary") score += 10;
             } else if (a.contains("unit")) {
-                const auto& unit = entity(obs["units"], a["unit"].integer()); const std::string kind = baseKind(unit);
+                const auto& unit = unitAt(a["unit"].integer()); const std::string kind = baseKind(unit);
                 if (type == "recallEnvoy") score = h["blockedEvacuation"].flag() ? 800 : -100;
+                else if (type == "linkUnits") score = war && (kind == "batteringram" || kind == "siegetower" || kind == "balloon" || kind == "observationdrone") ? 90 : -100;
+                else if (type == "separate") score = !h["captureCity"].isNull() ? 430 : h["currentIncomingDamage"].num() >= 10 && h["incomingDamage"].num() < h["currentIncomingDamage"].num() * .65 ? 260 : -100;
                 else if (type == "found") score = h["first"].flag() ? 1000 : h["settlement"].num() + 45;
                 else if (type == "trainVeteran") {
                     score = h["danger"].flag() ? -200 : 170;
@@ -493,7 +525,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 }
                 else if (type == "excavate" || type == "establishPark" || type == "concert" || type == "religiousHeal") score = 230 + h["healing"].num() * 3;
                 else if (type == "heal") score = 190 + h["healing"].num() * 3 + (h["health"].num() < 35 ? 60 : 0) - h["danger"].num() * 100;
-                else if (type == "rebase") score = h["baseLost"].flag() ? 400 : h["carrierDeck"].flag() ? 260 + h["airProgress"].num() * 20 : h["airProgress"].num() > 0 ? 95 + h["airProgress"].num() * 20 : -25;
+                else if (type == "rebase") score = h["baseLost"].flag() ? 400 : h["carrierDeck"].flag() ? 260 + h["airProgress"].num() * 20 : h["airProgress"].num() > 0 ? 95 + h["airProgress"].num() * 20 : -100;
                 else if (type == "upgrade") {
                     const double reserve = std::max(war || h["defenseDuty"].flag() ? 35.0 : 90.0, (projectedUpkeep + std::max(0.0, h["upkeepDelta"].num())) * 3 + arrears);
                     score = goldBudget - h["goldCost"].num() >= reserve ?
@@ -501,7 +533,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     if (h["oldWallMatch"].flag() && !h["wallMatch"].flag()) score -= 150;
                     if (h["danger"].flag() && unit["hp"].num() < 45) score -= 180;
                 }
-                else if (type == "fortify") { const double health = unit["hp"].num() * 100 / unit["maxHp"].num(100); score = health < 70 ? 100 + (100 - health) : -5; if (health < 30) score += 80; if (h["siegeStation"].flag() && health >= 70) score = 85; }
+                else if (type == "fortify") { if (kind == "great_person" || kind == "great_admiral") score = -1000; else { const double health = unit["hp"].num() * 100 / std::max(1.0, unit["maxHp"].num(100)); score = health < 70 ? 100 + (100 - health) : -5; if (health < 30) score += 80; if (h["siegeStation"].flag() && health >= 70) score = 85; } }
                 else if (type == "move") {
                     score = h["exploration"].num() * 2.2 + (h["ruin"].flag() ? 60 : 0) + noise(turn, unit["id"].integer(), a["tile"].integer()) * 5;
                     if (kind == "settler") {
@@ -523,8 +555,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                         if (h.contains("improvementValue") && distance < 900 && progress > 0) score = std::max(score, 190 + improvementValue * .9 + std::min(3.0, progress) * 15 - std::min(distance, 30.0) * .6);
                         score -= h["danger"].num() * 250 + h["rangedThreat"].num() * 100;
                     }
+                    else if (kind == "great_person" || kind == "great_admiral") score = -1000;
+                    else if (kind == "militaryengineer") score = h["improvable"].flag() ? 110 - h["danger"].num() * 220 : -100;
                     else if (h["specialty"].flag()) score = h["specialtyDistance"].num(999) < 900 && h["specialtyProgress"].num() > 0 ? 95 + h["specialtyProgress"].num()*30 - std::min(30.0,h["specialtyDistance"].num()) - h["danger"].num()*220 : -100;
-                    else if (medical(kind)) score = h["patientDistance"].num(50) < 40 ? 100 - h["patientDistance"].num() * 13 + h["patientProgress"].num() * 18 - h["danger"].num() * 220 - h["rangedThreat"].num() * 100 : -25 - h["danger"].num() * 220;
+                    else if (medical(kind)) score = h["patientDistance"].num(50) < 40 ? 100 - std::min(30.0, h["patientDistance"].num()) * 2.0 + h["patientProgress"].num() * 25 - h["danger"].num() * 220 - h["rangedThreat"].num() * 100 : -100;
                     else if (religious(kind)) score = h["religionDistance"].num(999) < 900 ? 55 + h["religionProgress"].num() * 38 - std::min(30.0, h["religionDistance"].num()) - h["danger"].num() * 180 : -100;
                     else if (kind == "scout") score -= h["danger"].num() * 35;
                     else { if (h["enemyDistance"].num() < 40) score += 70 - h["enemyDistance"].num() * 7 + cfg.aggression * 4; score += h["defenseBonus"].num() * (unit["hp"].num() < 65 ? 4 : 1.5); score -= h["rangedThreat"].num() * (unit["hp"].num() < 65 ? 22 : 7); if (unit["hp"].num() < 60) score -= 70; if (h["camp"].flag()) score += 60; }
@@ -535,11 +569,9 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     }
                     if (!civilian(kind) && h["defenseDuty"].flag() && h["homeDefenseProgress"].num() > 0) score += 130 + h["homeDefenseProgress"].num() * 30;
                     if (!civilian(kind) && h["routeProgress"].num() > 0 && h["enemyDistance"].num(50) < 8) score += 25 + h["routeProgress"].num() * 18;
-                    if (unit["domain"].str() == "sea" && h["routeProgress"].num() > 0) score = std::max(score, 160 + h["routeProgress"].num() * 25 - h["incomingDamage"].num() * .5);
+                    if (kind == "aircraftcarrier") score -= h["danger"].num() * 200 + h["incomingDamage"].num() * 3;
+                    else if (unit["domain"].str() == "sea" && h["routeProgress"].num() > 0) score = std::max(score, 160 + h["routeProgress"].num() * 25 - h["incomingDamage"].num() * .5);
                     if (!h["captureCity"].isNull()) score = 430;
-                    const auto memoryKey = std::to_string(unit["id"].integer());
-                    const auto& memory = obs["memory"]["lastTiles"]; if (memory[memoryKey].integer(-1) == a["tile"].integer()) score -= 24;
-                    for (const auto& visit : obs["memory"]["visits"][memoryKey].array) if (visit.integer(-1) == a["tile"].integer()) score -= kind == "envoy" ? 12 : 22;
                     if (h["envoyPassage"].flag()) score = 500 - h["danger"].num() * 90 - h["rangedThreat"].num() * 35;
                 }
             }
@@ -556,7 +588,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             }
             if (type == "produce" && h.contains("unitPreference")) score += (h["unitPreference"].num(1) - 1) * 80;
             const double strategicScore = score;
-            if (adjust) { Json scoring = a; if (h.contains("baseItem")) scoring["item"] = h["baseItem"]; score = adjust(obs, scoring, score); }
+            if (adjust) { if (h.contains("baseItem") && h["baseItem"].str() != a["item"].str()) { Json scoring = a; scoring["item"] = h["baseItem"]; score = adjust(obs, scoring, score); } else score = adjust(obs, a, score); if (!std::isfinite(score)) score = -1000; }
             const double driverScore = score;
             if (type == "produce") {
                 const bool defender = h["military"].flag() && h["domain"].str() == "land" && !h["airOnly"].flag() && item != "scout";
@@ -573,7 +605,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if (defender && std::max(h["strength"].num(), h["ranged"].num()) < h["minDefenseStrength"].num() && std::any_of(group.second.begin(), group.second.end(), [&](const Json& choice) { return choice["hint"]["military"].flag() && choice["hint"]["domain"].str() == "land" && std::max(choice["hint"]["strength"].num(), choice["hint"]["ranged"].num()) >= h["minDefenseStrength"].num(); })) score -= 280;
             }
             if (a.contains("unit")) {
-                const auto& unit = entity(obs["units"], a["unit"].integer());
+                const auto& unit = unitAt(a["unit"].integer());
                 const bool assault = unit["canCapture"].flag() && unit["domain"].str() == "land" && !unit["ranged"].flag() && !unit["embarked"].flag();
                 const double incoming = h["currentIncomingDamage"].num(), exposed = h["incomingDamage"].num();
                 // A favorable engagement beats peacetime maintenance; walls alone do not forbid armor combat.
@@ -589,7 +621,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if ((type == "fortify" || type == "trainVeteran" || type == "upgrade" || type == "buildFort") && incoming > (h["homeTerritory"].flag() && type == "fortify" ? 18 : 10)) score -= 220;
             }
             if (a.contains("unit") && readyShotScore > 0) {
-                const auto& unit = entity(obs["units"], a["unit"].integer());
+                const auto& unit = unitAt(a["unit"].integer());
                 const bool safeShot = type == "attack" && h["ranged"].flag() && h["retaliation"].num() == 0 && h["interception"].num() == 0 && h["expectedDamage"].num() > (h["consumable"].flag() ? 12 : 0);
                 const bool escape = type == "move" && unit["hp"].num() < 45 && (h["danger"].num() < currentDanger || h["incomingDamage"].num() < h["currentIncomingDamage"].num() * .65);
                 if (safeShot) score = std::max(score, 240 + std::min(60.0, h["expectedDamage"].num()) * .8);
@@ -597,7 +629,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             }
             // City centers shield garrisons; preserve the defender and value real captures.
             if (a.contains("unit")) {
-                const auto& actor = entity(obs["units"], a["unit"].integer());
+                const auto& actor = unitAt(a["unit"].integer());
                 if (h["civilianCapture"].flag()) score = std::max(score, 340.0 - h["danger"].num() * 45);
                 if (type == "move" && !h["captureCivilian"].str().empty()) score = std::max(score, 340.0 - h["danger"].num() * 65);
                 if (actor["garrisonThreat"].flag() && type == "fortify") score = std::max(score, 205.0);
@@ -605,7 +637,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if ((actor["type"].str() == "settler" || actor["type"].str() == "builder") && type == "move" && currentDanger > 0 && h["danger"].num() < currentDanger) score = std::max(score, 420.0 - h["danger"].num() * 180 - h["rangedThreat"].num() * 80);
             }
             if (type == "move" && h["carrierAwaitingAircraft"].flag() && h["incomingDamage"].num() <= 0) score -= 400;
-            if (type == "move" && h["fleetProgress"].num() > 0 && h["fleetDistance"].num() >= 3 && readyShotScore <= 0 && h["incomingDamage"].num() < entity(obs["units"], a["unit"].integer())["hp"].num() * .6) score += std::min(120.0, 60.0 + h["fleetProgress"].num() * 15);
+            if (type == "move" && h["fleetProgress"].num() > 0 && h["fleetDistance"].num() >= 3 && readyShotScore <= 0 && h["incomingDamage"].num() < unitAt(a["unit"].integer())["hp"].num() * .6) score += std::min(120.0, 60.0 + h["fleetProgress"].num() * 15);
             if (type == "move" && h["airDefenseDuty"].flag() && h["homeDefenseProgress"].num() > 0) score = std::max(score, 260 + h["homeDefenseProgress"].num() * 20 - h["danger"].num() * 40);
             if (type == "move" && h["captureProgress"].num() > 0 && !h["defenseDuty"].flag()) score = std::max(score, 270 + h["captureProgress"].num() * 30 - h["danger"].num() * 45);
             if (type == "produce" && captureNeeded && h["defenseUrgency"].num() == 0) {
@@ -615,7 +647,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             }
             if (type == "move" && h["landingCapturer"].flag() && h["siegeProgress"].num() > 0) score = std::max(score, 500 + h["siegeProgress"].num() * 30);
             if (type == "move" && h["trafficYield"].flag()) score = 650 + (h["yieldWater"].flag() ? 35 : 0) - h["danger"].num() * 10;
-            if (type == "fortify" && entity(obs["units"], a["unit"].integer())["hp"].num() >= entity(obs["units"], a["unit"].integer())["maxHp"].num(100) && entity(obs["units"], a["unit"].integer())["fortified"].flag()) score = -100;
+            if (type == "fortify" && unitAt(a["unit"].integer())["hp"].num() >= unitAt(a["unit"].integer())["maxHp"].num(100) && unitAt(a["unit"].integer())["fortified"].flag()) score = -100;
             // A treasury pays several future payrolls; same-response queues reserve their running costs.
             // Missing researched supplies override saturated ordinary improvement quotas.
             if (type == "produce" && item == "builder" && h["resourceWorkerTarget"].integer() > 0 && h["resourceDistance"].num(999) < 900 && h["defenseUrgency"].num() == 0 && !h["captureNeeded"].flag() && supplyWorkers < h["resourceWorkerTarget"].integer() && !std::any_of(group.second.begin(), group.second.end(), [](const Json& choice) { const auto item = choice["item"].str(); return choice["type"].str() == "produce" && (item == "satellite" || item == "moon" || item == "colony"); })) score = std::max(score, 650.0 - std::min(40.0, h["resourceDistance"].num()) * 2 - h["turns"].num() * 2);
@@ -623,23 +655,29 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (type == "produce" && item == "builder" && supplyWorkers < h["economicWorkerTarget"].integer() && h["economicDistance"].num(999) < 900 && h["defenseUrgency"].num() == 0 && !h["captureNeeded"].flag() && !std::any_of(group.second.begin(), group.second.end(), [](const Json& choice) { const auto item = choice["item"].str(); return choice["type"].str() == "produce" && (item == "satellite" || item == "moon" || item == "colony"); })) score = std::max(score, (h["economicFoodNeed"].flag() ? 650.0 : 460.0) - std::min(40.0, h["economicDistance"].num()) * 2 - h["turns"].num() * 2);
             // Preserve revealed fuel and ore after leader and tactical preferences.
             if (type == "produce" && h["strategicDeposit"].flag()) score -= 800;
-            if (a.contains("unit") && entity(obs["units"], a["unit"].integer())["type"].str() == "builder" && h["strategicResource"].flag()) {
+            if (a.contains("unit") && unitAt(a["unit"].integer())["type"].str() == "builder" && h["strategicResource"].flag()) {
                 if (type == "improve" || type == "repair" || type == "chop") score += 180;
                 if (type == "move" && h["strategicProgress"].num() > 0) score += 280;
             }
             if (type == "move" && a.contains("unit")) {
-                const auto& actor = entity(obs["units"], a["unit"].integer());
+                const auto& actor = unitAt(a["unit"].integer());
                 const double weather = h["currentHazardDamage"].num();
-                if (civilian(actor["type"].str()) && weather > 0 && weather >= actor["hp"].num() * .5 && h["hazardDamage"].num() < weather * .5 && h["incomingDamage"].num() < h["currentIncomingDamage"].num() && h["incomingDamage"].num() < actor["hp"].num())
-                    score = std::max(score, 430 + std::min(60.0, weather - h["hazardDamage"].num()));
+                if (civilian(actor["type"].str()) && weather > 0 && weather >= actor["hp"].num() * .5 && h["hazardDamage"].num() < weather * .5 && h["danger"].num() == 0 && h["incomingDamage"].num() <= h["currentIncomingDamage"].num() && h["incomingDamage"].num() < actor["hp"].num())
+                    score = std::max(score, 430 + std::min(60.0, weather - h["hazardDamage"].num()) - h["rangedThreat"].num() * 80);
             }
             // Weather exposure can make repairing in place fatal even when the repair is valuable.
             if (a.contains("unit") && (type == "improve" || type == "repair" || type == "chop" || type == "buildFort" || type == "buildRoad")) {
                 const double weather = h["currentHazardDamage"].num();
                 score -= weather * 6;
-                if (weather >= entity(obs["units"], a["unit"].integer())["hp"].num() && weather > 0) score = -1000;
+                if (weather >= unitAt(a["unit"].integer())["hp"].num() && weather > 0) score = -1000;
             }
             if (type == "move") score -= h["hazardDamage"].num() * 5;
+            if (type == "move" && a.contains("unit") && h["captureCity"].isNull() && !h["trafficYield"].flag() && !h["envoyPassage"].flag()) {
+                const auto& actor = unitAt(a["unit"].integer());
+                const std::string mk = baseKind(actor), mkey = std::to_string(actor["id"].integer());
+                if (obs["memory"]["lastTiles"][mkey].integer(-1) == a["tile"].integer()) score -= 24;
+                for (const auto& visit : obs["memory"]["visits"][mkey].array) if (visit.integer(-1) == a["tile"].integer()) score -= mk == "envoy" ? 12 : 22;
+            }
             const double tacticalScore = score;
             if ((type == "produce" || type == "upgrade" || type == "purchase" || type == "recruitFaith") && finance.contains("projectedUpkeep")) {
                 const double delta = type == "produce" ? h["upkeep"].num() - cityUpkeep[a["city"].integer()] : type == "purchase" || type == "recruitFaith" ? h["upkeep"].num() : h["upkeepDelta"].num();
@@ -652,7 +690,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 // Reserve admission remains strict; funded missions keep a bounded cost penalty.
                 else if (delta > 0 && deficit > 0) score -= std::min(emergency ? 80.0 : 180.0, delta * 10);
                 if (type == "produce" && (arrears > .01 || grossGold < projectedUpkeep && goldBudget < projectedUpkeep * 5)) {
-                    if (item == "commercial" || item == "market" || item == "bank" || item == "stock" || item == "harbor") score += 220;
+                    if (item == "commercial" || item == "market" || item == "bank" || item == "exchange" || item == "harbor") score += 220;
                 }
             }
             if (type == "purchase" && arrears > .01 || type == "war" && (arrears > .01 || grossGold < projectedUpkeep && goldBudget < projectedUpkeep * 5)) score = -1000;
@@ -662,6 +700,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 std::stable_sort(candidates.array.begin(), candidates.array.end(), [](const Json& a, const Json& b) { return a["score"].num() > b["score"].num(); });
                 if (candidates.array.size() > 3) candidates.array.pop_back();
             }
+            if (!std::isfinite(score)) score = -1000;
             if (score > bestScore) { bestScore = score; best = a; }
         }
         if (!best.isNull() && bestScore > -30) {
@@ -669,7 +708,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (best["type"].str() == "upgrade") projectedUpkeep += std::max(0.0, best["hint"]["upkeepDelta"].num());
             // Replacing an existing queue removes its old national commitment first.
             if (best["type"].str() == "produce") {
-                const auto& city = entity(obs["cities"], best["city"].integer());
+                const auto& city = cityAt(best["city"].integer());
                 const auto previous = city["productionBaseItem"].str(city["production"]["item"].str());
                 if (!previous.empty()) {
                     counts[previous]--;
@@ -700,7 +739,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (best["type"].str() == "produce" && medical(best["item"].str())) medicalCount++;
             if (best["type"].str() == "nuke") { nuclearBudget--; for (const auto& cell : best["hint"]["footprint"].array) reservedNuclearCells.insert(cell.integer()); }
             if (best["type"].str() == "heal") assignedPatients.insert(best["targetUnit"].integer());
-            if (best.contains("unit") && entity(obs["units"], best["unit"].integer())["type"].str() == "builder" && (best["type"].str() == "improve" || best["type"].str() == "repair" || best["type"].str() == "chop" || best["type"].str() == "move" && best["hint"]["improveProgress"].num() > 0) && !best["hint"]["resourceType"].str().empty()) reservedResourceTypes.insert(best["hint"]["resourceType"].str());
+            if (best.contains("unit") && unitAt(best["unit"].integer())["type"].str() == "builder" && (best["type"].str() == "improve" || best["type"].str() == "repair" || best["type"].str() == "chop" || best["type"].str() == "move" && best["hint"]["improveProgress"].num() > 0) && !best["hint"]["resourceType"].str().empty()) reservedResourceTypes.insert(best["hint"]["resourceType"].str());
             if (captureProduction) captureUnits++; if (militaryProduction && best["hint"]["domain"].str() == "land") { landMilitary++; if (captureProduction) landCaptureUnits++; } if (siegeProduction) siegeUnits++;
             // Purchases reserve all resulting roles before later cities are evaluated.
             if (best["type"].str() == "purchase" && best["hint"]["unit"].flag()) {
@@ -714,20 +753,26 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if (bestCountItem == "builder") supplyWorkers++;
             }
             best["priority"] = urgencyFor(best);
-            if (best["type"].str() == "recruitSpy" || best["type"].str() == "levyCityState") goldBudget -= best["hint"]["goldCost"].num();
-            if (best["type"].str() == "sendEnvoy") goldBudget -= best["hint"]["goldCost"].num(10);
-            best.object.erase("hint"); if (best["type"].str() != "sendEnvoy") best.object.erase("enemy"); best.object.erase("health"); best.object.erase("distance");
+            const std::string bestType = best["type"].str();
+            const double spentGold = best["hint"]["goldCost"].num();
+            if (bestType == "sendEnvoy") goldBudget -= best["hint"]["goldCost"].num(10);
+            else if (bestType == "voteAid" && best["choice"].str() == "aid") goldBudget -= 30;
+            else if (bestType == "recruitSpy" || bestType == "levyCityState" || bestType == "government" || bestType == "policies" || bestType == "upgrade" || bestType == "purchase" || bestType == "buildFort" || bestType == "delegation" || bestType == "embassy" || bestType == "tradeDeal") goldBudget -= spentGold;
+            best.object.erase("hint"); if (bestType != "sendEnvoy") best.object.erase("enemy"); best.object.erase("health"); best.object.erase("distance");
             orders.array.push_back(best);
-            if (best["type"].str() == "government" || best["type"].str() == "policies") { const auto it = std::find_if(group.second.begin(), group.second.end(), [&](const Json& a) { return a["type"].str() == best["type"].str() && a["item"].str() == best["item"].str(); }); if (it != group.second.end()) goldBudget -= (*it)["hint"]["goldCost"].num(); }
             if (best.contains("unit")) orderedUnits.insert(best["unit"].integer());
-            if (best["type"].str() == "trade") routeBudget--;
-            if (best["type"].str() == "peace") peaceful.insert(best["player"].integer());
-            if (best["type"].str() == "attack" && best.contains("targetUnit")) allocatedDamage[best["targetUnit"].integer()] += bestDamage;
-            if (best["type"].str() == "move" || best["type"].str() == "jump" || best["type"].str() == "rebase") { const int id = best["unit"].integer(), partner = entity(obs["units"], id)["linkedUnit"].integer(-1); if (positions.count(partner) && positions[partner] == positions[id]) { positions[partner] = best["tile"].integer(); orderedUnits.insert(partner); } positions[id] = best["tile"].integer(); }
-            if (best["type"].str() == "found") { reservedCities.push_back(positions[best["unit"].integer()]); positions.erase(best["unit"].integer()); }
-            if (best["type"].str() == "upgrade" || best["type"].str() == "purchase") { const auto it = std::find_if(group.second.begin(), group.second.end(), [&](const Json& a) { return a["type"].str() == best["type"].str() && a["item"].str() == best["item"].str(); }); if (it != group.second.end()) goldBudget -= (*it)["hint"]["goldCost"].num(); }
-            if (best["type"].str() == "produce" && best.contains("tile")) reservedDistricts.insert(best["tile"].integer());
-            if (best["type"].str() == "recruitFaith") { faithRecruitments++; const auto it = std::find_if(group.second.begin(), group.second.end(), [&](const Json& a) { return a["type"].str() == "recruitFaith" && a["item"].str() == best["item"].str(); }); if (it != group.second.end()) faithBudget -= (*it)["hint"]["faithCost"].num(); counts[best["item"].str()]++; }
+            if (bestType == "trade") routeBudget--;
+            if (bestType == "peace") peaceful.insert(best["player"].integer());
+            if (bestType == "attack" && best.contains("targetUnit")) allocatedDamage[best["targetUnit"].integer()] += bestDamage;
+            if (bestType == "rebase") {
+                const int id = best["unit"].integer(); const auto& ru = unitAt(id);
+                if (!isRealtime) { if (!ru["carrierId"].isNull()) carrierUsed[ru["carrierId"].integer()]--; else airportUsed[positions[id]]--; }
+                if (best.contains("carrier")) carrierUsed[best["carrier"].integer()]++; else airportUsed[best["tile"].integer()]++;
+            }
+            if (bestType == "move" || bestType == "jump" || bestType == "rebase") { const int id = best["unit"].integer(), partner = unitAt(id)["linkedUnit"].integer(-1), destTile = best["tile"].integer(); if (isRealtime) { realtimeReservedTiles.insert(positions[id]); realtimeReservedTiles.insert(destTile); } if (positions.count(partner) && positions[partner] == positions[id]) { positions[partner] = destTile; orderedUnits.insert(partner); } positions[id] = destTile; }
+            if (bestType == "found") { reservedCities.push_back(positions[best["unit"].integer()]); positions.erase(best["unit"].integer()); }
+            if (bestType == "produce" && best.contains("tile")) reservedDistricts.insert(best["tile"].integer());
+            if (bestType == "recruitFaith") { faithRecruitments++; const auto it = std::find_if(group.second.begin(), group.second.end(), [&](const Json& a) { return a["type"].str() == "recruitFaith" && a["item"].str() == best["item"].str(); }); if (it != group.second.end()) faithBudget -= (*it)["hint"]["faithCost"].num(); counts[best["item"].str()]++; }
             if (best["type"].str() == "produce") { counts[bestCountItem]++; if (militaryProduction) military++; }
             if (best["type"].str() == "produce" && best["item"].str() == "spaceport") spaceCommitments++;
             if (best["type"].str() == "produce" && (best["item"].str() == "satellite" || best["item"].str() == "moon" || best["item"].str() == "colony")) spaceProjects++;
@@ -748,7 +793,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     return result;
 }
 inline int run(const Strategy& cfg, ScoreAdjustment adjustment = {}) {
-    if (std::getenv("CIV_DRIVER_STREAM")) {
+    const char* streamEnv = std::getenv("CIV_DRIVER_STREAM");
+    if (streamEnv && *streamEnv && std::string(streamEnv) != "0") {
         std::string line;
         while (std::getline(std::cin, line)) {
             try { std::cout << decide(Json::parse(line), cfg, adjustment).dump() << '\n' << std::flush; }

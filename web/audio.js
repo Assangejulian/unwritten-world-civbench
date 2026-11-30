@@ -82,6 +82,7 @@ export class GameAudio {
     let admitted=0;
     for(const event of events){
       if(admitted>=AUDIO_LIMITS.eventsPerSnapshot)break;
+      if(event.kind==='nuke'){const ground=game.map.tiles[event.target?.tile];if(ground&&!ground.hidden&&!(journal.view>=0&&ground.visible===false)){void this.feedback('nuke');admitted++;}continue;}
       const tile=game.map.tiles[event.actor?.tile];if(!tile||tile.hidden||journal.view>=0&&tile.visible===false)continue;
       const center={x:renderer.width/2,y:renderer.height/2},screen=renderer.screenNear?renderer.screenNear(tile,center):renderer.screen(tile);
       if(screen.x<0||screen.y<0||screen.x>renderer.width||screen.y>renderer.height)continue;
@@ -122,14 +123,33 @@ export class GameAudio {
     const requested=performance.now();if(this.hidden||this.preferences.muted||!this.preferences.effects||requested-this.lastUiSound<75)return false;
     this.lastUiSound=requested;await this.unlock();
     if(performance.now()-requested>300||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
-    // Quiet sine notes, soft attacks and no high-frequency click or hover noise.
-    const notes=kind==='confirm'?[[392,0],[523.25,.055]]:kind==='decline'||kind==='error'?[[293.66,0],[261.63,.06]]:[[kind==='select'?349.23:329.63,0]];
-    let admitted=0;for(const [frequency,delay]of notes){if(this.uiVoices.size>=4||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)break;const source=this.context.createOscillator(),volume=this.context.createGain(),start=this.context.currentTime+delay,duration=kind==='click'?.09:.16;
-      source.type='sine';source.frequency.value=frequency;volume.gain.setValueAtTime(0,start);volume.gain.linearRampToValueAtTime(this.preferences.effects*.038,start+.012);volume.gain.exponentialRampToValueAtTime(.0001,start+duration);source.connect(volume);volume.connect(this.context.destination);this.uiVoices.add(source);source.onended=()=>{this.uiVoices.delete(source);source.disconnect();volume.disconnect();};source.start(start);source.stop(start+duration+.01);admitted++;
-    }
+    // Cartographer's desk voice: parchment page, brass catch, cornet calls and a light field drum. No hover sounds; quiet by design.
+    const c=this.context,now=c.currentTime,level=this.preferences.effects;
+    const noise=()=>{if(!this._noise){const b=c.createBuffer(1,Math.floor(c.sampleRate*.5),c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this._noise=b;}return this._noise;};
+    const voice=(at,duration,build)=>{if(this.uiVoices.size>=4||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;const out=c.createGain();out.gain.value=level;out.connect(c.destination);const nodes=[out],sources=[];build(out,nodes,sources,at);const lead=sources[0];if(!lead){out.disconnect();return false;}
+      const entry={sources,nodes,out};this.uiVoices.add(entry);lead.onended=()=>{this.uiVoices.delete(entry);for(const n of nodes)try{n.disconnect();}catch{}};for(const src of sources){src.start(at);src.stop(at+duration+.02);}return true;};
+    const env=(node,at,peak,attack,decay)=>{node.gain.setValueAtTime(0,at);node.gain.linearRampToValueAtTime(peak,at+attack);node.gain.exponentialRampToValueAtTime(.0001,at+attack+decay);};
+    const tap=(freq,at,peak)=>voice(at,.08,(out,nodes,sources)=>{const o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.setValueAtTime(freq,at);o.frequency.exponentialRampToValueAtTime(freq*.62,at+.06);env(g,at,peak,.003,.06);o.connect(g);g.connect(out);
+      const n=c.createBufferSource(),f=c.createBiquadFilter(),ng=c.createGain();n.buffer=noise();f.type='bandpass';f.frequency.value=1800;f.Q.value=1.4;env(ng,at,peak*.35,.001,.025);n.connect(f);f.connect(ng);ng.connect(out);nodes.push(o,g,n,f,ng);sources.push(o,n);});
+    const drum=(at,peak)=>voice(at,.5,(out,nodes,sources)=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(118,at);o.frequency.exponentialRampToValueAtTime(48,at+.32);env(g,at,peak,.006,.42);o.connect(g);g.connect(out);
+      const n=c.createBufferSource(),f=c.createBiquadFilter(),ng=c.createGain();n.buffer=noise();f.type='lowpass';f.frequency.value=420;env(ng,at,peak*.5,.002,.16);n.connect(f);f.connect(ng);ng.connect(out);nodes.push(o,g,n,f,ng);sources.push(o,n);});
+    const horn=(freqs,at,peak,hold)=>voice(at,hold+.9,(out,nodes,sources)=>{const f=c.createBiquadFilter(),g=c.createGain();f.type='lowpass';f.frequency.setValueAtTime(500,at);f.frequency.linearRampToValueAtTime(1500,at+.35);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(peak,at+.32);g.gain.setValueAtTime(peak,at+hold);g.gain.exponentialRampToValueAtTime(.0001,at+hold+.85);f.connect(g);g.connect(out);nodes.push(f,g);
+      for(const freq of freqs)for(const detune of [-6,6]){const o=c.createOscillator();o.type='sawtooth';o.frequency.value=freq;o.detune.value=detune;o.connect(f);nodes.push(o);sources.push(o);}});
+    const page=(at,peak)=>voice(at,.2,(out,nodes,sources)=>{const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();f.type='bandpass';f.Q.value=.9;f.frequency.setValueAtTime(900,at);f.frequency.exponentialRampToValueAtTime(3200,at+.16);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(peak,at+.035);g.gain.exponentialRampToValueAtTime(.0001,at+.18);n.connect(f);f.connect(g);g.connect(out);nodes.push(n,f,g);sources.push(n);});
+    const cornet=(freqs,at,peak,len)=>horn(freqs,at,peak,len);
+    const rumble=(at,peak)=>voice(at,3.6,(out,nodes,sources)=>{const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();n.loop=true;f.type='lowpass';f.frequency.setValueAtTime(1400,at);f.frequency.exponentialRampToValueAtTime(70,at+3.2);env(g,at,peak,.02,3.3);n.connect(f);f.connect(g);g.connect(out);
+      const o=c.createOscillator(),og=c.createGain();o.type='sine';o.frequency.setValueAtTime(64,at);o.frequency.exponentialRampToValueAtTime(28,at+2.6);env(og,at,peak*.9,.01,2.8);o.connect(og);og.connect(out);nodes.push(n,f,g,o,og);sources.push(n,o);});
+    let admitted=0;const count=ok=>{if(ok)admitted++;};
+    if(kind==='confirm'){count(tap(1240,now,.035));count(cornet([523.25,783.99],now+.03,.018,.14));}
+    else if(kind==='decline'||kind==='error'){count(cornet([233.08,277.18],now,.02,.18));count(drum(now,.07));}
+    else if(kind==='select')count(tap(1480,now,.04));
+    else if(kind==='turn'){count(drum(now,.12));count(drum(now+.16,.08));count(cornet([392,587.33],now+.3,.02,.42));}
+    else if(kind==='nuke'){count(rumble(now,.3));count(drum(now,.2));count(drum(now+.4,.14));}
+    else if(kind==='era'){count(cornet([261.63,392,523.25],now,.022,1.0));count(drum(now,.13));count(drum(now+.42,.1));}
+    else count(page(now,.05));
     if(!admitted)return false;this.uiPlayed++;return true;
   }
-  stopVoices({ui=true}={}){for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const voice of this.uiVoices)try{voice.stop();}catch{}this.uiVoices.clear();}}
+  stopVoices({ui=true}={}){for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
   playlist(){
     if(!this.desired)return [];
     const ids=this.desired.menu?['lake-aria','angevin','temple-of-the-manes']:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));

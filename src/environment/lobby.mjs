@@ -250,6 +250,7 @@ export class Lobby {
   }
 
   dispose() {
+    if (this.runtime) void this.harnesses.releaseMatch(this.runtime.id).catch(() => {});
     this.launcher.dispose();
     this.pool?.dispose();
     this.observations?.dispose();
