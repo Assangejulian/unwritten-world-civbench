@@ -69,6 +69,43 @@ function noiseField(rng,width,height,wrapX,columns,rows){
   return (x,y)=>{const gx=x/width*columns,gy=y/height*rows,ix=Math.floor(gx),iy=Math.floor(gy),fx=smooth(gx-ix),fy=smooth(gy-iy),a=sample(ix,iy)*(1-fx)+sample(ix+1,iy)*fx,b=sample(ix,iy+1)*(1-fx)+sample(ix+1,iy+1)*fx;return a*(1-fy)+b*fy;};
 }
 
+// Random charts group walkable high ground into regional uplands and irregular
+// foothills. Distances follow land hexes, so a range cannot create hills on the
+// far side of a strait, and the cylinder seam is treated like any other edge.
+function shapeRandomHills(map,seed,ridges,rough,detail){
+  const {width,height,wrapX,tiles}=map, reliefRng=random(seed+':regional-relief:v1');
+  const uplands=noiseField(reliefRng,width,height,wrapX,Math.max(4,Math.round(width/12)),Math.max(3,Math.round(height/13)));
+  const mountainDistance=new Uint8Array(tiles.length).fill(255),queue=[];
+  for(const t of tiles)if(t.terrain==='mountain'){mountainDistance[t.id]=0;queue.push(t);}
+  for(let i=0;i<queue.length;i++){
+    const tile=queue[i],distance=mountainDistance[tile.id]+1;
+    if(distance>3)continue;
+    for(const near of neighbors(map,tile)){
+      if(isWater(near)||distance>=mountainDistance[near.id])continue;
+      mountainDistance[near.id]=distance;queue.push(near);
+    }
+  }
+  const foothillBonus=[0,.215,.105,.035],originalHills=new Uint8Array(tiles.length),candidates=[];
+  let quota=0;
+  for(const tile of tiles){
+    if(tile.terrain==='mountain'||isWater(tile))continue;
+    const {col,row,id}=tile;
+    // The broad field creates room for lowland basins. Fine noise and the
+    // original ridge field break up regular bands around peaks.
+    const score=uplands(col,row)*.66+rough(col,row)*.22+detail(col,row)*.12
+      +ridges[id]*.38+(foothillBonus[mountainDistance[id]]??0);
+    originalHills[id]=Number(tile.hill);
+    quota+=originalHills[id];
+    candidates.push({tile,score});
+    tile.hill=false;
+  }
+  // Reallocate this seed's existing hill budget instead of turning low-relief
+  // regions into extra hills or removing uplands from a naturally rugged map.
+  candidates.sort((a,b)=>b.score-a.score||a.tile.id-b.tile.id);
+  for(let i=0;i<quota;i++)candidates[i].tile.hill=true;
+  return originalHills;
+}
+
 export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX=true,options={}) {
   const rainfall=options.rainfall===undefined?'standard':options.rainfall,abundance=options.resourceAbundance===undefined?'standard':options.resourceAbundance;
   if(typeof rainfall!=='string'||!Object.hasOwn(WORLD_RAINFALL,rainfall)||typeof abundance!=='string'||!Object.hasOwn(RESOURCE_ABUNDANCE,abundance))throw Error('Invalid world generation settings.');
@@ -128,17 +165,20 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
   // A seeded sea level varies water coverage while retaining enough land for expansion.
   const heights=shape?Array.from({length:width*height},(_,id)=>elevationAt(id%width,Math.floor(id/width))):null;
   const seaLevel=shape?[...heights].sort((a,b)=>a-b)[Math.floor(heights.length*(1-shape.landFraction))]:.03;
+  const randomRidges=shape?new Float32Array(width*height):null;
   for(let row=0;row<height;row++)for(let col=0;col<width;col++){
     const q=col-Math.floor(row/2),r=row,elevation=heights?heights[row*width+col]:elevationAt(col,row);
     let ridge=0;
     for(const chain of ranges){const x=dx(col,chain.x),y=row-chain.y,along=x*Math.cos(chain.angle)+y*Math.sin(chain.angle),across=-x*Math.sin(chain.angle)+y*Math.cos(chain.angle),bend=Math.sin(along/Math.max(2,chain.length)*3+chain.phase)*chain.width*.8,pass=Math.sin(along/Math.max(2,chain.length)*8+chain.phase);const strength=Math.max(0,1-Math.abs(across-bend)/chain.width)*Math.max(0,1-Math.abs(along)/chain.length);ridge=Math.max(ridge,strength*(pass>chain.pass?.35:1));}
     const latitude=clamp(Math.abs(row/(height-1)*2-1)+(heat(col,row)-.5)*.2+(shape?.temperatureShift??0),0,1),moisture=rain(col,row)*.85+detail(col,row)*.15+(shape?.rainShift??0)+WORLD_RAINFALL[rainfall].moistureShift;
     let terrain=elevation<seaLevel?'ocean':ridge>(shape?.mountainThreshold??.38)&&rough(col,row)>.25?'mountain':latitude>.91?'snow':latitude>.73?'tundra':moisture<.32?'desert':moisture<.56?'plains':'grass';
+    if(randomRidges)randomRidges[tiles.length]=ridge;
     const hill=!['ocean','mountain'].includes(terrain)&&(ridge>.16||rough(col,row)>.66);
     const feature=!['ocean','mountain','snow','desert'].includes(terrain)&&moisture>.48&&rng()<.62?(latitude<.4&&moisture>.67?'jungle':'forest'):null;
     tiles.push({id:tiles.length,q,r,col,row,terrain,hill,feature,resource:null,river:false,riverEdges:[],owner:null,cityId:null,district:null,improvement:null,ruin:false,camp:false,variant:Math.floor(rng()*1000)});
   }
   const map=indexMap({width,height,tiles,seed:String(seed),type,wrapX});
+  const originalHillAtStart=randomRidges?shapeRandomHills(map,seed,randomRidges,rough,detail):null;
   // Classify all water from an immutable land mask; coast must not propagate into ocean.
   const markCoasts=()=>{const depths=waterDepths(map);for(const t of tiles)if(isWater(t))t.terrain=depths.get(t.id)<=SHALLOW_WATER_LIMIT?'coast':'ocean';};
   markCoasts();
@@ -176,6 +216,7 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
     if(!best)throw new RangeError('Not enough separated starting land for this map size.');
     // Improve starting land without filling the straits that define an island world.
     best.terrain='grass';best.feature=null;best.camp=false;best.ruin=false;
+    if(originalHillAtStart)best.hill=!!originalHillAtStart[best.id];
     const ns=neighbors(map,best);
     for(const t of ns.filter(t=>!isWater(t)).slice(0,4)){if(t.terrain==='mountain'||t.terrain==='snow')t.terrain='plains';t.camp=false;}
     const food=ns.find(t=>!isWater(t)&&t.terrain!=='mountain');if(food){food.resource='wheat';guaranteedResources.add(food.id);}

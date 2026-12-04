@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {applyColosseumFacadeLighting,colosseumFacadeWeight} from '../web/colosseum-facade-lighting.js';
+const sun=[-420,680,-530], w=724,h=724;
+const px=new Uint8ClampedArray(w*h*4);
+for(let i=0;i<px.length;i+=4) px.set([180,153,121,255],i);
+const pixel=(a,x,y)=>[...a.slice((y*w+x)*4,(y*w+x)*4+4)];
+const arch=(410*w+551)*4;px.set([27,23,16,255],arch);
+const boundary=(415*w+555)*4;px.set([180,153,121,0],boundary);
+const original=px.slice();
+applyColosseumFacadeLighting(px,w,h,sun);
+assert(colosseumFacadeWeight(550/w,410/h,-420,-530)>colosseumFacadeWeight(180/w,410/h,-420,-530));
+assert(pixel(px,540,410)[0]<pixel(original,540,410)[0]-30);
+for(const [x,y] of [[381,332],[379,229],[390,580],[551,410],[555,415],[146,390]])assert.deepEqual(pixel(px,x,y),pixel(original,x,y));
+for(let i=3;i<px.length;i+=4)assert.equal(px[i],original[i]);
+console.log('PASS lit/shaded wall gradient; rim, bowl, ground, normal lit left, recessed arches and alpha unchanged');

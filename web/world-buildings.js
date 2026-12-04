@@ -3,6 +3,7 @@ import * as THREE from './vendor/three/three.module.js';
 import {TECHS,DIRECTIONS,dist,isWater,civilizationEra,cityEraStyle} from '/rules.mjs';
 import {facilityFrame,facilityMeshes,MODERNIZATION_FRAMES,ensureModernization} from './facility-art.js';
 import {sceneryClearance} from './world-clearance.js';
+import {structureDensity} from './structure-layout.js';
 import {addSpatialMeshes} from './spatial-meshes.js';
 import {wallRearMeshes,cityCorePlacement,missileSiloArtReady} from './siege-art.js';
 const random=n=>{const a=Math.sin(n*127.1+311.7)*43758.5453;return a-Math.floor(a);};
@@ -37,7 +38,7 @@ export function populateStructures(renderer){
     for(let i=0;i<12;i++){const a=i*Math.PI/6;add('column',x+Math.cos(a)*10,y+8,z+Math.sin(a)*10,1,13,1,'#e8e0cf');}add('cylinder',x,y+15,z,12,2,12,'#d1c5aa');add('dome',x,y+16,z,11,8,11,color);
   };
   for(const city of renderer.structureCities||game.cities){const tile=game.map.tiles[city.tile];if(tile.hidden)continue;const p=renderer.position(tile),y=renderer.heightAt(tile),owner=game.players[city.owner],era=city.visualEra??civilizationEra(owner);
-    if(renderer.modernizationReady){modernFacilities.push({frame:'city-'+cityEraStyle(era),x:p.x,y:y+.35,z:p.y,tile:city.tile,remembered:!!city.remembered,...cityCorePlacement(city)});continue;}
+    if(renderer.modernizationReady){modernFacilities.push({frame:'city-'+cityEraStyle(era),x:p.x,y:y+.35,z:p.y,tile:city.tile,remembered:!!city.remembered,...cityCorePlacement(city,structureDensity(renderer.index,tile))});continue;}
     add('cylinder',p.x,y+.2,p.y,19,.4,19,'#c3b896');
     for(let j=0;j<Math.min(22,city.population*2+5);j++){const angle=j*2.399,ring=11+Math.floor(j/7)*7,x=p.x+Math.cos(angle)*ring,z=p.y+Math.sin(angle)*ring,size=.58+random(city.id*17+j)*.32;models.house(x,y+.4,z,size,angle,j%3===0,j<3?0:j<7?.3:.65);if(j<7)road({x:p.x,y:y+.65,z:p.y},{x,y:y+.65,z},1.5,'#beb298');}
     if(era>=4){for(let j=0;j<4;j++)add('box',p.x+(j%2-.5)*12,y+9+j*2,p.y+(Math.floor(j/2)-.5)*12,9,18+j*4,9,'#a6b4af');}

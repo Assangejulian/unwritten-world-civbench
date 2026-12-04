@@ -730,11 +730,11 @@ $('toggle-borders').onclick=()=>{renderer.setBorderStyle(borderModes[(borderMode
 
 $('home-map').onclick=()=>focusPlayer(selectedPlayer);
 // Map visual effects (water, terrain blending, grounding): independent 关/中/高 levels, presentation only.
-const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','接地阴影 · 森林']],MAP_FX_LEVELS=['关','中','高'];
-const mapFxNow=()=>renderer.mapFx||(()=>{try{return {water:2,blend:2,contact:2,...JSON.parse(localStorage.getItem('hex-civilizations-map-fx')||'{}')};}catch{return {water:2,blend:2,contact:2};}})();
+const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','接地阴影 · 森林'],['lighting','世界光照']],MAP_FX_LEVELS=['关','中','高'];
+const mapFxNow=()=>renderer.mapFx||(()=>{try{return {water:2,blend:2,contact:2,lighting:1,...JSON.parse(localStorage.getItem('hex-civilizations-map-fx')||'{}')};}catch{return {water:2,blend:2,contact:2,lighting:1};}})();
 function renderMapFx(){let pop=$('map-fx-pop');if(!pop){pop=document.createElement('div');pop.id='map-fx-pop';pop.className='map-fx-pop';pop.hidden=true;pop.setAttribute('role','dialog');pop.setAttribute('aria-label','地图画质');document.body.append(pop);
   pop.onclick=e=>{const b=e.target.closest('[data-fx]');if(!b)return;const k=b.dataset.fx,l=+b.dataset.level;if(renderer.setMapFx)renderer.setMapFx(k,l);else localStorage.setItem('hex-civilizations-map-fx',JSON.stringify({...mapFxNow(),[k]:l}));renderMapFx();};}
-  const fx=mapFxNow();pop.innerHTML='<b>地图画质</b>'+MAP_FX_ROWS.map(([k,l])=>`<div class="mfx-row"><span>${l}</span><span class="mfx-seg">${MAP_FX_LEVELS.map((t,i)=>`<button type="button" data-fx="${k}" data-level="${i}" aria-pressed="${fx[k]===i}">${t}</button>`).join('')}</span></div>`).join('');return pop;}
+  const fx=mapFxNow();pop.innerHTML='<b>地图画质</b>'+MAP_FX_ROWS.map(([k,l])=>`<div class="mfx-row"><span>${l}</span><span class="mfx-seg">${MAP_FX_LEVELS.map((t,i)=>`<button type="button" data-fx="${k}" data-level="${i}" aria-pressed="${fx[k]===i}">${t}</button>`).join('')}</span></div>`).join('')+'<small>世界光照：中档开启地貌与建筑光影，高档追加单位贴地投影。</small>';return pop;}
 if($('toggle-map-fx')){$('toggle-map-fx').onclick=e=>{const pop=renderMapFx(),r=e.currentTarget.getBoundingClientRect();pop.style.left=Math.max(8,r.left)+'px';pop.style.bottom=Math.max(8,innerHeight-r.top+8)+'px';pop.hidden=!pop.hidden;e.currentTarget.setAttribute('aria-expanded',String(!pop.hidden));};
   document.addEventListener('pointerdown',e=>{const pop=$('map-fx-pop');if(pop&&!pop.hidden&&!e.target.closest('#map-fx-pop,#toggle-map-fx')){pop.hidden=true;$('toggle-map-fx').setAttribute('aria-expanded','false');}});}
 const mapOptions=[['toggle-grid','showGrid'],['toggle-unit-names','showUnitNames'],['toggle-yields','showYields'],['toggle-resources','showResources']];

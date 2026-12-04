@@ -354,7 +354,7 @@ export class MapRenderer{
     c.fillStyle='#c5c0a0';c.beginPath();c.ellipse(x,y+5,24,14,0,0,Math.PI*2);c.fill();
     for(let j=0;j<Math.min(8,population+3);j++){const a=j*2.399,rad=j===0?0:10+Math.floor(j/4)*7;house(c,x+Math.cos(a)*rad,y+Math.sin(a)*rad*.55+9,.7+hash(city.id+j)*.35,'#e0d2b2',p.color);}
     house(c,x,y+4,1.3,'#e9dec3',p.color);c.fillStyle='#e8dcc0';c.fillRect(x-2,y-26,4,17);c.fillStyle=p.color;c.beginPath();c.moveTo(x+1,y-26);c.lineTo(x+13,y-22);c.lineTo(x+1,y-18);c.closePath();c.fill();
-    c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawCityWalls(this,c,city);drawUniqueCityStructures(this,c,city);c.restore();
+    c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawUniqueCityStructures(this,c,city);drawCityWalls(this,c,city);c.restore();
     }
     if(city.remembered||phase==='body')return;
     const uiScale=1/this.zoom;
