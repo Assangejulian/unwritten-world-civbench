@@ -28,6 +28,8 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   }
   await page.locator('#setup-all-native').click();
   assert(await left.isChecked()&&!await left.isDisabled(),'All-native defaults to realtime');
+  assert(await page.locator('#create-world').isEnabled());
+  assert(await page.locator('#setup-observer').isHidden(),'Local native matches start from the spectator view');
   await left.press('ArrowRight');
   assert(await right.isChecked(),'Arrow keys change the radio selection');
   await page.locator('#setup-game-speed').selectOption('quick');

@@ -442,18 +442,22 @@ function renderSetup(){
   const draft=Array.from({length:MAX_CIVILIZATIONS},(_,i)=>({leader:'random',driver:civilizationTemplate(i).file,doctrine:'balanced',strategy:'adaptive',controller:i===0?'human':'native',aiName:''}));
   let page=0,selectedClient=null,lobbyStatus=null,preparedDraft=null;
   let wasAllNative=false;
+  const matchHost=window.__matchHost===true,createWorld=$('create-world');
+  const localNativeRequired='请从本地游戏的新游戏入口创建全内置 AI 对局。';
   const allNativeSeats=()=>draft.slice(0,Number($('setup-count').value)).every(seat=>seat.controller==='native');
   function setPlayMode(mode){
-    const allNative=allNativeSeats(),choice=allNative&&mode==='realtime'?'realtime':'turns';
+    const allNative=allNativeSeats(),canChooseMode=allNative&&!matchHost;
+    const choice=canChooseMode&&mode==='realtime'?'realtime':'turns';
     $('setup-play-mode').value=choice;
     $('setup-mode-switch').dataset.mode=choice;
-    $('setup-mode-realtime').disabled=!allNative;
+    $('setup-mode-realtime').disabled=!canChooseMode;
     $('setup-mode-realtime').checked=choice==='realtime';
     $('setup-mode-turns').checked=choice==='turns';
-    $('setup-mode-detail').textContent=allNative
+    $('setup-mode-detail').textContent=canChooseMode
       ?choice==='realtime'?'内置 AI 同时规划，世界持续推进。':'内置 AI 依次行动，整轮结束后结算。'
-      :'有人类、MCP 或 API 席位时，只能串行回合。';
-    $('setup-all-native').hidden=allNative;
+      :allNative?'':'有人类、MCP 或 API 席位时，只能串行回合。';
+    $('setup-all-native').hidden=matchHost||allNative;
+    $('setup-observer').closest('label').hidden=canChooseMode;
   }
   function syncPlayMode(){
     const allNative=allNativeSeats();
@@ -485,7 +489,9 @@ function renderSetup(){
     page=Math.min(page,Math.ceil(count/8)-1);
     $('setup-roster').innerHTML=Array.from({length:count},(_,i)=>{const p=civilizationTemplate(i),d=draft[i],leader=d.leader==='random'?null:leaderFor({id:i,leaderKey:d.leader,leaderRulesVersion:2});return `<div class="setup-roster-row" ${Math.floor(i/8)!==page?'hidden':''} style="--civ:${p.color}"><span class="symbol">${leader?portrait(leader,true):'<span class="random-leader" aria-hidden="true">?</span>'}</span><label class="setup-leader-field"><span>文明 ${i+1}</span><select data-setup-leader="${i}" aria-label="文明 ${i+1}的历史领袖"><option value="random" ${!leader?'selected':''}>随机领袖</option>${LEADERS.map(l=>`<option value="${l.key}" ${l.key===d.leader?'selected':''} ${used.has(l.key)&&l.key!==d.leader?'disabled':''}>${esc(l.name)} · ${esc(l.origin)}</option>`).join('')}</select></label><label class="setup-control-field"><span>控制者</span><select data-controller="${i}" aria-label="文明 ${i+1}的控制者"><option value="native" ${d.controller==='native'?'selected':''}>内置 AI</option><option value="agent" ${d.controller==='agent'?'selected':''}>外部 AI（MCP）</option><option value="api" ${d.controller==='api'?'selected':''}>模型 API</option><option value="human" ${d.controller==='human'?'selected':''}>人类</option></select></label><label class="setup-ai-field"><span>AI 名称</span><input data-ai-name="${i}" maxlength="24" value="${esc(d.aiName)}" placeholder="${d.controller==='agent'?'自动识别模型':d.controller==='api'?'填写 AI 名称':'--'}" aria-label="文明 ${i+1}的外部 AI 名称" autocomplete="off" ${d.controller==='agent'?'readonly':d.controller==='api'?'':'disabled'}></label><details class="setup-extra"><summary aria-label="文明 ${i+1}的进阶设置">进阶</summary><div class="setup-extra-fields"><div class="setup-editor-heading"><strong>文明 ${i+1} · ${leader?esc(leader.name):'随机领袖'}</strong><button type="button" data-close-extra aria-label="关闭文明进阶设置">×</button></div><label>C++ 驱动<select data-roster="${i}">${driverOptions(d.driver)}</select></label><label>国策<select data-doctrine="${i}">${Object.entries(NATIONAL_POLICIES).map(([key,v])=>`<option value="${key}" ${key===d.doctrine?'selected':''}>${v.name}</option>`).join('')}</select></label><label>战略<select data-strategy="${i}">${Object.entries(NATIONAL_STRATEGIES).map(([key,v])=>`<option value="${key}" ${key===d.strategy?'selected':''}>${v.name}</option>`).join('')}</select></label><p class="setup-note">${leader?esc(leader.passiveName)+' · '+esc(leader.passiveDescription):'开局时从未被选择的领袖中随机抽取。'}</p></div></details></div>`;}).join('');
     $('setup-page').textContent=`${page+1} / ${Math.ceil(count/8)}`;$('setup-prev').disabled=page===0;$('setup-next').disabled=page===Math.ceil(count/8)-1;
-    $('setup-roster-status').textContent=`${count} 个文明 · ${used.size} 位自选 · ${count-used.size} 位随机`;
+    const requiresLocalGame=matchHost&&allNativeSeats();
+    $('setup-roster-status').textContent=requiresLocalGame?localNativeRequired:`${count} 个文明 · ${used.size} 位自选 · ${count-used.size} 位随机`;
+    createWorld.disabled=requiresLocalGame||createWorld.getAttribute('aria-busy')==='true';
     for(const select of $('setup-roster').querySelectorAll('[data-setup-leader]'))select.onchange=()=>{remember();roster();$('setup-roster').querySelector(`[data-setup-leader="${select.dataset.setupLeader}"]`).focus({preventScroll:true});};
     for(const details of $('setup-roster').querySelectorAll('.setup-extra')){details.querySelector('summary').onclick=()=>{for(const other of $('setup-roster').querySelectorAll('.setup-extra'))if(other!==details)other.open=false;};details.querySelector('[data-close-extra]').onclick=()=>details.open=false;}
     for(const select of $('setup-roster').querySelectorAll('[data-controller]'))select.onchange=()=>{remember();const row=draft[Number(select.dataset.controller)];if(row.controller==='agent')row.aiName='待识别';else if(row.controller==='api'&&row.aiName==='待识别')row.aiName='';roster();};
@@ -551,6 +557,7 @@ function renderSetup(){
     let count=Number($('setup-count').value);
     const slice=()=>draft.slice(0,count);
     if(slice().some(seat=>['agent','api'].includes(seat.controller))&&count<2){count=2;$('setup-count').value='2';}
+    if(matchHost&&allNativeSeats())throw new Error(localNativeRequired);
     setPlayMode($('setup-play-mode').value);
     for(const seat of slice()){
       if(seat.controller!=='api')continue;
@@ -577,13 +584,13 @@ function renderSetup(){
   $('setup-copy').onclick=async()=>{const button=$('setup-copy');button.disabled=true;try{if(selectedClient===null)throw Error('请选择一个 MCP 文明。');await prepareConnection();const card=await api('lobby/copy',{seat:selectedClient}),text=$('setup-mcp-format').value==='toml'?card.toml:card.json;let copied=false;try{await navigator.clipboard.writeText(text);copied=true;}catch{}const box=$('setup-mcp-export');box.textContent=copied?'':text;box.hidden=copied;$('setup-mcp-readiness').textContent=copied?'配置已复制，等待客户端连接。':'请复制下方配置。';}catch(e){$('setup-mcp-readiness').textContent=e.message;toast(e.message,true);}finally{button.disabled=false;}};
   $('setup-back').onclick=()=>closeModal();
   $('setup-observer').onchange=()=>{if($('setup-observer').checked)toast('只读观察者不改变任何 AI 的视野或控制。');};
-  $('create-world').onclick=async()=>{const button=$('create-world');button.disabled=true;const previous=button.innerHTML;button.textContent='正在开辟世界…';try{
+  createWorld.onclick=async()=>{createWorld.disabled=true;createWorld.setAttribute('aria-busy','true');const previous=createWorld.innerHTML;createWorld.textContent='正在开辟世界…';try{
     const settings=collectSettings();
     const agents=settings.seats.filter(seat=>seat.kind==='agent');
     const observer=$('setup-observer').checked;
     const allNative=settings.seats.every(seat=>seat.kind==='native');
     if(allNative&&lobbyStatus?.started)throw new Error('请先保存并结束当前独立对局，再创建内置 AI 观战。');
-    const useLobby=!allNative&&(!!window.__matchHost||agents.length>0||observer);
+    const useLobby=matchHost||!allNative&&(agents.length>0||observer);
     if(!useLobby){
       const {seats,...classic}=settings;
       const humanTurns=settings.playMode==='turns'&&!settings.nativeTurns;
@@ -604,7 +611,7 @@ function renderSetup(){
     destination.searchParams.set('access',startedMatch.access);
     destination.hash=bootstrap;
     location.assign(destination.href);
-  }catch(e){setupStarting=false;toast(e.message,true);button.disabled=false;button.innerHTML=previous;}};
+  }catch(e){setupStarting=false;toast(e.message,true);createWorld.removeAttribute('aria-busy');createWorld.disabled=matchHost&&allNativeSeats();createWorld.innerHTML=previous;}};
   startSetupPoll();
 }
 function renderCongress(){const p=currentPlayer();mountCongress($('modal-body'),game,p,{control:canControl(p.id),act,esc,portrait});}
