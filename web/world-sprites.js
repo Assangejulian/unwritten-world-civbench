@@ -1,3 +1,4 @@
+import {bindPaintedSurface} from './map-surface-light.js';
 import * as THREE from './vendor/three/three.module.js';
 import {billboardDepthLift} from './facility-art.js';
 
@@ -13,7 +14,7 @@ export class WorldSprites{
     this.entries=new Map();this.sources=new WeakMap();this.nextSource=0;renderer.scene.add(this.group);
   }
   begin(kind){this.seen??={};this.seen[kind]=new Set();}
-  draw(kind,key,anchor,bounds,paint,{bottom=6,lift=0,minDepth=-Infinity,preKey=null,onHit=null}={}){
+  draw(kind,key,anchor,bounds,paint,{bottom=6,lift=0,minDepth=-Infinity,preKey=null,onHit=null,paintShadow=true,shadowPaint=null,surfaceLight=0}={}){
     const r=this.renderer,id=kind+':'+(r.renderOffset||0)+':'+key;this.seen[kind].add(id);
     let e=this.entries.get(id);
     if(!e){
@@ -21,9 +22,11 @@ export class WorldSprites{
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(18),3));
       geometry.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,0,1,0,1,1,0,1,1],2));
       const material=new THREE.MeshBasicMaterial({transparent:true,alphaTest:.08,depthTest:true,depthWrite:true,toneMapped:false,side:THREE.DoubleSide,forceSinglePass:true});
+      const lighting=kind==='static'?bindPaintedSurface(material):null;
       const mesh=new THREE.Mesh(geometry,material);mesh.name='painted-'+key;
-      e={canvas,mesh,geometry,kind,key,variants:new Map()};this.entries.set(id,e);this.group.add(mesh);
+      e={canvas,mesh,geometry,kind,key,lighting,variants:new Map()};this.entries.set(id,e);this.group.add(mesh);
     }
+    if(e.lighting)e.lighting.value=surfaceLight;
     const ratio=Math.min(r.dpr||1,1.75),w=Math.max(1,Math.ceil(bounds.width*ratio)),h=Math.max(1,Math.ceil(bounds.height*ratio));
     if(e.canvas.width!==w||e.canvas.height!==h){e.texture?.dispose();e.texture=null;for(const variant of e.variants.values())variant.texture.dispose();e.variants.clear();e.canvas.width=w;e.canvas.height=h;}
     const preToken=preKey?[w,h,ratio,r.zoom,preKey].join(':'):null;
@@ -62,7 +65,21 @@ export class WorldSprites{
       // Map FX grounding: painted structures cast a soft silhouette shadow onto the ground ink layer (terrain only;
       // the contact pass never paints ground ink over a nearer structure), away from the shared sun direction.
       const shadowKey=appearance?[images.join(','),this.sources.get(appearance.source)||0,appearance.key].join(':'):images.join(',');
-      if(kind==='static'&&e.mesh.visible&&r.groundCtx&&(r.mapFx?.contact||0)>0)this.castShadow(r,e,bounds,ratio,w,h,shadowKey);
+      if(kind==='static'&&e.mesh.visible&&r.groundCtx&&(r.mapFx?.contact||0)>0){
+        if(paintShadow)this.castShadow(r,e,bounds,ratio,w,h,shadowKey);
+        else if(shadowPaint){
+          // A composite sprite can contain a wall and unrelated city art:
+          // feed only the latter to the old shadow pass without changing pixels
+          // or the real depth geometry of the displayed composite.
+          const crop=e.crop||{x:0,y:0,width:w,height:h},source=document.createElement('canvas');
+          source.width=crop.width;source.height=crop.height;
+          const sc=source.getContext('2d'),draw=sc.drawImage;let painted=false;
+          sc.setTransform(ratio,0,0,ratio,-bounds.x*ratio-crop.x,-bounds.y*ratio-crop.y);
+          sc.drawImage=(...args)=>{painted=true;return draw.call(sc,...args);};
+          shadowPaint(sc);
+          if(painted)this.castShadow(r,e,bounds,ratio,w,h,shadowKey+':partial',source);
+        }
+      }
     }
     const p=r.projectGround(anchor.x,anchor.y),height=r.surfaceHeight(anchor.x,anchor.y),zoom=r.zoom;
     let depth=billboardDepthLift(r,anchor.x,height,anchor.y,Math.min(70,bounds.width/zoom),bottom)+lift;
@@ -79,10 +96,10 @@ export class WorldSprites{
     if(variant?.meta&&onHit)onHit(variant.meta,e.clipDepth);
     return e;
   }
-  castShadow(r,e,bounds,ratio,w,h,shadowKey=''){
+  castShadow(r,e,bounds,ratio,w,h,shadowKey='',sourceOverride=null){
     // The sheared, softened silhouette is rendered once per painted variant; static-layer rebuilds then only blit it
     // axis-aligned (the ground layer is a CPU canvas, where transformed blits were the cost).
-    const src=e.mesh.material.map?.image||e.canvas,crop=e.crop||{x:0,y:0,width:w,height:h};if(!src?.width)return;
+    const src=sourceOverride||e.mesh.material.map?.image||e.canvas,crop=e.crop||{x:0,y:0,width:w,height:h};if(!src?.width)return;
     const dw=crop.width/ratio,dh=crop.height/ratio,x0=bounds.x+crop.x/ratio,y0=bounds.y+crop.y/ratio,K=.34,S=.30;
     this.shadows??=new Map();const key=e.kind+':'+e.key+':'+shadowKey;let cast=this.shadows.get(key);
     if(cast&&dw<=cast.dw*1.25&&dh<=cast.dh*1.25&&dw>=cast.dw*.45){this.shadows.delete(key);this.shadows.set(key,cast);}

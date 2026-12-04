@@ -1,8 +1,10 @@
+import {MAP_SUN} from './map-surface-light.js';
 import * as THREE from './vendor/three/three.module.js';
 import {isWater} from '/rules.mjs';
+import {projectStructureShadow} from './structure-shadow.js';
 
 // One shared sun direction keeps cached ground shadows aligned with live geometry.
-export const WORLD_LIGHTING=Object.freeze({sun:[-420,680,-530],sky:'#d7e0ef',bounce:'#46533c',skyIntensity:1.2,sunColor:'#ffe6ba',sunIntensity:2.5,exposure:1.02});
+export const WORLD_LIGHTING=Object.freeze({sun:MAP_SUN,sky:'#d7e0ef',bounce:'#46533c',skyIntensity:1.2,sunColor:'#ffe6ba',sunIntensity:2.5,exposure:1.02});
 
 // Ground triangles keep separate fog/material attributes but share lighting
 // normals at coincident vertices, avoiding dark triangulation across gentle hills.
@@ -39,14 +41,53 @@ export function bakeWorldLighting(renderer){
     const dx=-WORLD_LIGHTING.sun[0]/WORLD_LIGHTING.sun[1]*height,dz=-WORLD_LIGHTING.sun[2]/WORLD_LIGHTING.sun[1]*height;
     stamp(1,x+dx*.55,z+dz*.55,Math.hypot(dx,dz)*.55+radius*.6,radius*.55,Math.atan2(dz,dx),shadow);
   }
+  const shadowTrial=renderer.structureShadowTrial===true,sun=WORLD_LIGHTING.sun,ray={x:-sun[0]/sun[1],z:-sun[2]/sun[1]},wrapPeriod=game.map.wrapX?period:0;
+  const shadowStats={enabled:shadowTrial,counts:{mine:0,wall:0,colosseum:0},direction:ray,samples:{}};
+  stats.projectedStructures=0;stats.shadowTrial=shadowStats;
+  let projectedContext=null;
+  function castProjected(tile,city,p,core){
+    if(!shadowTrial)return false;
+    const item=projectStructureShadow(renderer,tile,city,sun);
+    if(!item?.patches.length)return false;
+    if(!projectedContext){
+      const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+      projectedContext=canvas.getContext('2d',{willReadFrequently:true});
+    }
+    const length=Math.hypot(item.ray.x,item.ray.z),ctx=projectedContext;
+    const {reach,rays,clipped}=item.samples;
+    shadowStats.counts[item.kind]++;stats.projectedStructures++;
+    shadowStats.samples[item.kind]??={tile:tile.id,x:p.x,z:p.y,dx:item.ray.x*reach/length,dz:item.ray.z*reach/length,rays,clipped,patches:item.patches.length};
+    const [rx,rz]=item.contact;
+    stamp(0,p.x,p.y,rx,rz,0,core?.32:.24);
+    if(core)stamp(0,p.x,p.y,rx*.63,rz*.62,0,.15*core);
+    // Keep the three trial casters separate from ordinary trees and scenery.
+    // This opt-in mask on the same world grid can also attenuate indirect light.
+    for(const patch of item.patches){
+      const exit=Math.max(1,patch.reach),dx=item.ray.x*exit/length,dz=item.ray.z*exit/length;
+      for(const offset of wrapPeriod?[-wrapPeriod,0,wrapPeriod]:[0]){
+        const points=patch.polygon.map(v=>[(v.x+offset-left)*scale,(v.z-top)*scale]);
+        if(points.every(v=>v[0]<-3)||points.every(v=>v[0]>w+3)||points.every(v=>v[1]<-3)||points.every(v=>v[1]>h+3))continue;
+        const ox=(patch.x+offset-left)*scale,oz=(patch.z-top)*scale;
+        ctx.save();ctx.shadowBlur=Math.max(1.0,scale*2.5);ctx.shadowColor='rgba(255,255,255,.48)';
+        const g=ctx.createLinearGradient(ox,oz,ox+dx*scale,oz+dz*scale);
+        const opacity=Math.min(.72,patch.opacity*1.85);
+        g.addColorStop(0,`rgba(255,255,255,${opacity})`);g.addColorStop(.58,`rgba(255,255,255,${opacity*.93})`);g.addColorStop(1,`rgba(255,255,255,${opacity*.57})`);
+        ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(...points[0]);
+        for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);
+        ctx.closePath();ctx.fill();ctx.restore();stats.stamps++;
+      }
+    }
+    return true;
+  }
   // Geometry entries already passed the renderer's fog and scenery-clearance tests.
   // Map FX grounding: 0 = previous bake; 1/2 add a tight contact core under every caster so nothing floats on the ground.
   const contact=renderer.mapFx?.contact??0,core=contact?(contact>1?1:.8):0;
   for(const entries of renderer.lightingCasters?.trees.values()||[])for(const entry of entries){caster(entry.x,entry.z,entry.radius,entry.height,.27,.26);if(core)stamp(0,entry.x,entry.z,entry.radius*.5,entry.radius*.42,0,.22*core);stats.trees++;}
-  for(const entries of renderer.lightingCasters?.mountains.values()||[])for(const entry of entries){caster(entry.x,entry.z,entry.radius,entry.height,.31,.34);stats.mountains++;}
-  for(const city of renderer.structureCities||[]){const tile=tiles[city.tile];if(!tile||tile.hidden)continue;const p=renderer.position(tile);caster(p.x,p.y,34,25,.38,.23);if(core){stamp(0,p.x,p.y,24,20,0,.30*core);for(let k=0;k<6;k++){const a=k*Math.PI/3+.4;stamp(0,p.x+Math.cos(a)*15,p.y+Math.sin(a)*13,9,7,a,.20*core);}}stats.structures++;}
+  for(const city of renderer.structureCities||[]){const tile=tiles[city.tile];if(!tile||tile.hidden)continue;const p=renderer.position(tile);if(castProjected(tile,city,p,core)){stats.structures++;continue;}caster(p.x,p.y,34,25,.38,.23);if(core){stamp(0,p.x,p.y,24,20,0,.30*core);for(let k=0;k<6;k++){const a=k*Math.PI/3+.4;stamp(0,p.x+Math.cos(a)*15,p.y+Math.sin(a)*13,9,7,a,.20*core);}}stats.structures++;}
   for(const tile of tiles){
     if(tile.hidden||isWater(tile)||tile.cityId!=null)continue;const p=renderer.position(tile);
+    if(tile.terrain==='mountain'&&!tile.naturalWonder)stats.mountains++;
+    if(castProjected(tile,null,p,core)){stats.structures++;continue;}
     if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishingboats'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);if(core)stamp(0,p.x,p.y,tile.district?13:7,tile.district?11:6,0,.28*core);stats.structures++;}
     else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y+15,7,5,0,.24*core);stats.resources++;}
   }
@@ -61,13 +102,28 @@ export function bakeWorldLighting(renderer){
   const relief=bakeRelief(renderer,tiles,left,top,width,height,w,h,period);stats.reliefMs=relief.ms;
   for(let i=0,j=0;i<data.length;i+=4,j++){data[i]=a[i+3];data[i+1]=b[i+3];data[i+2]=Math.round(255*(macro[j]-lo)/(hi-lo||1));data[i+3]=relief.values[j];}
   const texture=new THREE.DataTexture(data,w,h,THREE.RGBAFormat);texture.name='cached-world-ground-lighting';texture.flipY=false;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.needsUpdate=true;
-  return {texture,bounds:new THREE.Vector4(left,top,width,height),stats:{...stats,milliseconds:performance.now()-started,bytes:data.byteLength},dispose:()=>texture.dispose()};
+  let projectedTexture=null,projectedBytes=0;
+  if(projectedContext){
+    const rgba=projectedContext.getImageData(0,0,w,h).data,projected=new Uint8Array(w*h);
+    for(let i=0;i<projected.length;i++)projected[i]=rgba[i*4+3];
+    projectedTexture=new THREE.DataTexture(projected,w,h,THREE.RedFormat);projectedTexture.name='projected-structure-shadows';
+    projectedTexture.flipY=false;projectedTexture.minFilter=projectedTexture.magFilter=THREE.LinearFilter;
+    if(game.map.wrapX)projectedTexture.wrapS=THREE.RepeatWrapping;
+    projectedTexture.needsUpdate=true;projectedBytes=projected.byteLength;
+  }
+  return {texture,projectedTexture,bounds:new THREE.Vector4(left,top,width,height),
+    stats:{...stats,milliseconds:performance.now()-started,bytes:data.byteLength,projectedBytes,totalLightingBytes:data.byteLength+projectedBytes},
+    dispose:()=>{texture.dispose();projectedTexture?.dispose();}};
+
 }
 
 export function bindWorldLighting(material,bake,nearShadows=true){
   const uniforms=material.userData.bakedLighting;
-  if(uniforms){uniforms.map.value=bake.texture;uniforms.bounds.value.copy(bake.bounds);uniforms.shadow.value=nearShadows?.36:.68;}
-  else material.userData.bakedLighting={map:{value:bake.texture},bounds:{value:bake.bounds.clone()},shadow:{value:nearShadows?.36:.68}};
+  if(uniforms){
+    uniforms.map.value=bake.texture;uniforms.bounds.value.copy(bake.bounds);uniforms.shadow.value=nearShadows?.36:.68;
+    uniforms.projectedMap.value=bake.projectedTexture;uniforms.projectedEnabled.value=Number(!!bake.projectedTexture);
+  }else material.userData.bakedLighting={map:{value:bake.texture},bounds:{value:bake.bounds.clone()},shadow:{value:nearShadows?.36:.68},
+    projectedMap:{value:bake.projectedTexture},projectedEnabled:{value:Number(!!bake.projectedTexture)}};
 }
 
 // Splat Gaussian elevation per tile onto a coarse grid (no hex-shaped steps), blur, then derive
@@ -76,7 +132,7 @@ export function bakeRelief(renderer,tiles,left,top,width,height,w,h,period){
   const t0=performance.now(),CELL=6,gw=Math.ceil(width/CELL)+1,gh=Math.ceil(height/CELL)+1,sum=new Float32Array(gw*gh),wt=new Float32Array(gw*gh),R=35,wrap=renderer.game.map.wrapX;
   const hash=(x,y)=>{let n=Math.imul(x*374761393+y*668265263|0,1274126177);n^=n>>>13;return ((n>>>0)%1000)/1000;};
   for(const t of tiles){if(t.hidden)continue; // hidden placeholder tiles carry no real terrain (match caster pass)
-    const p=renderer.position(t);let e=isWater(t)?-6:renderer.heightAt(t);if(t.terrain==='mountain')e+=34;else if(t.hill)e+=7;
+    const p=renderer.position(t);let e=isWater(t)?-6:renderer.heightAt(t);if(!renderer.reliefProfiles){if(t.terrain==='mountain')e+=34;else if(t.hill)e+=7;}
     const sig=t.terrain==='mountain'?R*.62:R*.78,rad=Math.ceil(sig*2.2/CELL);
     for(const off of wrap?[-period,0,period]:[0]){const cx=(p.x+off-left)/CELL,cz=(p.y-top)/CELL;if(cx+rad<0||cx-rad>gw||cz+rad<0||cz-rad>gh)continue;
       for(let gy=Math.max(0,Math.floor(cz-rad));gy<=Math.min(gh-1,Math.ceil(cz+rad));gy++)for(let gx=Math.max(0,Math.floor(cx-rad));gx<=Math.min(gw-1,Math.ceil(cx+rad));gx++){

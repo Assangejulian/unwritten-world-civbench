@@ -1,4 +1,6 @@
+import {bindPaintedSurface} from './map-surface-light.js';
 import * as THREE from './vendor/three/three.module.js';
+import {structureDensity,facilityFootprintWidth} from './structure-layout.js';
 import {districtStage} from '/rules.mjs';
 
 export const FACILITY_FRAMES=['farm','pasture','camp','plantation','mine','quarry','fishery','well','lumbermill','campus','library','university','lab','holy','shrine','temple','industrial','workshop','factory','powerplant','commercial','bank','harbor','theater'];
@@ -11,7 +13,7 @@ export function ensureModernization(renderer){
   Promise.all([art,fetch('/assets/modernization/frames-v2.json').then(r=>{if(!r.ok)throw Error('Modernization frame metadata failed');return r.json();})]).then(([,bounds])=>{if(bounds.length!==MODERNIZATION_FRAMES.length)throw Error('Invalid modernization frames');renderer.modernizationBounds=bounds;renderer.modernizationReady=true;renderer.modernizationLoading=false;if(renderer.game)renderer.buildStructures();renderer.dirty=true;}).catch(error=>{renderer.modernizationLoading=false;renderer.modernizationRetryAt=performance.now()+5000;renderer.modernizationError=true;console.error(error);});
 }
 const groundCover=new Set(['farm','pasture','camp','plantation','quarry','fishery','horse-ranch','sericulture']);
-export function facilityPlacement(frame){return {width:frame?.startsWith('city-')?55:frame==='spaceport'?43:groundCover.has(frame)?38:39,anchorY:groundCover.has(frame)?.59:.80};}
+export function facilityPlacement(frame,density=0){const width=frame?.startsWith('city-')?55:frame==='spaceport'?43:groundCover.has(frame)?38:39;return {width:groundCover.has(frame)&&frame!=='quarry'?width:facilityFootprintWidth(frame,width,density),anchorY:groundCover.has(frame)?.59:.80};}
 export function billboardDepthLift(renderer,x,y,z,width,groundOffset){
   let depthLift=8;
   for(let sample=0;sample<2;sample++){const bottomZ=z+groundOffset*.6+depthLift*.8,surface=Math.max(...[-.45,0,.45].map(f=>renderer.surfaceHeight(x+width*f,bottomZ)));depthLift=Math.max(depthLift,(surface-y+groundOffset*.8+.45)/.6);}
@@ -39,6 +41,41 @@ export function facilityFrame(tile,city){
   return FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)?stage:null;
 }
 
+const mineLightingModes=['none','moss','sand','snow'];
+export function mineLightingBiome(tile){
+  if(!tile||tile.hidden)return 0;
+  if(tile.terrain==='snow'||tile.terrain==='tundra')return 3;
+  if(tile.terrain==='desert')return 2;
+  if(tile.terrain==='grass'||tile.terrain==='plains'||tile.feature==='forest'||tile.feature==='jungle')return 1;
+  return 0;
+}
+const mineLighting=`
+  // Keep the arch, cart and tracks. Modulate the outer contact apron and
+  // neutral rock faces, retaining the atlas lighting and original alpha.
+  if(vMineLighting.z>.5){
+    vec2 art=vMineLighting.xy;
+    vec3 original=diffuseColor.rgb;
+    float lit=dot(original,vec3(.2126,.7152,.0722));
+    float neutral=smoothstep(.44,.77,original.b/(original.r+.035))*smoothstep(.095,.28,lit);
+    float lane=mix(.75,.51,smoothstep(0.0,.59,art.y));
+    float side=smoothstep(.11,.244,abs(art.x-lane));
+    float apron=side*(1.0-smoothstep(.23,.52,art.y));
+    float shoulders=smoothstep(.23,.405,abs(art.x-.50))*smoothstep(.24,.36,art.y)*(1.0-smoothstep(.70,.84,art.y))*neutral;
+    float grain=.75+.25*sin(art.x*114.0+sin(art.y*73.0)*1.7)*cos(art.y*97.0+art.x*25.0);
+    if(vMineLighting.z<1.5){
+      vec3 olive=original*mix(vec3(.73,1.19,.47),vec3(.92,1.20,.66),lit)+vec3(.008,.025,.001);
+      diffuseColor.rgb=mix(original,olive,(apron*.52+shoulders*.42)*grain);
+    }else if(vMineLighting.z<2.5){
+      vec3 ochre=original*vec3(1.24,1.055,.79)+vec3(.036,.018,.0);
+      diffuseColor.rgb=mix(original,ochre,(apron*.68+shoulders*.36)*grain);
+    }else{
+      float shelf=smoothstep(.42,.74,lit)*(1.0-smoothstep(.85,1.0,art.y));
+      vec3 frost=mix(vec3(.39,.48,.61),vec3(.83,.89,.97),lit);
+      float coverage=apron*.62+shoulders*(.37+shelf*.29);
+      diffuseColor.rgb=mix(original,frost,coverage*grain);
+    }
+  }
+`;
 // Shared atlas billboards sit in the 3D world and retain terrain depth and shadows.
 export function facilityMeshes(renderer,entries,modern=false){
   const frames=modern?MODERNIZATION_FRAMES:FACILITY_FRAMES,atlasBounds=modern?renderer.modernizationBounds:renderer.facilityBounds;
@@ -47,20 +84,41 @@ export function facilityMeshes(renderer,entries,modern=false){
   const uv=texture.image?{x:.5/texture.image.width,y:.5/texture.image.height}:{x:0,y:0};
   const counts=Object.fromEntries(frames.map(name=>[name,0]));if(modern)renderer.modernizationFrameCounts=counts;else renderer.facilityFrameCounts=counts;
   const buckets=new Map();
+  const mineTrial=!modern&&renderer.structureLightingTrial===true,mineCounts={moss:0,sand:0,snow:0};
+  if(!modern)renderer.facilityMineLightingCounts=mineCounts;
+  const mineMode=e=>mineTrial&&e.frame==='mine'&&!e.remembered?mineLightingBiome(renderer.game?.map.tiles[e.tile]):0;
   const emit=(data,remembered,castShadow,order=0)=>{
     if(!data.positions.length)return;
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.normals,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));geometry.computeBoundingSphere();
+    const tinted=data.mineLighting?.length>0;
+    if(tinted)geometry.setAttribute('mineLighting',new THREE.Float32BufferAttribute(data.mineLighting,3));
     const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.12,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
-    if(remembered){material.opacity=.65;material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.299,.587,.114)));');};}
+    if(remembered)material.opacity=.65;
+    if(tinted||remembered){
+      material.customProgramCacheKey=()=>tinted?'facility-atlas-mine-biome-trial-v1':'facility-atlas-remembered';
+      material.onBeforeCompile=shader=>{
+        if(tinted){
+          const vary='varying vec3 vMineLighting;\n';
+          shader.vertexShader='attribute vec3 mineLighting;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMineLighting=mineLighting;');
+          shader.fragmentShader=vary+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+mineLighting);
+        }
+        if(remembered)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.299,.587,.114)));');
+      };
+    }
+    if(data.surfaceUV?.length&&!remembered){
+      geometry.setAttribute('surfaceUV',new THREE.Float32BufferAttribute(data.surfaceUV,2));
+      material.userData.mapSurfaceBase=modern?.88:.93;
+      bindPaintedSurface(material,'surfaceUV').value=renderer.mapSurfaceLight?material.userData.mapSurfaceBase:0;
+    }
     const mesh=new THREE.Mesh(geometry,material);mesh.name=modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
-    mesh.userData.remembered=!!remembered;
+    mesh.userData.remembered=!!remembered;mesh.userData.mineLightingTrial=tinted;
   };
   for(const entry of entries){const key=Math.floor(entry.x/960)+':'+Math.floor(entry.z/720)+':'+!!entry.remembered;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);counts[entry.frame]++;}
   for(const bucket of buckets.values()){
-    const up={positions:[],uvs:[],normals:[]},gnd={positions:[],uvs:[],normals:[]};
+    const up={positions:[],uvs:[],normals:[],surfaceUV:[],mineLighting:bucket.some(mineMode)?[]:null},gnd={positions:[],uvs:[],normals:[]};
     for(const e of bucket){
       const cell=frames.indexOf(e.frame),bounds=atlasBounds[cell],left=bounds.left/texture.image.width+uv.x,right=bounds.right/texture.image.width-uv.x,top=1-bounds.top/texture.image.height-uv.y,bottom=1-bounds.bottom/texture.image.height+uv.y;
-      const placement=facilityPlacement(e.frame),width=e.width??placement.width,anchorY=e.anchorY??placement.anchorY,height=width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left),groundOffset=height*(1-anchorY);
+      const placement=facilityPlacement(e.frame,structureDensity(renderer.index,renderer.game?.map?.tiles[e.tile])),width=e.width??placement.width,anchorY=e.anchorY??placement.anchorY,height=width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left),groundOffset=height*(1-anchorY);
       // Move along the viewing axis: projected scale/anchor stay identical while
       // the complete painted ground footprint clears the actual terrain depth.
       if(groundCover.has(e.frame)){
@@ -72,10 +130,11 @@ export function facilityMeshes(renderer,entries,modern=false){
         if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,maxD));
         continue;
       }
+      const mode=mineMode(e);if(mode)mineCounts[mineLightingModes[mode]]++;
       const depthLift=billboardDepthLift(renderer,e.x,e.y,e.z,width,groundOffset);
       if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,e.y*.6+e.z*cos+depthLift));
       const corners=[[-width/2,0,left,bottom],[width/2,0,right,bottom],[-width/2,height,left,top],[width/2,height,right,top]];
-      for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);}
+      for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);up.surfaceUV.push(x/width+.5,h/height);up.mineLighting?.push(x/width+.5,h/height,mode);}
     }
     emit(gnd,bucket[0].remembered,false,10);emit(up,bucket[0].remembered,true,25);
 

@@ -1,3 +1,5 @@
+import {roundCoastEdges,narrowPassageField} from './coast-shaping.js';
+import {MAP_SUN} from './map-surface-light.js';
 import * as THREE from './vendor/three/three.module.js';
 import {DIRECTIONS,isWater} from '/rules.mjs';
 const rand=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
@@ -5,13 +7,27 @@ export const TERRAIN_MATERIALS=['grass','meadow','rock','sand','forest','snow'];
 export const BIOME_VARIANTS=['grass','plains','desert','tundra','snow'];
 // Measured boundaries of the selected ImageGen atlas, not an assumed even grid.
 export const BIOME_ATLAS_GRID={width:1122,height:1402,columns:[0,273,561,848,1122],rows:[0,263,524,797,1073,1402],padding:5};
-export function surfaceDetail(tile){return tile.hidden||isWater(tile)?[0,0]:[tile.hill&&tile.terrain!=='mountain'?1:0,tile.terrain==='tundra'?1:0];}
-// Interior ridges vanish at shared borders and at the unit contact anchor.
-export function hillRelief(tile,u,v,x,z){
-  if(!tile.hill||tile.hidden||isWater(tile)||tile.terrain==='mountain')return 0;
-  const edge=u+v,seed=(tile.variant??tile.id??0)*.71;
-  return Math.sin(Math.PI*edge)*Math.sin(Math.PI*edge)*
-    (3.8*Math.sin(x*.10+seed)*Math.cos(z*.085-seed*.7)+2.4*Math.sin(x*.16+z*.13+seed));
+const biomeClimate=tile=>{
+  if(!tile||tile.hidden||isWater(tile)||tile.terrain==='mountain')return null;
+  if(tile.terrain==='snow')return [0,1];
+  if(tile.terrain==='tundra')return [.14,.78];
+  if(tile.feature==='forest'||tile.feature==='jungle')return [1,0];
+  return [tile.terrain==='grass'?.85:tile.terrain==='plains'?.5:.02,0];
+};
+export function surfaceDetail(tile,neighbors=[],mapHeight=1){
+  if(tile.hidden||isWater(tile))return [0,0,0,0];
+  const hill=tile.hill&&tile.terrain!=='mountain'?1:0,tundra=tile.terrain==='tundra'?1:0;
+  if(tile.terrain!=='mountain')return [hill,tundra,...(biomeClimate(tile)??[0,0])];
+  const latitude=Math.abs((tile.row??tile.r??0)/Math.max(1,mapHeight-1)*2-1);
+  const polar=Math.max(0,Math.min(1,(latitude-.61)/.35));
+  let wet=0,cold=0,count=0;
+  for(const neighbor of neighbors){
+    const climate=biomeClimate(neighbor);if(!climate)continue;
+    wet+=climate[0];cold+=climate[1];count++;
+  }
+  // Vegetation follows exposed foothills. Latitude gives remote summits a fallback;
+  // the types of hidden neighboring tiles never contribute.
+  return [0,0,count?wet/count:.27,Math.max(polar*.86,count?cold/count*.96:0)];
 }
 export function surfaceWeights(tile){
   const weights=[0,0,0,0,0,0];
@@ -30,16 +46,6 @@ const atlasShader=`
     return textureGrad(terrainAtlas,uv,dFdx(coordinates)*scale,dFdy(coordinates)*scale).rgb;
   }
 `;
-export function mountainGeometry(seed=0){
-  const n=14,vertices=[],uv=[],indices=[],colors=[];
-  for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){
-    const u=x/n*2-1,v=z/n*2-1,edge=Math.max(0,1-Math.max(Math.abs(u),Math.abs(v))**2),ridge=Math.exp(-Math.abs(u*.8+v*.24)*3.8),noise=(rand(x*19+z*53+seed)-.5)*.2,h=Math.max(0,(ridge*.66+Math.exp(-((u-.15)**2+(v+.2)**2)*4)*.43+noise)*edge);
-    vertices.push(u,h,v);uv.push((u+1)*.165+.667,(v+1)*.245+.505);
-    const color=new THREE.Color(h>.71?'#f3f0e7':h>.58?'#a9abb0':h>.3?'#86898e':'#777b70');color.multiplyScalar(.87+rand(x*41+z*13)*.25);colors.push(color.r,color.g,color.b);
-    if(x<n&&z<n){const a=z*(n+1)+x,b=a+1,c=a+n+1,d=c+1;indices.push(a,c,b,b,c,d);}
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();return g;
-}
 export function pineGeometry(segments=10){
   const positions=[],colors=[],indices=[];
   const color=new THREE.Color();
@@ -56,24 +62,51 @@ export function leafGeometry(){
 }
 // A spatial index keeps distance sampling local on huge maps and ignores hidden shores.
 export function shoreProfile(tiles,index,position,radius,period=0){
-  const edges=[],bins=new Map(),cache=new Map(),cellSize=120;
+  const edges=[],cellSize=120;
   for(const tile of tiles){
     if(tile.hidden||isWater(tile))continue;const p=position(tile);
     for(let i=0;i<6;i++){
-      const [dq,dr]=DIRECTIONS[i],neighbor=index.get(`${tile.q+dq},${tile.r+dr}`);if(!neighbor||neighbor.hidden||!isWater(neighbor))continue;
-      const a=(-30-i*60)*Math.PI/180,b=(30-i*60)*Math.PI/180,edge={ax:p.x+Math.cos(a)*radius,az:p.y+Math.sin(a)*radius,bx:p.x+Math.cos(b)*radius,bz:p.y+Math.sin(b)*radius};edges.push(edge);
-      for(const offset of period?[-period,0,period]:[0]){
-        if(offset&&Math.min(edge.ax,edge.bx)+offset>75+period+radius||offset&&Math.max(edge.ax,edge.bx)+offset<75-radius)continue;
-        const copy=offset?{ax:edge.ax+offset,az:edge.az,bx:edge.bx+offset,bz:edge.bz}:edge;
-        for(let x=Math.floor((Math.min(copy.ax,copy.bx)-40)/cellSize);x<=Math.floor((Math.max(copy.ax,copy.bx)+40)/cellSize);x++)for(let z=Math.floor((Math.min(copy.az,copy.bz)-40)/cellSize);z<=Math.floor((Math.max(copy.az,copy.bz)+40)/cellSize);z++){const key=x+':'+z;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(copy);}
-      }
+      const [dq,dr]=DIRECTIONS[i],neighbor=index.get(`${tile.q+dq},${tile.r+dr}`);
+      if(!neighbor||neighbor.hidden||!isWater(neighbor))continue;
+      const a=(-30-i*60)*Math.PI/180,b=(30-i*60)*Math.PI/180;
+      edges.push({ax:p.x+Math.cos(a)*radius,az:p.y+Math.sin(a)*radius,bx:p.x+Math.cos(b)*radius,bz:p.y+Math.sin(b)*radius});
     }
   }
-  return {edges:edges.length,distanceAt(x,z,water){
-    const key=Math.round(x*100)+':'+Math.round(z*100);let nearest=cache.get(key);
-    if(nearest===undefined){nearest=120;for(const edge of bins.get(Math.floor(x/cellSize)+':'+Math.floor(z/cellSize))||[]){const dx=edge.bx-edge.ax,dz=edge.bz-edge.az,t=Math.max(0,Math.min(1,((x-edge.ax)*dx+(z-edge.az)*dz)/(dx*dx+dz*dz)));nearest=Math.min(nearest,Math.hypot(x-edge.ax-t*dx,z-edge.az-t*dz));}cache.set(key,nearest);}
-    return water?nearest:-nearest;
-  }};
+  function indexEdges(chain){
+    const bins=new Map();
+    for(const edge of chain)for(const offset of period?[-period,0,period]:[0]){
+      if(offset&&Math.min(edge.ax,edge.bx)+offset>75+period+radius||offset&&Math.max(edge.ax,edge.bx)+offset<75-radius)continue;
+      const copy=offset?{ax:edge.ax+offset,az:edge.az,bx:edge.bx+offset,bz:edge.bz}:edge;
+      for(let x=Math.floor((Math.min(copy.ax,copy.bx)-40)/cellSize);x<=Math.floor((Math.max(copy.ax,copy.bx)+40)/cellSize);x++)for(let z=Math.floor((Math.min(copy.az,copy.bz)-40)/cellSize);z<=Math.floor((Math.max(copy.az,copy.bz)+40)/cellSize);z++){
+        const key=x+':'+z;if(!bins.has(key))bins.set(key,[]);bins.get(key).push(copy);
+      }
+    }
+    return bins;
+  }
+  const channel=narrowPassageField(tiles,
+    t=>DIRECTIONS.map(([dq,dr])=>index.get(`${t.q+dq},${t.r+dr}`)),position,{period,isWet:isWater});
+  const hardBins=indexEdges(edges),softBins=indexEdges(roundCoastEdges(edges,period)),cache=new Map();
+  function nearest(bins,x,z){
+    let best=120*120,side=1;
+    for(const e of bins.get(Math.floor(x/cellSize)+':'+Math.floor(z/cellSize))||[]){
+      const dx=e.bx-e.ax,dz=e.bz-e.az,ox=x-e.ax,oz=z-e.az,t=Math.max(0,Math.min(1,(ox*dx+oz*dz)/(dx*dx+dz*dz)));
+      const d=(ox-t*dx)**2+(oz-t*dz)**2;
+      if(d<best){best=d;side=ox*dz-oz*dx>=0?1:-1;}
+    }
+    return [Math.sqrt(best),side];
+  }
+  function sample(x,z){
+    const key=Math.round(x*100)+':'+Math.round(z*100);
+    if(!cache.has(key)){const [hard]=nearest(hardBins,x,z),[soft,side]=hard<44?nearest(softBins,x,z):[hard,1];cache.set(key,[hard,soft,side]);}
+    return cache.get(key);
+  }
+  return {edges:edges.length,channelSegments:channel.channelSegments,passageAt(x,z){return channel.sample(x,z);},distanceAt(x,z,water){return sample(x,z)[0]*(water?1:-1);},
+    roundedAt(x,z,water){
+      const [hard,soft,side]=sample(x,z);
+      // Only let the visual coastline cross a hex boundary within the coarse
+      // corner blend, never flip a distant headland, lake or fogged tile.
+      return soft*(hard<10?side:water?1:-1);
+    }};
 }
 
 const fishShader=`
@@ -109,17 +142,37 @@ const biomeShader=`
     return mix(flatSurface,slope,clamp(hill,0.0,1.0));
   }
 `;
-export function groundMaterial(texture,waterTexture,biomeTexture=null){
+export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLight=false){
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94});
-  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v7-fx';
+  material.userData.mapSurfaceStrength={value:Number(surfaceLight)};
+  material.userData.softCoast={value:0};
+  material.userData.coastContinuity={value:1};
+  material.userData.softCoastWrap={value:new THREE.Vector2(0,0)};
+  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v14-connected-shore';
   material.onBeforeCompile=shader=>{
     shader.uniforms.terrainAtlas={value:texture};shader.uniforms.biomeAtlas={value:biomeTexture||texture};shader.uniforms.useBiomeAtlas={value:biomeTexture?1:0};shader.uniforms.waterNormal={value:waterTexture};shader.uniforms.waterTime={value:0};shader.uniforms.showResourceScenery={value:1};shader.uniforms.waterFx={value:material.userData.fxWater??2};shader.uniforms.blendFx={value:material.userData.fxBlend??2};material.userData.waterFx=shader.uniforms.waterFx;material.userData.blendFx=shader.uniforms.blendFx;material.userData.time=shader.uniforms.waterTime;material.userData.resources=shader.uniforms.showResourceScenery;
+    shader.uniforms.mapSurfaceSun={value:new THREE.Vector3(...MAP_SUN).normalize()};
+    shader.uniforms.mapSurfaceStrength=material.userData.mapSurfaceStrength;shader.uniforms.softCoast=material.userData.softCoast;shader.uniforms.coastContinuity=material.userData.coastContinuity;shader.uniforms.softCoastWrap=material.userData.softCoastWrap;
     const bake=material.userData.bakedLighting;
-    if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;}
-    const varyings='varying vec2 vSurfaceDetail;varying vec2 vWaterData;varying vec3 vGround;varying vec3 vSurfaceA;varying vec3 vSurfaceB;varying float vSurfaceLight;varying float vShoreDistance;varying vec3 vFishData;\n';
-    shader.vertexShader='attribute vec2 surfaceDetail;attribute float shoreDistance;attribute vec3 fishData;attribute vec2 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceDetail=surfaceDetail;vShoreDistance=shoreDistance;vFishData=fishData;vWaterData=waterData;vGround=position;vSurfaceA=surfaceA;vSurfaceB=surfaceB;vSurfaceLight=surfaceLight;');
-    shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;uniform float waterFx;uniform float blendFx;\n'+atlasShader+varyings+biomeShader+fishShader+shader.fragmentShader;
+    if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;shader.uniforms.projectedShadowMap=bake.projectedMap;shader.uniforms.projectedShadowEnabled=bake.projectedEnabled;}
+    const varyings='varying vec4 vSurfaceDetail;varying vec2 vWaterData;varying vec3 vGround;varying vec3 vSurfaceA;varying vec3 vSurfaceB;varying float vSurfaceLight;varying vec3 vShoreDistances;varying vec3 vFishData;varying vec3 vMapSurfaceNormal;\n';
+    shader.vertexShader='attribute vec4 surfaceDetail;attribute float shoreDistance;attribute float roundedShoreDistance;attribute float shorePassage;attribute vec3 fishData;attribute vec2 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceDetail=surfaceDetail;vShoreDistances=vec3(shoreDistance,roundedShoreDistance,shorePassage);vFishData=fishData;vWaterData=waterData;vGround=position;vSurfaceA=surfaceA;vSurfaceB=surfaceB;vSurfaceLight=surfaceLight;vMapSurfaceNormal=normal;');
+    shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;uniform float waterFx;uniform float blendFx;uniform vec3 mapSurfaceSun;uniform float mapSurfaceStrength;uniform float softCoast;uniform float coastContinuity;\n'+atlasShader+varyings+biomeShader+fishShader+shader.fragmentShader;
+    shader.fragmentShader=`uniform vec2 softCoastWrap;float bnoise(vec2 p);
+      float coastJitter(vec2 q){
+        return (bnoise(q*.023+3.7)-.5)*12.0+(bnoise(q*.056+29.1)-.5)*4.2+(bnoise(q*.23+6.1)-.5)*1.4;
+      }
+      float wrappedCoastJitter(vec2 q){
+        float period=softCoastWrap.y;
+        if(period<=0.0)return coastJitter(q);
+        float x=mod(q.x-softCoastWrap.x,period);
+        vec2 canonical=vec2(softCoastWrap.x+x,q.y);
+        float shift=smoothstep(period-54.0,period,x);
+        if(shift<=0.0)return coastJitter(canonical);
+        return mix(coastJitter(canonical),coastJitter(canonical-vec2(period,0.0)),shift);
+      }
+      `+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 coordinates=vGround.xz/68.0;
       float wMask=0.0;vec2 wRipple=vec2(0.0);
@@ -166,13 +219,59 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null){
         float m1=bnoise(vGround.xz*.0065+5.1),m2=bnoise(vGround.xz*.021+1.3);
         surface*=.93+m1*.10+(m2-.5)*.05;surface=mix(surface,surface*vec3(1.035,1.0,.95),(m1-.5)*.6);
       }
+      // Keep the dark rock atlas as texture rather than multiplying it into an
+      // already dark vertex color. Rock color varies at range and stratum scales.
+      float rocky=smoothstep(.30,.84,vSurfaceA.z)*step(.5,coverage)*(1.0-step(.5,vWaterData.x));
+      if(rocky>.001){
+        float region=bnoise(vec2(vGround.z*.034+12.6,vGround.y*.075));
+        float wet=clamp(vSurfaceDetail.z,0.0,1.0),cold=clamp(vSurfaceDetail.w,0.0,1.0);
+        float bands=.5+.5*sin(vGround.y*.52-vGround.z*.074+region*4.7);
+        vec3 stone=mix(vec3(.24,.272,.284),vec3(.43,.365,.277),region);
+        stone*=.87+.21*bands;
+        vec3 grit=mix(stone,clamp(t2*1.65,.07,1.0),.29);
+        vec3 facet=normalize(cross(dFdx(vGround),dFdy(vGround))+vec3(0.0,.00001,0.0));
+        float gentle=smoothstep(.38,.82,abs(facet.y));
+        float moss=smoothstep(.18,.72,wet)*(1.0-smoothstep(27.0,52.0,vGround.y+(region-.5)*9.0));
+        moss*=mix(.42,1.0,gentle)*(1.0-cold*.72);
+        vec3 meadow=mix(vec3(.13,.28,.058),vec3(.31,.40,.105),region);
+        grit=mix(grit,meadow,moss*.94);
+        float snowline=mix(58.0,24.0,cold);
+        float snow=smoothstep(snowline,snowline+10.0,vGround.y+(region-.5)*10.0);
+        stone=mix(grit,vec3(.82,.87,.91)*(0.91+bands*.12),snow*.94);
+        surface=mix(surface,stone,rocky*.86);
+      }
       float broad=sin(vGround.x*.023+sin(vGround.z*.017))*cos(vGround.z*.021);
       diffuseColor.rgb=mix(diffuseColor.rgb,surface*vSurfaceLight*(.86+broad*.025)+diffuseColor.rgb*.14,clamp(coverage,0.0,1.0));
+      // Compare the smooth slope normal against flat land, before the usual
+      // shadow/weather passes. Grass hills get more separation; snow keeps detail.
+      if(mapSurfaceStrength>.5&&vWaterData.x<.5){
+        float slope=dot(normalize(vMapSurfaceNormal),mapSurfaceSun)-mapSurfaceSun.y;
+        float reliefMask=max(smoothstep(.03,.62,vSurfaceDetail.x),rocky*.84);
+        float dark=smoothstep(.009,.48,-slope)*reliefMask;
+        float light=smoothstep(.005,.19,slope)*reliefMask;
+        diffuseColor.rgb*=1.0-dark*vec3(.47,.42,.32)+light*vec3(.31,.23,.105);
+      }
       // Map FX (water): 0 = legacy flat water, 1 = medium, 2 = high. World-anchored noise only, so the coast never jumps.
       float fxW=waterFx,fxOn=step(.5,fxW),fxHi=step(1.5,fxW);
-      float shore=vShoreDistance+sin(vGround.x*.23+sin(vGround.z*.14))*1.7+sin(vGround.z*.37+vGround.x*.17)*.6;
+      float hardShore=vShoreDistances.x;
+      float shore=hardShore+sin(vGround.x*.23+sin(vGround.z*.14))*1.7+sin(vGround.z*.37+vGround.x*.17)*.6;
       if(fxOn>.5){vec2 q=vGround.xz*.017;shore+=(bnoise(q)+bnoise(q*2.6+7.1)*.5-.75)*6.0+(bnoise(vGround.xz*.105+3.3)-.5)*1.7;}
-      if(vWaterData.x>.5||shore>-16.0){
+      float sculpt=softCoast*fxOn;
+      if(sculpt>.5&&abs(hardShore)<44.0){
+        vec2 q=vGround.xz;
+        float slope=1.0-smoothstep(.48,.90,normalize(vMapSurfaceNormal).y);
+        shore=vShoreDistances.y+wrappedCoastJitter(q)*(1.0-.70*slope);
+        // Keep a continuous ribbon of water along narrow passages between
+        // islands; the actual rule grid remains completely independent.
+        float channel=coastContinuity*vShoreDistances.z*smoothstep(.7,5.8,hardShore);
+        float openWater=clamp(hardShore*.72,0.0,10.0);
+        shore=mix(shore,max(shore,openWater),channel);
+
+      }
+      float coastalLandMask=1.0-step(.5,vWaterData.x);
+      if(sculpt>.5)coastalLandMask=1.0-smoothstep(-1.5,6.0,shore);
+      if(vWaterData.x>.5||shore>(sculpt>.5?-29.0:-16.0)){
+
         vec2 uv=vGround.xz/110.0;
         vec3 waves=texture2D(waterNormal,uv+vec2(waterTime*.003,waterTime*.0015)).rgb;
         vec3 crossing=texture2D(waterNormal,uv*1.73-vec2(waterTime*.0017,waterTime*.002)).rgb;
@@ -183,6 +282,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null){
         if(fxOn>.5){
           // Civ V-like shelf: calm turquoise shallows -> slate-teal shelf -> ink-blue deep, also fading with distance from shore
           float d=clamp(max(depth,smoothstep(6.0,95.0,shore)*.55)+(bnoise(vGround.xz*.016+11.3)-.5)*.30+(bnoise(vGround.xz*.055+2.9)-.5)*.10,0.0,1.0);
+          if(sculpt>.5)d*=smoothstep(4.0,46.0,shore);
           vec3 sh=vec3(.08,.33,.30),sf=vec3(.03,.17,.205),dp=vec3(.010,.048,.098);
           vec3 fine=fxHi>.5?texture2D(waterNormal,uv*4.3+vec2(-waterTime*.006,waterTime*.004)).rgb:vec3(.5);
           wRipple=(waves.rg+crossing.gr-1.0)*.9+(fine.rg-.5)*.6;
@@ -204,18 +304,30 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null){
         drySand=mix(drySand,terrainSample(2.0,coordinates)*.8,clamp(vSurfaceB.z,0.0,.75));
         vec3 wetSand=mix(drySand*.60,shallow,.28);
         vec3 beach=mix(drySand,wetSand,smoothstep(-2.5,2.5,shore));
-        if(vWaterData.x>.5)diffuseColor.rgb=mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight;
+        if(sculpt>.5){
+          float foamSearch=smoothstep(-1.5,3.7,shore);
+          float grain=bnoise(vGround.xz*.16+3.1)*.6+bnoise(vGround.xz*.34-1.3)*.4;
+          float sharedBank=mix(hardShore,shore,coastContinuity*.33);
+          float upland=smoothstep(-24.0-coastContinuity*3.0,-6.0-coastContinuity*1.0,sharedBank+(grain-.50)*5.0);
+          float steep=1.0-smoothstep(.58,.90,normalize(vMapSurfaceNormal).y);
+          vec3 sand=terrainSample(3.0,coordinates)*(.73+.16*grain);
+          vec3 pebbles=mix(vec3(.26,.26,.21),vec3(.47,.41,.31),grain);
+          sand=mix(sand,pebbles,steep*.65);
+          sand=mix(sand,sand*vec3(.60,.71,.68),smoothstep(-9.3,-.55,shore));
+          diffuseColor.rgb=mix(mix(diffuseColor.rgb,sand*vSurfaceLight,upland),sea*vSurfaceLight,foamSearch);
+        }else if(vWaterData.x>.5)diffuseColor.rgb=mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight;
         else{
           diffuseColor.rgb=mix(diffuseColor.rgb,beach*vSurfaceLight,smoothstep(-14.0,-4.0,shore));
           // the perturbed waterline may reach a little inland, so the coast is not a hex outline
           if(fxOn>.5)diffuseColor.rgb=mix(diffuseColor.rgb,mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight,smoothstep(.4,2.2,shore));
         }
         wMask=fxOn*smoothstep(1.5,6.0,shore)*(vWaterData.x>.5?1.0:smoothstep(.4,2.2,shore));
+        if(sculpt>.5)wMask=1.0-coastalLandMask;
         if(fxOn>.5){
           // Surf: each stretch of coast has its own phase and strength (world noise), so waves never arrive in unison.
           float ph=bnoise(vGround.xz*.011+3.1)*6.2832+bnoise(vGround.xz*.037)*1.6,strength=.55+.45*bnoise(vGround.xz*.019+8.3);
           float cyc=fract(waterTime/7.5+ph/6.2832),reach=mix(2.4,4.0,fxHi)*strength,run=pow(sin(cyc*3.14159),.85)*reach;
-          float edge=shore+run,advancing=step(cyc,.5),land=vWaterData.x>.5?0.0:1.0;
+          float edge=shore+run,advancing=step(cyc,.5),land=sculpt>.5?coastalLandMask:(vWaterData.x>.5?0.0:1.0);
           // a thin film of water runs up the sand and slides back
           float filmA=land*smoothstep(-.2,1.4,edge)*(1.0-smoothstep(1.2,6.0,shore))*.5;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.33,.30)*vSurfaceLight,filmA);
@@ -239,43 +351,23 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null){
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.84,.72,step(1.5,waterFx)),wMask);').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(wMask>0.0){normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}');
     if(bake){
-      shader.fragmentShader='uniform sampler2D bakedLightMap;uniform vec4 bakedLightBounds;uniform float bakedShadowStrength;\n'+shader.fragmentShader;
+      shader.fragmentShader='uniform sampler2D bakedLightMap;uniform vec4 bakedLightBounds;uniform float bakedShadowStrength;uniform sampler2D projectedShadowMap;uniform float projectedShadowEnabled;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
         vec2 lightUV=(vGround.xz-bakedLightBounds.xy)/bakedLightBounds.zw;
 
-        float landMask=1.0-step(.5,vWaterData.x);
+        float landMask=coastalLandMask;
         vec4 bakedFull=texture2D(bakedLightMap,clamp(lightUV,0.0,1.0));vec2 groundShade=bakedFull.rg;
         float macro=(bakedFull.b-.5)*2.0,relief=(bakedFull.a-.5)*2.0;
-        reflectedLight.indirectDiffuse*=(1.0-groundShade.r*.78*landMask)*(1.0+macro*.16*landMask)*(1.0+min(relief,0.0)*.55*landMask);
+        reflectedLight.indirectDiffuse*=(1.0-groundShade.r*.78*landMask)*(1.0+macro*.16*landMask)*(1.0+min(relief,0.0)*mix(.55,.25,rocky)*landMask);
         reflectedLight.directDiffuse*=(1.0+macro*.12*landMask)*clamp(1.0+relief*(relief>0.0?.35:.85)*landMask,.12,1.4);
         reflectedLight.directDiffuse*=1.0-groundShade.g*bakedShadowStrength*landMask;
+        if(projectedShadowEnabled>.5){
+          float structureShade=texture2D(projectedShadowMap,clamp(lightUV,0.0,1.0)).r*landMask;
+          reflectedLight.directDiffuse*=1.0-structureShade*.98;
+          reflectedLight.indirectDiffuse*=1.0-structureShade*.73;
+        }
       `);
     }
-  };return material;
-}
-
-export function mountainMaterial(texture){
-  const material=new THREE.MeshStandardMaterial({roughness:.97,bumpMap:texture,bumpScale:.26});
-  material.customProgramCacheKey=()=> 'rock-and-snow-surfaces-v1';
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.terrainAtlas={value:texture};
-    const varyings='varying vec3 vMountainPosition;varying vec3 vMountainNormal;\n';
-    shader.vertexShader=varyings+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMountainPosition=position;vMountainNormal=normal;');
-    shader.fragmentShader=atlasShader+varyings+`
-      vec3 mountainSample(float materialId){
-        vec3 weights=pow(abs(normalize(vMountainNormal)),vec3(4.0));
-        weights/=max(dot(weights,vec3(1.0)),.001);
-        vec3 p=vMountainPosition*1.6;
-        return terrainSample(materialId,p.zy)*weights.x+terrainSample(materialId,p.xz)*weights.y+terrainSample(materialId,p.xy)*weights.z;
-      }
-    `+shader.fragmentShader;
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      float snowLine=.63+sin(vMountainPosition.x*14.0+vMountainPosition.z*9.0)*.035;
-      float snowCover=smoothstep(snowLine,snowLine+.16,vMountainPosition.y);
-      vec3 rock=mountainSample(2.0),snow=mountainSample(5.0);
-      diffuseColor.rgb*=mix(rock*.92,snow*1.08,snowCover);
-    `);
   };return material;
 }
 
