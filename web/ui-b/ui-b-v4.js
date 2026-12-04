@@ -19,7 +19,7 @@ const sgn=n=>(+n>=0?'+':'')+num(n);
 const set=(el,html)=>{if(el&&el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html;}};
 const ic=(k,cls='')=>`<svg class="b4i ${cls}" aria-hidden="true"><use href="#b4-${k}"/></svg>`;
 const UI=()=>window.__hexUi||{};
-let rosterOpen=false,on=false,S=null,codex=null,codexTab='tech',govDraft=null,ageDismissed=new Set(),feedOpen=false,chronicleOpen=false,trackerOpen=true,searchIndex=null,searchKey='',lastAgeShown='',ribbonResize=null;
+let govFilter='all',rosterOpen=false,on=false,S=null,codex=null,codexTab='tech',govDraft=null,ageDismissed=new Set(),feedOpen=false,chronicleOpen=false,trackerOpen=true,searchIndex=null,searchKey='',lastAgeShown='',ribbonResize=null;
 
 /* ---------------- icon sprite (inline SVG, engraved line style) ---------------- */
 const P={
@@ -107,21 +107,34 @@ function build(){
 
 /* ---------------- top strip ---------------- */
 const STRAT=Object.keys(RESOURCES).filter(k=>RESOURCES[k].category==='strategic').sort((a,b)=>{const order=['horses','iron','oil','uranium'];return (order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length);});
-const YI=[['science','科技','#7f9fbf'],['culture','文化','#a48bbf'],['gold','国库','#c9a85c'],['faith','信仰','#b9a0a8']],SPARK=new Map();
-const oic=k=>`<svg class="b-ic" aria-hidden="true"><use href="#i-${k}"/></svg>`;
-function spark(key,val){const g=S.game,k=g.id+':'+key;let h=SPARK.get(k);if(!h){h=[];SPARK.set(k,h);}const last=h[h.length-1];if(!last||last.t!==g.turn)h.push({t:g.turn,v:+val||0});else last.v=+val||0;if(h.length>24)h.shift();
-  if(h.length<2)return '<svg class="b-spark" viewBox="0 0 60 16"></svg>';const vs=h.map(x=>x.v),lo=Math.min(...vs),r=(Math.max(...vs)-lo)||1;return `<svg class="b-spark" viewBox="0 0 60 16" preserveAspectRatio="none"><polyline points="${vs.map((v,i)=>(i/(vs.length-1)*60).toFixed(1)+','+(15-(v-lo)/r*14).toFixed(1)).join(' ')}"/></svg>`;}
-// Original v3b yield cells (#i-* icons the user liked) + new cells drawn in the same engraved line style.
+const YI=[['science','科技','#8fc4f2'],['culture','文化','#c9a2ec'],['gold','国库','#e8c165'],['faith','信仰','#efe4c6']];
+// Annals: painted yield/resource emblems (art-source/ui-overhaul-20261201) replace the engraved #i-* glyphs in the strip.
+const ANI='/assets/ui/annals/',YART={science:'orb-research',culture:'orb-culture',gold:'ic-gold',faith:'orb-faith',route:'ic-route',horses:'ic-horses',iron:'ic-iron',oil:'ic-oil',uranium:'ic-uranium',lux:'ic-gem'};
+const yart=k=>YART[k]?`<i class="an-yic" style="--art:url(${ANI}${YART[k]}.webp)" aria-hidden="true"></i>`:`<i class="b4-resource-glyph" aria-hidden="true">${esc(RESOURCES[k]?.icon||'◇')}</i>`;
 function yieldTip(p,k,label,v,stock){let t=label+(stock!==null?' 储备 '+num(stock):'')+' · 每周期 '+sgn(v||0);const f=p.finance;
   if(k==='gold'&&f)t+=' · 毛收入 '+num(f.grossGold)+' − 军费 '+num(f.upkeep)+((f.arrears||0)>0?' · 欠饷 '+num(f.arrears):'');
   if(k==='science'||k==='culture'){const civic=k==='culture',key=civic?p.civic:p.research,pr=key&&progressOf(p,key,civic);t+=pr?' · 正在'+(civic?'推进':'研究')+' '+pr.spec.name+(pr.turns?' · '+pr.turns+' 周期':''):control(p)?' · 尚未选择'+(civic?'市政':'科技'):'';}
   return t;}
+// Hover/focus breakdown: which of the viewer's own cities produce the yield, the remainder from routes/policies,
+// and for gold the payroll that turns gross income into the net figure. Uses only snapshot fields already shown.
+function yieldBreakdown(p,k,label,v,stock){const g=S.game,f=p.finance,rows=g.cities.filter(c=>c.owner===p.id&&c.yields&&Number.isFinite(+c.yields[k])).map(c=>({n:c.name,v:+c.yields[k],cap:c.isCapital})).sort((a,b)=>b.v-a.v);
+  const total=k==='gold'?(f?.grossGold??p.yields?.grossGold??v):v,citySum=rows.reduce((n,r)=>n+r.v,0),other=(+total||0)-citySum,lines=rows.slice(0,8).map(r=>`<li><span>${r.cap?'<i class="an-cap">★</i>':''}${esc(r.n)}</span><b>${sgn(r.v)}</b></li>`);
+  if(rows.length>8)lines.push(`<li class="muted"><span>其余 ${rows.length-8} 座城市</span><b>${sgn(rows.slice(8).reduce((n,r)=>n+r.v,0))}</b></li>`);
+  if(Math.abs(other)>=.05)lines.push(`<li class="muted"><span>${k==='gold'?'商路与其他收入':'商路、政策与其他'}</span><b>${sgn(other)}</b></li>`);
+  let foot='';
+  if(k==='gold'&&f)foot=`<ul class="an-pop-sub"><li><span>总收入</span><b>${sgn(f.grossGold??total)}</b></li><li class="neg"><span>军队薪饷</span><b>−${num(f.salary||0)}</b></li>${(f.maintenance||0)>0?`<li class="neg"><span>军备维护</span><b>−${num(f.maintenance)}</b></li>`:''}<li class="tot"><span>每周期净收入</span><b>${sgn(f.netGold??v??0)}</b></li>${(f.arrears||0)>0?`<li class="neg"><span>欠饷</span><b>${num(f.arrears)}</b></li>`:''}</ul>`;
+  else if(k==='science'||k==='culture'){const civic=k==='culture',key=civic?p.civic:p.research,pr=key&&progressOf(p,key,civic);foot=`<p class="an-pop-note">${pr?`正在${civic?'推进':'研究'} <b>${esc(pr.spec.name)}</b> · ${Math.round(pr.pct)}%${pr.turns?' · '+pr.turns+' 周期':''}`:control(p)?'尚未选择'+(civic?'市政':'科技'):'自动研究中'}</p>`;}
+  else if(k==='faith')foot=`<p class="an-pop-note">储备 <b>${num(p.faith||0)}</b> · 用于万神殿、宗教与信仰购买</p>`;
+  return `<div class="an-pop" role="tooltip"><header>${yart(k)}<strong>${label}</strong><span>${stock!==null?num(stock)+' · ':''}${sgn(v||0)} / 周期</span></header>${lines.length?`<ul>${lines.join('')}</ul>`:'<p class="an-pop-note">暂无可见的城市产出</p>'}${foot}</div>`;}
+// A strategic resource appears once its revealing technology is known (or stock already exists).
+const stratShown=(p,k)=>(p.resources?.[k]||0)>0||!RESOURCES[k].tech||!!p.techs?.includes(RESOURCES[k].tech);
 function yieldsHtml(p){const g=S.game,y=p.yields||{},routes=(g.routes||[]).filter(r=>r.owner===p.id).length,res=p.resources||{},known=p.resources!=null,lux=Object.entries(res).filter(([k,n])=>RESOURCES[k]?.category==='luxury'&&n>0);
   const main=YI.map(([k,label,col])=>{const v=y[k],stock=k==='gold'?p.gold:k==='faith'?p.faith:null,neg=k==='gold'&&((v??0)<0||(p.finance?.arrears||0)>0);
-    return `<div class="b-y${neg?' neg':''}" style="--c:${col}" title="${esc(yieldTip(p,k,label,v,stock))}">${oic(k)}<div><b>${stock!==null?num(stock):sgn(v||0)}</b>${stock!==null?`<small>${sgn(v||0)}</small>`:`<small class="b4-ylabel">${label}</small>`}</div>${spark(k+':'+p.id,stock!==null?stock:v)}</div>`;}).join('');
-  const routeCell=`<div class="b-y b4-yx" style="--c:#9fb38a" title="贸易路线 已用 / 容量">${ic('route','b-ic')}<div><b>${routes}${p.tradeCapacity!==undefined?'<small class="cap">/'+p.tradeCapacity+'</small>':''}</b><small class="b4-ylabel">商路</small></div></div>`;
-  const strat=`<div class="b-y b4-yx b4-ystrat" style="--c:#c9b48a" aria-label="战略资源"><div class="b4-strat-items">${STRAT.map(k=>`<span class="${(res[k]||0)>0?'':'zero'}" title="${esc(RESOURCES[k].name)}：${known?res[k]??0:'情报未知'}">${P[k==='horses'?'horse':k]?ic(k==='horses'?'horse':k,'b-ic'):`<i class="b4-resource-glyph" aria-hidden="true">${esc(RESOURCES[k].icon||'◇')}</i>`}<b>${known?res[k]??0:'—'}</b></span>`).join('')}</div></div>`;
-  const luxCell=`<div class="b-y b4-yx b4-ylux ${lux.length?'':'zero'}" style="--c:#c48aa8" tabindex="0" aria-label="奢侈品明细" aria-describedby="b4-lux-pop">${ic('gem','b-ic')}<div><b class="b4-lux-total">${known?lux.reduce((n,[,v])=>n+v,0):'—'}</b><small class="b4-ylabel">奢侈品</small></div><div class="b4-lux-pop" id="b4-lux-pop" role="tooltip"><strong>奢侈品</strong>${known?(lux.length?`<ul>${lux.map(([k,n])=>`<li><span>${esc(RESOURCES[k].icon)} ${esc(RESOURCES[k].name)}</span><b>${num(n)}</b></li>`).join('')}</ul>`:'<p>暂无可用奢侈品</p>'):'<p>情报未知</p>'}</div></div>`;
+    return `<div class="b-y an-y${neg?' neg':''}" data-k="${k}" style="--c:${col}" tabindex="0" aria-label="${esc(yieldTip(p,k,label,v,stock))}">${yart(k)}<div><b>${stock!==null?num(stock):sgn(v||0)}</b>${stock!==null?`<small>${sgn(v||0)}</small>`:`<small class="b4-ylabel">${label}</small>`}</div>${yieldBreakdown(p,k,label,v,stock)}</div>`;}).join('');
+  const routeCell=`<div class="b-y b4-yx" data-k="route" style="--c:#c9b27e" title="贸易路线 已用 / 容量">${yart('route')}<div><b>${routes}${p.tradeCapacity!==undefined?'<small class="cap">/'+p.tradeCapacity+'</small>':''}</b><small class="b4-ylabel">商路</small></div></div>`;
+  const shown=known?STRAT.filter(k=>stratShown(p,k)):[];
+  const strat=shown.length?`<div class="b-y b4-yx b4-ystrat" data-k="strategic" style="--c:#c9b48a" aria-label="战略资源"><div class="b4-strat-items">${shown.map(k=>`<span class="${(res[k]||0)>0?'':'zero'}" title="${esc(RESOURCES[k].name)}：${res[k]??0}">${yart(k)}<b>${res[k]??0}</b></span>`).join('')}</div></div>`:'';
+  const luxCell=`<div class="b-y b4-yx b4-ylux ${lux.length?'':'zero'}" data-k="lux" style="--c:#c48aa8" tabindex="0" aria-label="奢侈品明细" aria-describedby="b4-lux-pop">${yart('lux')}<div><b class="b4-lux-total">${known?lux.reduce((n,[,v])=>n+v,0):'—'}</b><small class="b4-ylabel">奢侈品</small></div><div class="b4-lux-pop" id="b4-lux-pop" role="tooltip"><strong>奢侈品</strong>${known?(lux.length?`<ul>${lux.map(([k,n])=>`<li><span>${esc(RESOURCES[k].icon)} ${esc(RESOURCES[k].name)}</span><b>${num(n)}</b></li>`).join('')}</ul>`:'<p>暂无可用奢侈品</p>'):'<p>情报未知</p>'}</div></div>`;
   return main+routeCell+strat+luxCell;}
 function ageMeter(p){const g=S.game,A=g.ages,a=p.age;if(!A||!a)return '';const th=A.thresholds,full=a.score!==undefined,score=full?a.score:null,max=Math.max(th.golden+4,score||0),pct=score===null?0:Math.min(1,score/max),dPct=th.dark/max,gPct=th.golden/max;
   const arc=(f)=>{const ang=Math.PI*(1-f),x=20+16*Math.cos(ang),y=20-16*Math.sin(ang);return `${x.toFixed(2)} ${y.toFixed(2)}`;};
@@ -163,6 +176,7 @@ function feed(me){const g=S.game,items=[];for(const o of g.court?.offers||[])if(
   if(me?.age?.pending&&control(me))items.push(`<button class="b4-n hot age" data-b4-ageopen>${ic('hourglass')}<span><strong>${esc(AGE_TIERS[me.age.pending.tier]?.name)}来临</strong><small>选择 ${me.age.pending.count} 项时代加成</small></span></button>`);
   const props=(g.diplomacy?.proposals||[]).filter(o=>o.envoy&&o.status==='pending'&&(S.view<0?true:o.to===me?.id||o.from===me?.id));
   for(const o of props.slice(0,3)){const from=g.players[o.from],to=g.players[o.to];items.push(`<button class="b4-n hot envoy" data-b4-offer="${o.id}" style="--civ:${esc(from?.color)}">${ic('envoy')}<span><strong>来使 · ${esc(from?.short||from?.name)}${o.to!==me?.id?' → '+esc(to?.short):''}</strong><small>${o.kind==='jointWar'?'联合战争会谈':'议和文书'} · 点击查看</small></span></button>`);}
+  document.documentElement.classList.toggle('b4-has-notice',items.length>0);
   return `<header><button class="b4-feed-toggle" data-b4-feed title="通知">${ic('bell')}<span>通知</span>${items.length?`<b>${items.length}</b>`:''}</button></header>${chronicle(me,props)}<div class="b4-feed-body">${items.join('')}</div>`;}
 
 /* ---------------- minimap search ---------------- */
@@ -197,7 +211,10 @@ function rpath(pts,r=10){pts=pts.filter((p,i)=>!i||p[0]!==pts[i-1][0]||p[1]!==pt
 function layout(civic){const k=civic?'c':'t',viewport=$('b4-codex')?.querySelector('.b4-cx-body'),budget=Math.max(140,Math.floor(viewport?.clientHeight||innerHeight-180)-2);
   const compact=PADY+LANE_ROWS[k].reduce((a,n)=>a+n*ROWH+LANEPAD,0)+10>budget;
   const head=compact?52:PADY,bottom=8,cardH=compact?Math.max(16,Math.min(CARDH,Math.floor((budget-head-bottom)/5)-4)):CARDH;
-  const gap=compact?Math.max(0,Math.min(20,(budget-head-bottom-5*cardH)/10)):20,lanePad=compact?gap:LANEPAD,rowH=cardH+gap;
+  let gap=compact?Math.max(0,Math.min(46,(budget-head-bottom-5*cardH)/10)):20,lanePad=compact?gap:LANEPAD;
+  // Annals: a tall viewport spreads rows and lanes evenly instead of leaving the lower half of the codex empty.
+  if(!compact){const rowsN=LANE_ROWS[k].reduce((a,n)=>a+n,0),extra=Math.max(0,budget-(head+rowsN*(cardH+gap)+LANE_ROWS[k].length*lanePad+bottom)-6);gap+=Math.min(30,extra*.55/rowsN);lanePad+=Math.min(36,extra*.45/LANE_ROWS[k].length);}
+  const rowH=cardH+gap;
   const cacheKey=k+':'+budget;if(LAYOUT.has(cacheKey))return LAYOUT.get(cacheKey);const cat=civic?CIVICS:TECHS,keys=Object.keys(cat),lanes=LANES[k];
   const req=key=>(cat[key].requires||[]).filter(r=>cat[r]),depth={},dep=key=>depth[key]??(depth[key]=Math.max(0,...req(key).map(r=>dep(r)+1)));keys.forEach(dep);
   const lane=Object.fromEntries(keys.map(key=>[key,laneOf(civic,key)])),col={},row={},occ=new Set(),lim=compact?[1,1,1,1,1]:LANE_ROWS[k];
@@ -218,7 +235,8 @@ function layout(civic){const k=civic?'c':'t',viewport=$('b4-codex')?.querySelect
     else if(freeRow(b.l,b.r,a.c+1,b.c-1))pts=[[xs,ya],[gx(a.c),ya],[gx(a.c),yb],[xe,yb]];
     else if(freeRow(a.l,a.r,a.c+1,b.c-1))pts=[[xs,ya],[gx(b.c-1),ya],[gx(b.c-1),yb],[xe,yb]];
     else{const ch=b.y-(rowH-cardH)/2;pts=[[xs,ya],[gx(a.c),ya],[gx(a.c),ch],[gx(b.c-1),ch],[gx(b.c-1),yb],[xe,yb]];}
-    links.push({from:r,to:x,d:rpath(pts)});}
+    // neighbouring columns join with one smooth S-curve; longer routes keep the gutter path with softer corners
+    const mx=(xs+xe)/2;links.push({from:r,to:x,d:b.c===a.c+1?`M${xs} ${ya}C${mx} ${ya} ${mx} ${yb} ${xe} ${yb}`:rpath(pts,16)});}
   // era headers: the column's median era; a header starts where it changes
   const eraOf=c=>{const es=keys.filter(x=>col[x]===c).map(x=>cat[x].era).sort((a,b)=>a-b);return es[Math.floor(es.length/2)];};
   const eras=[];let run=0;for(let c=0;c<=maxC;c++){const e=run=Math.max(run,eraOf(c)??run);if(!eras.length||eras[eras.length-1].e!==e)eras.push({e,name:ERAS[e],x:PADX+c*COLW});else continue;}
@@ -238,12 +256,12 @@ function treeHtml(p,civic){const g=S.game,cat=civic?CIVICS:TECHS,L=layout(civic)
     const pct=pr?Math.round(pr.pct):0,turns=pr?.turns?`<b>${pr.turns}</b> 周期`:pr?`<b>${Math.ceil(pr.cost)}</b>`:'';
     const meta=st==='done'?`${G_CHECK}<span>已完成</span>`:st==='cur'?`${G_DOT}<span><b>${pct}%</b>${pr?.turns?' · '+pr.turns+' 周期':''}</span>`:st==='avail'?`<span>${turns}</span>`:`${G_LOCK}<span>${turns}</span>`;
     return `<button class="b5-node s-${st}${c}${match?(q?' hit':''):' dim'}" style="left:${pos.x-MED}px;top:${pos.y}px" data-b4-item="${k}" aria-pressed="${k===sel}" aria-label="${esc(s.name)} · ${ST_LABEL[st]}${k===sel?' · 已选中':''} · ${esc(s.description)}"><i class="b5-selring" aria-hidden="true"></i><i class="b5-ic">${ic(itemIcon(k))}</i><span class="b5-name">${esc(s.name)}${pr?.boost?`<i class="b5-boost" title="${civic?'灵感':'尤里卡'}已触发">✦</i>`:''}</span><span class="b5-st">${meta}</span><span class="b5-unl">${unlockRow(u,6)}</span>${st==='cur'||(pr&&pr.prog>0)?`<i class="b5-bar"><em style="width:${pr.pct.toFixed(1)}%"></em></i>`:''}</button>`;}).join('');
-  const eras=L.eras.map((b,i)=>`<div class="b5-era ${i%2?'odd':'even'}" style="left:${b.x}px;width:${b.w}px"><em class="b5-era-big" aria-hidden="true">${esc((b.name||'').replace('时代',''))}</em><header><i>${ROMAN[b.e]||''}</i><b>${esc(b.name)}</b><small>${ERA_EN[b.e]||''} ERA</small></header></div>`).join('');
+  const eras=L.eras.map((b,i)=>`<div class="b5-era ${i%2?'odd':'even'}" data-e="${b.e}" style="left:${b.x}px;width:${b.w}px"><em class="b5-era-big" aria-hidden="true">${esc((b.name||'').replace('时代',''))}</em><header><i>${ROMAN[b.e]||''}</i><b>${esc(b.name)}</b><small>${ERA_EN[b.e]||''} ERA</small></header></div>`).join('');
   const lanes=L.lanes.map((l,i)=>`<div class="b5-lane ${i%2?'odd':'even'}" style="top:${l.y}px;height:${l.h}px;width:${L.width}px"></div>`).join('');
   // lane labels live in a separate rail outside the scroll body (never covers cards); it follows scrollTop
   lastRail=`<div class="b5-rail-in" style="height:${L.height}px">${L.lanes.map((l,i)=>`<div class="b5-rl ${i%2?'odd':'even'}" style="top:${l.y}px;height:${l.h}px"><span>${esc(l.name)}</span></div>`).join('')}</div>`;lastEras=L.eras;
   lastStrip=`<div class="b4-cs-in" style="width:${L.width}px">${progressStrip(p,civic,L)}</div>`;
-  return `<div class="b5-tree${chain?' has-sel':''}${L.compact?' compact':''}${L.cardH<46?' dense':''}" data-height-budget="${L.budget}" style="width:${L.width}px;height:${L.height}px;--tree-card-height:${L.cardH}px">${eras}${lanes}<svg class="b5-links" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" viewBox="0 0 ${L.width} ${L.height}">${links}</svg>${cards}</div>`;}
+  return `<div class="b5-tree${chain?' has-sel':''}${L.compact?' compact':''}${L.cardH<46?' dense':''}" data-height-budget="${L.budget}" style="width:${L.width}px;height:${L.height}px;--tree-card-height:${L.cardH}px">${eras}${lanes}<svg class="b5-links" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" viewBox="0 0 ${L.width} ${L.height}"><defs><marker id="b5-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>${links}</svg>${cards}</div>`;}
 let lastStrip='',lastRail='',lastEras=[];
 // Civ progress strip: civs at the same era collapse into one marker (portrait, or a count medallion);
 // markers keep a minimum spacing and a hover/focus popover lists who is there. Rivals expose only their era.
@@ -289,7 +307,7 @@ function govHtml(p){const g=S.game,ctl=control(p);if(!p.government||!Array.isArr
   return `<div class="b4-gov-head"><div class="b4-govs">${govs.map(([k,s])=>`<button class="b4-govc ${k===gov?'sel':''} ${k===p.government?'cur':''}" data-b4-gov="${k}" ${k!==p.government&&g.turn<status.governmentReadyTurn?'aria-disabled="true"':''} title="${esc(s.description)}">${ic(pictoId('gov',k)||'flag')}<strong>${esc(s.name)}</strong><small>${types.map(t=>s.slotTypes?.[t]?`<i class="d ${t}">${s.slotTypes[t]}</i>`:'').join('')}</small></button>`).join('')}</div>
    <div class="b4-gov-sum"><p>${esc(GOVERNMENTS[gov]?.description||'')}${g.turn<status.governmentReadyTurn?` · 第 ${status.governmentReadyTurn} 周期可更换政体`:''}</p><span>${ctl?'国库 '+num(p.gold)+' 金币':'观战只读 · 接管后可调整'}</span><button class="b4-btn gold" data-b4-govapply ${!ctl||!changed||(!status.free&&p.gold<cost)?'disabled':''}>${status.free?'提交 · 本次免费':'提交 · '+cost+' 金币'}</button></div></div>
    <div class="b4-gov-body"><div class="b4-slots">${types.map(t=>{const ss=slotsBy(t);if(!ss.length)return '';return `<div class="b4-slotrow ${t}"><h4>${POLICY_TYPES[t]}</h4><div>${ss.map(s=>s.card?card(s.card,`data-b4-unslot="${s.card}" role="button" tabindex="0" title="点击取下"`):`<span class="b4-pc empty ${t}"><small>空槽</small></span>`).join('')}</div></div>`;}).join('')}</div>
-   <div class="b4-library">${types.map(t=>{const ks=Object.entries(POLICIES).filter(([,s])=>s.type===t&&p.civics.includes(s.civic)).map(([k])=>k);if(!ks.length)return '';return `<h4 class="${t}">${POLICY_TYPES[t]}</h4><div class="b4-lib">${ks.map(k=>card(k,`data-b4-slot="${k}" role="button" tabindex="0" title="${govDraft.cards.includes(k)?'已装备 · 点击取下':'点击装备'}"`,govDraft.cards.includes(k)?'in':'')).join('')}</div>`;}).join('')}</div></div>`;}
+   <div class="b4-library"><nav class="an-libf" aria-label="按类别筛选政策卡">${[['all','全部'],...types.map(t=>[t,POLICY_TYPES[t]])].map(([t,n])=>{const c=Object.values(POLICIES).filter(s=>(t==='all'||s.type===t)&&p.civics.includes(s.civic)).length;return `<button type="button" class="an-lf ${t}${govFilter===t?' on':''}" data-b4-libf="${t}" aria-pressed="${govFilter===t}" ${c?'':'disabled'}>${esc(n)}<small>${c}</small></button>`;}).join('')}</nav>${types.filter(t=>govFilter==='all'||govFilter===t).map(t=>{const ks=Object.entries(POLICIES).filter(([,s])=>s.type===t&&p.civics.includes(s.civic)).map(([k])=>k);if(!ks.length)return '';return `<h4 class="${t}">${POLICY_TYPES[t]}</h4><div class="b4-lib">${ks.map(k=>card(k,`data-b4-slot="${k}" role="button" tabindex="0" title="${govDraft.cards.includes(k)?'已装备 · 点击取下':'点击装备'}"`,govDraft.cards.includes(k)?'in':'')).join('')}</div>`;}).join('')}</div></div>`;}
 
 // Scroll sync (rAF-throttled): strip follows scrollLeft, lane rail follows scrollTop, and the era emblem behind
 // the viewport crossfades between the eras under the view centre with a slight parallax. Only opacity/transform
@@ -298,7 +316,11 @@ let scrollRaf=0;const embState=new Map(),RM=matchMedia('(prefers-reduced-motion:
 function syncScroll(el,b,force){const sl=b.scrollLeft,st=b.scrollTop,i=el.querySelector('.b4-cs-in'),r=el.querySelector('.b5-rail-in');if(i)i.style.transform=`translateX(${-sl}px)`;if(r)r.style.transform=`translateY(${-st}px)`;
   const svgs=el.querySelectorAll('.b5-emb-i');if(!svgs.length||!lastEras.length)return;const cx=sl+b.clientWidth*.5,F=Math.max(160,b.clientWidth*.22);
   if(force)embState.clear();
-  lastEras.forEach((band,k)=>{const sv=svgs[k];if(!sv)return;const inside=Math.min(cx-band.x,band.x+band.w-cx),w=Math.max(0,Math.min(1,.5+inside/F)),dx=RM.matches?0:(band.x+band.w/2-cx)*.06;
+  // Annals: the era under the view centre is the dominant plate and never drops below .72, so while the next drawing is
+  // still being revealed the previous one stays on the page (CSS eases opacity); plates near the dominant keep their ink.
+  const ws=lastEras.map(band=>{const inside=Math.min(cx-band.x,band.x+band.w-cx);return Math.max(0,Math.min(1,.5+inside/F));}),dom=ws.indexOf(Math.max(...ws));
+  lastEras.forEach((band,k)=>{const sv=svgs[k];if(!sv)return;const w=k===dom?Math.max(ws[k],.72):ws[k]*.8,dx=RM.matches?0:(band.x+band.w/2-cx)*.06;
+    if((ws[k]>0||k===dom)&&!sv.classList.contains('an-drawn'))sv.classList.add('an-drawn');else if(ws[k]===0&&Math.abs(k-dom)>1&&sv.classList.contains('an-drawn'))sv.classList.remove('an-drawn');
     const key=w.toFixed(3)+'|'+dx.toFixed(1),prev=embState.get(sv);if(prev===key)return;embState.set(sv,key);sv.style.opacity=w.toFixed(3);sv.style.transform=`translate3d(${dx.toFixed(1)}px,0,0)`;});}
 // R4: narrow viewports collapse the legend into a <details>; repaint when crossing the breakpoint (event-driven, not per frame).
 const NARROW=matchMedia('(max-width:760px)');NARROW.addEventListener?.('change',()=>{const el=document.getElementById('b4-codex');if(el&&!el.hidden&&el.querySelector('.b4-cx-headwrap'))codexPaint(viewer());});
@@ -319,10 +341,10 @@ function codexPaint(p){const el=$('b4-codex');if(!el||el.hidden||!p)return;const
         codexPaint(viewer());const node=codex?.sel&&b.querySelector(`[data-b4-item="${codex.sel}"]`);node?.scrollIntoView({block:'nearest',inline:'nearest'});b.scrollTop=0;}
     });treeResizeObserver.observe(b);}
   const active=document.activeElement?.id==='b4-find';if(!active)set(h,head);const tree=codexTab==='tech'||codexTab==='civic',cs=el.querySelector('.b4-civstrip');set(b,body);cs.hidden=!tree;const mid=el.querySelector('.b5-mid');mid.classList.toggle('is-tree',tree);
-  if(tree){set(cs.querySelector('.b4-cs-clip'),lastStrip);set(el.querySelector('.b5-rail-clip'),lastRail);set(el.querySelector('.b5-emb'),lastEras.map(b=>`<svg class="b5-emb-i" data-e="${b.e}" viewBox="${RELIEF_VIEWBOX}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:0">${ERA_RELIEFS[b.e]||''}</svg>`).join(''));syncScroll(el,b,true);
+  if(tree){set(cs.querySelector('.b4-cs-clip'),lastStrip);set(el.querySelector('.b5-rail-clip'),lastRail);set(el.querySelector('.b5-emb'),lastEras.map(b=>`<i class="b5-emb-i an-sketchbg" data-e="${b.e}" aria-hidden="true" style="opacity:0;--sk:url(/assets/ui/annals/sketch-${codexTab==='civic'?'civic':'tech'}-${b.e+1}.webp)"></i>`).join(''));syncScroll(el,b,true);
     if(codex.fresh){codex.fresh=false;const t=b.querySelector('.b5-tree');t?.classList.add('fresh');clearTimeout(codexPaint.ft);codexPaint.ft=setTimeout(()=>t?.classList.remove('fresh'),900);}}set(dt,codexTab==='tech'||codexTab==='civic'?detailHtml(p,codexTab==='civic'):'');}
 export function openCodex(tab){const el=$('b4-codex');if(!el)return;codexTab=tab;codex={q:'',sel:null};govDraft=null;el.hidden=false;document.documentElement.classList.add('b4-codex-open');el.dataset.tab=tab;const h=el.querySelector('.b4-cx-headwrap');if(h)h.dataset.h='';codexPaint(viewer());requestAnimationFrame(()=>{const cur=el.querySelector('.b5-node.s-cur')||el.querySelector('.b5-node.s-avail');cur?.scrollIntoView({block:'center',inline:'center'});});}
-function closeCodex(){const el=$('b4-codex');if(!el)return;el.hidden=true;document.documentElement.classList.remove('b4-codex-open');}
+function closeCodex(){const el=$('b4-codex');if(!el)return;el.hidden=true;document.documentElement.classList.remove('b4-codex-open');window.__civ?.renderer?.markCameraDirty?.();}
 
 /* ---------------- ages dialog ---------------- */
 const AGE_IC={g_inquiry:'flask',g_monument:'column',g_pax:'scales',g_valor:'swords',g_caravan:'coin',g_abundance:'wheat',n_steady:'gear',n_scholar:'book',n_patron:'lyre',n_treasury:'coin',n_garrison:'shield',d_isolation:'hammer',d_warlords:'sword',d_monastic:'temple',d_hoard:'gem',d_resolve:'shield'};
@@ -373,6 +395,7 @@ async function onClick(e){const t=e.target;
   const item=t.closest('[data-b4-item]');if(item&&codex){const k=item.dataset.b4Item;const was=codex.sel;codex.sel=codex.sel===k&&!item.classList.contains('b4-dt-step')?null:k;if(codex.sel!==was){codex.fresh=!!codex.sel;codex.chainOpen=false;}codexPaint(viewer());if(codex.sel)requestAnimationFrame(()=>$('b4-codex')?.querySelector(`.b5-node[data-b4-item="${CSS.escape(codex.sel)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'}));return;}
   const rs=t.closest('[data-b4-research]');if(rs){const p=viewer();if(rs.disabled||!p||!control(p))return;rs.disabled=true;try{await UI().act?.({type:codexTab==='tech'?'research':'civic',item:rs.dataset.b4Research},p.id);}finally{if(codex)codex.sel=null;codexPaint(viewer());}return;}
   if(t.closest('[data-b4-desel]')||(codex?.sel&&t.closest('#b4-codex .b4-cx-body'))){if(codex)codex.sel=null;codexPaint(viewer());return;}
+  const lf=t.closest('[data-b4-libf]');if(lf){govFilter=lf.dataset.b4Libf;codexPaint(viewer());return;}
   const gv=t.closest('[data-b4-gov]');if(gv){if(gv.getAttribute('aria-disabled')==='true')return;govDraft.gov=gv.dataset.b4Gov;codexPaint(viewer());return;}
   const sl=t.closest('[data-b4-slot]');if(sl){const k=sl.dataset.b4Slot,p=viewer();if(!control(p))return;if(govDraft.cards.includes(k))govDraft.cards=govDraft.cards.filter(x=>x!==k);else{const next=[...govDraft.cards,k],asg=assignPolicyCards(S.game,p,next,govDraft.gov);if(!asg.remaining.length)govDraft.cards=next;else UI().toast?.('没有可容纳此卡的空槽。',true);}codexPaint(p);return;}
   const us=t.closest('[data-b4-unslot]');if(us){if(!control(viewer()))return;govDraft.cards=govDraft.cards.filter(x=>x!==us.dataset.b4Unslot);codexPaint(viewer());return;}
@@ -386,9 +409,9 @@ async function onClick(e){const t=e.target;
   const ch=t.closest('[data-b4-chron]');if(ch){chronicleOpen=!chronicleOpen;paint(S,true);return;}
   const of=t.closest('[data-b4-offer]');if(of){UI().openOffer?.(+of.dataset.b4Offer);return;}
   const tl=t.closest('[data-b4-tile]');if(tl){jump(+tl.dataset.b4Tile,!!tl.dataset.b4Pulse);if(tl.dataset.b4Pulse){$('b4-mm-results').hidden=true;}return;}
-  const mm=t.closest('[data-b4-mainmenu]');if(mm){e.preventDefault();e.stopPropagation();const d=$('b4-mainmenu-dlg'),connected=!!S?.session?.role;d.querySelector('.b4-dlg-msg').textContent='';d.querySelector('.b4-dlg>p').textContent=connected?'对局将继续运行；可在菜单中调整界面与声音。':'对局将暂停。快速保存会写入一个新的手动存档，不覆盖自动存档。';d.querySelector('[data-b4-menu="save"]').disabled=connected;d.showModal();return;}
+  const mm=t.closest('[data-b4-mainmenu]');if(mm){e.preventDefault();e.stopPropagation();const d=$('b4-mainmenu-dlg'),connected=!!S?.session?.role,canEnvSave=connected&&!!sessionStorage.getItem('hex-civ-host');d.querySelector('.b4-dlg-msg').textContent='';d.querySelector('.b4-dlg>p').textContent=canEnvSave?'隔离对局将继续运行；快速保存会将当前进度写入本地存档，供后续桌面载入。':connected?'对局将继续运行；可在菜单中调整界面与声音。':'对局将暂停。快速保存会写入一个新的手动存档，不覆盖自动存档。';d.querySelector('[data-b4-menu="save"]').disabled=connected&&!canEnvSave;d.showModal();return;}
   const mo=t.closest('[data-b4-menu]');if(mo){const d=$('b4-mainmenu-dlg'),msg=d.querySelector('.b4-dlg-msg'),k=mo.dataset.b4Menu;if(k==='back'){d.close();return;}
-    if(k==='save'){d.querySelectorAll('button').forEach(b=>b.disabled=true);msg.textContent='正在快速保存…';try{const r=await UI().api('save',{label:`快速保存 · 第 ${S.game.turn} 周期`});msg.textContent='已保存：'+(r?.file||'');d.close();await UI().showStartMenu?.();}catch(err){msg.textContent='保存失败：'+err.message;}finally{d.querySelectorAll('button').forEach(b=>b.disabled=false);}return;}
+    if(k==='save'){d.querySelectorAll('button').forEach(b=>b.disabled=true);msg.textContent='正在快速保存…';try{const isEnv=!!S?.session?.role;if(isEnv&&!sessionStorage.getItem('hex-civ-host'))throw new Error('仅主机操作者可保存独立对局。');const r=isEnv?await UI().api('lobby/save-local',{label:`快速保存 · 第 ${S.game.turn} 回合`}):await UI().api('save',{label:`快速保存 · 第 ${S.game.turn} 周期`});msg.textContent='已保存：'+(r?.file||'');d.close();await UI().showStartMenu?.();}catch(err){msg.textContent='保存失败：'+err.message;}finally{d.querySelectorAll('button').forEach(b=>b.disabled=false);}return;}
     if(k==='leave'){d.close();await UI().showStartMenu?.();return;}}
   const ah=t.closest('[data-b4-agehist]');if(ah){const me=viewer();if(me?.age)ageDialog(me,'hist');return;}
   const ao=t.closest('[data-b4-ageopen]');if(ao){const me=viewer();if(me)ageDialog(me,'pick');return;}

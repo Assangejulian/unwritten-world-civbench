@@ -198,13 +198,13 @@ export function heritageCityBonuses(g,c){
  buildingYield('barracks','culture',(empire.barracksCulture||0)+(local.barracksCulture||0));
  buildingYield('holy','culture',empire.holyCulture||0);buildingYield('holy','science',empire.holyScience||0);
  if(operational(g,c,'commercial'))add(multipliers,'gold',local.commercialGoldMultiplier||0);
- for(const w of HERITAGE_WONDERS){if(!operationalWonder(g,w.key,p.id))continue;const e=w.passiveEffects,here=g.wonders[w.key].city===c.id;
+ for(const [key,w]of Object.entries(g.wonders)){const spec=wonders.get(key);if(!spec||!operationalWonder(g,key,p.id))continue;const e=spec.passiveEffects,here=w.city===c.id;
   housing+=(e.empireCityHousingBonus||0)+(e.empireAllCitiesHousingBonus||0);
   amenities+=(e.nationalAmenities||0)+(e.empireCityAmenityBonus||0);
   add(multipliers,'tourism',e.empireTourismMultiplier);add(multipliers,'culture',e.empireCultureMultiplier);add(multipliers,'faith',e.nationalFaithMultiplier);
-  if(e.regionalLoyaltyRadius6&&dist(g.map.tiles[c.tile],g.map.tiles[g.wonders[w.key].tile],g.map)<=6)loyalty+=e.regionalLoyaltyRadius6;
+  if(e.regionalLoyaltyRadius6&&dist(g.map.tiles[c.tile],g.map.tiles[w.tile],g.map)<=6)loyalty+=e.regionalLoyaltyRadius6;
   if(e.relicTourismMultiplier)for(const work of g.heritage.works)if(work.city===c.id&&work.type==='relic'&&!work.transfer&&workSlots(g,c).some(s=>s.id===work.slot&&s.active))add(flat,'tourism',work.tourism*(p.techs.includes('radio')?2:1)*e.relicTourismMultiplier);
-  if(w.key==='st_peters')for(const host of ['holy','temple'])buildingYield(host,'faith',0,.2);
+  if(key==='st_peters')for(const host of ['holy','temple'])buildingYield(host,'faith',0,.2);
   if(!here)continue;
   housing+=e.cityHousingBonus||0;amenities+=e.cityAmenityBonus||0;
   for(const k of ['science','production','culture'])add(multipliers,k,e['city'+k[0].toUpperCase()+k.slice(1)+'Multiplier']);

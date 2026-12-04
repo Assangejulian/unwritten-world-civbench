@@ -251,6 +251,10 @@ async function lobbyRoute(lobby, req, res, route) {
   if (route === '/api/lobby/prepare') send(res, 200, await lobby.prepare(body));
   else if (route === '/api/lobby/start') send(res, 200, await lobby.start(body));
   else if (route === '/api/lobby/cancel') send(res, 200, await lobby.cancel());
+  else if (route === '/api/lobby/save') send(res, 200, await lobby.exportSave(body || {}));
+  else if (route === '/api/lobby/save-local') send(res, 200, await lobby.saveToLocal(body || {}));
+  else if (route === '/api/lobby/replay') send(res, 200, lobby.exportReplay());
+  else if (route === '/api/lobby/end') send(res, 200, await lobby.endMatch());
   else if (route === '/api/lobby/copy') send(res, 200, lobby.copy(Number(body.seat)));
   else if (route === '/api/lobby/harness/scan') send(res, 200, await lobby.harnesses.scan(lobby));
   else if (route === '/api/lobby/harness/bind') send(res, 200, await lobby.harnesses.bind(lobby, body));

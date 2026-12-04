@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Generates one image with the Codex CLI built-in image tool. Usage: gen-one.sh prompts/<name>.txt
+cd "$(dirname "$0")"
+f="$1"; name=$(basename "$f" .txt)
+[ -s "raw/$name.png" ] && { echo "skip $name"; exit 0; }
+C="${CODEX_BIN:-codex}"
+spec=$(cat "$f")
+"$C" exec --skip-git-repo-check -s workspace-write -c model_reasoning_effort="low" "Use your built-in image generation tool exactly once to create the image described below, then copy the resulting PNG file into the current working directory as raw/$name.png. Do not create or edit any other file and do not run anything else. Reply with one short line. Image spec: $spec" > "logs/$name.log" 2>&1
+[ -s "raw/$name.png" ] && echo "ok $name" || echo "FAIL $name"

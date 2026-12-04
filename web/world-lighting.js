@@ -40,13 +40,15 @@ export function bakeWorldLighting(renderer){
     stamp(1,x+dx*.55,z+dz*.55,Math.hypot(dx,dz)*.55+radius*.6,radius*.55,Math.atan2(dz,dx),shadow);
   }
   // Geometry entries already passed the renderer's fog and scenery-clearance tests.
-  for(const entries of renderer.lightingCasters?.trees.values()||[])for(const entry of entries){caster(entry.x,entry.z,entry.radius,entry.height,.27,.26);stats.trees++;}
+  // Map FX grounding: 0 = previous bake; 1/2 add a tight contact core under every caster so nothing floats on the ground.
+  const contact=renderer.mapFx?.contact??0,core=contact?(contact>1?1:.8):0;
+  for(const entries of renderer.lightingCasters?.trees.values()||[])for(const entry of entries){caster(entry.x,entry.z,entry.radius,entry.height,.27,.26);if(core)stamp(0,entry.x,entry.z,entry.radius*.5,entry.radius*.42,0,.22*core);stats.trees++;}
   for(const entries of renderer.lightingCasters?.mountains.values()||[])for(const entry of entries){caster(entry.x,entry.z,entry.radius,entry.height,.31,.34);stats.mountains++;}
-  for(const city of renderer.structureCities||[]){const tile=tiles[city.tile];if(!tile||tile.hidden)continue;const p=renderer.position(tile);caster(p.x,p.y,34,25,.38,.23);stats.structures++;}
+  for(const city of renderer.structureCities||[]){const tile=tiles[city.tile];if(!tile||tile.hidden)continue;const p=renderer.position(tile);caster(p.x,p.y,34,25,.38,.23);if(core){stamp(0,p.x,p.y,24,20,0,.30*core);for(let k=0;k<6;k++){const a=k*Math.PI/3+.4;stamp(0,p.x+Math.cos(a)*15,p.y+Math.sin(a)*13,9,7,a,.20*core);}}stats.structures++;}
   for(const tile of tiles){
     if(tile.hidden||isWater(tile)||tile.cityId!=null)continue;const p=renderer.position(tile);
-    if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishingboats'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);stats.structures++;}
-    else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);stats.resources++;}
+    if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishingboats'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);if(core)stamp(0,p.x,p.y,tile.district?13:7,tile.district?11:6,0,.28*core);stats.structures++;}
+    else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y+15,7,5,0,.24*core);stats.resources++;}
   }
   const a=contexts[0].getImageData(0,0,w,h).data,b=contexts[1].getImageData(0,0,w,h).data,data=new Uint8Array(w*h*4);
   // Study: blue channel = baked macro albedo variation (seamless along wrapX), breaks visible texture tiling at zero per-frame cost.

@@ -124,8 +124,9 @@ export const LEADERS = [
   historicalLeader('pachacuti','帕查库特克','南美 · 印加','安第斯梯田','每块正在工作的丘陵农场 +2 食物；丘陵上防御战斗力 +3，建造者生产 +15%。',{effects:{builderProduction:.15},cities:[cityRule('workedHillFarm',{food:2})],units:[unitRule('hillDefense',3)]},'米塔营建','每块正在工作的丘陵 +1 生产力；国内商路每条 +2 食物，区域生产 +25%。',{effects:{districtProduction:.25},cities:[cityRule('workedHill',{production:1}),cityRule('domesticRoute',{food:2})]},{growth:.6,industry:.5},50,150)
 ];
 export const DEFAULT_LEADER_KEYS=['sejong','alexander','taizong','mansa-musa','pericles','elizabeth','ashoka','peter'];
+const LEADERS_BY_KEY=new Map(LEADERS.map(l=>[l.key,l])),LEGACY_LEADERS_BY_KEY=new Map(LEGACY_LEADERS.map(l=>[l.key,l])),DEFAULT_LEADERS_BY_ID=DEFAULT_LEADER_KEYS.map(k=>LEADERS_BY_KEY.get(k)||LEADERS[0]);
 const reworkedLeaderCache=new Map();
-export function leaderFor(player){const original=LEADERS.find(l=>l.key===player.leaderKey)||LEGACY_LEADERS.find(l=>l.key===player.leaderKey)||LEADERS.find(l=>l.key===DEFAULT_LEADER_KEYS[player.id])||LEADERS[0];if(player.leaderRulesVersion!==2||!REWORKED_LEADERS[original.key])return original;if(!reworkedLeaderCache.has(original.key)){const next=REWORKED_LEADERS[original.key];reworkedLeaderCache.set(original.key,{...original,...next,effects:next.active?.effects||{}});}return reworkedLeaderCache.get(original.key);}
+export function leaderFor(player){const original=LEADERS_BY_KEY.get(player.leaderKey)||LEGACY_LEADERS_BY_KEY.get(player.leaderKey)||DEFAULT_LEADERS_BY_ID[player.id]||LEADERS[0];if(player.leaderRulesVersion!==2||!REWORKED_LEADERS[original.key])return original;if(!reworkedLeaderCache.has(original.key)){const next=REWORKED_LEADERS[original.key];reworkedLeaderCache.set(original.key,{...original,...next,effects:next.active?.effects||{}});}return reworkedLeaderCache.get(original.key);}
 export function selectLeaderKeys(count,requested){
   if(requested!==undefined&&(!Array.isArray(requested)||requested.length!==count||requested.some(k=>!LEADERS.some(l=>l.key===k))||new Set(requested).size!==count))throw new Error('每个国家需要选择一位不同的历史领袖。');
   return requested?[...requested]:[...DEFAULT_LEADER_KEYS,...LEADERS.map(l=>l.key).filter(k=>!DEFAULT_LEADER_KEYS.includes(k))].slice(0,count);
@@ -440,8 +441,24 @@ registerUniqueUnits(UNITS);
 const equipmentCosts={aircraftcarrier:120,fighter:50,jetfighter:70,stealthfighter:100,bomber:65,stealthbomber:120,drone:6,antiair:30,sam:55,tank:50,modernarmor:80,mechanized:70,artillery:50,rocketartillery:65,galley:.72,frigate:15,destroyer:50,battleship:70,missilecruiser:100,assaultship:80,submarine:50,nuclearsubmarine:100,herbalist:0,surgeon:.96,fieldmedic:2.4,ambulance:30};
 for(const [type,spec]of Object.entries(UNITS)){const era=TECHS[spec.tech]?.era??CIVICS[spec.civic]?.era??0;spec.salary=!spec.civilian||spec.medical?[3.6,4.2,5,6,8,10,12,14,16][era]:0;spec.maintenance=spec.salary?Math.round((equipmentCosts[baseItem(type)]??[0,.6,1.2,1.92,3.12,4.8,6.72,8.88,10.8][era])*100)/100:0;}
 const heritageCommanderKeys=new Set(GREAT_PEOPLE.filter(p=>['general','admiral'].includes(p.classKey)).map(p=>p.key));
-export function militaryPolicyMultiplier(player){return 1+Math.max(0,...Object.values(player?.heritageEffects||{}).map(e=>e.militaryPolicyEffectiveness||0));}
-export function unitUpkeep(type,player={}){const spec=UNITS[type],effects=leaderFor(player).passive?.effects||{},war=Object.values(player.relations||{}).some(r=>r.status==='war'),land=(spec?.domain||'land')==='land',melee=land&&!spec?.civilian&&!spec?.ranged&&!spec?.siege&&spec?.class!=='cavalry'&&baseItem(type)!=='scout';let leaderDiscount=spec?.class==='cavalry'?effects.cavalryUpkeepDiscount||0:melee?effects.meleeUpkeepDiscount||0:spec?.domain==='sea'?effects.navalUpkeepDiscount||0:0;if(war&&land&&!spec?.civilian&&(melee||spec?.class==='cavalry'))leaderDiscount=1-(1-leaderDiscount)*(1-(effects.wartimeLandUpkeepDiscount||0));const discounts=Object.entries(player.heritageEffects||{}).reduce((totals,[key,e])=>{const value=(e.unitUpkeepDiscount||0)+(spec?.civilian?e.civilianUpkeepDiscount||0:0)+(spec?.domain==='sea'?e.navalUpkeepDiscount||0:0);if(heritageCommanderKeys.has(key.split(':')[0]))totals.commander=Math.max(totals.commander,value);else totals.other+=value;return totals;},{commander:0,other:0}),heritage=discounts.commander+discounts.other;leaderDiscount=1-(1-leaderDiscount)*(1-Math.min(.6,heritage));const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*(player.policies?.includes('conscription')?Math.max(0,1-.5*militaryPolicyMultiplier(player)):1)),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*100)/100;return {salary,maintenance,total:Math.round((salary+maintenance)*100)/100};}
+export function militaryPolicyMultiplier(player){let m=0;const h=player?.heritageEffects;if(h)for(const k in h){const v=h[k].militaryPolicyEffectiveness||0;if(v>m)m=v;}return 1+m;}
+export function unitUpkeep(type,player={}){
+ const spec=UNITS[type],effects=leaderFor(player).passive?.effects||{},land=(spec?.domain||'land')==='land',melee=land&&!spec?.civilian&&!spec?.ranged&&!spec?.siege&&spec?.class!=='cavalry'&&baseItem(type)!=='scout';
+ let war=false;if(player.relations)for(const k in player.relations)if(player.relations[k]?.status==='war'){war=true;break;}
+ let leaderDiscount=spec?.class==='cavalry'?effects.cavalryUpkeepDiscount||0:melee?effects.meleeUpkeepDiscount||0:spec?.domain==='sea'?effects.navalUpkeepDiscount||0:0;
+ if(war&&land&&!spec?.civilian&&(melee||spec?.class==='cavalry'))leaderDiscount=1-(1-leaderDiscount)*(1-(effects.wartimeLandUpkeepDiscount||0));
+ let commander=0,other=0;
+ if(player.heritageEffects){
+  const isCivilian=!!spec?.civilian,isSea=spec?.domain==='sea';
+  for(const key in player.heritageEffects){
+   const e=player.heritageEffects[key],value=(e.unitUpkeepDiscount||0)+(isCivilian?e.civilianUpkeepDiscount||0:0)+(isSea?e.navalUpkeepDiscount||0:0),colon=key.indexOf(':'),head=colon>=0?key.slice(0,colon):key;
+   if(heritageCommanderKeys.has(head)){if(value>commander)commander=value;}else other+=value;
+  }
+ }
+ const heritage=commander+other;leaderDiscount=1-(1-leaderDiscount)*(1-Math.min(.6,heritage));
+ const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*(player.policies?.includes('conscription')?Math.max(0,1-.5*militaryPolicyMultiplier(player)):1)),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*100)/100;
+ return {salary,maintenance,total:Math.round((salary+maintenance)*100)/100};
+}
 const district=(name,cost,yields,requires,description) => ({name,cost,kind:'district',yields,...requires,description});
 const building=(name,cost,yields,requires,description) => ({name,cost,kind:'building',yields,...requires,description});
 export const BUILDINGS = {

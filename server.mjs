@@ -24,8 +24,8 @@ const saveDir=path.join(ROOT,'saves');await mkdir(saveDir,{recursive:true});
 let game=createGame({seed:'FIRST-HORIZON',players:8}),busy=false,speed=1,revision=1,lastError='',lastRound=null,lastSaved=null;
 try{const saved=restore(await readFile(path.join(saveDir,'autosave.json'),'utf8'));if(saved.players.every(p=>validFile(p.driver?.file)))game=migrateRealtime(saved);}catch(e){if(e.code!=='ENOENT')console.warn(`Autosave could not be restored: ${e.message}`);}
 const transport=new StateTransport(),pool=new NativeDriverPool(),observations=new ObservationPool(2);
-// Isolated pending match for the New Game screen. It never replaces `game` or writes saves.
-const setupLobby=new Lobby({stub:false});
+// Isolated pending match for the New Game screen. It never replaces `game` unless explicitly saved by the operator.
+const setupLobby=new Lobby({stub:false,saveLocal:async({contents})=>{const name='env-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6)+'.json';await writeSave(name,contents);return name;}});
 const changed=()=>{revision++;};
 // Snapshot pacing: at most one rebuild per view every SNAPSHOT_INTERVAL ms; in between the newest
 // built revision is served (deltas stay exact). Economy/diplomacy details are memoized for at most
@@ -61,7 +61,7 @@ function writeSave(file,contents){
 }
 async function listSaves(){
   const files=(await readdir(saveDir)).filter(f=>/^[A-Za-z0-9_-]+\.json$/.test(f)),entries=[];
-  for(const file of files){try{const info=await stat(path.join(saveDir,file)),key=info.mtimeMs+':'+info.size;let entry=saveMetadata.get(file);if(entry?.key!==key){const saved=JSON.parse(await readFile(path.join(saveDir,file),'utf8'));entry={key,file,label:saved.saveLabel||(file==='autosave.json'?'自动存档':file.startsWith('save-before-world-leaders-')?'重构前保留存档':file.startsWith('before-new-')?'新游戏前保留存档':'手动存档'),turn:saved.turn,seed:saved.seed,time:saved.realtime?.time||0,players:saved.players?.length,updatedAt:new Date(info.mtimeMs).toISOString(),valid:saved.version===1&&Array.isArray(saved.map?.tiles)&&Array.isArray(saved.players)};saveMetadata.set(file,entry);}const {key:_,...metadata}=entry;entries.push(metadata);}catch{entries.push({file,label:'无法读取的存档',valid:false});}}
+  for(const file of files){try{const info=await stat(path.join(saveDir,file)),key=info.mtimeMs+':'+info.size;let entry=saveMetadata.get(file);if(entry?.key!==key){const saved=JSON.parse(await readFile(path.join(saveDir,file),'utf8'));entry={key,file,label:saved.saveLabel||(file==='autosave.json'?'自动存档':file.startsWith('env-')?'隔离对局存档':file.startsWith('save-before-world-leaders-')?'重构前保留存档':file.startsWith('before-new-')?'新游戏前保留存档':'手动存档'),turn:saved.turn,seed:saved.seed,time:saved.realtime?.time||0,players:saved.players?.length,updatedAt:new Date(info.mtimeMs).toISOString(),valid:saved.version===1&&Array.isArray(saved.map?.tiles)&&Array.isArray(saved.players)};saveMetadata.set(file,entry);}const {key:_,...metadata}=entry;entries.push(metadata);}catch{entries.push({file,label:'无法读取的存档',valid:false});}}
   entries.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));return {files:entries.map(e=>e.file),entries};
 }
 function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=>pool.execute(p,obs),prepareObservation:(world,p)=>observations.prepare(world,p),onChange:changed,onRejected:recordRejection,onEconomy:before=>{
@@ -77,6 +77,10 @@ async function lobbyPost(route,data){
   if(route==='/api/lobby/prepare')return setupLobby.prepare(data);
   if(route==='/api/lobby/start')return setupLobby.start(data||{});
   if(route==='/api/lobby/cancel')return setupLobby.cancel();
+  if(route==='/api/lobby/save')return setupLobby.exportSave(data||{});
+  if(route==='/api/lobby/save-local')return setupLobby.saveToLocal(data||{});
+  if(route==='/api/lobby/replay')return setupLobby.exportReplay();
+  if(route==='/api/lobby/end')return setupLobby.endMatch();
   if(route==='/api/lobby/copy')return setupLobby.copy(Number(data?.seat));
   if(route==='/api/lobby/harness/scan')return setupLobby.harnesses.scan(setupLobby);
   if(route==='/api/lobby/harness/bind')return setupLobby.harnesses.bind(setupLobby,data);
@@ -182,7 +186,7 @@ const server=http.createServer(async(req,res)=>{
         const outcome=executeBatch(simulation,game,checked.p,checked.intent);json(res,200,{ok:true,world:worldToken,...outcome});return;}
       if(route==='/api/cancel-order'){const p=game.players[Number(data.player)];if(!p?.manual)throw new Error('请先接管此玩家。');simulation.cancel(p,Number(data.unit));json(res,200,{ok:true});return;}
       if(route==='/api/control'){
-        pause();const p=game.players[Number(data.player)];if(!p)throw new Error('玩家不存在。');simulation.setControl(p,Boolean(data.manual));changed();json(res,200,{ok:true});return;
+        pause();const p=game.players[Number(data.player)];if(!p)throw new Error('玩家不存在。');simulation.setControl(p,Boolean(data.manual));if(simulation.stalled){busy=true;changed();try{await simulation.resume();simulation.leaveTurns();}finally{busy=false;changed();}}changed();json(res,200,{ok:true});return;
       }
       if(route==='/api/compile'){
         pause();busy=true;try{pool.invalidate(data.file);const result=await compileDriver(data.file,true);for(const p of game.players.filter(p=>p.driver.file===data.file)){p.driver.status='ready';p.driver.message='';}changed();json(res,200,{ok:true,file:result.file,ms:result.ms});}finally{busy=false;}return;
@@ -228,5 +232,6 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){if(e.code==='ENOENT')json(res,404,{error:'文件不存在。'});else json(res,400,{error:e.message});}
 });
 server.on('error',e=>{console.error(e.message);process.exitCode=1;});
-server.listen(PORT,HOST,()=>{if(process.send)process.send({type:'desktop-setup',url:`http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`});else console.error(`New Game host setup (operator only, not an agent credential): http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`);console.log(`Hex Civilizations is ready: http://${HOST}:${PORT}/\nNative C++ players, deterministic hex world. Press Ctrl+C to stop.`);});
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();saving.catch(()=>{}).finally(()=>server.close(()=>process.exit()));});
+const operatorUrlFile=path.join(ROOT,'logs','desktop-operator.url');
+server.listen(PORT,HOST,()=>{const link=`http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`;void mkdir(path.dirname(operatorUrlFile),{recursive:true}).then(()=>writeFile(operatorUrlFile,link+'\n',{mode:0o600})).catch(()=>{});if(process.send)process.send({type:'desktop-setup',url:link});else console.error(`New Game host setup (operator only, not an agent credential): ${link}`);console.log(`Hex Civilizations is ready: http://${HOST}:${PORT}/\nNative C++ players, deterministic hex world. Press Ctrl+C to stop.`);});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();void unlink(operatorUrlFile).catch(()=>{});saving.catch(()=>{}).finally(()=>server.close(()=>process.exit()));});

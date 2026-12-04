@@ -111,7 +111,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
   Object.assign(env, {CIV_MATCH_URL: boot.url, CIV_MATCH_TOKEN: boot.token});
   const makeTransport = () => new StdioClientTransport({command: process.execPath, args: [fileURLToPath(new URL('./server.mjs', import.meta.url))], env, stderr: 'pipe'});
   const connectFresh = async () => {const transport = makeTransport(); transport.stderr?.on('data', () => {}); try {await client.connect(transport);} catch (error) {await transport.close().catch(() => {}); throw error;}};
-  let heartbeat, requests = 0, inputTokens = 0, outputTokens = 0, usageReported = false, note = '', eventCursor = 0, store = null, activeSeat = null, failedCalls = 0, stallPauses = 0;
+  let heartbeat, requests = 0, inputTokens = 0, outputTokens = 0, usageReported = false, note = '', eventCursor = 0, store = null, activeSeat = null, failedCalls = 0, stallPauses = 0, noToolsWarned = false, stallWarned = false;
   const memory = boot.memory && typeof boot.memory === 'object' ? boot.memory : {plans: [], actions: []};
   const stop = () => {abort.abort(); void client.close().catch(() => {});};
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
@@ -154,7 +154,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
       const {value: choices} = await call('game_options', {limit: 40});
       if (store) memory.recalled = store.workingSet(activeSeat);
       const conversation = new ModelConversation(config, tools, INSTRUCTION, JSON.stringify(opening(session, summary, choices, memory, note)));
-      let ended = false, noTools = 0;
+      let ended = false, noTools = 0, wroteThisLoop = false;
       for (let step = 0; step < 64 && !ended && !abort.signal.aborted; step++) {
         if (boot.target !== null && requests >= Math.min(12000, (Number(boot.target) || 50) * 48 + 40)) throw new ModelApiError('api_call_limit', '达到本次 API 请求上限；可重新接入继续剩余回合。');
         const compacted = conversation.compact();
@@ -188,7 +188,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
         else if (response.reasoning) remember('reasoning', response.reasoning, session.turn, {fidelity: response.reasoningKind});
         if (!response.calls.length) {
           if (++noTools >= 3) {
-            emit({type: 'recovering', code: 'api_no_tools', error: '模型暂未执行工具，等待后继续；可在 API 设置中更换支持工具的模型。', retrySeconds: 30, turn: session.turn});
+            noToolsWarned = true; emit({type: 'recovering', code: 'api_no_tools', error: '模型暂未执行工具，等待后继续；可在 API 设置中更换支持工具的模型。', retrySeconds: 30, turn: session.turn});
             await delay(30000, undefined, {signal: abort.signal}).catch(() => {});
             conversation.compact(true); noTools = 0;
           }
@@ -196,7 +196,8 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
           continue;
         }
         noTools = 0;
-        emit({type: 'recovered', turn: session.turn});
+        if (noToolsWarned && !stallWarned) emit({type: 'recovered', turn: session.turn});
+        noToolsWarned = false;
         for (const tool of response.calls) {
           let args, reply;
           try {args = typeof tool.arguments === 'string' ? JSON.parse(tool.arguments) : tool.arguments;}
@@ -215,7 +216,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
           }
           conversation.result(tool, reply);
           if (!toolSucceeded(reply)) failedCalls++;
-          else if (['game_act', 'game_batch', 'game_end_turn'].includes(tool.name)) {failedCalls = 0; stallPauses = 0;}
+          else if (['game_act', 'game_batch', 'game_end_turn', 'game_strategy'].includes(tool.name)) {wroteThisLoop = true; failedCalls = 0; stallPauses = 0; if (stallWarned || noToolsWarned) {emit({type: 'recovered', turn: session.turn}); stallWarned = false; noToolsWarned = false;}}
           if (['game_act', 'game_batch', 'game_end_turn'].includes(tool.name)) {
             const action = args?.action || args?.commands;
             memory.actions = [...(memory.actions || []), {turn:session.turn, tool:tool.name, action:JSON.stringify(action ?? {}).slice(0, 180), ok:toolSucceeded(reply), code:reply.result?.code}].slice(-6);
@@ -227,6 +228,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
         // A model that keeps repeating rejected calls must not spend requests without limit.
         if (failedCalls >= 8 && !ended && !abort.signal.aborted) {
           const retrySeconds = Math.min(300, 30 * 2 ** Math.min(stallPauses++, 4));
+          stallWarned = true;
           emit({type: 'recovering', code: 'api_no_progress', error: '模型连续多次工具调用未被接受，暂停后继续；可在 API 设置中更换模型。', retrySeconds, turn: session.turn});
           await delay(retrySeconds * 1000, undefined, {signal: abort.signal}).catch(() => {});
           failedCalls = 0; conversation.compact(true);
@@ -235,6 +237,12 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
       }
       if (ended && store) store.compress(activeSeat);
       if (!ended && !abort.signal.aborted) {
+        if (!wroteThisLoop) {
+          const retrySeconds = Math.min(300, 30 * 2 ** Math.min(stallPauses++, 4));
+          stallWarned = true;
+          emit({type: 'recovering', code: 'api_no_progress', error: '模型连续多步未执行有效行动，暂停后继续；可在 API 设置中更换模型。', retrySeconds, turn: session.turn});
+          await delay(retrySeconds * 1000, undefined, {signal: abort.signal}).catch(() => {});
+        }
         // Refresh authoritative facts rather than terminating a long turn.
         emit({type: 'context', turn: session.turn, text: '本回合较长，刷新局面并整理上下文后继续。'});
       }

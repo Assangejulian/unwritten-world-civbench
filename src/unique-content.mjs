@@ -54,18 +54,45 @@ export const UNIQUE_BUILDINGS={
  peter_arsenal:{leader:'peter',replaces:'workshop',name:'珍品院与兵工厂',cost:45,yields:{production:4,science:3,culture:2},harborMilitaryProduction:.2},
  inca_tambo:{leader:'pachacuti',replaces:'granary',name:'印加驿站粮库',cost:32,yields:{food:3,production:2},housing:3}
 };
-export const baseItem=key=>UNIQUE_UNITS[key]?.replaces||UNIQUE_BUILDINGS[key]?.replaces||key;
-export const hasBuilding=(city,key)=>(city.buildings||[]).some(item=>baseItem(item)===baseItem(key));
+const BASE_ITEM=Object.create(null);
+const REPLACEMENTS_BY_LEADER=new Map();
+for(const [k,s] of Object.entries(UNIQUE_UNITS)){
+ BASE_ITEM[k]=s.replaces;
+ let m=REPLACEMENTS_BY_LEADER.get(s.leader);if(!m)REPLACEMENTS_BY_LEADER.set(s.leader,m=new Map());
+ if(!m.has(s.replaces))m.set(s.replaces,k);
+}
+for(const [k,s] of Object.entries(UNIQUE_BUILDINGS)){
+ BASE_ITEM[k]=s.replaces;
+ let m=REPLACEMENTS_BY_LEADER.get(s.leader);if(!m)REPLACEMENTS_BY_LEADER.set(s.leader,m=new Map());
+ if(!m.has(s.replaces))m.set(s.replaces,k);
+}
+export const baseItem=key=>BASE_ITEM[key]||key;
+export function hasBuilding(city,key){
+ const list=city.buildings;if(!list||!list.length)return false;
+ const target=BASE_ITEM[key]||key;
+ for(let i=0;i<list.length;i++)if((BASE_ITEM[list[i]]||list[i])===target)return true;
+ return false;
+}
 export const uniqueEnabled=player=>player?.leaderRulesVersion===2;
 export function replacementFor(player,key){
  if(!uniqueEnabled(player))return key;
- return Object.entries({...UNIQUE_UNITS,...UNIQUE_BUILDINGS}).find(([,spec])=>spec.leader===player.leaderKey&&spec.replaces===key)?.[0]||key;
+ return REPLACEMENTS_BY_LEADER.get(player.leaderKey)?.get(key)||key;
 }
-export function contentEligible(player,spec){return !spec?.leader||uniqueEnabled(player)&&spec.leader===player.leaderKey;}
+export const contentEligible=(player,spec)=>!spec?.leader||uniqueEnabled(player)&&spec.leader===player.leaderKey;
 export function buildingOperational(g,city,key,buildings){
- const owned=city.buildings.find(k=>baseItem(k)===baseItem(key));if(!owned)return false;
- const unavailable=new Set(city.districts.filter(d=>g.map.tiles[d.tile].pillaged).map(d=>baseItem(d.item)));
- let item=owned;while(buildings[item]){const spec=buildings[item];if(unavailable.has(baseItem(item)))return false;if(!spec.building)return true;item=spec.building;}
+ const list=city.buildings;if(!list||!list.length)return false;
+ const target=BASE_ITEM[key]||key;
+ let owned=null;
+ for(let i=0;i<list.length;i++){const k=list[i];if((BASE_ITEM[k]||k)===target){owned=k;break;}}
+ if(!owned)return false;
+ const districts=city.districts;if(!districts||!districts.length)return true;
+ const tiles=g.map.tiles;
+ let hasPillaged=false;
+ for(let i=0;i<districts.length;i++)if(tiles[districts[i].tile].pillaged){hasPillaged=true;break;}
+ if(!hasPillaged)return true;
+ const unavailable=new Set();
+ for(let i=0;i<districts.length;i++){const d=districts[i];if(tiles[d.tile].pillaged)unavailable.add(BASE_ITEM[d.item]||d.item);}
+ let item=owned;while(buildings[item]){const spec=buildings[item];if(unavailable.has(BASE_ITEM[item]||item))return false;if(!spec.building)return true;item=spec.building;}
  return true;
 }
 const percent=n=>Math.round(n*100)+'%';

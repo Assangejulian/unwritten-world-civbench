@@ -7,7 +7,7 @@
    ===================================================================================== */
 
 /* ---------- 1. the title menu owns the screen ---------- */
-html[data-ui="b"] #app.menu-open :is(#civ-unit-dock,#civ-rankings-btn,#civ-rankings,#b4-pulse){visibility:hidden!important;pointer-events:none!important}
+html[data-ui="b"] #app.menu-open :is(#b-hud,#b-roster,#b4-left,#b4-ribbon,#b4-feed,#b4-mmsearch,#b4-age-dock,#player-task-dock,#civ-unit-dock,#civ-rankings-btn,#civ-rankings,#b4-pulse){visibility:hidden!important;pointer-events:none!important}
 html[data-ui="b"] #menu-world{text-wrap:pretty}
 
 /* ---------- 2. one selection slot: details rise from beside the turn orb ---------- */

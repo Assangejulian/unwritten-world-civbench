@@ -204,4 +204,17 @@ assert.equal(doomed.game.players[1].driver.calls > 0, true);
 await rejects(() => doomed.act(doomed.connectionCard().seats[0].token, {action: {type: 'research', item: 'mining'}}), 'stale_controller');
 check('forfeit skips the built-in AI and invalidates the old seat token');
 
+const {save: inactiveSave} = await doomed.hostSave(doomed.hostToken);
+await doomed.hostLoad(doomed.hostToken, inactiveSave);
+assert.equal(doomed.game.settings.playMode, 'turns');
+const {save: stalledSave} = await runtime.hostSave(runtime.hostToken);
+stalledSave.turnOrder.index = stalledSave.turnOrder.order.length - 1;
+const aiSeat = stalledSave.turnOrder.order[stalledSave.turnOrder.index];
+if (!stalledSave.players[aiSeat].manual && stalledSave.players[aiSeat].controller.kind === 'native') {
+  const resumed = await runtime.hostLoad(runtime.hostToken, stalledSave);
+  assert.equal(runtime.simulation.stalled, false);
+  assert.equal(runtime.game.players[resumed.activePlayer].controller.kind, 'agent');
+}
+check('hostLoad preserves turns mode for zero-seat saves and resumes saves stalled on AI seats');
+
 console.log('ENVIRONMENT CHECK PASSED');

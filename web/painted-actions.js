@@ -29,7 +29,7 @@ PAINTED_UNITS.ptolemaic_flagship={file:'leader-rework/ptolemaic_flagship-living.
 PAINTED_UNITS.punt_expedition_ship={file:'leader-rework/punt_expedition_ship-living.png',deathFile:'leader-rework/punt_expedition_ship-death.png',baseSign:1,size:76,lazy:true,deathDuration:2.4};
 PAINTED_UNITS.maryannu_chariot={file:'leader-rework/maryannu_chariot-living.png',deathFile:'leader-rework/maryannu_chariot-death.png',baseSign:1,size:72,lazy:true,deathDuration:2.4,muzzle:[.85,.47]};
 PAINTED_UNITS.dharma_elephant={file:'leader-rework/dharma_elephant-living.png',deathFile:'leader-rework/dharma_elephant-death.png',baseSign:1,size:72,lazy:true,deathDuration:2.4};
-PAINTED_UNITS.maurya_war_elephant={file:'leader-rework/maurya_war_elephant-living.png',deathFile:'leader-rework/maurya_war_elephant-death.png',baseSign:1,size:76,lazy:true,deathDuration:2.4};
+PAINTED_UNITS.maurya_war_elephant={file:'leader-rework/maurya_war_elephant-living.png',deathFile:'leader-rework/maurya_war_elephant-death.png',baseSign:1,size:76,lazy:true,deathDuration:2.4,rowSplits:[197,394,593,803]};
 PAINTED_UNITS.mamluk_knight={file:'leader-rework/mamluk_knight-living.png',deathFile:'leader-rework/mamluk_knight-death.png',baseSign:1,size:66,lazy:true,deathDuration:2.4};
 PAINTED_UNITS.janissary={file:'leader-rework/janissary-living.png',deathFile:'leader-rework/janissary-death.png',baseSign:1,size:60,normalize:'height',lazy:true,deathDuration:2.4,muzzle:[.85,.47]};
 PAINTED_UNITS.keshig={file:'leader-rework/keshig-living.png',deathFile:'leader-rework/keshig-death.png',baseSign:1,size:66,lazy:true,deathDuration:2.4,muzzle:[.85,.47]};
@@ -54,6 +54,25 @@ export const PAINTED_ACTIONS={idle:[0,1,2,3],move:[4,5,6,7,8,9,10,11],attack:[12
 for(const type of ['infantry','mechanized','modernarmor','rocketartillery','missilecruiser','assaultship','drone','apostle','inquisitor'])PAINTED_UNITS[type]={file:`world-systems/${type}.webp`,deathFile:`world-systems/${type}-death.webp`,baseSign:1,size:['infantry','apostle','inquisitor'].includes(type)?54:['missilecruiser','assaultship','drone'].includes(type)?76:70,normalize:null,grid:true,lazy:true,muzzle:type==='drone'?[.5,.75]:['infantry','mechanized','modernarmor'].includes(type)?[.86,.48]:null};
 // Both drone roles use the approved new airframe; the attack role retains its real bomb projectile.
 PAINTED_UNITS.drone={...PAINTED_UNITS.observationdrone,muzzle:[.5,.75],workFrames:[0,1,2,3,2,1,0,1]};
+// Target rendered map size at DEFAULT_ZOOM (unitScale = 1.29) without altering normalized 128x128 frame pixels or spec.size.
+const UNIT_SIZE_TARGETS={
+  ...Object.fromEntries(['settler','builder','scout','warrior','spearman','swordsman','crossbow','musket','missionary','rifleman','slinger','pikeman','manatarms','envoy','archer','herbalist','surgeon','fieldmedic','infantry','apostle','inquisitor','skirmisher','ranger','specops','pikeandshot','militaryengineer','archaeologist','naturalist','rockband','guru','warriormonk','roman_legion','qin_crossbow','wuju_guard','hatamoto_samurai','praetorian_guard','persian_immortal','janissary','zulu_impi','warakaq'].map(t=>[t,{h:41.4}])),
+  ...Object.fromEntries(['machinegun','atcrew','modernat'].map(t=>[t,{h:35,maxW:54}])),
+  ...Object.fromEntries(['drone','observationdrone'].map(t=>[t,{w:44,maxH:34}])),
+  ...Object.fromEntries(['horseman','knight','courser','cuirassier','cavalry','han_cavalry','xuanjia_knight','hetairoi','mamluk_knight','keshig','mandekalu_cavalry','cossack'].map(t=>[t,{h:46,maxW:62}])),
+  ...Object.fromEntries(['scythed_chariot','maryannu_chariot'].map(t=>[t,{h:44,maxW:70}])), heavychariot:{h:44,maxH:58,maxW:68},
+  dharma_elephant:{h:54,maxW:72},maurya_war_elephant:{h:54,maxW:76},
+  bombard:{w:54},cannon:{w:58},antiair:{w:58},artillery:{w:66},
+  hwacha:{h:46,maxW:56},batteringram:{w:62,maxH:52},catapult:{w:66},trebuchet:{h:46,maxW:68},siegetower:{h:58,maxW:60},
+  ambulance:{w:60},sam:{w:64},tank:{w:68},mechanized:{w:68},modernarmor:{w:72},rocketartillery:{w:72},
+  balloon:{h:58,maxW:56},helicopter:{w:72},
+  fighter:{w:70},jetfighter:{w:72},stealthfighter:{w:74},bomber:{w:82},stealthbomber:{w:84},
+  galley:{w:68},athenian_trireme:{w:70},punt_expedition_ship:{w:70},caravel:{w:68,maxH:60},quadrireme:{w:72,maxH:60},
+  privateer:{w:74,maxH:64},sea_dog:{w:74},frigate:{w:76},ironclad:{w:78,maxH:66},ptolemaic_flagship:{w:80},
+  submarine:{w:70},nuclearsubmarine:{w:78},
+  destroyer:{w:78},missilecruiser:{w:86,maxH:68},assaultship:{w:88},battleship:{w:90},aircraftcarrier:{w:96},
+  giantdeathrobot:{h:72,maxW:78}
+};
 // The selected archer releases at pose 16, after two full-draw poses.
 const attackTimes={archer:[0,.0625,.125,.1875,.375,.625,.75,.875],knight:[0,.08,.18,.30,.43,.54,.71,.87],tank:[0,.12,.26,.34,.46,.60,.73,.86],battleship:[0,.12,.26,.34,.43,.60,.75,.87]};
 for(const type of ['fighter','jetfighter','antiair','submarine','nuclearsubmarine'])attackTimes[type]=[0,.375,.48,.60,.72,.8125,.875,.9375];
@@ -81,32 +100,56 @@ export function splitGridPoses(image,count,columns){
 }
 // Recover complete silhouettes even when artwork extends across nominal cells.
 // Original PNGs are preserved; masks and aligned frames exist only in memory.
-export function splitPoses(image,count,columns,resolution,usedCount=count,software=true){
+export function splitPoses(image,count,columns,resolution,usedCount=count,software=true,rowSplits=null){
+  const splitSet=rowSplits?new Set(rowSplits):null;
+  const bandOf=rowSplits?y=>{let b=0;while(b<rowSplits.length&&y>rowSplits[b])b++;return b;}:null;
   const source=canvas(Math.max(image.width,image.height));source.width=image.width;source.height=image.height;const ctx=source.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
-  const w=image.width,h=image.height,rgba=ctx.getImageData(0,0,w,h).data,labels=new Int16Array(w*h),components=[],queue=new Int32Array(w*h);
-  for(let p=0;p<labels.length;p++){
-    if(labels[p]||rgba[p*4+3]<48)continue;
+  const w=image.width,h=image.height,total=w*h,rgba=ctx.getImageData(0,0,w,h).data,alpha32=new Uint32Array(rgba.buffer),labels=new Int16Array(total),components=[],queue=new Int32Array(total);
+  for(let p=0;p<total;p++){
+    if(labels[p]||(alpha32[p]>>>24)<48)continue;
     const id=components.length+1;let head=0,tail=1,left=w,right=0,top=h,bottom=0;queue[0]=p;labels[p]=id;
-    while(head<tail){const at=queue[head++],x=at%w,y=Math.floor(at/w);left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);for(const next of [at-1,at+1,at-w,at+w])if(next>=0&&next<labels.length&&!labels[next]&&rgba[next*4+3]>=48&&Math.abs(next%w-x)<=1){labels[next]=id;queue[tail++]=next;}}
+    while(head<tail){
+      const at=queue[head++],y=(at/w)|0,x=at-y*w;
+      if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;
+      if(x>0){const n=at-1;if(!labels[n]&&(alpha32[n]>>>24)>=48){labels[n]=id;queue[tail++]=n;}}
+      if(x+1<w){const n=at+1;if(!labels[n]&&(alpha32[n]>>>24)>=48){labels[n]=id;queue[tail++]=n;}}
+      if(y>0&&!splitSet?.has(y-1)){const n=at-w;if(!labels[n]&&(alpha32[n]>>>24)>=48){labels[n]=id;queue[tail++]=n;}}
+      if(y+1<h&&!splitSet?.has(y)){const n=at+w;if(!labels[n]&&(alpha32[n]>>>24)>=48){labels[n]=id;queue[tail++]=n;}}
+    }
     components.push({id,left,right,top,bottom,count:tail});
   }
-  const bodies=components.filter(c=>c.count>2000).sort((a,b)=>b.count-a.count).slice(0,count).sort((a,b)=>(a.top+a.bottom)-(b.top+b.bottom));
-  if(bodies.length!==count)throw new Error(`Expected ${count} complete poses, found ${bodies.length}`);
-  const ordered=[];for(let row=0;row<count/columns;row++)ordered.push(...bodies.slice(row*columns,(row+1)*columns).sort((a,b)=>a.left-b.left));
-  const bodyLabels=new Map(ordered.map((b,i)=>[b.id,i+1])),owners=new Uint8Array(w*h);let head=0,tail=0;
-  for(let p=0;p<labels.length;p++){const owner=bodyLabels.get(labels[p]);if(owner){owners[p]=owner;queue[tail++]=p;}}
+  const ordered=[];
+  if(bandOf){
+    const rows=count/columns,byRow=Array.from({length:rows},()=>[]);
+    for(const c of components.filter(c=>c.count>2000)){const r=bandOf((c.top+c.bottom)>>1);if(r>=0&&r<rows)byRow[r].push(c);}
+    for(let row=0;row<rows;row++)ordered.push(...byRow[row].sort((a,b)=>a.left-b.left).slice(0,columns));
+    if(ordered.length!==count)throw new Error(`Expected ${count} complete poses across split rows, found ${ordered.length}`);
+  }else{
+    const bodies=components.filter(c=>c.count>2000).sort((a,b)=>b.count-a.count).slice(0,count).sort((a,b)=>(a.top+a.bottom)-(b.top+b.bottom));
+    if(bodies.length!==count)throw new Error(`Expected ${count} complete poses, found ${bodies.length}`);
+    for(let row=0;row<count/columns;row++)ordered.push(...bodies.slice(row*columns,(row+1)*columns).sort((a,b)=>a.left-b.left));
+  }
+  const bodyLabels=new Map(ordered.map((b,i)=>[b.id,i+1])),owners=new Uint8Array(total);let head=0,tail=0;
+  for(let p=0;p<total;p++){const owner=bodyLabels.get(labels[p]);if(owner){owners[p]=owner;queue[tail++]=p;}}
   // Expand from opaque cores into their own soft alpha edges and connected smoke.
-  while(head<tail){const at=queue[head++],x=at%w;for(const next of [at-1,at+1,at-w,at+w])if(next>=0&&next<owners.length&&!owners[next]&&rgba[next*4+3]>0&&Math.abs(next%w-x)<=1){owners[next]=owners[at];queue[tail++]=next;}}
+  while(head<tail){
+    const at=queue[head++],y=(at/w)|0,x=at-y*w,own=owners[at];
+    if(x>0){const n=at-1;if(!owners[n]&&(alpha32[n]>>>24)>0){owners[n]=own;queue[tail++]=n;}}
+    if(x+1<w){const n=at+1;if(!owners[n]&&(alpha32[n]>>>24)>0){owners[n]=own;queue[tail++]=n;}}
+    if(y>0&&!splitSet?.has(y-1)){const n=at-w;if(!owners[n]&&(alpha32[n]>>>24)>0){owners[n]=own;queue[tail++]=n;}}
+    if(y+1<h&&!splitSet?.has(y)){const n=at+w;if(!owners[n]&&(alpha32[n]>>>24)>0){owners[n]=own;queue[tail++]=n;}}
+  }
   const bounds=ordered.map(b=>({...b,visibleLeft:b.left,visibleRight:b.right,visibleTop:b.top,coreTop:b.top,coreBottom:b.bottom,anchorX:0,anchorY:b.bottom+1}));
   // Unconnected flecks belong to the nearest silhouette, rather than the next row.
-  for(let p=0;p<owners.length;p++)if(rgba[p*4+3]>0&&!owners[p]){const x=p%w,y=Math.floor(p/w);let best=0,distance=Infinity;for(let i=0;i<bounds.length;i++){const b=bounds[i],dx=Math.max(b.left-x,0,x-b.right),dy=Math.max(b.top-y,0,y-b.bottom),d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}owners[p]=best+1;}
+  for(let p=0;p<total;p++)if((alpha32[p]>>>24)>0&&!owners[p]){const y=(p/w)|0,x=p-y*w,rb=bandOf?bandOf(y):-1;let best=-1,distance=Infinity;for(let i=0;i<bounds.length;i++){const b=bounds[i];if(bandOf&&bandOf((b.top+b.bottom)>>1)!==rb)continue;const dx=x<b.left?b.left-x:x>b.right?x-b.right:0,dy=y<b.top?b.top-y:y>b.bottom?y-b.bottom:0,d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}if(best<0)for(let i=0;i<bounds.length;i++){const b=bounds[i],dx=x<b.left?b.left-x:x>b.right?x-b.right:0,dy=y<b.top?b.top-y:y>b.bottom?y-b.bottom:0,d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}owners[p]=best+1;}
   const weights=bounds.map(()=>({x:0,total:0}));
-  for(let p=0;p<owners.length;p++)if(owners[p]){const i=owners[p]-1,b=bounds[i],x=p%w,y=Math.floor(p/w),alpha=rgba[p*4+3];if(labels[p]===b.id&&y>b.coreBottom-(b.coreBottom-b.coreTop)*.35){weights[i].x+=x*alpha;weights[i].total+=alpha;}b.left=Math.min(b.left,x);b.right=Math.max(b.right,x);b.top=Math.min(b.top,y);b.bottom=Math.max(b.bottom,y);if(alpha>=24){b.visibleLeft=Math.min(b.visibleLeft,x);b.visibleRight=Math.max(b.visibleRight,x);b.visibleTop=Math.min(b.visibleTop,y);}}
+  for(let p=0;p<total;p++)if(owners[p]){const i=owners[p]-1,b=bounds[i],y=(p/w)|0,x=p-y*w,alpha=alpha32[p]>>>24;if(labels[p]===b.id&&y>b.coreBottom-(b.coreBottom-b.coreTop)*.35){weights[i].x+=x*alpha;weights[i].total+=alpha;}if(x<b.left)b.left=x;if(x>b.right)b.right=x;if(y<b.top)b.top=y;if(y>b.bottom)b.bottom=y;if(alpha>=24){if(x<b.visibleLeft)b.visibleLeft=x;if(x>b.visibleRight)b.visibleRight=x;if(y<b.visibleTop)b.visibleTop=y;}}
   bounds.forEach((b,i)=>b.anchorX=weights[i].total?weights[i].x/weights[i].total:(b.left+b.right)/2);
   const used=bounds.slice(0,usedCount),half=Math.max(...used.map(b=>Math.max(b.anchorX-b.visibleLeft,b.visibleRight-b.anchorX))),up=Math.max(...used.map(b=>b.anchorY-b.visibleTop)),scale=Math.min(resolution*.46/half,resolution*.83/up);
-  const crops=bounds.map(b=>{const crop=document.createElement('canvas');crop.width=b.right-b.left+1;crop.height=b.bottom-b.top+1;return {canvas:crop,pixels:crop.getContext('2d',software?{willReadFrequently:true}:undefined).createImageData(crop.width,crop.height),bounds:b};});
-  for(let p=0;p<owners.length;p++)if(owners[p]){const {canvas:crop,pixels,bounds:b}=crops[owners[p]-1],out=((Math.floor(p/w)-b.top)*crop.width+p%w-b.left)*4;pixels.data.set(rgba.subarray(p*4,p*4+4),out);}
-  for(const crop of crops)crop.canvas.getContext('2d').putImageData(crop.pixels,0,0);
+  const crops=bounds.map(b=>{const crop=document.createElement('canvas');crop.width=b.right-b.left+1;crop.height=b.bottom-b.top+1;return {canvas:crop,pixels:crop.getContext('2d',software?{willReadFrequently:true}:undefined).createImageData(crop.width,crop.height),buf32:null,bounds:b};});
+  for(const crop of crops)crop.buf32=new Uint32Array(crop.pixels.data.buffer);
+  for(let p=0;p<total;p++)if(owners[p]){const {canvas:crop,buf32,bounds:b}=crops[owners[p]-1],y=(p/w)|0,x=p-y*w;buf32[(y-b.top)*crop.width+x-b.left]=alpha32[p];}
+  for(const crop of crops)crop.canvas.getContext('2d',software?{willReadFrequently:true}:undefined).putImageData(crop.pixels,0,0);
   // Cropped poses own their pixels; release the decoded full atlas reference.
   return {scale,poses:crops.map(({canvas,bounds})=>({canvas,bounds})),count};
 }
@@ -115,9 +158,9 @@ function quantile(values,fraction){const total=values.reduce((a,b)=>a+b,0);let s
 // A single conservative fit then applies to every pose; no per-action zoom.
 function normalizeBody(sheet,spec,resolution){
   const measures=sheet.poses.map(({canvas:crop,bounds:b})=>{
-    const c=crop.getContext('2d'),pixels=c.getImageData(0,0,crop.width,crop.height).data;
-    const rows=new Array(crop.height).fill(0),columns=new Array(crop.width).fill(0);
-    for(let y=0;y<crop.height;y++)for(let x=0;x<crop.width;x++){const a=pixels[(y*crop.width+x)*4+3];if(a<80)continue;rows[y]+=a;if(y>crop.height*.46&&y<crop.height*.90)columns[x]+=a;}
+    const cw=crop.width,ch=crop.height,c=crop.getContext('2d',{willReadFrequently:true}),buf32=new Uint32Array(c.getImageData(0,0,cw,ch).data.buffer);
+    const rows=new Array(ch).fill(0),columns=new Array(cw).fill(0),yLo=ch*.46,yHi=ch*.90;
+    for(let y=0;y<ch;y++){const row=y*cw,mid=y>yLo&&y<yHi;for(let x=0;x<cw;x++){const a=buf32[row+x]>>>24;if(a<80)continue;rows[y]+=a;if(mid)columns[x]+=a;}}
     const height=quantile(rows,.975)-quantile(rows,.025),width=quantile(columns,.98)-quantile(columns,.02);
     return {height,width,bounds:b};
   });
@@ -126,7 +169,7 @@ function normalizeBody(sheet,spec,resolution){
   const half=Math.max(...sheet.poses.map(({bounds:b},i)=>Math.max(b.anchorX-b.visibleLeft,b.visibleRight-b.anchorX)*factors[i]));
   const up=Math.max(...sheet.poses.map(({bounds:b},i)=>(b.anchorY-b.visibleTop)*factors[i]));
   const fit=Math.min(resolution*.46/half,resolution*.83/up);
-  sheet.poses.forEach((pose,i)=>{pose.scale=fit*factors[i];pose.bodyMetric=measures[i][metric]*pose.scale;pose.bodyHeight=measures[i].height*pose.scale;});
+  sheet.poses.forEach((pose,i)=>{const b=pose.bounds;pose.scale=fit*factors[i];pose.bodyMetric=measures[i][metric]*pose.scale;pose.bodyHeight=measures[i].height*pose.scale;pose.visibleWidth=(b.visibleRight-b.visibleLeft+1)*pose.scale;pose.visibleHeight=(b.coreBottom-b.visibleTop+1)*pose.scale;});
   sheet.normalization={metric,reference,factors,fit};
 }
 export class PaintedUnitAtlas{
@@ -141,23 +184,40 @@ export class PaintedUnitAtlas{
       try{
         const images=await Promise.all([loadImage('/assets/'+spec.file),spec.attackFile?loadImage('/assets/'+spec.attackFile):null,spec.deathFile?loadImage('/assets/'+spec.deathFile):null]);
         // The legacy bomber retains its calibrated GPU crop path and exact living pixels.
-        const split=spec.grid?splitGridPoses:(image,count,columns,resolution,usedCount=count)=>splitPoses(image,count,columns,resolution,usedCount,type!=='bomber'),sheet=split(images[0],20,4,this.resolution,spec.attackFile?12:20),attack=images[1]?split(images[1],8,4,this.resolution):null,death=images[2]?(spec.deathGrid?splitGridPoses:split)(images[2],8,4,this.resolution):null;
+        const split=spec.grid?splitGridPoses:(image,count,columns,resolution,usedCount=count,rowSplits=null)=>splitPoses(image,count,columns,resolution,usedCount,type!=='bomber',rowSplits);
+        const yieldFrame=()=>spec.lazy?new Promise(r=>setTimeout(r,0)):Promise.resolve();
+        const sheet=split(images[0],20,4,this.resolution,spec.attackFile?12:20,spec.rowSplits||null);
+        await yieldFrame();
+        const attack=images[1]?split(images[1],8,4,this.resolution):null;
+        if(attack)await yieldFrame();
+        const death=images[2]?(spec.deathGrid?splitGridPoses:split)(images[2],8,4,this.resolution):null;
         if(attack){const a=sheet.poses[0].bounds,b=attack.poses[0].bounds;attack.scale=Math.min(attack.scale,(a.coreBottom-a.coreTop)*sheet.scale/(b.coreBottom-b.coreTop));}
+        if(death)await yieldFrame();
         normalizeBody(sheet,spec,this.resolution);
         if(death&&spec.deathPrepared){
           // These fixed-cell frames already match the measured living body scale.
-          let scale=1;if(spec.coherentScale){const half=Math.max(...death.poses.map(({bounds:b})=>Math.max(b.anchorX-b.visibleLeft,b.visibleRight-b.anchorX))),up=Math.max(...death.poses.map(({bounds:b})=>b.anchorY-b.visibleTop));scale=Math.min(sheet.normalization.fit,this.resolution*.46/half,this.resolution*.83/up);const factor=scale/sheet.normalization.fit;for(const pose of sheet.poses){pose.scale*=factor;pose.bodyMetric*=factor;pose.bodyHeight*=factor;}sheet.normalization.fit=scale;}
+          let scale=1;if(spec.coherentScale){const half=Math.max(...death.poses.map(({bounds:b})=>Math.max(b.anchorX-b.visibleLeft,b.visibleRight-b.anchorX))),up=Math.max(...death.poses.map(({bounds:b})=>b.anchorY-b.visibleTop));scale=Math.min(sheet.normalization.fit,this.resolution*.46/half,this.resolution*.83/up);const factor=scale/sheet.normalization.fit;for(const pose of sheet.poses){pose.scale*=factor;pose.bodyMetric*=factor;pose.bodyHeight*=factor;pose.visibleWidth*=factor;pose.visibleHeight*=factor;}sheet.normalization.fit=scale;}
           for(const pose of death.poses){pose.scale=scale;pose.bodyMetric=pose.bodyHeight=(pose.bounds.coreBottom-pose.bounds.coreTop)*scale;}death.calibration=1;
         }else if(death){
           // Calibrate the standing death pose once, then fit both sources together.
           const a=sheet.poses[0].bounds,b=death.poses[0].bounds,ratio=spec.grid?1:(a.coreBottom-a.coreTop)/(b.coreBottom-b.coreTop);
           const half=Math.max(...death.poses.map(({bounds:b})=>Math.max(b.anchorX-b.visibleLeft,b.visibleRight-b.anchorX)*ratio)),up=Math.max(...death.poses.map(({bounds:b})=>(b.anchorY-b.visibleTop)*ratio));
           const fit=Math.min(sheet.normalization.fit,this.resolution*.46/half,this.resolution*.83/up),factor=fit/sheet.normalization.fit;
-          for(const pose of sheet.poses){pose.scale*=factor;pose.bodyMetric*=factor;pose.bodyHeight*=factor;}sheet.normalization.fit=fit;
+          for(const pose of sheet.poses){pose.scale*=factor;pose.bodyMetric*=factor;pose.bodyHeight*=factor;pose.visibleWidth*=factor;pose.visibleHeight*=factor;}sheet.normalization.fit=fit;
           for(const pose of death.poses){pose.scale=fit*ratio;pose.bodyMetric=pose.bodyHeight=(pose.bounds.coreBottom-pose.bounds.coreTop)*pose.scale;}death.calibration=ratio;
         }
         if(people.includes(type)||type==='archer'||spec.grid&&spec.size===54)spec.size=54*76/sheet.poses.slice(0,4).map(p=>p.bodyHeight).sort((a,b)=>a-b)[2];
-        this.sheets.set(type,{...sheet,spec,attack,death});onReady(type);
+        const median=arr=>{const a=[...arr].sort((x,y)=>x-y);return a[Math.floor(a.length/2)];};
+        const idlePoses=sheet.poses.slice(0,4),target=UNIT_SIZE_TARGETS[type];
+        let displaySize=spec.size;
+        if(target){
+          const k=this.resolution/1.29,bodyH=median(idlePoses.map(p=>p.bodyHeight||65)),visW=median(idlePoses.map(p=>p.visibleWidth||65)),visH=median(idlePoses.map(p=>p.visibleHeight||65));
+          displaySize=target.h?(target.h*k)/Math.max(1,bodyH):(target.w*k)/Math.max(1,visW);
+          if(target.maxH)displaySize=Math.min(displaySize,(target.maxH*k)/Math.max(1,visH));
+          if(target.maxW)displaySize=Math.min(displaySize,(target.maxW*k)/Math.max(1,visW));
+        }
+        const idle0=idlePoses[0],topRatio=idle0?Math.max(0,Math.min(.75,.88+(idle0.bounds.visibleTop-idle0.bounds.anchorY)*idle0.scale/this.resolution)):.12;
+        this.sheets.set(type,{...sheet,spec,displaySize,topRatio,attack,death});onReady(type);
       }catch(e){this.errors.push(type+': '+e.message);console.error(type+': '+e.message);}
     })();this.pending.set(type,task);return task;
   }
@@ -176,7 +236,7 @@ export class PaintedUnitAtlas{
         for(let y=Math.max(0,center-6);y<Math.min(n,center+7);y++)for(let x=n/2;x<n;x++)if(alpha[y*n+x]>80){if(x>right){right=x;sumY=y;total=1;}else if(x===right){sumY+=y;total++;}}
         if(total)muzzle=[(right+1)/n,sumY/total/n];
       }
-      this.frames.set(key,{canvas:result,alpha,resolution:n,painted:true,paintedIndex:pose,baseSign:spec.baseSign,size:spec.size,muzzle,bodyMetric:sourcePose.bodyMetric,bodyHeight:sourcePose.bodyHeight,baseline:.88,asset:dying?spec.deathFile:source===sheet?spec.file:spec.attackFile});
+      this.frames.set(key,{canvas:result,alpha,resolution:n,painted:true,paintedIndex:pose,baseSign:spec.baseSign,size:spec.size,displaySize:sheet.displaySize,topRatio:sheet.topRatio,muzzle,bodyMetric:sourcePose.bodyMetric,bodyHeight:sourcePose.bodyHeight,baseline:.88,asset:dying?spec.deathFile:source===sheet?spec.file:spec.attackFile});
       if(this.frames.size>256)this.frames.delete(this.frames.keys().next().value);
     }
     const cached=this.frames.get(key);this.frames.delete(key);this.frames.set(key,cached);

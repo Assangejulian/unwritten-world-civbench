@@ -58,6 +58,7 @@ const warrior=(g,owner,tile,type='warrior')=>{const template=g.units.find(u=>!UN
  const launch=c=>({owner:0,nuclearReserved:true,action:{type:'nuke',city:c.id,tile:0},started:0,ends:5});
  const g=field('RT-NUKE-CEDE',2),p=g.players[0],q=g.players[1];applyAction(g,p,{type:'found',unit:g.units.find(u=>u.owner===0&&u.type==='settler').id});const c=g.cities.find(v=>v.owner===0);
  c.activity=launch(c);p.nuclearStockpile=0;c.owner=1;transferCityTerritory(g,c,1);assert.equal(p.nuclearStockpile,1);assert(!c.activity);transferCityTerritory(g,c,1);assert.equal(p.nuclearStockpile,1);
+ c.activity={owner:1,action:{type:'cityAttack',city:c.id,targetUnit:1},started:0,ends:5};c.attacked=true;transferCityTerritory(g,c,0);assert(!c.activity);assert.equal(c.attacked,false);
  c.owner=0;transferCityTerritory(g,c,0);c.activity=launch(c);p.nuclearStockpile=0;p.met=[1];q.met=[0];beginWar(g,q,p,()=>{},{kind:'standard'});c.hp=0;c.walls=0;g.units=g.units.filter(u=>u.tile!==c.tile&&u.tile!==c.tile+1);const raider=warrior(g,1,c.tile+1);q.visible=g.map.tiles.map(t=>t.id);
  applyAction(g,q,{type:'move',unit:raider.id,tile:c.tile});assert.equal(c.owner,1);assert.equal(p.nuclearStockpile,1);assert(!c.activity);
  pass('A reserved warhead returns to its nation when the launching city is ceded or captured before impact');

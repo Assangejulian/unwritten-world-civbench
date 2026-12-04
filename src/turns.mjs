@@ -14,6 +14,7 @@ export class GameSimulation extends RealtimeSimulation {
     super(game,options);
     this.onNative=options.onNative||null;
     this.replayNative=options.replayNative||null;
+    this.preserveTurnMode=options.preserveTurnMode===true;
     if(saved)for(const old of saved){const u=game.units.find(u=>u.id===old.id);if(u)Object.assign(u,old);}
     if(game.settings.playMode==='turns'||game.players.some(p=>p.alive&&p.manual))this.enterTurns();
   }
@@ -33,7 +34,7 @@ export class GameSimulation extends RealtimeSimulation {
     }else{
       const t=g.turnOrder;
       if(t.version!==1||t.round!==g.turn||!Array.isArray(t.order)||!t.order.length||new Set(t.order).size!==t.order.length||t.order.some(id=>!Number.isInteger(id)||!g.players[id])||!Number.isInteger(t.index)||t.index<0||t.index>=t.order.length)throw Error('Invalid saved turn order.');
-      if(!g.players.some(x=>x.alive&&isDecisionSeat(x))){delete g.turnOrder;g.settings.playMode='realtime';this.phase=null;super.ready();this.onChange();return;}
+      if(!this.preserveTurnMode&&!g.players.some(x=>x.alive&&isDecisionSeat(x))){delete g.turnOrder;g.settings.playMode='realtime';this.phase=null;super.ready();this.onChange();return;}
       g.settings.playMode='turns';
     }
     this.phase='human';this.onChange();
@@ -53,8 +54,9 @@ export class GameSimulation extends RealtimeSimulation {
   }
   beginPlayer(){
     const g=this.game;
-    for(const u of g.units.filter(u=>u.owner===this.activePlayer)){u.moves=movementAllowance(g,u);u.acted=(u.cooldownUntil||0)>g.realtime.time||!!UNITS[u.type].civilian&&movementBlocked(g,u);}
-    for(const u of g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='alert')){const p=g.players[u.owner],enemy=g.units.some(e=>e.owner!==u.owner&&e.hp>0&&!UNITS[e.type].civilian&&(e.owner<0||p.relations[e.owner]?.status==='war')&&p.visible.includes(e.tile)&&unitDetected(g,e,p.id)&&dist(g.map.tiles[u.tile],g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',p.id,u.tile);}else{u.acted=true;u.moves=0;}}
+    for(const u of g.units.filter(u=>u.owner===this.activePlayer)){if(u.zocUntil!==undefined&&u.zocUntil<=g.realtime.time)delete u.zocUntil;u.moves=movementAllowance(g,u);u.acted=(u.cooldownUntil||0)>g.realtime.time||!!UNITS[u.type].civilian&&movementBlocked(g,u);}
+    const alerts=g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='alert');
+    if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&(e.owner<0||ap.relations[e.owner]?.status==='war')&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else{u.acted=true;u.moves=0;}}}
     for(const c of g.cities.filter(c=>c.owner===this.activePlayer))c.attacked=false;
     const p=g.players[this.activePlayer];for(const u of g.units.filter(u=>u.owner===p.id&&u.moveOrder))advanceMoveOrder(g,p,u,a=>this.command(p,a));
   }
@@ -66,7 +68,7 @@ export class GameSimulation extends RealtimeSimulation {
     if(!this.turnBased)return this.enqueue(p,[action],{manual:true});
     if(p.id!==this.activePlayer||this.game.winner)throw Error('现在不是该文明的回合。');
     const g=this.game,u=g.units.find(u=>u.owner===p.id&&u.id===action?.unit),partner=u&&linkedPartner(g,u);
-    if(['alert','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake')delete u.stance;else{if(u.acted||u.moves<=0||UNITS[u.type].civilian)throw Error('此单位不能进入警戒。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
+    if(['alert','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake')delete u.stance;else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
     if(['route','cancelRoute'].includes(action?.type)){
       if(!u)throw Error('单位不存在。');if(action.type==='cancelRoute')delete u.moveOrder;
       else{const route=unitRoute(g,p,u,action.tile);if(!route||route.path.length<2)throw Error('已探索地图中没有可通行的路线。');u.moveOrder={destination:action.tile,issuedTurn:g.turn};advanceMoveOrder(g,p,u,a=>this.command(p,a));}

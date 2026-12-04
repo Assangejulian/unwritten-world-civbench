@@ -25,7 +25,7 @@ export function relocateCapital(g,playerId){
 export function transferCityTerritory(g,city,newOwner){
   delete city.loyaltyStatus;
   delete city.capturePending;
-  if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;delete city.activity;}
+  if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;}delete city.activity;city.attacked=false;
   for(const t of g.map.tiles)if(t.territoryCity===city.id||t.cityId===city.id||t.district?.city===city.id){t.owner=newOwner;t.territoryCity=city.id;if(t.fort)t.fort.owner=newOwner;}
   for(const w of Object.values(g.wonders))if(w.city===city.id)w.owner=newOwner;
   for(const p of g.players)for(const r of Object.values(p.governors?.roster||{}))if(r.city===city.id){r.city=null;r.establishedAt=0;}

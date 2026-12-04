@@ -20,6 +20,7 @@ export function resourceBounds(image){
 
 export function populateResources(renderer){
   renderer.resourceFrameCounts=Object.fromEntries(RESOURCE_FRAMES.map(name=>[name,0]));
+  renderer.tileResourceDepths=new Map();
   if(!renderer.resourceReady)return;
   const texture=renderer.resourceTexture,buckets=new Map(),cos=.8;
   for(const tile of renderer.game.map.tiles){
@@ -27,7 +28,7 @@ export function populateResources(renderer){
     // Fish shadows are part of the water shader; the atlas pool is never displayed.
     if(tile.resource==='fish'){renderer.resourceFrameCounts.fish++;continue;}
     const p=renderer.position(tile),cell=RESOURCE_FRAMES.indexOf(tile.resource);if(cell<0)continue;
-    const chunk=Math.floor(p.x/480)+':'+Math.floor(p.y/360);if(!buckets.has(chunk))buckets.set(chunk,[]);
+    const chunk=Math.floor(p.x/960)+':'+Math.floor(p.y/720);if(!buckets.has(chunk))buckets.set(chunk,[]);
     buckets.get(chunk).push({tile,p,cell});renderer.resourceFrameCounts[tile.resource]++;
   }
   for(const bucket of buckets.values()){
@@ -37,10 +38,11 @@ export function populateResources(renderer){
       const left=(bounds.left+.5)/texture.image.width,right=(bounds.right-.5)/texture.image.width,top=1-(bounds.top+.5)/texture.image.height,bottom=1-(bounds.bottom-.5)/texture.image.height;
       const corners=[[-width/2,0,left,bottom],[width/2,0,right,bottom],[-width/2,height,left,top],[width/2,height,right,top]];
       const groundY=renderer.heightAt(tile)+.3,depthLift=billboardDepthLift(renderer,p.x,groundY,p.y,width,offset);
+      renderer.tileResourceDepths.set(tile.id,groundY*.6+p.y*cos+depthLift);
       for(const i of [0,1,2,2,1,3]){const [x,y,u,v]=corners[i],rise=y-offset;positions.push(p.x+x,groundY+rise*cos+depthLift*.6,p.y-rise*.6+depthLift*cos);uvs.push(u,v);}
     }
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeBoundingSphere();
-    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.15,side:THREE.DoubleSide,toneMapped:false});
-    const mesh=new THREE.Mesh(geometry,material);mesh.name='resource-atlas';renderer.resourceGroup.add(mesh);
+    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.15,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
+    const mesh=new THREE.Mesh(geometry,material);mesh.name='resource-atlas';mesh.renderOrder=20;renderer.resourceGroup.add(mesh);
   }
 }

@@ -4,7 +4,7 @@ export function addSpatialMeshes(group,source){for(const mesh of spatialMeshes(s
 
 // Keep complete primitives together. Attribute values and precomputed normals
 // stay unchanged at chunk seams; each chunk has its own frustum bounds.
-export function spatialMeshes(source,width=480,depth=360){
+export function spatialMeshes(source,width=960,depth=720){
   const geometry=source.geometry,index=geometry.index,position=geometry.getAttribute('position'),stride=source.isLineSegments?2:3;
   const buckets=new Map(),count=index?index.count:position.count;
   for(let offset=0;offset<count;offset+=stride){

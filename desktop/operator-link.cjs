@@ -10,7 +10,7 @@ function validOperatorLink(value, origin) {
 }
 
 async function existingOperatorLink(root, origin, request = fetch) {
-  for (const name of ['desktop-server.log', 'server-error.log']) {
+  for (const name of ['desktop-operator.url', 'desktop-server.log', 'server-error.log']) {
     let text;
     try {text = fs.readFileSync(path.join(root, 'logs', name), 'utf8');} catch {continue;}
     const links = [...text.matchAll(/http:\/\/[^\s]+\/#setup=[a-fA-F0-9]{48}/g)].reverse();
@@ -32,7 +32,7 @@ async function authorizedMatchNavigation(origin, operator, target, request = fet
     const destination = new URL(target), source = new URL(origin);
     if (destination.protocol !== 'http:' || destination.hostname !== '127.0.0.1' || destination.pathname !== '/' || destination.username || destination.password) return false;
     const capability = new URL(operator).hash.slice('#setup='.length);
-    if (!/^[a-fA-F0-9]{48}$/.test(capability) || destination.hash !== `#setup=${capability}`) return false;
+    if (!/^[a-fA-F0-9]{48}$/.test(capability) || (destination.hash !== '' && destination.hash !== `#setup=${capability}`)) return false;
     const response = await request(new URL('/api/lobby', source), {headers: {Authorization: `Bearer ${capability}`}, signal: AbortSignal.timeout(1500)});
     if (!response.ok) return false;
     const lobby = await response.json();

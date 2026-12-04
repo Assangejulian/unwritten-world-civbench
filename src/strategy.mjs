@@ -1,4 +1,5 @@
 import {unitDetected} from './movement-rules.mjs';
+import {neighbors} from './world.mjs';
 import {CIVS,dist,isWater,canonicalTileKey,DIRECTIONS,RESOURCES,UNITS,TECHS,GOVERNMENTS,NATIONAL_POLICIES,NATIONAL_STRATEGIES,leaderFor,nationalEffects,gamePace} from './rules.mjs';
 
 import {geopoliticalContext,geopoliticalPressure} from './geopolitics.mjs';
@@ -11,7 +12,14 @@ export function developmentPlan(g,p){
   let players=cache.get(g);if(!players){players=new Map();cache.set(g,players);}
   const time=g.realtime?.time??g.turn*20,cities=g.cities.filter(c=>c.owner===p.id),key=JSON.stringify([g.settings?.aiAlgorithm,p.leaderRulesVersion,p.driver?.file,g.turn,p.planRevision||0,p.leaderKey,p.strategy,p.doctrine,p.government,p.policies,p.techs.length,p.civics.length,p.explored.length,cities.map(c=>[c.id,c.population]),p.spaceStage,p.religion,(p.leaderAbility?.activeUntil||0)>time]);
   if(players.get(p.id)?.key===key)return players.get(p.id).value;
-  const known=p.explored.map(id=>p.knownTiles?.[id]).filter(Boolean),land=known.filter(t=>!isWater(t)),owned=known.filter(t=>t.owner===p.id),coastal=cities.filter(c=>known.some(t=>isWater(t)&&dist(t,g.map.tiles[c.tile],g.map)<=1)).length;
+  const known=[],land=[],owned=[],exploredSet=new Set(p.explored);
+  for(const id of p.explored){const t=p.knownTiles?.[id];if(t){known.push(t);if(!isWater(t))land.push(t);if(t.owner===p.id)owned.push(t);}}
+  let coastal=0;
+  for(const c of cities){
+   const ct=g.map.tiles[c.tile],kt=exploredSet.has(c.tile)?p.knownTiles?.[c.tile]:null;
+   if(kt&&isWater(kt)){coastal++;continue;}
+   for(const n of neighbors(g.map,ct)){const kn=exploredSet.has(n.id)?p.knownTiles?.[n.id]:null;if(kn&&isWater(kn)){coastal++;break;}}
+  }
   const weights={science:1,culture:1,growth:1,commerce:1,industry:1,faith:.65,aggression:.5,naval:.2};
   const driverFocus=p.leaderRulesVersion===2?(CIVS.find(c=>c.file===p.driver?.file)?.focus||p.focus):p.focus;
   const focus={science:'science',military:'aggression',growth:'growth',gold:'commerce',culture:'culture',naval:'naval',faith:'faith',industry:'industry'}[driverFocus];weights[focus]+=1.1;
@@ -51,8 +59,8 @@ export function militaryAssessment(g,p,other,strength){
   let routes=landRoutes.get(g);if(!routes){routes=new Map();landRoutes.set(g,routes);}
   const routeKey=[g.turn,p.explored.length,p.planRevision||0,p.techs.length,bases.map(t=>t.id).join(',')].join(':');let reach=routes.get(p.id);
   if(reach?.key!==routeKey){
-    const known=new Map(Object.values(p.knownTiles||{}).map(t=>[`${t.q},${t.r}`,t]));
-    const connected=sea=>{const reached=new Set(bases.map(t=>t.id)),queue=[...bases];for(let i=0;i<queue.length;i++)for(const [dq,dr]of DIRECTIONS){const t=known.get(canonicalTileKey(queue[i].q+dq,queue[i].r+dr,g.map));if(t&&t.terrain!=='mountain'&&(!isWater(t)||sea&&p.techs.includes('sailing')&&(t.terrain!=='ocean'||p.techs.includes('celestial')))&&!reached.has(t.id)){reached.add(t.id);queue.push(t);}}return reached;};
+    const knownTiles=p.knownTiles||{},hasSailing=p.techs.includes('sailing'),hasCelestial=p.techs.includes('celestial');
+    const connected=sea=>{const reached=new Set(bases.map(t=>t.id)),queue=[...bases];for(let i=0;i<queue.length;i++)for(const nt of neighbors(g.map,queue[i])){const t=knownTiles[nt.id];if(t&&t.terrain!=='mountain'&&(!isWater(t)||(sea&&hasSailing&&(t.terrain!=='ocean'||hasCelestial)))&&!reached.has(t.id)){reached.add(t.id);queue.push(t);}}return reached;};
     reach={key:routeKey,reached:connected(false),seaReached:connected(true)};routes.set(p.id,reach);
   }
   let seaTarget=false;for(const c of knownCities)for(const from of bases){const t=p.knownTiles?.[c.tile];if(!t)continue;const d=dist(from,t,g.map);if(d<nearest){nearest=d;landTarget=reach.reached.has(t.id);seaTarget=reach.seaReached.has(t.id);}}

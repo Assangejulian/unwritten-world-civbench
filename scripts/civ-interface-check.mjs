@@ -108,7 +108,7 @@ try{
    const card=document.createElement('article');card.innerHTML=`<div class="symbols">${unitGlyph(type)}<canvas width="126" height="126"></canvas></div><span title="${spec.name}">${spec.name}</span>`;document.querySelector('main').append(card);
    const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');c.scale(2,2);drawUnitBadge(c,type,31,31,'#6aaeba',{scale:.72});
    // Fingerprint only the glyph center; the common rim must not count as identity.
-   const pixels=c.getImageData(42,42,40,40).data;let dark=0,signature='';for(let i=0;i<pixels.length;i+=4){const ink=pixels[i]>90&&pixels[i]>pixels[i+1]*1.06&&pixels[i+1]>pixels[i+2]*1.05;signature+=ink?'1':'0';if(ink)dark++;}
+   const pixels=c.getImageData(42,42,40,40).data;let dark=0,signature='';for(let i=0;i<pixels.length;i+=4){const lum=(pixels[i]*299+pixels[i+1]*587+pixels[i+2]*114)/1000,ink=lum<75||lum>205||pixels[i]>90&&pixels[i]>pixels[i+1]*1.06&&pixels[i+1]>pixels[i+2]*1.05;signature+=ink?'1':'0';if(ink)dark++;}
    if(dark<35)empty.push(type);const group=fingerprints.get(signature)||[];group.push(type);fingerprints.set(signature,group);
   }
   return {count:Object.keys(UNITS).length,empty,duplicates:[...fingerprints.values()].filter(a=>a.length>1)};

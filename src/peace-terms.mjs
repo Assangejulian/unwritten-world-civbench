@@ -43,20 +43,59 @@ export function campaignFor(g,a,b){const [from,to]=pair(a,b);return g.diplomacy?
 export function startCampaign(g,a,b){const [from,to]=pair(a,b),d=g.diplomacy;d.wars=d.wars.filter(w=>w.from!==from||w.to!==to);const record={id:d.nextId++,from,to,status:'active',startedAt:time(g),uses:0,nextEnvoyAt:time(g)};d.wars.push(record);return record;}
 export function envoyBudget(g,a,b){const w=campaignFor(g,a,b);return {warId:w?.id??null,used:w?.uses??0,remaining:w?3-w.uses:0,readyAt:w?.nextEnvoyAt??0,cooldown:Math.max(0,(w?.nextEnvoyAt||0)-time(g))};}
 
-function depositSupply(g,t){const r=RESOURCES[t.resource];if(r?.category!=='strategic')return 1;const city=g.cities.find(c=>c.owner===t.owner&&c.id===t.territoryCity);return 1+(city?Math.max(0,...city.buildings.filter(k=>operationalBuilding(g,city,k)).map(k=>BUILDINGS[k]?.strategicSupply||0)):0);}
+function depositSupply(g,t,citiesById,cityBonus){
+ const r=RESOURCES[t.resource];if(r?.category!=='strategic')return 1;
+ const cid=t.territoryCity;if(cid==null)return 1;
+ const city=citiesById?citiesById.get(cid):g.cities.find(c=>c.id===cid);
+ if(!city||city.owner!==t.owner)return 1;
+ if(cityBonus){let bonus=cityBonus.get(cid);if(bonus===undefined){bonus=0;for(const k of city.buildings)if(operationalBuilding(g,city,k)){const s=BUILDINGS[k]?.strategicSupply||0;if(s>bonus)bonus=s;}cityBonus.set(cid,bonus);}return 1+bonus;}
+ let bonus=0;for(const k of city.buildings)if(operationalBuilding(g,city,k)){const s=BUILDINGS[k]?.strategicSupply||0;if(s>bonus)bonus=s;}return 1+bonus;
+}
 export function effectiveSupplies(g,excludeTiles=new Set()){
- const raw=g.players.map(()=>({}));
- for(const t of g.map.tiles){const r=RESOURCES[t.resource],p=g.players[t.owner];if(p&&r&&!excludeTiles.has(t.id)&&!t.pillaged&&t.improvement===r.improvement&&(!r.tech||p.techs.includes(r.tech)||p.civics.includes(r.tech)))raw[p.id][t.resource]=(raw[p.id][t.resource]||0)+depositSupply(g,t);}
+ const raw=g.players.map(()=>({})),citiesById=new Map(g.cities.map(c=>[c.id,c])),cityBonus=new Map();
+ const techSets=g.players.map(p=>p.techs?.length?new Set(p.techs):null),civicSets=g.players.map(p=>p.civics?.length?new Set(p.civics):null);
+ const excludeSize=excludeTiles?.size||0;
+ for(const t of g.map.tiles){
+  if(!t.resource||t.pillaged||!t.improvement)continue;
+  const r=RESOURCES[t.resource];if(!r||t.improvement!==r.improvement)continue;
+  const p=g.players[t.owner];if(!p||(excludeSize&&excludeTiles.has(t.id)))continue;
+  if(r.tech&&!(techSets[p.id]?.has(r.tech)||civicSets[p.id]?.has(r.tech)))continue;
+  raw[p.id][t.resource]=(raw[p.id][t.resource]||0)+depositSupply(g,t,citiesById,cityBonus);
+ }
  const remaining=raw.map(r=>({...r})),result=raw.map(r=>({...r}));
  for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&pact.resource){const n=Math.min(pact.resourceAmount,remaining[pact.from][pact.resource]||0);remaining[pact.from][pact.resource]=(remaining[pact.from][pact.resource]||0)-n;result[pact.from][pact.resource]=(result[pact.from][pact.resource]||0)-n;result[pact.to][pact.resource]=(result[pact.to][pact.resource]||0)+n;}
  for(const pact of g.court?.deals||[])if(pact.status==='active'&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war')for(const r of pact.resources){const n=Math.min(r.amount,remaining[pact.from][r.key]||0);remaining[pact.from][r.key]=(remaining[pact.from][r.key]||0)-n;result[pact.from][r.key]=(result[pact.from][r.key]||0)-n;result[pact.to][r.key]=(result[pact.to][r.key]||0)+n;}
  for(const p of g.players)for(const [key,n]of Object.entries(villageSupplies(p)))result[p.id][key]=(result[p.id][key]||0)+n;
  return result.map(r=>Object.fromEntries(Object.entries(r).filter(([,n])=>n>0)));
 }
-export function lendableSupply(g,payer,resource,excluded=new Set()){
+function lendableFromTiles(g,payer,resource,tiles,excluded){
  const p=g.players[payer],r=RESOURCES[resource];if(r.tech&&!p.techs.includes(r.tech)&&!p.civics.includes(r.tech))return 0;
- const owned=g.map.tiles.filter(t=>t.owner===payer&&!excluded.has(t.id)&&t.resource===resource&&!t.pillaged&&t.improvement===r.improvement).reduce((n,t)=>n+depositSupply(g,t),0);
+ let owned=0;
+ for(const t of tiles)if(t.owner===payer&&t.resource===resource&&!t.pillaged&&t.improvement===r.improvement&&!excluded?.has(t.id))owned+=depositSupply(g,t);
  const committed=(g.diplomacy?.pacts||[]).filter(v=>active(g,v)&&v.from===payer&&v.resource===resource).reduce((n,v)=>n+v.resourceAmount,0);const courtCommitted=(g.court?.deals||[]).filter(v=>v.status==='active'&&time(g)<v.endsAt&&v.from===payer&&g.players[v.to]?.alive&&g.players[payer].relations[v.to]?.status!=='war').reduce((n,v)=>n+v.resources.filter(r=>r.key===resource).reduce((v,r)=>v+r.amount,0),0);return Math.max(0,owned-committed-courtCommitted);
+}
+export function lendableSupply(g,payer,resource,excluded=new Set()){
+ return lendableFromTiles(g,payer,resource,g.map.tiles,excluded);
+}
+export function lendableResourceCatalogues(g,players){
+ // Only index deposits for this projection. Deal validation still checks the live map and cessions.
+ const byOwner=new Map(players.map(p=>[p.id,new Map()]));
+ for(const t of g.map.tiles){
+  const deposits=byOwner.get(t.owner);if(!deposits||!t.resource||t.pillaged)continue;
+  let group=deposits.get(t.resource);if(!group)deposits.set(t.resource,group=[]);
+  group.push(t);
+ }
+ const catalogues=new Map(),keys=Object.keys(RESOURCES);
+ for(const [id,deposits] of byOwner){
+  const rows=[];
+  for(const key of keys){
+   const tiles=deposits.get(key);if(!tiles)continue;
+   const amount=lendableFromTiles(g,id,key,tiles);
+   if(amount>0)rows.push({key,amount});
+  }
+  catalogues.set(id,rows);
+ }
+ return catalogues;
 }
 export function routeGold(g,p,route){const other=g.cities.find(c=>c.id===route.to);if(!other)return 0;return heritageRouteGold(g,p,route,(other.owner===p.id?0:5)+((p.leaderRulesVersion===2?traditionIndex(p)===3:p.id===3)?3:0)+(p.policies.includes('caravans')?3:0)+(p.techs.includes('steam')?2:0)+(p.civics.includes('globalization')?4:0));}
 export function tradeIncome(g,p){return g.routes.filter(r=>r.owner===p.id&&g.cities.some(c=>c.id===r.from&&c.owner===p.id)).reduce((n,r)=>n+routeGold(g,p,r),0);}

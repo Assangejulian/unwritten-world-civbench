@@ -3,10 +3,29 @@ import {BUILDINGS,dist} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 export const SPECIALISTS={campus:{name:'学者',yields:{science:2}},holy:{name:'教士',yields:{faith:2}},barracks:{name:'军官',yields:{production:1,gold:2}},harbor:{name:'船长',yields:{food:1,gold:2}},commercial:{name:'商人',yields:{gold:4}},industrial:{name:'工程师',yields:{production:2}},theater:{name:'艺人',yields:{culture:2}}};
-export function specialistSlots(g,c){const result={};for(const d of c.districts){const role=baseItem(d.item);if(!SPECIALISTS[role]||g.map.tiles[d.tile]?.pillaged)continue;let count=0;for(const key of c.buildings){if(!operationalBuilding(g,c,key))continue;let parent=BUILDINGS[key]?.building,seen=new Set();while(parent&&!seen.has(parent)){if(baseItem(parent)===role){count++;break;}seen.add(parent);parent=BUILDINGS[parent]?.building;}}result[role]=Math.min(3,count);}return result;}
+const SPECIALIST_SCORES=Object.fromEntries(Object.entries(SPECIALISTS).map(([k,spec])=>[k,Object.entries(spec.yields).reduce((n,[yk,v])=>n+v*({food:1.5,production:1.3,gold:.4,science:1,culture:.8,faith:.8}[yk]||1),0)]));
+const BUILDING_SPECIALIST_ROLE=Object.create(null);
+for(const key of Object.keys(BUILDINGS)){
+  let parent=BUILDINGS[key]?.building;const seen=new Set();
+  while(parent&&!seen.has(parent)){const r=baseItem(parent);if(SPECIALISTS[r]){BUILDING_SPECIALIST_ROLE[key]=r;break;}seen.add(parent);parent=BUILDINGS[parent]?.building;}
+}
+export function specialistSlots(g,c){
+  const result={};let anyPillaged=false,activeCount=0;
+  for(const d of c.districts){
+    if(g.map.tiles[d.tile]?.pillaged){anyPillaged=true;continue;}
+    const role=baseItem(d.item);if(SPECIALISTS[role]){if(!(role in result))activeCount++;result[role]=0;}
+  }
+  if(!activeCount)return result;
+  for(const key of c.buildings){
+    const role=BUILDING_SPECIALIST_ROLE[key];if(!role||!(role in result))continue;
+    if(anyPillaged&&!operationalBuilding(g,c,key))continue;
+    if(result[role]<3)result[role]++;
+  }
+  return result;
+}
 export function assignSpecialists(g,c,tileScores){const slots=specialistSlots(g,c),assigned={},draft=c.specialists||{},left=c.population,flat={};let remaining=left;
  if(c.specialistMode==='manual'){for(const [key,n]of Object.entries(draft)){const count=Math.max(0,Math.min(remaining,slots[key]||0,n));assigned[key]=count;remaining-=count;}}
- else{const options=Object.entries(slots).flatMap(([key,n])=>Array.from({length:n},()=>({key,score:Object.entries(SPECIALISTS[key].yields).reduce((n,[k,v])=>n+v*({food:1.5,production:1.3,gold:.4,science:1,culture:.8,faith:.8}[k]||1),0)}))),all=[...tileScores.map(score=>({score})),...options].sort((a,b)=>b.score-a.score).slice(0,c.population);for(const x of all)if(x.key){assigned[x.key]=(assigned[x.key]||0)+1;remaining--;}}
+ else{const options=[];for(const [key,n]of Object.entries(slots))for(let i=0;i<n;i++)options.push({key,score:SPECIALIST_SCORES[key]});const all=[...tileScores.map(score=>({score})),...options].sort((a,b)=>b.score-a.score).slice(0,c.population);for(const x of all)if(x.key){assigned[x.key]=(assigned[x.key]||0)+1;remaining--;}}
  for(const [key,n]of Object.entries(assigned))for(const [yieldKey,v]of Object.entries(SPECIALISTS[key].yields))flat[yieldKey]=(flat[yieldKey]||0)+n*v;flat.gold=(flat.gold||0)+(assigned.commercial||0)*(heritageEffects(g,c).commercialSpecialistGold||0);c.specialistsAssigned=assigned;return {remaining,flat,slots};}
 export function setSpecialists(g,p,a){const c=g.cities.find(c=>c.id===a.city&&c.owner===p.id);if(!c||!['auto','manual'].includes(a.mode)||!a.assignments||typeof a.assignments!=='object'||Array.isArray(a.assignments))throw Error('专家分配无效。');const slots=specialistSlots(g,c);if(Object.entries(a.assignments).some(([k,n])=>!SPECIALISTS[k]||!Number.isInteger(n)||n<0||n>(slots[k]||0))||Object.values(a.assignments).reduce((n,v)=>n+v,0)>c.population)throw Error('专家岗位或人口不足。');c.specialistMode=a.mode;c.specialists={...a.assignments};p.planRevision++;}
 export function initializeTourism(g){for(const p of g.players){p.tourists??={version:1,domesticBase:Math.floor((p.cultureTotal||0)/100),visiting:Object.fromEntries((p.met||[]).filter(id=>g.players[id]?.alive).map(id=>[id,(p.tourism||0)/(200*Math.max(1,g.players.length-1))])),lastTourism:p.tourism||0};const s=p.tourists;if(s.version!==1||!Number.isFinite(s.domesticBase)||s.domesticBase<0||!Number.isFinite(s.lastTourism)||s.lastTourism<0||!s.visiting||typeof s.visiting!=='object'||Array.isArray(s.visiting)||Object.entries(s.visiting).some(([id,n])=>!g.players[id]||+id===p.id||!Number.isFinite(n)||n<0))throw Error('Invalid tourism ledger.');}}

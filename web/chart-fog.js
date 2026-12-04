@@ -1,9 +1,16 @@
 // A cached cartographic veil. Only projected, discovered hexagons enter the mask.
 // The noise is anchored to world space. A sheet larger than the viewport is reused
 // while panning or playing idle units; visibility, terrain and large zoom changes rebuild it.
-const fract=x=>x-Math.floor(x);
-const hash=(x,y)=>fract(Math.sin(x*127.1+y*311.7)*43758.5453);
+const hash=(x,y)=>{let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
 const mix=(a,b,t)=>a+(b-a)*t;
+let fogRevisionSeq=0;
+const tileFogState=t=>t.hidden?'0':t.visible===false?'2':'1';
+function sheetVisibilityMatches(cache,tiles){
+ if(!cache?.sheetIds||cache.tileCount!==tiles.length)return false;
+ const ids=cache.sheetIds,rev=cache.sheetRev;
+ for(let i=0;i<ids.length;i++){const t=tiles[ids[i]];if(!t||tileFogState(t)!==rev[i])return false;}
+ return true;
+}
 function noise(x,y){const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);return mix(mix(hash(ix,iy),hash(ix+1,iy),u),mix(hash(ix,iy+1),hash(ix+1,iy+1),u),v);}
 export function paintChartPaper(c,w,h){
  c.save();const image=c.createImageData(w,h),d=image.data;
@@ -22,13 +29,13 @@ function sheetSize(viewW,viewH){
  if(sheetH>MAX_SHEET){padY=Math.max(8,Math.floor((MAX_SHEET-viewH)/2));sheetH=viewH+padY*2;}
  return {padX,padY,sheetW,sheetH};
 }
-function sheetWindow(cache,r){
+function sheetWindow(cache,r,loose=false){
  const zoomRatio=cache.zoom/r.zoom;
- if(zoomRatio<.92||zoomRatio>1.08)return null;
+ if(loose?zoomRatio<.5||zoomRatio>2:zoomRatio<.92||zoomRatio>1.08)return null;
  const srcW=cache.viewW*zoomRatio,srcH=cache.viewH*zoomRatio;
  const srcX=cache.sheetW/2+(r.cam.x-cache.camX)*cache.zoom*SCALE-srcW/2;
  const srcY=cache.sheetH/2+(r.cam.y-cache.camY)*cache.zoom*SY*SCALE-srcH/2;
- if(srcX<1||srcY<1||srcX+srcW>cache.sheetW-1||srcY+srcH>cache.sheetH-1)return null;
+ if(!loose&&(srcX<1||srcY<1||srcX+srcW>cache.sheetW-1||srcY+srcH>cache.sheetH-1))return null;
  return {x:srcX,y:srcY,w:srcW,h:srcH};
 }
 function presentFog(r,c,cache,src){
@@ -41,13 +48,26 @@ function presentFog(r,c,cache,src){
  c.save();c.drawImage(frame,0,0,r.width,r.height);c.restore();
 }
 export function drawChartFog(r,c){
- if(!r.game.map.tiles.some(t=>t.hidden||t.visible===false))return;
+ const tiles=r.game.map.tiles;
+ if(!tiles.some(t=>t.hidden||t.visible===false))return;
  const viewW=Math.max(1,Math.ceil(r.width*SCALE)),viewH=Math.max(1,Math.ceil(r.height*SCALE));
- if(r.chartFogTiles!==r.game.map.tiles){r.chartFogTiles=r.game.map.tiles;r.chartFogVisibility=r.game.map.tiles.map(t=>t.hidden?'0':t.visible===false?'2':'1').join('');}
- const revision=r.chartFogVisibility;
  let cache=r.chartFog;
- const window=cache&&cache.gameId===r.game.id&&cache.revision===revision&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH?sheetWindow(cache,r):null;
+ const cacheCompatible=cache&&cache.gameId===r.game.id&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH;
+ if(r.chartFogTiles!==tiles){
+  r.chartFogTiles=tiles;
+  if(cacheCompatible&&sheetWindow(cache,r,true)&&sheetVisibilityMatches(cache,tiles)){
+   r.chartFogVisibility=cache.revision;
+  }else{
+   r.chartFogVisibility='fog:'+(++fogRevisionSeq);
+  }
+ }
+ const revision=r.chartFogVisibility;
+ const window=cacheCompatible&&cache.revision===revision?sheetWindow(cache,r):null;
+ const moved=!r.chartFogCamera||r.chartFogCamera.x!==r.cam.x||r.chartFogCamera.y!==r.cam.y||r.chartFogCamera.zoom!==r.zoom;r.chartFogCamera={x:r.cam.x,y:r.cam.y,zoom:r.zoom};
  if(window){presentFog(r,c,cache,window);return;}
+ // While the camera is still moving, stretch the previous sheet instead of rebuilding it every frame (the rebuild
+ // reads back two sheets and walks every pixel); one rebuild follows as soon as the camera rests.
+ if(moved&&cacheCompatible&&cache.revision===revision){const loose=sheetWindow(cache,r,true);if(loose){presentFog(r,c,cache,loose);clearTimeout(r.chartFogSettle);r.chartFogSettle=setTimeout(()=>r.markCameraDirty?r.markCameraDirty():(r.dirty=true),120);cache.stretched=(cache.stretched||0)+1;return;}}
  const size=sheetSize(viewW,viewH);
  cache=r.chartFog||{frame:document.createElement('canvas'),paper:document.createElement('canvas'),mask:document.createElement('canvas'),memory:document.createElement('canvas'),soft:document.createElement('canvas'),builds:0};
  const {mask,soft,memory}=cache;
@@ -55,20 +75,32 @@ export function drawChartFog(r,c){
  const m=mask.getContext('2d',{willReadFrequently:true}),s=soft.getContext('2d',{willReadFrequently:true}),mc=memory.getContext('2d',{willReadFrequently:true});
  const savedWidth=r.width,savedHeight=r.height,savedOffset=r.renderOffset||0;
  r.width=savedWidth+size.padX/SCALE*2;r.height=savedHeight+size.padY/SCALE*2;
+ const sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false;
  try{
   m.setTransform(SCALE,0,0,SCALE,0,0);m.clearRect(0,0,r.width,r.height);m.fillStyle='#fff';mc.setTransform(SCALE,0,0,SCALE,0,0);mc.clearRect(0,0,r.width,r.height);
   for(const cycle of r.visibleCopies||[0]){r.renderOffset=cycle*(r.cameraBounds?.period||0);for(const t of r.viewportTiles()){
+   if(!seenIds.has(t.id)){seenIds.add(t.id);sheetIds.push(t.id);sheetRev+=tileFogState(t);}
    if(t.hidden)continue;
+   if(t.visible===false)hasMemory=true;
    if(r.fillTile){r.fillTile(m,t.id,'#fff');if(t.visible===false)r.fillTile(mc,t.id,'#fff');}else{const a=r.screen(t);m.beginPath();for(let k=0;k<6;k++){const angle=(k*60-30)*Math.PI/180,x=a.x+Math.cos(angle)*35*r.zoom,y=a.y+Math.sin(angle)*35*r.zoom*SY;(k?m.lineTo:m.moveTo).call(m,x,y);}m.closePath();m.fill();}
   }}
   const blur=Math.max(3,Math.min(32,24*r.zoom))*SCALE;s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,size.sheetW,size.sheetH);s.filter=`blur(${blur}px)`;s.drawImage(mask,0,0);s.filter='none';
-  const image=s.getImageData(0,0,size.sheetW,size.sheetH),d=image.data,remembered=mc.getImageData(0,0,size.sheetW,size.sheetH).data;
-  let edgePixels=0;for(let y=0;y<size.sheetH;y++)for(let x=0;x<size.sheetW;x++){const i=(y*size.sheetW+x)*4,a=d[i+3]/255,memoryAlpha=Math.round(remembered[i+3]*.38);if(a===0){d[i+3]=255;continue;}if(a===1){d[i+3]=memoryAlpha;continue;}
-   const wx=r.cam.x+(x/SCALE-r.width/2)/r.zoom,wy=r.cam.y+(y/SCALE-r.height/2)/(r.zoom*SY),n=noise(wx/17,wy/17)*.65+noise(wx/6,wy/6)*.35;
-   // Fully cover the original polygon boundary; feather entirely into known land.
-   const feather=Math.max(0,Math.min(1,(a-(.60+n*.14))/.22));d[i+3]=Math.max(memoryAlpha,Math.round(255*(1-feather*feather*(3-2*feather))));if(d[i+3]>0&&d[i+3]<255)edgePixels++;
-  }s.putImageData(image,0,0);cache.edgePixels=edgePixels;
+  const image=s.getImageData(0,0,size.sheetW,size.sheetH),d=image.data,remembered=hasMemory?mc.getImageData(0,0,size.sheetW,size.sheetH).data:null;
+  const invScaleZoom=1/(SCALE*r.zoom),invScaleZoomY=1/(SCALE*r.zoom*SY),wx0=r.cam.x-r.width/(2*r.zoom),wy0=r.cam.y-r.height/(2*r.zoom*SY);
+  let edgePixels=0;
+  for(let y=0;y<size.sheetH;y++){
+   const wy=wy0+y*invScaleZoomY,wy17=wy/17,wy6=wy/6;
+   for(let x=0;x<size.sheetW;x++){
+    const i=(y*size.sheetW+x)*4,alphaByte=d[i+3],memoryAlpha=remembered?(remembered[i+3]*.38+.5)|0:0;
+    if(alphaByte===0){d[i+3]=255;continue;}
+    if(alphaByte===255){d[i+3]=memoryAlpha;continue;}
+    const a=alphaByte/255,wx=wx0+x*invScaleZoom,n=noise(wx/17,wy17)*.65+noise(wx/6,wy6)*.35;
+    // Fully cover the original polygon boundary; feather entirely into known land.
+    const feather=Math.max(0,Math.min(1,(a-(.60+n*.14))/.22));d[i+3]=Math.max(memoryAlpha,Math.round(255*(1-feather*feather*(3-2*feather))));if(d[i+3]>0&&d[i+3]<255)edgePixels++;
+   }
+  }
+  s.putImageData(image,0,0);cache.edgePixels=edgePixels;
  }finally{r.width=savedWidth;r.height=savedHeight;r.renderOffset=savedOffset;}
- Object.assign(cache,{gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,...size,builds:cache.builds+1});
+ Object.assign(cache,{gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
  r.chartFog=cache;presentFog(r,c,cache,{x:size.padX,y:size.padY,w:viewW,h:viewH});
 }

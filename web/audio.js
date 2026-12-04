@@ -72,13 +72,14 @@ export class GameAudio {
     const notices=this.chronicleKey===chronicleKey?(game.events||[]).filter(e=>e.id>(this.noticeSequence||0)&&(e.player===p.id||e.type==='space'&&e.player===null)):[];
     this.chronicleKey=chronicleKey;this.noticeSequence=newest;
     this.worldKey=key;this.sequence=journal?.sequence||0;
-    if(!menuShown&&!this.hidden&&this.unlocked&&session?.running&&notices.some(e=>e.type==='space'))void this.play('launch',{gain:1,pan:0,valid:()=>this.worldKey===key&&!this.menuShown&&!this.hidden&&this.session?.running});
-    if(!menuShown&&!this.hidden&&this.unlocked&&session?.running)for(const notice of notices.filter(e=>e.type!=='space').slice(0,1)){
+    const live=!!(session?.running||session?.mode==='turns'),stillLive=()=>this.worldKey===key&&!this.menuShown&&!this.hidden&&!!(this.session?.running||this.session?.mode==='turns');
+    if(!menuShown&&!this.hidden&&this.unlocked&&live&&notices.some(e=>e.type==='space'))void this.play('launch',{gain:1,pan:0,valid:stillLive});
+    if(!menuShown&&!this.hidden&&this.unlocked&&live)for(const notice of notices.filter(e=>e.type!=='space').slice(0,1)){
       const kind={tech:'research',civic:'research',leader:'ability',trade:'trade',religion:'faith',wonder:'ability',victory:'ability'}[notice.type];
-      if(kind)void this.play(kind,{gain:.5,valid:()=>this.worldKey===key&&!this.menuShown&&!this.hidden&&this.session?.running});
+      if(kind)void this.play(kind,{gain:.5,valid:stillLive});
     }
     // Consume every sequence, including muted/hidden/menu events. Never replay a backlog.
-    if(menuShown||this.hidden||!session?.running||!renderer||!this.unlocked)return;
+    if(menuShown||this.hidden||!live||!renderer||!this.unlocked)return;
     let admitted=0;
     for(const event of events){
       if(admitted>=AUDIO_LIMITS.eventsPerSnapshot)break;
@@ -89,7 +90,7 @@ export class GameAudio {
       if(Number.isFinite(event.time)&&Math.abs((session.time||0)-event.time)>1.5)continue;
       const kind=soundForEvent(event);if(!kind)continue;
       const distance=Math.hypot((screen.x-center.x)/renderer.width,(screen.y-center.y)/renderer.height);
-      const valid=()=>this.worldKey===key&&!this.menuShown&&!this.hidden&&this.session?.running;
+      const valid=stillLive;
       void this.play(kind,{gain:Math.max(.25,.8-distance),pan:Math.max(-.8,Math.min(.8,(screen.x-center.x)/center.x)),valid});admitted++;
     }
   }
@@ -120,13 +121,13 @@ export class GameAudio {
     this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();};source.start();this.played++;return true;
   }
   async feedback(kind='click'){
-    const requested=performance.now();if(this.hidden||this.preferences.muted||!this.preferences.effects||requested-this.lastUiSound<75)return false;
-    this.lastUiSound=requested;await this.unlock();
+    const requested=performance.now(),urgent=kind==='nuke'||kind==='era'||kind==='turn';if(this.hidden||this.preferences.muted||!this.preferences.effects||(!urgent&&requested-this.lastUiSound<75))return false;
+    if(!urgent)this.lastUiSound=requested;await this.unlock();
     if(performance.now()-requested>300||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
     // Cartographer's desk voice: parchment page, brass catch, cornet calls and a light field drum. No hover sounds; quiet by design.
     const c=this.context,now=c.currentTime,level=this.preferences.effects;
     const noise=()=>{if(!this._noise){const b=c.createBuffer(1,Math.floor(c.sampleRate*.5),c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this._noise=b;}return this._noise;};
-    const voice=(at,duration,build)=>{if(this.uiVoices.size>=4||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;const out=c.createGain();out.gain.value=level;out.connect(c.destination);const nodes=[out],sources=[];build(out,nodes,sources,at);const lead=sources[0];if(!lead){out.disconnect();return false;}
+    const voice=(at,duration,build)=>{if((kind!=='nuke'&&this.uiVoices.size>=4)||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;const out=c.createGain();out.gain.value=level;out.connect(c.destination);const nodes=[out],sources=[];build(out,nodes,sources,at);const lead=sources[0];if(!lead){out.disconnect();return false;}
       const entry={sources,nodes,out};this.uiVoices.add(entry);lead.onended=()=>{this.uiVoices.delete(entry);for(const n of nodes)try{n.disconnect();}catch{}};for(const src of sources){src.start(at);src.stop(at+duration+.02);}return true;};
     const env=(node,at,peak,attack,decay)=>{node.gain.setValueAtTime(0,at);node.gain.linearRampToValueAtTime(peak,at+attack);node.gain.exponentialRampToValueAtTime(.0001,at+attack+decay);};
     const tap=(freq,at,peak)=>voice(at,.08,(out,nodes,sources)=>{const o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.setValueAtTime(freq,at);o.frequency.exponentialRampToValueAtTime(freq*.62,at+.06);env(g,at,peak,.003,.06);o.connect(g);g.connect(out);

@@ -40,13 +40,13 @@ export function mountainGeometry(seed=0){
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
-export function pineGeometry(){
+export function pineGeometry(segments=10){
   const positions=[],colors=[],indices=[];
   const color=new THREE.Color();
   for(let tier=0;tier<4;tier++){
     const base=tier*.18+.08,radius=.47-tier*.09,height=.48-tier*.045,offset=positions.length/3;
-    for(let ring=0;ring<2;ring++)for(let i=0;i<10;i++){const angle=i*Math.PI/5,r=ring?radius*.025:radius*(.82+rand(i+tier*11)*.25);positions.push(Math.cos(angle)*r,base+(ring?height:rand(i*19+tier)*.08),Math.sin(angle)*r);color.set(ring?'#8eaa52':'#477d34').multiplyScalar(.7+rand(i*17+tier)*.5);colors.push(color.r,color.g,color.b);}
-    for(let i=0;i<10;i++){const j=(i+1)%10;indices.push(offset+i,offset+10+i,offset+j,offset+j,offset+10+i,offset+10+j);}
+    for(let ring=0;ring<2;ring++)for(let i=0;i<segments;i++){const angle=i*Math.PI*2/segments,r=ring?radius*.025:radius*(.82+rand(i+tier*11)*.25);positions.push(Math.cos(angle)*r,base+(ring?height:rand(i*19+tier)*.08),Math.sin(angle)*r);color.set(ring?'#8eaa52':'#477d34').multiplyScalar(.7+rand(i*17+tier)*.5);colors.push(color.r,color.g,color.b);}
+    for(let i=0;i<segments;i++){const j=(i+1)%segments;indices.push(offset+i,offset+segments+i,offset+j,offset+j,offset+segments+i,offset+segments+j);}
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
@@ -111,51 +111,67 @@ const biomeShader=`
 `;
 export function groundMaterial(texture,waterTexture,biomeTexture=null){
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94});
-  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v6';
+  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v7-fx';
   material.onBeforeCompile=shader=>{
-    shader.uniforms.terrainAtlas={value:texture};shader.uniforms.biomeAtlas={value:biomeTexture||texture};shader.uniforms.useBiomeAtlas={value:biomeTexture?1:0};shader.uniforms.waterNormal={value:waterTexture};shader.uniforms.waterTime={value:0};shader.uniforms.showResourceScenery={value:1};material.userData.time=shader.uniforms.waterTime;material.userData.resources=shader.uniforms.showResourceScenery;
+    shader.uniforms.terrainAtlas={value:texture};shader.uniforms.biomeAtlas={value:biomeTexture||texture};shader.uniforms.useBiomeAtlas={value:biomeTexture?1:0};shader.uniforms.waterNormal={value:waterTexture};shader.uniforms.waterTime={value:0};shader.uniforms.showResourceScenery={value:1};shader.uniforms.waterFx={value:material.userData.fxWater??2};shader.uniforms.blendFx={value:material.userData.fxBlend??2};material.userData.waterFx=shader.uniforms.waterFx;material.userData.blendFx=shader.uniforms.blendFx;material.userData.time=shader.uniforms.waterTime;material.userData.resources=shader.uniforms.showResourceScenery;
     const bake=material.userData.bakedLighting;
     if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;}
     const varyings='varying vec2 vSurfaceDetail;varying vec2 vWaterData;varying vec3 vGround;varying vec3 vSurfaceA;varying vec3 vSurfaceB;varying float vSurfaceLight;varying float vShoreDistance;varying vec3 vFishData;\n';
     shader.vertexShader='attribute vec2 surfaceDetail;attribute float shoreDistance;attribute vec3 fishData;attribute vec2 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceDetail=surfaceDetail;vShoreDistance=shoreDistance;vFishData=fishData;vWaterData=waterData;vGround=position;vSurfaceA=surfaceA;vSurfaceB=surfaceB;vSurfaceLight=surfaceLight;');
-    shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;\n'+atlasShader+varyings+biomeShader+fishShader+shader.fragmentShader;
+    shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;uniform float waterFx;uniform float blendFx;\n'+atlasShader+varyings+biomeShader+fishShader+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 coordinates=vGround.xz/68.0;
+      float wMask=0.0;vec2 wRipple=vec2(0.0);
       // Round 2: perturb blend weights with ALU value noise (no texture fetch); only acts where weights are mixed.
       vec3 sA=vSurfaceA,sB=vSurfaceB;{
         float total=dot(sA+sB,vec3(1.0));
-        if(total>.001){vec2 q=vGround.xz*.045;
+        if(total>.001){vec2 q=vGround.xz*.045;if(blendFx>.5){vec2 warp=vec2(bnoise(vGround.xz*.011+3.7),bnoise(vGround.xz*.011+19.1))-.5;q=vGround.xz*mix(.045,.028,step(1.5,blendFx))+warp*2.2;}
           float n1=bnoise(q)*.65+bnoise(q*2.7+17.3)*.35,n2=bnoise(q+41.7)*.65+bnoise(q*2.7+5.1)*.35;
           vec3 pa=vec3(n1,n2,1.0-n1)-.5,pb=vec3(1.0-n2,.5*(n1+n2),n1*.6+n2*.4)-.5;
           vec3 a=sA/total,b=sB/total;
-          a=max(a+pa*a*(1.0-a)*3.2,0.0);b=max(b+pb*b*(1.0-b)*3.2,0.0);
+          float amp=blendFx>1.5?4.6:blendFx>.5?3.9:3.2;a=max(a+pa*a*(1.0-a)*amp,0.0);b=max(b+pb*b*(1.0-b)*amp,0.0);
           // fix-specks: no cubing - it pushed forest floor (slot 4) from .8 to ~.98 and exposed its green speckle.
           float t2=dot(a+b,vec3(1.0));sA=a/max(t2,1e-4)*total;sB=b/max(t2,1e-4)*total;}
       }
-      vec3 surface=vec3(0.0);
-      if(sA.x>.001)surface+=terrainSample(0.0,coordinates)*sA.x;
-      if(sA.y>.001)surface+=terrainSample(1.0,coordinates)*sA.y;
-      if(sA.z>.001)surface+=terrainSample(2.0,coordinates)*sA.z;
-      if(sB.x>.001)surface+=terrainSample(3.0,coordinates)*sB.x;
-      if(sB.y>.001)surface+=terrainSample(4.0,coordinates)*sB.y;
-      if(sB.z>.001)surface+=terrainSample(5.0,coordinates)*sB.z;
+      vec3 t0=vec3(0.0),t1=vec3(0.0),t2=vec3(0.0),t3=vec3(0.0),t4=vec3(0.0),t5=vec3(0.0);
+      if(sA.x>.001)t0=terrainSample(0.0,coordinates);if(sA.y>.001)t1=terrainSample(1.0,coordinates);if(sA.z>.001)t2=terrainSample(2.0,coordinates);
+      if(sB.x>.001)t3=terrainSample(3.0,coordinates);if(sB.y>.001)t4=terrainSample(4.0,coordinates);if(sB.z>.001)t5=terrainSample(5.0,coordinates);
       float coverage=dot(sA+sB,vec3(1.0));
+      vec3 wA=sA,wB=sB;
+      if(blendFx>.5&&coverage>.001){
+        // height blend: the brighter, raised texels of a neighbour push through first (grass tufts into sand, rock through snow)
+        const vec3 L=vec3(.299,.587,.114);float k=blendFx>1.5?.42:.30,soft=blendFx>1.5?.30:.40;
+        vec3 pA=step(.001,sA),pB=step(.001,sB);
+        vec3 eA=sA/coverage+vec3(dot(t0,L),dot(t1,L),dot(t2,L))*k,eB=sB/coverage+vec3(dot(t3,L),dot(t4,L),dot(t5,L))*k;
+        float top=max(max(max(eA.x*pA.x,eA.y*pA.y),max(eA.z*pA.z,eB.x*pB.x)),max(eB.y*pB.y,eB.z*pB.z));
+        wA=max(eA-top+soft,0.0)*pA;wB=max(eB-top+soft,0.0)*pB;
+        float tw=dot(wA+wB,vec3(1.0));wA=wA/max(tw,1e-4)*coverage;wB=wB/max(tw,1e-4)*coverage;
+      }
+      vec3 surface=t0*wA.x+t1*wA.y+t2*wA.z+t3*wB.x+t4*wB.y+t5*wB.z;
       surface/=max(coverage,.001);
       if(useBiomeAtlas>.5&&coverage>.001){
         float hill=clamp(vSurfaceDetail.x,0.0,1.0),tundra=clamp(vSurfaceDetail.y,0.0,1.0);
         vec3 detail=vec3(0.0);
-        if(sA.x>.001)detail+=biomeSurface(0.0,coordinates,hill)*sA.x;
-        if(sA.y>.001)detail+=biomeSurface(1.0,coordinates,hill)*sA.y;
-        if(sA.z>.001)detail+=terrainSample(2.0,coordinates)*sA.z;
-        if(sB.x>.001)detail+=biomeSurface(2.0,coordinates,hill)*sB.x;
-        if(sB.y>.001)detail+=terrainSample(4.0,coordinates)*sB.y;
-        if(sB.z>.001)detail+=biomeSurface(4.0,coordinates,hill)*sB.z;
+        if(wA.x>.001)detail+=biomeSurface(0.0,coordinates,hill)*wA.x;
+        if(wA.y>.001)detail+=biomeSurface(1.0,coordinates,hill)*wA.y;
+        if(wA.z>.001)detail+=t2*wA.z;
+        if(wB.x>.001)detail+=biomeSurface(2.0,coordinates,hill)*wB.x;
+        if(wB.y>.001)detail+=t4*wB.y;
+        if(wB.z>.001)detail+=biomeSurface(4.0,coordinates,hill)*wB.z;
         surface=mix(detail/max(coverage,.001),biomeSurface(3.0,coordinates,hill),tundra*(1.0-sB.y));
+      }
+      if(blendFx>.5){
+        // anti-tiling without extra fetches: slow world-space value and warmth drift breaks the texture repeat
+        float m1=bnoise(vGround.xz*.0065+5.1),m2=bnoise(vGround.xz*.021+1.3);
+        surface*=.93+m1*.10+(m2-.5)*.05;surface=mix(surface,surface*vec3(1.035,1.0,.95),(m1-.5)*.6);
       }
       float broad=sin(vGround.x*.023+sin(vGround.z*.017))*cos(vGround.z*.021);
       diffuseColor.rgb=mix(diffuseColor.rgb,surface*vSurfaceLight*(.86+broad*.025)+diffuseColor.rgb*.14,clamp(coverage,0.0,1.0));
+      // Map FX (water): 0 = legacy flat water, 1 = medium, 2 = high. World-anchored noise only, so the coast never jumps.
+      float fxW=waterFx,fxOn=step(.5,fxW),fxHi=step(1.5,fxW);
       float shore=vShoreDistance+sin(vGround.x*.23+sin(vGround.z*.14))*1.7+sin(vGround.z*.37+vGround.x*.17)*.6;
+      if(fxOn>.5){vec2 q=vGround.xz*.017;shore+=(bnoise(q)+bnoise(q*2.6+7.1)*.5-.75)*6.0+(bnoise(vGround.xz*.105+3.3)-.5)*1.7;}
       if(vWaterData.x>.5||shore>-16.0){
         vec2 uv=vGround.xz/110.0;
         vec3 waves=texture2D(waterNormal,uv+vec2(waterTime*.003,waterTime*.0015)).rgb;
@@ -164,6 +180,17 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null){
         vec3 shallow=vec3(.075,.36,.32),shelf=vec3(.025,.17,.23),deep=vec3(.006,.027,.075);
         float glint=pow(max(0.0,(waves.r+crossing.g)*.5-.42),3.0)*.32;
         vec3 sea=mix(mix(shallow,shelf,smoothstep(.05,.58,depth)),deep,smoothstep(.58,1.0,depth))+vec3(.06,.09,.10)*glint+vec3(.008,.011,.014)*(waves.b-.7);
+        if(fxOn>.5){
+          // Civ V-like shelf: calm turquoise shallows -> slate-teal shelf -> ink-blue deep, also fading with distance from shore
+          float d=clamp(max(depth,smoothstep(6.0,95.0,shore)*.55)+(bnoise(vGround.xz*.016+11.3)-.5)*.30+(bnoise(vGround.xz*.055+2.9)-.5)*.10,0.0,1.0);
+          vec3 sh=vec3(.08,.33,.30),sf=vec3(.03,.17,.205),dp=vec3(.010,.048,.098);
+          vec3 fine=fxHi>.5?texture2D(waterNormal,uv*4.3+vec2(-waterTime*.006,waterTime*.004)).rgb:vec3(.5);
+          wRipple=(waves.rg+crossing.gr-1.0)*.9+(fine.rg-.5)*.6;
+          float caustic=(1.0-smoothstep(.0,.35,d))*smoothstep(.55,.95,waves.b*.55+crossing.r*.45);
+          sea=mix(mix(sh,sf,smoothstep(.04,.50,d)),dp,smoothstep(.44,.96,d));
+          sea*=1.0+(waves.b+crossing.b-1.0)*.035;
+          sea+=vec3(.10,.15,.13)*caustic*.22+vec3(.03,.05,.06)*(wRipple.y*.5+.5)*.08*(.4+d);
+        }
         if(vWaterData.x>.5&&vFishData.z>.5&&showResourceScenery>.5){
           float phase=fract(sin(dot(vFishData.xy,vec2(.13,.17)))*43758.5)*6.283;
           vec2 local=vGround.xz-vFishData.xy-vec2(sin(waterTime*.30+phase)*1.2,cos(waterTime*.23+phase)*.8);
@@ -178,12 +205,39 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null){
         vec3 wetSand=mix(drySand*.60,shallow,.28);
         vec3 beach=mix(drySand,wetSand,smoothstep(-2.5,2.5,shore));
         if(vWaterData.x>.5)diffuseColor.rgb=mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight;
-        else diffuseColor.rgb=mix(diffuseColor.rgb,beach*vSurfaceLight,smoothstep(-14.0,-4.0,shore));
-        float foam=exp(-pow((shore-5.5-sin(waterTime*.6)*.35)*1.3,2.0))*smoothstep(.35,.75,waves.r)*.025;
-        diffuseColor.rgb+=vec3(.6,.65,.60)*foam*vSurfaceLight;
+        else{
+          diffuseColor.rgb=mix(diffuseColor.rgb,beach*vSurfaceLight,smoothstep(-14.0,-4.0,shore));
+          // the perturbed waterline may reach a little inland, so the coast is not a hex outline
+          if(fxOn>.5)diffuseColor.rgb=mix(diffuseColor.rgb,mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight,smoothstep(.4,2.2,shore));
+        }
+        wMask=fxOn*smoothstep(1.5,6.0,shore)*(vWaterData.x>.5?1.0:smoothstep(.4,2.2,shore));
+        if(fxOn>.5){
+          // Surf: each stretch of coast has its own phase and strength (world noise), so waves never arrive in unison.
+          float ph=bnoise(vGround.xz*.011+3.1)*6.2832+bnoise(vGround.xz*.037)*1.6,strength=.55+.45*bnoise(vGround.xz*.019+8.3);
+          float cyc=fract(waterTime/7.5+ph/6.2832),reach=mix(2.4,4.0,fxHi)*strength,run=pow(sin(cyc*3.14159),.85)*reach;
+          float edge=shore+run,advancing=step(cyc,.5),land=vWaterData.x>.5?0.0:1.0;
+          // a thin film of water runs up the sand and slides back
+          float filmA=land*smoothstep(-.2,1.4,edge)*(1.0-smoothstep(1.2,6.0,shore))*.5;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.33,.30)*vSurfaceLight,filmA);
+          // backwash leaves darker wet sand that dries through the cycle
+          float wet=land*smoothstep(-reach-1.2,-reach*.35,shore)*(1.0-smoothstep(-.2,1.0,edge))*(.30-.18*cyc);
+          diffuseColor.rgb*=1.0-wet;
+          // breaking lip at the moving waterline: full while running up, thinner on the way back, broken by noise
+          float fN=bnoise(vGround.xz*.32+vec2(waterTime*.18,-waterTime*.11))*.6+bnoise(vGround.xz*.85-waterTime*.07)*.4;
+          float lip=exp(-pow(edge*mix(1.8,1.1,advancing),2.0))*mix(.5,1.0,advancing)*smoothstep(.28,.60,fN);
+          // foam lace lingering in the shallows after each break
+          float lace=(1.0-land)*smoothstep(.2,1.2,shore)*(1.0-smoothstep(1.5,6.5,shore))*smoothstep(.52,.80,fN)*(.35+.65*(1.0-cyc));
+          // incoming swell lines travel shoreward (high quality only)
+          float swell=fxHi*(1.0-land)*pow(.5+.5*sin(6.2832*(shore/12.0+waterTime*.115)+ph),8.0)*smoothstep(3.0,6.0,shore)*(1.0-smoothstep(10.0,30.0,shore))*smoothstep(.35,.7,waves.r*.6+crossing.g*.4);
+          diffuseColor.rgb+=vec3(.80,.83,.78)*(lip*.30+lace*.14+swell*.08)*strength*vSurfaceLight;
+        }else{
+          float foam=exp(-pow((shore-5.5-sin(waterTime*.6)*.35)*1.3,2.0))*smoothstep(.35,.75,waves.r)*.025;
+          diffuseColor.rgb+=vec3(.6,.65,.60)*foam*vSurfaceLight;
+        }
       }
 
     `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.84,.72,step(1.5,waterFx)),wMask);').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(wMask>0.0){normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}');
     if(bake){
       shader.fragmentShader='uniform sampler2D bakedLightMap;uniform vec4 bakedLightBounds;uniform float bakedShadowStrength;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
@@ -245,18 +299,18 @@ export function waterways(segments,heightAt,waterTexture){
   // Small confluence pools join branches; source caps blend into the bank.
   for(const [id,near]of neighbors){if(near.length===2)continue;const p=points.get(id),radius=near.length===1?1.65:2.9;for(let j=0;j<20;j++){const a=j*Math.PI/10,b=(j+1)*Math.PI/10;vertex(p.x,p.z,0,0,.3);vertex(p.x+Math.cos(a)*radius,p.z+Math.sin(a)*radius,0,0,.3);vertex(p.x+Math.cos(b)*radius,p.z+Math.sin(b)*radius,0,0,.3);}}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.setAttribute('surfaceOffset',new THREE.Float32BufferAttribute(offsets,1));geometry.computeVertexNormals();
-  const material=new THREE.ShaderMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false,uniforms:{time:{value:0},waterNormal:{value:waterTexture}},vertexShader:'varying vec2 vRiver;varying vec2 vWorld;void main(){vRiver=uv;vWorld=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`
-    uniform float time;uniform sampler2D waterNormal;varying vec2 vRiver;varying vec2 vWorld;
+  const material=new THREE.ShaderMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false,uniforms:{time:{value:0},waterNormal:{value:waterTexture},waterFx:{value:2}},vertexShader:'varying vec2 vRiver;varying vec2 vWorld;void main(){vRiver=uv;vWorld=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:`
+    uniform float time;uniform sampler2D waterNormal;uniform float waterFx;varying vec2 vRiver;varying vec2 vWorld;
     void main(){
       float irregular=sin(vWorld.x*.33+sin(vWorld.y*.19))*sin(vWorld.y*.41+vWorld.x*.09)*.035;
       float edge=abs(vRiver.x+irregular),water=1.0-smoothstep(.70,.88,edge);
       vec3 wave=texture2D(waterNormal,vWorld/58.0+vec2(time*.005,-time*.002)).rgb;
       vec3 crossing=texture2D(waterNormal,vWorld/33.0-vec2(time*.001,time*.003)).rgb;
       float ripple=(wave.r+crossing.g-1.0)*.022;
-      vec3 silt=vec3(.17,.145,.085),channel=vec3(.030,.102,.095);
+      vec3 silt=vec3(.17,.145,.085),channel=vec3(.030,.102,.095);if(waterFx>.5){channel=vec3(.052,.180,.178);silt=vec3(.19,.165,.10);}
       vec3 surface=mix(channel,silt,smoothstep(.15,.92,edge)*.48)+vec3(.7,1.0,.9)*ripple;
       float fleck=pow(max(0.0,wave.r*crossing.g-.65),3.0)*.10;
-      surface+=vec3(.52,.59,.48)*fleck;
+      surface+=vec3(.52,.59,.48)*fleck;if(waterFx>.5){surface*=1.0+(wave.b+crossing.b-1.0)*.07;surface+=vec3(.08,.11,.10)*smoothstep(.62,.95,wave.g*.5+crossing.r*.5)*.12;}
       float alpha=(1.0-smoothstep(.85,1.0,edge))*mix(.52,1.0,water);
       gl_FragColor=vec4(mix(silt*.7,surface,water),alpha);
       #include <tonemapping_fragment>
@@ -272,12 +326,15 @@ export class ContactPass{
     this.groundTarget=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true});this.groundTarget.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
     this.groundDepthMaterial=new THREE.MeshBasicMaterial({colorWrite:false});
     this.groundCanvas=document.createElement('canvas');this.groundCanvas.width=this.groundCanvas.height=1;this.groundTexture=new THREE.CanvasTexture(this.groundCanvas);this.groundTexture.colorSpace=THREE.SRGBColorSpace;
-    this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-      uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;varying vec2 vUv;
+    this.groundTexture.generateMipmaps=false;this.groundTexture.minFilter=THREE.LinearFilter;this.groundTexture.magFilter=THREE.LinearFilter;
+    this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)},marksUvOrigin:{value:new THREE.Vector2(0,0)},marksUvScale:{value:new THREE.Vector2(1,1)}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+      uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;uniform vec2 marksUvOrigin;uniform vec2 marksUvScale;varying vec2 vUv;
       void main(){vec4 color=texture2D(colorMap,vUv);float depth=texture2D(depthMap,vUv).x,occlusion=0.0;
         for(int i=0;i<12;i++){float angle=float(i)*2.399963;vec2 offset=vec2(cos(angle),sin(angle))*pixel*(2.0+float(i)*.55);float sampleDepth=texture2D(depthMap,vUv+offset).x;float delta=depth-sampleDepth;occlusion+=step(.00003,delta)*(1.0-smoothstep(.0003,.003,delta));}
         color.rgb*=1.0-occlusion*.018;
-        vec4 marks=texture2D(groundMarks,vUv);float ground=texture2D(groundDepth,vUv).x;
+        vec2 mUv=marksUvOrigin+vUv*marksUvScale;
+        vec4 marks=(mUv.x>=0.0&&mUv.x<=1.0&&mUv.y>=0.0&&mUv.y<=1.0)?texture2D(groundMarks,mUv):vec4(0.0);
+        float ground=texture2D(groundDepth,vUv).x;
         // Ground ink cannot paint over a structure closer than the terrain.
         color.rgb=mix(color.rgb,marks.rgb,marks.a*step(ground-.000005,depth));gl_FragColor=color;
         #include <tonemapping_fragment>
@@ -295,16 +352,39 @@ export class ContactPass{
   }
   resize(width,height){this.target.setSize(width,height);this.groundTarget.setSize(width,height);this.material.uniforms.pixel.value.set(1/width,1/height);}
   setGroundMarks(canvas){const size=canvas.width+':'+canvas.height;if(this.groundSize!==size){this.groundTexture.dispose();this.groundSize=size;}this.groundTexture.image=canvas;this.groundTexture.needsUpdate=true;}
-  depthAt(x,y){
+  setGroundMarksTransform(ox,oy,sx,sy){this.material.uniforms.marksUvOrigin.value.set(ox,oy);this.material.uniforms.marksUvScale.value.set(sx,sy);}
+  ensurePickPipeline(){
     // Read one encoded pixel only when pointer picking reaches a world sprite.
-    if(!this.pickTarget){
-      this.pickTarget=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});this.pickScene=new THREE.Scene();
-      this.pickMaterial=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{depth:{value:this.target.depthTexture},point:{value:new THREE.Vector2()}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D depth;uniform vec2 point;void main(){float d=min(texture2D(depth,point).x,.9999999);vec3 v=fract(d*vec3(1.,255.,65025.));v-=v.yzz*vec3(1./255.,1./255.,0.);gl_FragColor=vec4(v,1.);}'});
-      this.pickScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.pickMaterial));this.pickBytes=new Uint8Array(4);
-    }
+    if(this.pickTarget)return;
+    this.pickTarget=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});this.pickScene=new THREE.Scene();
+    this.pickMaterial=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{depth:{value:this.target.depthTexture},point:{value:new THREE.Vector2()}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D depth;uniform vec2 point;void main(){float d=min(texture2D(depth,point).x,.9999999);vec3 v=fract(d*vec3(1.,255.,65025.));v-=v.yzz*vec3(1./255.,1./255.,0.);gl_FragColor=vec4(v,1.);}'});
+    this.pickScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.pickMaterial));this.pickBytes=new Uint8Array(4);
+  }
+  decodePickBytes(b){return b[0]/255+b[1]/65025+b[2]/16581375;}
+  depthAt(x,y){
+    this.ensurePickPipeline();
     this.pickMaterial.uniforms.point.value.set(x,y);const target=this.renderer.getRenderTarget();
     try{this.renderer.setRenderTarget(this.pickTarget);this.renderer.render(this.pickScene,this.camera);this.renderer.readRenderTargetPixels(this.pickTarget,0,0,1,1,this.pickBytes);}finally{this.renderer.setRenderTarget(target);}
-    return this.pickBytes[0]/255+this.pickBytes[1]/65025+this.pickBytes[2]/16581375;
+    return this.decodePickBytes(this.pickBytes);
+  }
+  requestDepthAt(x,y,frame,onReady){
+    const qx=Math.round(x*4096),qy=Math.round(y*4096);
+    if(this.asyncDepth&&this.asyncDepth.frame===frame&&this.asyncDepth.qx===qx&&this.asyncDepth.qy===qy)return this.asyncDepth.depth;
+    if(typeof this.renderer.readRenderTargetPixelsAsync!=='function'){const d=this.depthAt(x,y);this.asyncDepth={frame,qx,qy,depth:d};return d;}
+    if(!this.pickInFlight){
+      this.ensurePickPipeline();
+      this.pickAsyncBytes??=new Uint8Array(4);
+      this.pickMaterial.uniforms.point.value.set(x,y);const target=this.renderer.getRenderTarget();
+      try{
+        this.renderer.setRenderTarget(this.pickTarget);this.renderer.render(this.pickScene,this.camera);
+        this.pickInFlight=true;this.pickWaiter=onReady||null;
+        this.renderer.readRenderTargetPixelsAsync(this.pickTarget,0,0,1,1,this.pickAsyncBytes).then(buf=>{
+          this.pickInFlight=false;this.asyncDepth={frame,qx,qy,depth:this.decodePickBytes(buf)};
+          const w=this.pickWaiter;this.pickWaiter=null;w?.();
+        },()=>{this.pickInFlight=false;this.pickWaiter=null;});
+      }finally{this.renderer.setRenderTarget(target);}
+    }else if(onReady)this.pickWaiter=onReady;
+    return undefined;
   }
   captureGround(scene,camera,groups){const visible=groups.map(g=>g.visible),shadow=this.renderer.shadowMap.needsUpdate,override=scene.overrideMaterial;try{this.renderer.shadowMap.needsUpdate=false;groups.forEach(g=>g.visible=false);scene.overrideMaterial=this.groundDepthMaterial;this.renderer.setRenderTarget(this.groundTarget);this.renderer.render(scene,camera);}finally{groups.forEach((g,i)=>g.visible=visible[i]);scene.overrideMaterial=override;this.renderer.shadowMap.needsUpdate=shadow;this.renderer.setRenderTarget(null);}}
   present(){this.renderer.setRenderTarget(null);this.renderer.render(this.scene,this.camera);}

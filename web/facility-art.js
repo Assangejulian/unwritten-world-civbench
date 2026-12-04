@@ -42,26 +42,42 @@ export function facilityFrame(tile,city){
 // Shared atlas billboards sit in the 3D world and retain terrain depth and shadows.
 export function facilityMeshes(renderer,entries,modern=false){
   const frames=modern?MODERNIZATION_FRAMES:FACILITY_FRAMES,atlasBounds=modern?renderer.modernizationBounds:renderer.facilityBounds;
-  const positions=[],uvs=[],normals=[],cos=Math.sqrt(1-.6*.6),texture=modern?renderer.modernizationTexture:renderer.facilityTexture;
+  const cos=Math.sqrt(1-.6*.6),texture=modern?renderer.modernizationTexture:renderer.facilityTexture;
+  renderer.tileStructureDepths??=new Map();
   const uv=texture.image?{x:.5/texture.image.width,y:.5/texture.image.height}:{x:0,y:0};
   const counts=Object.fromEntries(frames.map(name=>[name,0]));if(modern)renderer.modernizationFrameCounts=counts;else renderer.facilityFrameCounts=counts;
   const buckets=new Map();
-  for(const entry of entries){const key=Math.floor(entry.x/480)+':'+Math.floor(entry.z/360)+':'+!!entry.remembered;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);counts[entry.frame]++;}
+  const emit=(data,remembered,castShadow,order=0)=>{
+    if(!data.positions.length)return;
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.normals,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));geometry.computeBoundingSphere();
+    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.12,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
+    if(remembered){material.opacity=.65;material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.299,.587,.114)));');};}
+    const mesh=new THREE.Mesh(geometry,material);mesh.name=modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
+    mesh.userData.remembered=!!remembered;
+  };
+  for(const entry of entries){const key=Math.floor(entry.x/960)+':'+Math.floor(entry.z/720)+':'+!!entry.remembered;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);counts[entry.frame]++;}
   for(const bucket of buckets.values()){
-    positions.length=uvs.length=normals.length=0;
+    const up={positions:[],uvs:[],normals:[]},gnd={positions:[],uvs:[],normals:[]};
     for(const e of bucket){
       const cell=frames.indexOf(e.frame),bounds=atlasBounds[cell],left=bounds.left/texture.image.width+uv.x,right=bounds.right/texture.image.width-uv.x,top=1-bounds.top/texture.image.height-uv.y,bottom=1-bounds.bottom/texture.image.height+uv.y;
       const placement=facilityPlacement(e.frame),width=e.width??placement.width,anchorY=e.anchorY??placement.anchorY,height=width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left),groundOffset=height*(1-anchorY);
       // Move along the viewing axis: projected scale/anchor stay identical while
       // the complete painted ground footprint clears the actual terrain depth.
+      if(groundCover.has(e.frame)){
+        // Ground-hugging improvements (farms, pastures, quarries, etc.) drape onto terrain
+        // instead of floating forward toward the camera, so units on the tile are never occluded.
+        const sub=4,pts=[];let maxD=-Infinity;
+        for(let iy=0;iy<=sub;iy++){const ty=iy/sub,rise=height*ty-groundOffset,v=bottom+(top-bottom)*ty,pz=e.z-rise/.6;for(let ix=0;ix<=sub;ix++){const tx=ix/sub,px=e.x-width/2+width*tx,u=left+(right-left)*tx,py=renderer.surfaceHeight(px,pz)+.55;pts.push([px,py,pz,u,v]);maxD=Math.max(maxD,py*.6+pz*cos);}}
+        const w=sub+1;for(let iy=0;iy<sub;iy++)for(let ix=0;ix<sub;ix++)for(const idx of [iy*w+ix,iy*w+ix+1,(iy+1)*w+ix,(iy+1)*w+ix,iy*w+ix+1,(iy+1)*w+ix+1]){const [px,py,pz,u,v]=pts[idx];gnd.positions.push(px,py,pz);gnd.normals.push(0,1,0);gnd.uvs.push(u,v);}
+        if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,maxD));
+        continue;
+      }
       const depthLift=billboardDepthLift(renderer,e.x,e.y,e.z,width,groundOffset);
+      if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,e.y*.6+e.z*cos+depthLift));
       const corners=[[-width/2,0,left,bottom],[width/2,0,right,bottom],[-width/2,height,left,top],[width/2,height,right,top]];
-      for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);normals.push(0,.6,cos);uvs.push(u,v);}
+      for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);}
     }
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.computeBoundingSphere();
-    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.12,side:THREE.DoubleSide,toneMapped:false});
-    if(bucket[0].remembered){material.opacity=.65;material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.299,.587,.114)));');};}
-    const mesh=new THREE.Mesh(geometry,material);mesh.name=modern?'modernization-atlas':'facility-atlas';mesh.castShadow=true;renderer.structureGroup.add(mesh);
-    mesh.userData.remembered=!!bucket[0].remembered;
+    emit(gnd,bucket[0].remembered,false,10);emit(up,bucket[0].remembered,true,25);
+
   }
 }

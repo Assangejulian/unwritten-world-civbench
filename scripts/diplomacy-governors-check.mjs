@@ -46,4 +46,27 @@ check('Commander and governor defense use the highest applicable military contri
 check('Scholar eureka reserves are awarded once and religious recruitment/spread effects actually apply',()=>{const {g,p,q,home,other,tile}=field();appoint(g,p,home,'gov_educator',['a','aa']);advance(g);const bank=p.scienceBank||0;E.boost(g,p,'writing');const earned=p.scienceBank-bank;assert(earned>0);E.boost(g,p,'writing');assert.equal(p.scienceBank-bank,earned);p.religion='wisdom';q.religion='harvest';home.faithPressure={secular:0,0:1000};other.faithPressure={secular:0,1:1000};Faith.updateFollowers(g,home);Faith.updateFollowers(g,other);const quote=Faith.religiousRecruitmentCost(g,p,'missionary',home);send(g,p,{type:'unassignGovernor',governor:'gov_educator'});appoint(g,p,home,'gov_theologian',['b','bb']);advance(g);assert(Faith.religiousRecruitmentCost(g,p,'missionary',home)<quote);const visitor=E.addUnit(g,1,'missionary',tile(4,4).id);visitor.religionOwner=1;const before=home.faithPressure[1]||0;Faith.spreadReligion(g,q,visitor,home);assert.equal(home.faithPressure[1]-before,(R.UNITS.missionary.conversion||100)*.5);});
 check('City cessions transfer an owned noncapital and its actual territory without moving any army',()=>{const {g,p,q,tile}=field();const c=E.foundCity(g,p,E.addUnit(g,0,'settler',tile(11,4).id)),u=E.addUnit(g,0,'warrior',tile(12,4).id);send(g,p,{type:'tradeDeal',player:1,deal:{give:{cities:[c.id]},receive:{gold:100}}});accept(g,q);assert.equal(c.owner,1);assert.equal(g.map.tiles[c.tile].owner,1);assert.equal(u.owner,0);assert.equal(p.gold,10100);E.restore(E.serialize(g));});
 check('A legitimately removed mission city recalls its spy without breaking restore or settlement',()=>{const {g,p}=field();g.espionage.agents.push({id:900,owner:p.id,status:'mission',city:999999,mission:'listening',readyAt:400,level:0});g.espionage.nextId=901;const restored=E.restore(E.serialize(g));assert.equal(restored.espionage.agents[0].city,null);assert.equal(restored.espionage.agents[0].status,'idle');});
+check('Court catalogues quote only domestic, uncommitted supplies and refresh with the current perspective',()=>{
+ const {g,p,q,z,home,tile}=field(),market=tile(3,4),mine=tile(4,4),now=g.realtime?.time??g.turn*20;
+ p.met=[q.id];q.techs=['bronze'];q.villageResources={iron:20};
+ district(g,home,market,'commercial',['market','grand_bazaar']);
+ for(const t of [mine,tile(4,3)])Object.assign(t,{owner:p.id,resource:'iron',improvement:'mine',territoryCity:home.id});
+ Object.assign(tile(5,4),{owner:p.id,resource:'wheat',improvement:'farm'});
+ Object.assign(tile(6,4),{owner:p.id,resource:'iron',improvement:'farm'});
+ const rows=()=>C.courtView(g,p.id).catalogues,quote=()=>rows()[0].resources;
+ const wheat={key:'wheat',amount:1},iron=amount=>({key:'iron',amount});
+ assert.deepEqual(rows().map(row=>row.player),[p.id,q.id]);
+ assert(C.courtView(g,-1).catalogues.some(row=>row.player===z.id));
+ assert.deepEqual(quote(),[wheat]);p.techs.push('bronze');assert.deepEqual(quote(),[wheat,iron(4)]);
+ g.diplomacy.pacts.push({status:'active',from:p.id,to:q.id,startsAt:now,endsAt:now+20,resource:'iron',resourceAmount:1});
+ g.court.deals.push({status:'active',from:p.id,to:q.id,endsAt:now+40,resources:[iron(1)]});
+ assert.deepEqual(quote(),[wheat,iron(2)]);assert.deepEqual(rows()[1].resources,[]);
+ assert.equal(P.lendableSupply(g,p.id,'iron',new Set([mine.id])),0);
+ p.relations[q.id].status='war';assert.deepEqual(quote(),[wheat,iron(4)]);
+ p.relations[q.id].status='peace';advance(g,1);assert.deepEqual(quote(),[wheat,iron(3)]);
+ advance(g,1);market.pillaged=true;assert.deepEqual(quote(),[wheat,iron(2)]);
+ mine.pillaged=true;assert.deepEqual(quote(),[wheat,iron(1)]);
+ mine.pillaged=false;market.pillaged=false;mine.owner=q.id;
+ assert.deepEqual(quote(),[wheat,iron(2)]);assert.deepEqual(rows()[1].resources,[iron(1)]);
+});
 fs.mkdirSync(out,{recursive:true});fs.writeFileSync(out+'/engine-checks.json',JSON.stringify({checks,passed:checks.length},null,2));console.log(`${checks.length} engine groups passed.`);

@@ -4,7 +4,7 @@ import {tileYieldPerspective} from './tile-yields.js';
 export class LazyMapRenderer {
   constructor(...args) {
     this.instance=null;this.loading=null;this.args=args;this.game=null;this.session=null;this.yieldPlayer=null;this.cameraIntent=null;
-    this.options={menuOpen:true,keys:new Set(),dirty:true,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,showGrid:false,showYields:false,showResources:true,showUnitNames:true,borderStyle:'soft',selected:null,orders:[],orderPreview:null};
+    this.options={menuOpen:true,keys:new Set(),dirty:true,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,showGrid:false,showYields:false,showResources:true,showUnitNames:false,borderStyle:'soft',selected:null,orders:[],orderPreview:null};
     this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');
     return new Proxy(this,{get:(target,key)=>key in target?typeof target[key]==='function'?target[key].bind(target):target[key]:target.instance?typeof target.instance[key]==='function'?target.instance[key].bind(target.instance):target.instance[key]:target.options[key],set:(target,key,value)=>{if(key in target)target[key]=value;else{target.options[key]=value;if(target.instance)target.instance[key]=value;}return true;}});
   }

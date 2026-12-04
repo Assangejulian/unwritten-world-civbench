@@ -65,7 +65,7 @@ function normalize(config = {}) {
 }
 
 export class Lobby {
-  constructor({stub = false, launcher = new AgentLauncher(), harnesses = new HarnessConnections()} = {}) {
+  constructor({stub = false, launcher = new AgentLauncher(), harnesses = new HarnessConnections(), saveLocal = null} = {}) {
     this.stub = stub === true;
     this.runtime = null;
     this.hash = null;
@@ -75,6 +75,8 @@ export class Lobby {
     this.observations = null;
     this.launcher = launcher;
     this.harnesses = harnesses;
+    this.saveLocal = typeof saveLocal === 'function' ? saveLocal : null;
+    this.lastSaved = null;
     // Operator capability for lobby management. It is not a seat or observer token,
     // and no HTTP response or static page is allowed to reveal it.
     this.hostCapability = randomBytes(24).toString('hex');
@@ -127,6 +129,7 @@ export class Lobby {
       prepareObservation: this.stub ? async () => EMPTY_OBS : (game, player) => this.observations.prepare(game, player)
     });
     this.hash = hash;
+    this.lastSaved = null;
     if (!this.server) {
       const {listen} = await import('./http.mjs');
       const host = await listen(null, {port: 0, lobby: this});
@@ -136,8 +139,12 @@ export class Lobby {
     return this.status();
   }
 
+  unsaved() {
+    return !!this.runtime?.started && (!this.lastSaved || this.lastSaved.commands !== this.runtime.commands.length || this.lastSaved.turn !== this.runtime.game.turn);
+  }
+
   status() {
-    if (!this.runtime) return {prepared: false, started: false, stub: this.stub, nativeMode: this.nativeMode(), url: this.url, seats: []};
+    if (!this.runtime) return {prepared: false, started: false, stub: this.stub, nativeMode: this.nativeMode(), url: this.url, seats: [], canSaveLocal: !!this.saveLocal};
     const card = this.runtime.connectionCard();
     const seats = card.seats.map(seat => ({
       seat: seat.seat,
@@ -159,11 +166,61 @@ export class Lobby {
       match_id: card.match_id,
       url: this.url,
       profile: card.profile,
+      turn: this.runtime.game.turn,
+      seed: this.runtime.game.seed,
+      unsaved: this.unsaved(),
+      canSaveLocal: !!this.saveLocal,
+      lastSaved: this.lastSaved ? {at: this.lastSaved.at, file: this.lastSaved.file || null, label: this.lastSaved.label || null, turn: this.lastSaved.turn} : null,
       seats,
       externalConnected: connected,
       externalTotal: agents.length,
       waiting: this.externalWaiting()
     };
+  }
+
+  async exportSave({label = ''} = {}) {
+    if (!this.runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+    if (typeof label !== 'string' || label.length > 80) throw new EnvironmentError('invalid_action', '存档名称最多 80 个字符。');
+    const {save: parsed} = await this.runtime.hostSave(this.runtime.hostToken);
+    const saveLabel = label.trim() || ('隔离对局 · 第 ' + this.runtime.game.turn + ' 回合');
+    parsed.saveLabel = saveLabel;
+    const save = JSON.stringify(parsed);
+    const safeSeed = String(this.runtime.game.seed || this.runtime.id).replace(/[^A-Za-z0-9_-]/g, '_');
+    const filename = 'env-' + safeSeed + '-turn-' + this.runtime.game.turn + '.json';
+    const savedAt = new Date().toISOString();
+    this.lastSaved = {at: savedAt, commands: this.runtime.commands.length, turn: this.runtime.game.turn, file: null, label: saveLabel};
+    return {ok: true, match_id: this.runtime.id, turn: this.runtime.game.turn, filename, savedAt, label: saveLabel, save};
+  }
+
+  async saveToLocal({label = ''} = {}) {
+    if (!this.runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+    if (!this.saveLocal) throw new EnvironmentError('not_supported', '当前模式不支持直接写入本地存档，请使用导出 JSON 存档。');
+    const exported = await this.exportSave({label});
+    const file = await this.saveLocal({contents: exported.save, turn: exported.turn, label: exported.label});
+    if (this.lastSaved) this.lastSaved.file = file;
+    return {ok: true, file, match_id: exported.match_id, turn: exported.turn, savedAt: exported.savedAt, label: exported.label};
+  }
+
+  exportReplay() {
+    if (!this.runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+    const replay = this.runtime.replayRecord();
+    const safeSeed = String(this.runtime.game.seed || this.runtime.id).replace(/[^A-Za-z0-9_-]/g, '_');
+    const filename = 'replay-' + safeSeed + '-turn-' + this.runtime.game.turn + '.json';
+    return {ok: true, match_id: this.runtime.id, turn: this.runtime.game.turn, filename, replay};
+  }
+
+  async endMatch() {
+    if (!this.runtime) return {prepared: false, started: false, ended: false};
+    await this.harnesses.releaseMatch(this.runtime.id);
+    this.launcher.dispose();
+    this.pool?.dispose();
+    this.observations?.dispose();
+    this.pool = null;
+    this.observations = null;
+    this.runtime = null;
+    this.hash = null;
+    this.lastSaved = null;
+    return {prepared: false, started: false, ended: true};
   }
 
   nativeMode() {
@@ -247,6 +304,7 @@ export class Lobby {
     this.observations = null;
     this.runtime = null;
     this.hash = null;
+    this.lastSaved = null;
   }
 
   dispose() {

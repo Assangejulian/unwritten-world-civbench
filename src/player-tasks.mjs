@@ -3,12 +3,13 @@ import {governorHas} from './governors.mjs';
 import {coastalWorkBlocked} from './climate.mjs';
 import * as E from './engine.mjs';
 import {UNITS,dist,isWater,unitTransport,veteranChoices,improvementFor,canChop} from './rules.mjs';
-import {religionActions} from './religion.mjs';
+import {religionActions,religionTargets} from './religion.mjs';
 import {fieldActions} from './warfare.mjs';
 import {civilianMissionActions} from './civilian-missions.mjs';
 
 // Owner-scoped, derived UI work. There is no saved task queue and no foreign army scan.
 export function playerTasks(g,view){
+ return (E.evaluate||((_,fn)=>fn()))(g,()=>{
  const p=g.players[view],time=g.realtime?.time??g.turn*20;
  const active=!!p?.manual&&p.alive&&(!g.turnOrder||g.turnOrder.order[g.turnOrder.index]===view);
  const result={player:view,active,tasks:[],unitActions:{}};if(!active||g.winner)return result;
@@ -30,7 +31,7 @@ export function playerTasks(g,view){
    if(u.type==='builder'&&!unitTransport(u,t)&&t.owner===view&&!coastalWorkBlocked(g,t)){const item=improvementFor(p,t);if(item)actions.push({label:'修建改良',icon:'production',action:{type:'improve',unit:u.id,item}});if(canChop(p,t)&&own.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3))actions.push({label:'清理地貌',icon:'work',command:'chop'});}
    for(const a of fieldActions(g,p,u))if(a.type!=='repair'||!coastalWorkBlocked(g,t))actions.push({label:{buildFort:'建造堡垒',buildRoad:'铺设道路',repair:'修复设施',pillage:'掠夺',destroyRoad:'拆除道路',destroyFort:'拆除堡垒'}[a.type]||a.type,icon:'work',action:{type:a.type,unit:u.id}});
    for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{excavate:'发掘文物',establishPark:'建立国家公园',concert:'举办巡演',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
-   if(s.religious&&!s.religiousHealer&&E.religionTargets(g,p,u).length)actions.push({label:'传播信仰',icon:'pantheon',command:'spread'});
+   if(s.religious&&!s.religiousHealer&&religionTargets(g,p,u).length)actions.push({label:'传播信仰',icon:'pantheon',command:'spread'});
    if(s.medical&&E.healingTargets(g,p,u).length)actions.push({label:'治疗伤员',icon:'work',command:'heal'});
    if(s.jumpTech&&p.techs.includes(s.jumpTech)&&E.jumpTargets(g,p,u).length)actions.push({label:'动力跳跃',icon:'jump',command:'jump'});
    result.tasks.push({id:'unit:'+u.id,kind:'unit',unit:u.id,tile:u.tile,title:'单位需要命令',subtitle:s.name,moves:u.moves,actions});
@@ -41,4 +42,5 @@ export function playerTasks(g,view){
  if(!p.civic)result.tasks.push({id:'civic',kind:'civic',title:'选择市政',modal:'civic'});
  const congress=g.congress?.current;if(congress?.participants.includes(view)&&congress.agenda.some(a=>a.ballots[view]===undefined))result.tasks.push({id:'congress:'+congress.id,kind:'congress',title:'大会等待投票',subtitle:'第 '+congress.closesTurn+' 回合截止',modal:'congress'});
  return result;
+ });
 }

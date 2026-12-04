@@ -18,14 +18,48 @@ export function gameRandom(game) {
   game.rngState>>>=0;
   return ((t^t>>>14)>>>0)/4294967296;
 }
-export const neighbors = (map,t) => DIRECTIONS.map(([dq,dr])=>map.index[canonicalTileKey(t.q+dq,t.r+dr,map)]).filter(Boolean);
-export function indexMap(map) {map.index=Object.fromEntries(map.tiles.map(t=>[tileKey(t.q,t.r),t]));return map;}
-export function tilesInRange(map,center,radius) {
-  const result=[],seen=new Set();
-  for(let dq=-radius;dq<=radius;dq++)for(let dr=Math.max(-radius,-dq-radius);dr<=Math.min(radius,-dq+radius);dr++){
-    const tile=map.index[canonicalTileKey(center.q+dq,center.r+dr,map)];if(tile&&!seen.has(tile.id)){seen.add(tile.id);result.push(tile);}
+const mapGeoCache = new WeakMap();
+function geoFor(map) {
+  let geo = mapGeoCache.get(map);
+  if (!geo || geo.count !== map.tiles.length || geo.index !== map.index) {
+    geo = { count: map.tiles.length, index: map.index, neighbors: new Array(map.tiles.length), rings: [null, new Array(map.tiles.length), new Array(map.tiles.length), new Array(map.tiles.length)] };
+    mapGeoCache.set(map, geo);
   }
-  return result.sort((a,b)=>a.id-b.id);
+  return geo;
+}
+export function neighbors(map, t) {
+  if (t && Number.isInteger(t.id) && map.tiles[t.id] === t && map.index) {
+    const geo = geoFor(map);
+    let list = geo.neighbors[t.id];
+    if (!list) {
+      list = [];
+      for (const [dq, dr] of DIRECTIONS) { const n = map.index[canonicalTileKey(t.q + dq, t.r + dr, map)]; if (n) list.push(n); }
+      geo.neighbors[t.id] = list;
+    }
+    return list.slice();
+  }
+  return DIRECTIONS.map(([dq, dr]) => map.index[canonicalTileKey(t.q + dq, t.r + dr, map)]).filter(Boolean);
+}
+export function indexMap(map) { map.index = Object.fromEntries(map.tiles.map(t => [tileKey(t.q, t.r), t])); mapGeoCache.delete(map); return map; }
+export function tilesInRange(map, center, radius) {
+  if (radius >= 1 && radius <= 3 && center && Number.isInteger(center.id) && map.tiles[center.id] === center && map.index) {
+    const geo = geoFor(map);
+    let cached = geo.rings[radius][center.id];
+    if (!cached) {
+      const result = [], seen = new Set();
+      for (let dq = -radius; dq <= radius; dq++) for (let dr = Math.max(-radius, -dq - radius); dr <= Math.min(radius, -dq + radius); dr++) {
+        const tile = map.index[canonicalTileKey(center.q + dq, center.r + dr, map)]; if (tile && !seen.has(tile.id)) { seen.add(tile.id); result.push(tile); }
+      }
+      cached = result.sort((a, b) => a.id - b.id);
+      geo.rings[radius][center.id] = cached;
+    }
+    return cached.slice();
+  }
+  const result = [], seen = new Set();
+  for (let dq = -radius; dq <= radius; dq++) for (let dr = Math.max(-radius, -dq - radius); dr <= Math.min(radius, -dq + radius); dr++) {
+    const tile = map.index[canonicalTileKey(center.q + dq, center.r + dr, map)]; if (tile && !seen.has(tile.id)) { seen.add(tile.id); result.push(tile); }
+  }
+  return result.sort((a, b) => a.id - b.id);
 }
 
 // Smooth, periodic fields keep coastlines and biomes coherent across the cylinder seam.

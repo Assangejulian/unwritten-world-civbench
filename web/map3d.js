@@ -32,6 +32,7 @@ import {relitFrame,drawSunShadow,relightStats} from './sprite-relight.js';
 import {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting,smoothGroundNormals} from './world-lighting.js';
 // Idle poses retain their low cadence; active positions may refresh at the presentation ceiling.
 const IDLE_FPS=12,ROUTE_FPS=8,IDLE_MIN_ZOOM=.35;
+const HEX_SECTORS=Array.from({length:6},(_,i)=>{const a=(i*60-30)*Math.PI/180,b=(i*60+30)*Math.PI/180,ax=Math.cos(a)*R,az=Math.sin(a)*R,bx=Math.cos(b)*R,bz=Math.sin(b)*R;return [ax,az,bx,bz,ax*bz-bx*az];});
 export {UNIT_SYMBOLS,unitGlyph,drawUnitBadge};
 
 const palette={ocean:'#173e58',coast:'#459f9f',grass:'#8eaa56',plains:'#baa45d',desert:'#c8b077',tundra:'#839577',snow:'#dedfd3',mountain:'#8b9271'};
@@ -42,6 +43,11 @@ const shade=new THREE.Color();
 const key=(x,z)=>`${Math.round(x*100)},${Math.round(z*100)}`;
 const elevation=t=>t.hidden?0:isWater(t)?0:3+(t.hill?9:0)+(t.terrain==='mountain'?10:0);
 const LAND_SUBDIVISIONS=4;
+// Units shrink more slowly than the terrain when zooming out (Civ-style readability); unchanged at the default zoom.
+const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
+// Map visual effects, each 0 (off: previous look) / 1 (medium) / 2 (high). Purely presentational; stored per browser.
+export const MAP_FX_KEYS=['water','blend','contact'],MAP_FX_STORAGE='hex-civilizations-map-fx';
+function loadMapFx(){const fx={water:2,blend:2,contact:2};try{const saved=JSON.parse(localStorage.getItem(MAP_FX_STORAGE)||'null');for(const k of MAP_FX_KEYS)if([0,1,2].includes(saved?.[k]))fx[k]=saved[k];}catch{}return fx;}
 const SHORE_WATER_SUBDIVISIONS=2;
 
 function release(group){
@@ -63,7 +69,7 @@ export class MapRenderer extends BaseRenderer{
     super(canvas,minimap,onSelect,onHover);
     this.cityTerritory=new Map();this.cityEdges=[];this.unitsById=new Map();this.movingUnits=[];
     this.groundCanvas=document.createElement('canvas');this.groundCanvas.id='terrain-3d';this.groundCanvas.setAttribute('aria-hidden','true');canvas.before(this.groundCanvas);
-    this.gpu=new THREE.WebGLRenderer({canvas:this.groundCanvas,antialias:true,powerPreference:'high-performance'});
+    this.gpu=new THREE.WebGLRenderer({canvas:this.groundCanvas,antialias:false,powerPreference:'high-performance'});
     this.groundCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.contextLost=true;});
     this.groundCanvas.addEventListener('webglcontextrestored',()=>{this.contextLost=false;this.groundFrameKey=null;this.copyRevision=null;this.lightingBakeKey=null;this.dirty=true;if(this.game){this.buildTerrain();this.buildStructures();this.buildBorders();}});
     this.gpu.setPixelRatio(Math.min(devicePixelRatio,1.75));this.gpu.outputColorSpace=THREE.SRGBColorSpace;this.gpu.shadowMap.enabled=true;this.gpu.shadowMap.type=THREE.PCFSoftShadowMap;this.gpu.shadowMap.autoUpdate=false;
@@ -85,15 +91,26 @@ export class MapRenderer extends BaseRenderer{
     this.unitSprites.painted.load(type=>{for(const [key,frame]of this.unitSprites.frames)if(key.startsWith(type+':')&&!frame.transport)this.unitSprites.frames.delete(key);this.dirty=true;});this.unitSprites.transports.load(()=>{this.dirty=true;});this.combatSprites=new PaintedCombatAtlas();this.combatSprites.load(()=>{this.dirty=true;});
     this.atlas=new Image();this.atlas.onload=()=>{this.unitSprites.register(this.atlas,UNIT_ATLAS_TYPES,5,4);this.artReady=true;this.dirty=true;};this.atlas.onerror=()=>{this.artError=true;console.error('The generated unit atlas could not be loaded.');};this.atlas.src='/assets/unit-atlas.png';
     this.extraAtlas=new Image();this.extraAtlas.onload=()=>{this.unitSprites.register(this.extraAtlas,EXTRA_UNIT_TYPES,4,2);this.extraArtReady=true;this.dirty=true;};this.extraAtlas.src='/assets/unit-extra-atlas.png';
-    this.showGrid=false;this.showResources=true;this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');this.effects=[];this.renderedFrames=0;this.resize();
+    this.mapFx=loadMapFx();this.showGrid=false;this.showResources=true;this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');this.effects=[];this.renderedFrames=0;this.resize();
   }
   resize(){super.resize();if(this.gpu){const ratio=Math.min(devicePixelRatio||1,1.75,Math.sqrt(2400000/Math.max(1,this.width*this.height)));this.gpu.setPixelRatio(ratio);this.gpu.setSize(this.width,this.height,false);const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());this.contactPass?.resize(size.x,size.y);if(this.chartCanvas){this.chartCanvas.width=Math.min(1400,Math.max(1,this.width));this.chartCanvas.height=Math.max(1,Math.round(this.height*this.chartCanvas.width/Math.max(1,this.width)));this.drawChartBackdrop(this.chartCanvas.getContext('2d'),this.chartCanvas.width,this.chartCanvas.height);this.chartTexture.needsUpdate=true;}this.groundFrameKey=null;this.dirty=true;}}
+  applyMapFx(){const fx=this.mapFx;const set=m=>{if(!m?.userData)return;m.userData.fxWater=fx.water;m.userData.fxBlend=fx.blend;if(m.userData.waterFx)m.userData.waterFx.value=fx.water;if(m.userData.blendFx)m.userData.blendFx.value=fx.blend;};set(this.groundMaterial);this.terrainGroup.traverse(o=>{if(o.isMesh)set(o.material);});if(this.riverMesh?.material.uniforms.waterFx)this.riverMesh.material.uniforms.waterFx.value=fx.water;if(this._fxContact!==fx.contact){const replant=this._fxContact!==undefined&&this.game;this._fxContact=fx.contact;this.lightingBakeKey=null;if(replant){this.buildTerrain();return;}}this.dirty=true;}
+  waterRate(){return (this.mapFx?.water||0)>1&&this.zoom>=.9?24:12;}
+  setMapFx(key,level){if(!MAP_FX_KEYS.includes(key)||![0,1,2].includes(level))return;const reshape=key==='water'&&(this.mapFx.water>0)!==(level>0);this.mapFx={...this.mapFx,[key]:level};try{localStorage.setItem(MAP_FX_STORAGE,JSON.stringify(this.mapFx));}catch{}if(reshape&&this.game){this.buildTerrain();return;}this.applyMapFx();}
   heightAt(t){return this.heights?.get(t.id)??elevation(t);}
   surfaceHeight(x,z){
+    const ck=(Math.round(x*2)|0)+':'+(Math.round(z*2)|0),hit=this._surfaceCache?.get(ck);
+    if(hit!==undefined)return hit;
     const r=(z-90)/(R*1.5),q=(x-75)/(R*SQ)-r/2;let rx=Math.round(q),rz=Math.round(r),ry=Math.round(-q-r);const dx=Math.abs(rx-q),dy=Math.abs(ry+q+r),dz=Math.abs(rz-r);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dz>dy)rz=-rx-ry;
     const tile=this.index.get(`${rx},${rz}`);if(!tile)return 0;const p=this.position(tile);if(this.game.map.wrapX){const period=R*SQ*this.game.map.width;x-=Math.round((x-p.x)/period)*period;}const px=x-p.x,pz=z-p.y;
-    for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180,b=(i*60+30)*Math.PI/180,ax=Math.cos(a)*R,az=Math.sin(a)*R,bx=Math.cos(b)*R,bz=Math.sin(b)*R,det=ax*bz-bx*az,u=(px*bz-bx*pz)/det,v=(ax*pz-px*az)/det;if(u>=-.0001&&v>=-.0001&&u+v<=1.0001){const va=this.cornerVertices.get(key(p.x+ax,p.y+az)),vb=this.cornerVertices.get(key(p.x+bx,p.y+bz));return this.triangleHeight(tile,p,va,vb,Math.max(0,u),Math.max(0,v));}}
-    return this.heightAt(tile);
+    let res;
+    if(px===0&&pz===0)res=this.heightAt(tile)+hillRelief(tile,0,0,0,0);
+    else{
+      for(let i=0;i<6;i++){const [ax,az,bx,bz,det]=HEX_SECTORS[i],u=(px*bz-bx*pz)/det,v=(ax*pz-px*az)/det;if(u>=-.0001&&v>=-.0001&&u+v<=1.0001){const va=this.cornerVertices.get(key(p.x+ax,p.y+az)),vb=this.cornerVertices.get(key(p.x+bx,p.y+bz));res=this.triangleHeight(tile,p,va,vb,Math.max(0,u),Math.max(0,v));break;}}
+      if(res===undefined)res=this.heightAt(tile);
+    }
+    this._surfaceCache??=new Map();this._surfaceCache.set(ck,res);if(this._surfaceCache.size>8192)this._surfaceCache.delete(this._surfaceCache.keys().next().value);
+    return res;
   }
   triangleHeight(tile,p,a,b,u,v){
     const n=!tile.hidden&&!isWater(tile)&&tile.hill?LAND_SUBDIVISIONS:1;
@@ -153,29 +170,41 @@ export class MapRenderer extends BaseRenderer{
       for(let i=0;i<6;i++){const a=center,b=points[i],d=points[(i+1)%6],cross=(u,v)=>(v.x-u.x)*(y-u.y)-(v.y-u.y)*(x-u.x),v=[cross(a,b),cross(b,d),cross(d,a)];if(v.every(n=>n>=-.001)||v.every(n=>n<=.001)){this.renderOffset=oldOffset;return tile;}}
     }this.renderOffset=oldOffset;return guess;
   }
-  hitUnit(x,y,duringOrders=false){
+  hitUnit(x,y,duringOrders=false,options=null){
     if(this.orders.length&&!duringOrders)return null;
     let depth;
+    const checkDepth=hit=>{
+      if(!Number.isFinite(hit.worldDepth))return true;
+      if(options?.asyncDepth){
+        depth=depth===undefined?this.contactPass.requestDepthAt(x/this.width,1-y/this.height,this.gpuFrames||0,options.onDepthReady):depth;
+        return depth===undefined||depth+0.000002>=hit.worldDepth;
+      }
+      depth??=this.contactPass.depthAt(x/this.width,1-y/this.height);
+      return depth+0.000002>=hit.worldDepth;
+    };
     for(const hit of [...this.unitHits].reverse()){
       if(x<hit.x||x>hit.x+hit.width||y<hit.y||y>hit.y+hit.height)continue;
       if(hit.kind==='label')return hit.unit;
-      if(Number.isFinite(hit.worldDepth)){depth??=this.contactPass.depthAt(x/this.width,1-y/this.height);if(depth+0.000002<hit.worldDepth)continue;}
-      if(hit.kind==='badge'||hit.kind==='promotion'){const dx=(x-hit.x-hit.width/2)/(hit.width/2),dy=(y-hit.y-hit.height/2)/(hit.height/2);if(dx*dx+dy*dy<=1)return hit.unit;continue;}
-      if(hit.kind==='shadow'){const dx=(x-hit.x-hit.width/2)/(hit.width/2),dy=(y-hit.y-hit.height/2)/(hit.height/2);if(dx*dx+dy*dy<=1)return hit.unit;continue;}
+      if(hit.kind==='badge'||hit.kind==='promotion'||hit.kind==='shadow'){
+        const dx=(x-hit.x-hit.width/2)/(hit.width/2),dy=(y-hit.y-hit.height/2)/(hit.height/2);
+        if(dx*dx+dy*dy<=1&&checkDepth(hit))return hit.unit;
+        continue;
+      }
       if(!hit.art)continue;
       const art=hit.art,angle=-art.rotation,dx=x-art.anchor.x,dy=y-art.anchor.y,ry=dx*Math.sin(angle)+dy*Math.cos(angle),rx=(dx*Math.cos(angle)-dy*Math.sin(angle)-art.shear*ry)/art.scaleX;
       const fx=(rx-art.left)/art.size,fy=(ry-art.top)/art.size;if(fx<0||fx>=1||fy<0||fy>=1)continue;
-      const n=art.frame.resolution;if(art.frame.alpha[Math.floor(fy*n)*n+Math.floor(fx*n)]>35)return hit.unit;
+      const n=art.frame.resolution;if(art.frame.alpha[Math.floor(fy*n)*n+Math.floor(fx*n)]>35&&checkDepth(hit))return hit.unit;
     }
     return null;
   }
   buildTerrain(changedTiles=null){
+    this._surfaceCache?.clear();
     this.base={width:R*SQ*(this.game.map.width+.8)+150,height:R*1.5*(this.game.map.height+1)+160};
     if(!this.gpu)return;
     const network=visibleRiverEdges(this.game.map),riverKey=network.edges.map(e=>`${e.a}/${e.b}`).join('|'),riversChanged=riverKey!==this.riverNetworkKey;
     this.riverNetworkKey=riverKey;
     let chunks=null;
-    const tileChunks=t=>{const p=this.position(t),keys=[];for(let x=Math.floor((p.x-R)/480);x<=Math.floor((p.x+R)/480);x++)for(let z=Math.floor((p.y-R)/360);z<=Math.floor((p.y+R)/360);z++)keys.push(x+':'+z);return keys;};
+    const tileChunks=t=>{const p=this.position(t),keys=[];for(let x=Math.floor((p.x-R)/960);x<=Math.floor((p.x+R)/960);x++)for(let z=Math.floor((p.y-R)/720);z<=Math.floor((p.y+R)/720);z++)keys.push(x+':'+z);return keys;};
     if(changedTiles?.length&&this.cornerVertices){
       chunks=new Set();
       for(const id of changedTiles){const t=this.game.map.tiles[id];for(let dq=-3;dq<=3;dq++)for(let dr=-3;dr<=3;dr++){const near=this.index.get(`${t.q+dq},${t.r+dr}`);if(near)for(const key of tileChunks(near))chunks.add(key);}}
@@ -216,7 +245,7 @@ export class MapRenderer extends BaseRenderer{
       const weights=surfaceWeights(t),masked=t.hidden||isWater(t),light=t.visible===false?.62:1,water=[!t.hidden&&isWater(t)?1:0,this.waterDepths.get(t.id)??1],fish=[p.x,p.y,t.resource==='fish'&&resourceSceneryVisible(t)?1:0];
       // Corner-only shoreline interpolation paints sand across narrow water bridges.
       // Sample shared edge midpoints near known shores; keep distant water inexpensive.
-      const subdivisions=water[0]&&shore.distanceAt(p.x,p.y,true)<R*2?SHORE_WATER_SUBDIVISIONS:!masked&&t.hill?LAND_SUBDIVISIONS:1;
+      const fine=(this.mapFx?.water||0)>0,subdivisions=water[0]&&shore.distanceAt(p.x,p.y,true)<R*2?(fine?4:SHORE_WATER_SUBDIVISIONS):!masked&&t.hill?LAND_SUBDIVISIONS:fine&&!masked&&shore.distanceAt(p.x,p.y,false)>-R*1.15?3:1;
       for(let i=0;i<6;i++){
         const angle=(i*60-30)*Math.PI/180,next=(i*60+30)*Math.PI/180,a=vertices.get(key(p.x+Math.cos(angle)*R,p.y+Math.sin(angle)*R)),b=vertices.get(key(p.x+Math.cos(next)*R,p.y+Math.sin(next)*R)),n=subdivisions,centerDetail=surfaceDetail(t);
         const point=(iu,iv)=>{const u=iu/n,v=iv/n,w=1-u-v,x=p.x*w+a.x*u+b.x*v,z=p.y*w+a.z*u+b.z*v,c=color.clone().multiplyScalar(w).add(a.color.clone().multiplyScalar(u*light)).add(b.color.clone().multiplyScalar(v*light)),ww=weights.map((value,j)=>masked?value:value*w+a.weights[j]*u+b.weights[j]*v),dd=centerDetail.map((value,j)=>masked?value:value*w+a.detail[j]*u+b.detail[j]*v);return [x,this.triangleHeight(t,p,a,b,u,v),z,c,ww,light,[water[0],water[1]*w+(a.waterCount?a.waterDepth/a.waterCount:water[1])*u+(b.waterCount?b.waterDepth/b.waterCount:water[1])*v],fish,t.hidden,dd];};
@@ -225,7 +254,7 @@ export class MapRenderer extends BaseRenderer{
       if(t.hidden)continue;
       if(t.terrain==='coast')for(let i=0;i<6;i++){const n=this.index.get(`${t.q+DIRECTIONS[i][0]},${t.r+DIRECTIONS[i][1]}`);if(n&&!n.hidden&&!isWater(n)){const a=(-30-i*60)*Math.PI/180,b=(30-i*60)*Math.PI/180;coasts.push(p.x+Math.cos(a)*R,.6,p.y+Math.sin(a)*R,p.x+Math.cos(b)*R,.6,p.y+Math.sin(b)*R);}}
       if(t.terrain==='mountain'&&!t.naturalWonder)for(let j=0;j<2;j++){const n=t.id*13+j,h=37+random(n)*30,x=p.x+(random(n+2)-.5)*20,z=p.y+(random(n+4)-.5)*18;this.lightingCasters.mountains.get(t.id).push({x,z,height:h,radius:28});peaks.push({position:[x,height-10,z],scale:[27+random(n+3)*7,h,25+random(n+5)*8],rotation:[0,random(n+5)*6.28,0],color:'#ffffff'});}
-      if(t.feature&&!t.cityId&&!t.naturalWonder&&!isWater(t))for(let j=0;j<15;j++){const n=t.id*19+j,angle=j*2.399+(random(n+6)-.5)*.6,radius=['lumbermill','camp'].includes(t.improvement)?24+random(n)*8:Math.sqrt(random(n))*35,x=p.x+Math.cos(angle)*radius,z=p.y+Math.sin(angle)*radius,h=9+random(n+5)*10;const base=this.surfaceHeight(x,z);if(!clearance.treeAllowed(x,z,base,h)){this.sceneryStats.treesCleared++;continue;}this.sceneryStats.treesPlaced++;this.lightingCasters.trees.get(t.id).push({x,z,height:h,radius:h*.52});trunks.push({position:[x,base+h*.2,z],scale:[.55,h*.4,.55],color:'#655132',distant:j%4===0});const entry={distant:j%4===0,position:[x,base+(t.feature==='jungle'?h*.62:h*.07),z],scale:t.feature==='jungle'?[h*.35,h*.4,h*.35]:[h*.62,h*.92,h*.62],rotation:[0,random(n+2)*6.28,0],color:random(n+8)>.5?'#8aab66':'#b0bb73'};(t.feature==='jungle'?jungle:leaves).push(entry);}
+      if(t.feature&&!t.cityId&&!t.naturalWonder&&!isWater(t))for(let j=0;j<15;j++){let n=t.id*19+j,angle=j*2.399+(random(n+6)-.5)*.6,radius=['lumbermill','camp'].includes(t.improvement)?24+random(n)*8:Math.sqrt(random(n))*35,jit=(this.mapFx?.contact||0)>0&&!['lumbermill','camp'].includes(t.improvement),x=p.x+Math.cos(angle)*radius+(jit?(random(n+11)-.5)*13:0),z=p.y+Math.sin(angle)*radius+(jit?(random(n+12)-.5)*11:0),grove=jit?.84+.32*random(Math.floor(x/90)*7.13+Math.floor(z/90)*3.71):1,h=(9+random(n+5)*10)*grove;if(jit){const tw=this.tileAtWorld(x,z);if(!tw||tw.hidden||isWater(tw)){x=p.x+Math.cos(angle)*radius;z=p.y+Math.sin(angle)*radius;}}const base=this.surfaceHeight(x,z);if(!clearance.treeAllowed(x,z,base,h)){this.sceneryStats.treesCleared++;continue;}this.sceneryStats.treesPlaced++;this.lightingCasters.trees.get(t.id).push({x,z,height:h,radius:h*.52});trunks.push({position:[x,base+h*.2,z],scale:[.55,h*.4,.55],color:'#655132',distant:j%4===0});const entry={distant:j%4===0,position:[x,base+(t.feature==='jungle'?h*.62:h*.07),z],scale:t.feature==='jungle'?[h*.35,h*.4,h*.35]:[h*.62,h*.92,h*.62],rotation:[0,random(n+2)*6.28,0],color:jit?['#7f9e5c','#8aab66','#9db26b','#b0bb73'][Math.floor(random(n+8)*4)]:random(n+8)>.5?'#8aab66':'#b0bb73'};(t.feature==='jungle'?jungle:leaves).push(entry);}
 
     }
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('surfaceA',new THREE.Float32BufferAttribute(surfaceA,3));geometry.setAttribute('surfaceB',new THREE.Float32BufferAttribute(surfaceB,3));geometry.setAttribute('shoreDistance',new THREE.Float32BufferAttribute(shoreDistance,1));geometry.setAttribute('fishData',new THREE.Float32BufferAttribute(fishData,3));geometry.setAttribute('waterData',new THREE.Float32BufferAttribute(waterData,2));geometry.setAttribute('surfaceLight',new THREE.Float32BufferAttribute(surfaceLight,1));geometry.computeVertexNormals();smoothGroundNormals(geometry);
@@ -234,8 +263,8 @@ export class MapRenderer extends BaseRenderer{
     const ground=new THREE.Mesh(geometry,material);ground.receiveShadow=true;ground.name='terrain-ground';
     for(const mesh of spatialMeshes(ground)){if(!chunks||chunks.has(mesh.userData.spatialChunk))this.terrainGroup.add(mesh);else mesh.geometry.dispose();}
     this.groundMaterial=material;this.indexFogRanges();
-    const add=(shape,entries,rockDetail=false)=>{if(!entries.length){shape.dispose();return;}const buckets=new Map(),material=rockDetail?mountainMaterial(this.terrainTexture):new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,vertexColors:!!shape.attributes.color,flatShading:false});for(const e of entries){const k=Math.floor(e.position[0]/480)+':'+Math.floor(e.position[2]/360);if(chunks&&!chunks.has(k))continue;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(e);}if(!buckets.size){shape.dispose();material.dispose();return;}for(const [key,chunk]of buckets){const mesh=instances(shape,chunk,material);if(mesh){mesh.userData.spatialChunk=key;mesh.userData.minZoom=rockDetail?0:.65;this.terrainGroup.add(mesh);if(!rockDetail){const entries=chunk.filter((e,i)=>e.distant??i%4===0);if(entries.length){const distant=instances(shape,entries,material);distant.castShadow=false;distant.userData.spatialChunk=key;distant.userData.maxZoom=.65;this.terrainGroup.add(distant);}}}}};
-    add(new THREE.CylinderGeometry(1,1,1,5),trunks);add(pineGeometry(),leaves);add(leafGeometry(),jungle);add(mountainGeometry(),peaks,true);
+    const add=(shape,entries,rockDetail=false,lod=null)=>{if(!entries.length){shape.dispose();lod?.mid?.dispose();return;}const buckets=new Map(),material=rockDetail?mountainMaterial(this.terrainTexture):new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,vertexColors:!!shape.attributes.color,flatShading:false});for(const e of entries){const k=Math.floor(e.position[0]/960)+':'+Math.floor(e.position[2]/720);if(chunks&&!chunks.has(k))continue;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(e);}if(!buckets.size){shape.dispose();material.dispose();return;}for(const [key,chunk]of buckets){const mesh=instances(shape,chunk,material);if(mesh){mesh.userData.spatialChunk=key;mesh.userData.minZoom=rockDetail?0:lod?.near??.65;this.terrainGroup.add(mesh);if(lod?.mid){const mid=instances(lod.mid,chunk,material);if(mid){mid.userData.spatialChunk=key;mid.userData.minZoom=.65;mid.userData.maxZoom=lod.near;this.terrainGroup.add(mid);}}if(!rockDetail&&lod?.distant!==false){const entries=chunk.filter((e,i)=>e.distant??i%4===0);if(entries.length){const distant=instances(shape,entries,material);distant.castShadow=false;distant.userData.spatialChunk=key;distant.userData.maxZoom=.65;this.terrainGroup.add(distant);}}}}};
+    add(new THREE.CylinderGeometry(1,1,1,5),trunks,false,{near:1.25,distant:false});add(pineGeometry(),leaves,false,{near:1.25,mid:pineGeometry(6)});add(leafGeometry(),jungle);add(mountainGeometry(),peaks,true);
     if(!chunks||riversChanged){
       for(const edge of network.edges){const a=network.vertices.get(edge.a),b=network.vertices.get(edge.b),va=vertices.get(key(a.x*R+75,a.z*R+90)),vb=vertices.get(key(b.x*R+75,b.z*R+90));if(va&&vb)rivers.push(va.x,va.height,va.z,vb.x,vb.height,vb.z);}
       this.riverMesh=waterways(rivers,(x,z)=>this.surfaceHeight(x,z),this.waterTexture);addSpatialMeshes(this.terrainGroup,this.riverMesh);this.riverStats=this.riverMesh.userData;
@@ -246,10 +275,15 @@ export class MapRenderer extends BaseRenderer{
     }
 
     this.terrainBuildStats={partial:!!chunks,replacedChunks:chunks?.size??null};
-    this.gpu.shadowMap.needsUpdate=true;this.terrainRevision=(this.terrainRevision||0)+1;this.buildResources();
+    this.gpu.shadowMap.needsUpdate=true;this.terrainRevision=(this.terrainRevision||0)+1;this.applyMapFx();this.buildResources();
   }
   // Clock and transient animation updates repaint units; authoritative state still invalidates static layers.
-  setSimulationState(session){this.turnPresentation=session.mode==='turns';this.simulationClock={time:session.time??this.game?.realtime?.time??0,rate:session.rate||1,running:!!session.running,received:performance.now()/1000};this.unitFrame=true;}
+  setSimulationState(session){
+    const mode=session.mode==='turns',time=session.time??this.game?.realtime?.time??0,rate=session.rate||1,running=!!session.running,prev=this.simulationClock;
+    const changed=this.turnPresentation!==mode||!prev||prev.time!==time||prev.rate!==rate||prev.running!==running;
+    this.turnPresentation=mode;this.simulationClock={time,rate,running,received:performance.now()/1000};
+    if(changed||running)this.unitFrame=true;
+  }
   indexFogRanges(){
     this.fogRanges=new Map();
     for(const mesh of this.terrainGroup.children){
@@ -277,6 +311,7 @@ export class MapRenderer extends BaseRenderer{
   setState(game){
     for(const u of [...game.units,...(game.visuals?.events||[]).map(e=>e.actor)])if(UNITS[u.type]?.medical)this.unitSprites.painted.ensure(u.type,()=>{this.dirty=true;});
     const oldTiles=this.game?.map.tiles;
+    const isNew=this.game?.id!==game.id||this.game?.map.wrapX!==game.map.wrapX;
     const tilesChanged=this.game?.id!==game.id||oldTiles!==game.map.tiles;
     const journal=game.visuals,journalKey=game.id+'|'+journal?.epoch+'|'+journal?.view;
     const pending=this.visualKey===journalKey?(journal?.events||[]).filter(e=>e.id>this.visualSequence):[];
@@ -301,8 +336,10 @@ export class MapRenderer extends BaseRenderer{
     const inferred=reset?[]:game.units.filter(u=>!returned.has(u.id)&&UNITS[u.type].domain!=='air'&&previous.has(u.id)&&previous.get(u.id).tile!==u.tile&&!pending.some(e=>['move','attack'].includes(e.kind)&&e.actor.id===u.id)&&(journal?.view<0||journal?.view===undefined||u.owner===journal.view)).map(u=>({id:-u.id,kind:'move',actor:u}));
     const starts=game.realtime&&game.settings?.playMode!=='turns'?new Map(pending.map(e=>[e.id,e.time??now])):this.reduced?new Map():scheduleActions([...pending,...inferred],now,occupied);
     this.visualKey=journalKey;this.visualSequence=journal?.sequence||0;
+    if(isNew)this.worldSprites.clear?.('dynamic');
     super.setState(game);
-    this.unitsById=new Map(game.units.map(u=>[u.id,u]));this.movingUnits=game.units.filter(u=>['move','rebase'].includes(u.activity?.action.type));this.airUnits=game.units.filter(u=>UNITS[u.type].domain==='air');
+    this.unitsById=new Map(game.units.map(u=>[u.id,u]));this.citiesById=new Map(game.cities.map(c=>[c.id,c]));this.groundMarksKey=null;this.groundMarksOrigin=null;
+    this.movingUnits=game.units.filter(u=>['move','rebase'].includes(u.activity?.action.type));this.airUnits=game.units.filter(u=>UNITS[u.type].domain==='air');
     if(tilesChanged)this.updateFog(oldTiles);
     this.animations.clear();
     const alive=new Set(game.units.map(u=>u.id));for(const map of [this.unitJourneys,this.unitFacings,this.unitTurns])for(const id of map.keys())if(!alive.has(id))map.delete(id);
@@ -328,15 +365,43 @@ export class MapRenderer extends BaseRenderer{
       }
       if((!this.reduced||event.kind==='launch'||event.kind==='nuke')&&event.kind!=='move'){const duration=event.kind==='nuke'?NUKE_SECONDS:event.duration??(event.kind==='death'?PAINTED_UNITS[event.actor.type]?.deathDuration??(event.actor.type==='envoy'||UNITS[event.actor.type]?.medical?2.4:1.15):event.kind==='work'?1:event.kind==='attack'?1.1:.7),hit=lastAttack.get(event.actor.id),impact=hit?attackTiming(hit.actor.type,UNIT_MOTIONS[hit.actor.type]?.family).impact*1.1:.78,delay=game.realtime&&game.settings?.playMode!=='turns'?0:event.kind==='death'?impact+.12:event.kind==='hurt'?impact:0;this.effects.push({...event,started:((!game.realtime||game.settings?.playMode==='turns')&&hit&&['hurt','death'].includes(event.kind)?starts.get(hit.id)??now:start)+delay,duration});}
     }
-    if(tilesChanged)this.structureTilesKey=game.map.tiles.filter(t=>!t.hidden&&(t.district||t.construction||t.improvement||t.camp||t.road||t.fort)).map(t=>`${t.id}:${t.district?.item}:${t.district?.stage}:${t.construction?.item}:${t.construction?.stage}:${t.improvement}:${t.camp}:${t.terrain}:${t.hill}:${t.road}:${t.roadPillaged}:${t.pillaged}:${t.fort?.hp}`).join('|');
-    if(tilesChanged)this.lightingTileKey=game.map.tiles.filter(t=>!t.hidden&&(t.district||t.fort||t.improvement||t.resource||t.cityId!=null)).map(t=>[t.id,t.district?.item,!!t.fort,t.improvement,t.resource,t.cityId]).join('|');
-    const structureKey=game.id+'|'+this.structureCities.map(c=>`${c.id}:${c.owner}:${c.tile}:${c.population}:${c.visualEra??civilizationEra(game.players[c.owner])}:${game.map.tiles[c.tile]?.hidden}:${game.map.tiles[c.tile]?.terrain}:${game.map.tiles[c.tile]?.hill}:${c.buildings.join(',')}`).join('|')+'|'+game.players.map(p=>`${p.id}:${p.color}:${civilizationEra(p)}`).join('|')+'|'+this.structureTilesKey+'|'+JSON.stringify(game.routes);
-    if(this.structureKey!==structureKey){this.structureKey=structureKey;this.buildStructures();}
+    if(tilesChanged){
+      const tiles=game.map.tiles,fresh=reset||!oldTiles||oldTiles.length!==tiles.length;
+      if(fresh||!this._structTileKeys||this._structTileKeys.length!==tiles.length){
+        this._structTileKeys=new Array(tiles.length);this._lightTileKeys=new Array(tiles.length);this._borderTileKeys=new Array(tiles.length);
+      }
+      let sd=fresh,ld=fresh,bd=fresh;
+      for(let i=0;i<tiles.length;i++){
+        const t=tiles[i];
+        if(!fresh&&t===oldTiles[i])continue;
+        const sk=!t.hidden&&(t.district||t.construction||t.improvement||t.camp||t.road||t.fort)?`${t.district?.item}:${t.district?.stage}:${t.construction?.item}:${t.construction?.stage}:${t.improvement}:${t.camp}:${t.terrain}:${t.hill}:${t.road}:${t.roadPillaged}:${t.pillaged}:${t.fort?.hp}`:'';
+        if(sk!==this._structTileKeys[i]){this._structTileKeys[i]=sk;sd=true;}
+        const lk=!t.hidden&&(t.district||t.fort||t.improvement||t.resource||t.cityId!=null)?`${t.district?.item}:${t.fort?1:0}:${t.improvement}:${t.resource}:${t.cityId}`:'';
+        if(lk!==this._lightTileKeys[i]){this._lightTileKeys[i]=lk;ld=true;}
+        const bk=t.hidden?'h':(t.owner??'');
+        if(bk!==this._borderTileKeys[i]){this._borderTileKeys[i]=bk;bd=true;}
+      }
+      if(sd||!this._structTilesRev)this._structTilesRev=(this._structTilesRev||0)+1;
+      if(ld||!this._lightTilesRev)this._lightTilesRev=(this._lightTilesRev||0)+1;
+      if(bd||!this._borderTilesRev)this._borderTilesRev=(this._borderTilesRev||0)+1;
+    }
+    const routesSig=game.routes.length?game.routes.map(r=>`${r.from}>${r.to}`).join(','):'';
+    const routesChanged=this._routesSig!==routesSig;this._routesSig=routesSig;
+    const structureKey=game.id+'|'+this.structureCities.map(c=>`${c.id}:${c.owner}:${c.tile}:${c.population}:${c.visualEra??civilizationEra(game.players[c.owner])}:${game.map.tiles[c.tile]?.hidden}:${game.map.tiles[c.tile]?.terrain}:${game.map.tiles[c.tile]?.hill}:${c.buildings.join(',')}`).join('|')+'|'+game.players.map(p=>`${p.id}:${p.color}:${civilizationEra(p)}`).join('|')+'|'+this._structTilesRev+'|'+(game.map.roadRules?'':routesSig);
+    const structRebuilt=this.structureKey!==structureKey;
+    if(structRebuilt){this.structureKey=structureKey;this.buildStructures();}
     updateWallRearHealth(this);
-    if(tilesChanged)this.borderTilesKey=JSON.stringify(game.map.tiles.map(t=>[t.hidden,t.owner]));
-    const borderKey=this.terrainRevision+'|'+game.id+'|'+this.borderTilesKey+'|'+JSON.stringify([game.cities.map(c=>[c.id,c.owner,c.tile]),game.players.map(p=>p.color)]);
-    if(this.borderKey!==borderKey){this.borderKey=borderKey;this.buildBorders();}
-    this.lightingStateKey=[game.id,this.terrainRevision,this.lightingTileKey,JSON.stringify(this.structureCities.map(c=>[c.tile,game.map.tiles[c.tile]?.hidden]))].join(':');this.dirty=true;
+    const borderKey=this.terrainRevision+'|'+game.id+'|'+this._borderTilesRev+'|'+JSON.stringify([game.cities.map(c=>[c.id,c.owner,c.tile]),game.players.map(p=>p.color)]);
+    const borderRebuilt=this.borderKey!==borderKey;
+    if(borderRebuilt){this.borderKey=borderKey;this.buildBorders();}
+    const nextLightState=[game.id,this.terrainRevision,this._lightTilesRev,JSON.stringify(this.structureCities.map(c=>[c.tile,game.map.tiles[c.tile]?.hidden]))].join(':');
+    const lightChanged=this.lightingStateKey!==nextLightState;
+    this.lightingStateKey=nextLightState;
+    const cityStaticKey=game.cities.map(c=>`${c.id}:${c.owner}:${c.tile}:${c.population}:${c.hp}:${c.walls}:${c.wallLevel}:${c.wallMax}:${c.food}:${c.production}:${c.buildings.join(',')}`).join('|');
+    const cityStaticChanged=this._cityStaticKey!==cityStaticKey;this._cityStaticKey=cityStaticKey;
+    if(isNew||structRebuilt||borderRebuilt||lightChanged||cityStaticChanged)this.dirty=true;
+    else if(routesChanged)this.markCameraDirty();
+    else this.unitFrame=true;
   }
   buildStructures(){
     release(this.structureGroup);populateStructures(this);this.structureRevision=(this.structureRevision||0)+1;this.gpu.shadowMap.needsUpdate=true;
@@ -388,7 +453,7 @@ export class MapRenderer extends BaseRenderer{
       if(mesh.isInstancedMesh){if(!mesh.boundingSphere)mesh.computeBoundingSphere();sphere.copy(mesh.boundingSphere);}else{if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();sphere.copy(mesh.geometry.boundingSphere);}
       sphere.applyMatrix4(mesh.matrixWorld);
       const next=lod&&frustum.intersectsSphere(sphere);
-      if(mesh.visible!==next&&mesh.castShadow)this.gpu.shadowMap.needsUpdate=true;
+      if(mesh.visible!==next&&mesh.castShadow&&Math.abs(sphere.center.x-this.sun.target.position.x)<=480+sphere.radius&&Math.abs(sphere.center.z-this.sun.target.position.z)<=480+sphere.radius)this.gpu.shadowMap.needsUpdate=true;
       mesh.visible=next;if(next)visible++;
     });
     for(const group of [this.terrainGroup,this.structureGroup,this.resourceGroup,...this.worldCopies.values()])visit(group);
@@ -399,7 +464,7 @@ export class MapRenderer extends BaseRenderer{
   }
   render(){
     if(!this.game||!this.gpu||this.contextLost)return;
-    if(this.menuOpen)return;
+    if(this.menuOpen||document.documentElement.classList.contains('b4-codex-open'))return;
     const delta=cameraElapsed(this.renderTime,this.time);this.renderTime=this.time;
 
     if(this.keys.size&&!document.querySelector('dialog[open]')){const step=16*delta*30/this.zoom;this.cam.x+=((this.keys.has('ArrowRight')||this.keys.has('KeyD')?1:0)-(this.keys.has('ArrowLeft')||this.keys.has('KeyA')?1:0))*step;this.cam.y+=((this.keys.has('ArrowDown')||this.keys.has('KeyS')?1:0)-(this.keys.has('ArrowUp')||this.keys.has('KeyW')?1:0))*step/SY;this.markCameraDirty();}
@@ -411,35 +476,51 @@ export class MapRenderer extends BaseRenderer{
     const oldEffects=this.effects.length;this.effects=this.effects.filter(e=>this.actionTime-e.started<e.duration);if(oldEffects||this.effects.length)this.unitFrame=true;
     if(this.targetCam){this.applyCameraBounds();this.targetZoom=Math.max(this.minimumZoom,Math.min(2.8,this.targetZoom));this.targetCam=constrainCamera(this.targetCam,this.targetZoom,this.width,this.height,this.cameraBounds,this.wrapWorld,SY,this.chartInsets);if(this.wrapWorld)this.targetCam.x+=Math.round((this.cam.x-this.targetCam.x)/this.cameraBounds.period)*this.cameraBounds.period;}
     if(this.targetCam){const f=this.reduced?1:cameraEase(delta);this.cam.x+=(this.targetCam.x-this.cam.x)*f;this.cam.y+=(this.targetCam.y-this.cam.y)*f;this.zoom+=(this.targetZoom-this.zoom)*f;if(Math.abs(this.cam.x-this.targetCam.x)+Math.abs(this.cam.y-this.targetCam.y)<.7&&Math.abs(this.zoom-this.targetZoom)<.002){this.cam={...this.targetCam};this.zoom=this.targetZoom;this.targetCam=null;}this.markCameraDirty();}
-    if(!this.reduced&&(this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/12){this.waterFrame=true;this.lastRiverFrame=this.time;}
+    if(!this.reduced&&(this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/this.waterRate()){this.waterFrame=true;this.lastRiverFrame=this.time;}
     if(this.game.routes.length&&!this.reduced&&this.time-(this.lastRouteFrame||0)>=(this.zoom>=IDLE_MIN_ZOOM?1/ROUTE_FPS:2/ROUTE_FPS)){this.lastRouteFrame=this.time;this.unitFrame=true;}
-    // Keep the original repaint path for overview and wrapped multi-copy views.
-    if(this.unitFrame&&(this.zoom<IDLE_MIN_ZOOM||(this.visibleCopies?.length||0)>1))this.dirty=true;
-    if(!this.dirty&&!this.unitFrame&&!this.waterFrame)return;const overlayFrame=this.dirty||this.unitFrame;this.dirty=false;this.unitFrame=false;this.waterFrame=false;this.applyCameraBounds();this.updateCamera();this.syncWorldCopies();ensureWallArt(this);
+    if(!this.dirty&&!this.unitFrame&&!this.waterFrame)return;
+    if(!this.dirty&&((this._modalEl??=document.getElementById('modal'))?.open&&!this._modalEl.hasAttribute('data-workshop')||(this._clpEl??=document.querySelector('dialog.clp'))?.open)){this.unitFrame=false;this.waterFrame=false;return;}
+    const overlayFrame=this.dirty||this.unitFrame;this.dirty=false;this.unitFrame=false;this.waterFrame=false;this.applyCameraBounds();this.updateCamera();this.syncWorldCopies();ensureWallArt(this);
     if(this.groundMaterial?.userData.resources)this.groundMaterial.userData.resources.value=this.showResources?1:0;
     this.borderGroup.visible=false;this.resourceGroup.visible=this.showResources;if(this.gridMesh)this.gridMesh.visible=this.showGrid;
     this.cullScenery();this.updateLightingBake();
     // Unit bodies share scene depth. Water-only ticks reuse their cached paint;
     // reduced motion freezes water and all idle animation.
-    const waterTick=this.reduced?0:Math.floor(this.time*12),groundKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources,this.textureReady,this.biomeReady,this.waterReady,this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version,waterTick].join(':');
+    const waterTick=this.reduced?0:Math.floor(this.time*this.waterRate()),groundKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources,this.textureReady,this.biomeReady,this.waterReady,this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version,waterTick].join(':');
     const renderWorld=()=>{if(this.groundMaterial?.userData.time)this.groundMaterial.userData.time.value=this.reduced?0:this.time;if(this.riverMesh)this.riverMesh.material.uniforms.time.value=this.reduced?0:this.time;if(!this.nearShadows)this.gpu.shadowMap.needsUpdate=false;this.worldRenderStats=this.contactPass.render(this.scene,this.camera);this.gpuFrames=(this.gpuFrames||0)+1;};
     this.renderedFrames++;
     // Water-only ticks refresh the WebGL terrain; the 2D overlay canvas above it is left untouched.
     if(!overlayFrame){if(groundKey!==this.groundFrameKey){this.groundFrameKey=groundKey;renderWorld();}this.waterOnlyFrames=(this.waterOnlyFrames||0)+1;return;}
     const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,this.width,this.height);this.labelBlocks=[];this.unitLabels=[];this.unitHits=[];
     this.effectsByUnit=new Map();for(const effect of this.effects){if(this.actionTime<effect.started)continue;if(!this.effectsByUnit.has(effect.actor.id))this.effectsByUnit.set(effect.actor.id,[]);this.effectsByUnit.get(effect.actor.id).push(effect);}
-    const vignette=c.createRadialGradient(this.width/2,this.height/2,Math.min(this.width,this.height)*.3,this.width/2,this.height/2,this.width*.8);vignette.addColorStop(0,'#5e432000');vignette.addColorStop(1,'#5e432025');c.fillStyle=vignette;c.fillRect(0,0,this.width,this.height);
+    const vKey=this.width+':'+this.height;
+    if(this._vignetteKey!==vKey){this._vignetteKey=vKey;const vignette=c.createRadialGradient(this.width/2,this.height/2,Math.min(this.width,this.height)*.3,this.width/2,this.height/2,this.width*.8);vignette.addColorStop(0,'#5e432000');vignette.addColorStop(1,'#5e432025');this._vignette=vignette;}
+    c.fillStyle=this._vignette;c.fillRect(0,0,this.width,this.height);
     drawChartFog(this,c);
     // World paint uses scene depth; information labels stay on the HUD canvas.
     const staticKey=[this.staticRevision,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,this.hovered,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
     this.staticLayers??=new Map();
-    // Extra pixels cover short pans. Keep large/high-DPI and wrapped views on the conservative path.
-    const pad=this.visibleCopies.length===1&&this.width*this.dpr<=3200&&this.height*this.dpr<=2000?96:0;
+    // Extra pixels cover short pans. Keep only ultra-large/high-DPI views unpadded.
+    const pad=this.width*this.dpr<=3200&&this.height*this.dpr<=2000?96:0;
     const beyond=()=>this.visibleCopies.some(cycle=>{const layer=this.staticLayers.get(cycle);return !layer?.ready||layer.pad!==pad||Math.abs((this.cam.x-layer.cam.x)*this.zoom)>pad||Math.abs((this.cam.y-layer.cam.y)*this.zoom*SY)>pad;});
     const rebuildStatic=staticKey!==this.staticKey||beyond();this.staticKey=staticKey;
     const depthCameraKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(',')].join(':');
-    const marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr)),h=Math.max(1,Math.round(this.height*this.dpr));if(marks.width!==w||marks.height!==h){marks.width=w;marks.height=h;}
-    const gc=marks.getContext('2d',{willReadFrequently:true});gc.setTransform(this.dpr,0,0,this.dpr,0,0);gc.clearRect(0,0,this.width,this.height);
+    // Ground ink (borders, routes, orders) is re-uploaded whenever the camera moves; while it moves it is drawn at half
+    // resolution (a quarter of the upload), and redrawn sharp once the camera has rested.
+    const camMoved=!!this.marksCamera&&(this.marksCamera.x!==this.cam.x||this.marksCamera.y!==this.cam.y||this.marksCamera.zoom!==this.zoom);this.marksCamera={x:this.cam.x,y:this.cam.y,zoom:this.zoom};
+    if(camMoved){this.marksMovingUntil=performance.now()+135;clearTimeout(this.marksSettle);this.marksSettle=setTimeout(()=>{this.marksMovingUntil=0;this.markCameraDirty();},140);}
+    const marksMoving=camMoved||(this.marksMovingUntil||0)>performance.now();
+    const ordersKey=this.orders.length?this.orders.map(o=>typeof o==='number'?o:(o.tile+':'+(o.type||''))).join(','):'';
+    const previewKey=this.orderPreview?`${this.orderPreview.path?.join(',')||''}|${this.orderPreview.arrivals?.join(',')||''}|${this.orderPreview.nuclear?.join(',')||''}`:'';
+    const routesKey=this.game.routes.length?this.game.routes.map(r=>`${r.from}>${r.to}`).join(','):'';
+    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.settlementLens?1:0,ordersKey,previewKey,routesKey].join('|');
+    const origin=this.groundMarksOrigin,mdx=origin?(origin.camX-this.cam.x)*this.zoom:0,mdy=origin?(origin.camY-this.cam.y)*this.zoom*SY:0;
+    const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=72&&Math.abs(mdy)<=72&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
+    const ms=this.marksScale=marksMoving?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));
+    const groundMarksKey=marksContentKey+'|'+ms+'|'+this.cam.x+'|'+this.cam.y;
+    const rebuildMarks=!canShiftMarks&&(rebuildStatic||marks.width!==w||marks.height!==h||this.groundMarksKey!==groundMarksKey||this.visibleCopies.some(cycle=>!this.staticLayers.get(cycle)?.ready));
+    let gc=null;
+    if(rebuildMarks){if(marks.width!==w||marks.height!==h){marks.width=w;marks.height=h;}gc=marks.getContext('2d',{willReadFrequently:true});gc.setTransform(this.dpr*ms,0,0,this.dpr*ms,0,0);gc.clearRect(0,0,this.width,this.height);}
     if(rebuildStatic)this.worldSprites.begin('static');this.worldSprites.begin('dynamic');
     for(const cycle of this.visibleCopies){this.renderOffset=cycle*this.cameraBounds.period;
     const viewport=this.viewportTiles();
@@ -453,9 +534,11 @@ export class MapRenderer extends BaseRenderer{
     const dx=(layer.cam.x-this.cam.x)*this.zoom,dy=(layer.cam.y-this.cam.y)*this.zoom*SY;
     this.labelBlocks.push(...layer.labels.map(rect=>({...rect,x:rect.x+dx,y:rect.y+dy})));
     c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(layer.canvas,(dx-layer.pad)*this.dpr,(dy-layer.pad)*this.dpr);c.restore();
-    gc.save();gc.setTransform(1,0,0,1,0,0);gc.drawImage(layer.ground,(dx-layer.pad)*this.dpr,(dy-layer.pad)*this.dpr);gc.restore();
-    // Trade routes and nuclear previews form a light animated layer above the cached overlay.
-    this.drawRouteOverlay(gc);
+    if(rebuildMarks){
+      gc.save();gc.setTransform(this.marksScale||1,0,0,this.marksScale||1,0,0);gc.drawImage(layer.ground,(dx-layer.pad)*this.dpr,(dy-layer.pad)*this.dpr);gc.restore();
+      // Trade routes and nuclear previews form a light animated layer above the cached overlay.
+      this.drawRouteOverlay(gc);
+    }
     const unitTiles=new Set(viewport.map(t=>t.id));
     // Elevated idle aircraft can be visible above an off-screen ground tile.
     for(const u of this.airUnits||[])unitTiles.add(u.tile);
@@ -468,31 +551,38 @@ export class MapRenderer extends BaseRenderer{
     this.unitCullingStats={total:this.game.units.length,candidates};
     for(const effect of this.effects.filter(e=>e.kind==='death'||e.kind==='work'&&e.retired))this.drawUnits(c,effect.actor.tile,[effect.actor],effect);
     this.drawActionEffects(c);
-    this.drawPlanning(gc,viewport);
-    // Unit rings are painted at the interpolated sprite position in drawUnits.
-    // A tile outline here would jump ahead to the authoritative destination.
-    const selected=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof selected==='number')this.highlight(gc,selected,'#ffe0a0',2.2);
-    if(this.hovered!==null&&this.hovered!==selected&&!this.hoveredUnit)this.highlight(gc,this.hovered,'#f1ecd1',1);
-    for(const order of this.orders){const id=typeof order==='number'?order:order.tile;this.highlight(gc,id,order.type==='attack'?'#f49676':'#d8e9af',1.8);}
-    const city=this.selected?.type==='city'?this.game.cities.find(c=>c.id===this.selected.id):null;
+    this.drawRouteDots(c);
+    if(rebuildMarks){
+      this.drawPlanning(gc,viewport);
+      // Unit rings are painted at the interpolated sprite position in drawUnits.
+      // A tile outline here would jump ahead to the authoritative destination.
+      const selected=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof selected==='number')this.highlight(gc,selected,'#ffe0a0',2.2);
+      if(this.hovered!==null&&this.hovered!==selected&&!this.hoveredUnit)this.highlight(gc,this.hovered,'#f1ecd1',1);
+      for(const order of this.orders){const id=typeof order==='number'?order:order.tile;this.highlight(gc,id,order.type==='attack'?'#f49676':'#d8e9af',1.8);}
+    }
+    const city=this.selected?.type==='city'?this.citiesById?.get(this.selected.id):null;
     if(city&&this.zoom>.5)for(const id of city.worked||[]){const tile=this.game.map.tiles[id];if(!tile||tile.hidden||!this.inView(tile))continue;const p=this.screen(tile);c.fillStyle='#dbe9b7';c.font='bold 12px sans-serif';c.textAlign='center';c.fillText('●',p.x,p.y-20*this.zoom);}
-    this.drawOrderPreview(gc);
+    if(rebuildMarks)this.drawOrderPreview(gc);
     }this.renderOffset=0;
     if(rebuildStatic)this.worldSprites.end('static');this.worldSprites.end('dynamic');
-    if(rebuildStatic||!this.groundDepthReady||this.depthCameraKey!==depthCameraKey){
+    const depthSceneKey=`${this.terrainRevision}:${this.copyRevision}:${this.showGrid?1:0}:${this.showResources?1:0}`;
+    if(!this.groundDepthReady||this.depthCameraKey!==depthCameraKey||this.depthSceneKey!==depthSceneKey){
       // The reference depth contains the ground surface, without mountain peaks,
       // trees or structures. Ground ink is then hidden by every raised object.
       const scenery=group=>group.children.filter(mesh=>mesh.isInstancedMesh);
-      this.contactPass.captureGround(this.scene,this.camera,[this.structureGroup,this.resourceGroup,this.worldSprites.group,...scenery(this.terrainGroup),...[...this.worldCopies.values()].flatMap(root=>[root.children[1],root.children[2],...scenery(root.children[0])])]);this.groundDepthReady=true;this.depthCameraKey=depthCameraKey;
+      this.contactPass.captureGround(this.scene,this.camera,[this.structureGroup,this.resourceGroup,this.worldSprites.group,...scenery(this.terrainGroup),...[...this.worldCopies.values()].flatMap(root=>[root.children[1],root.children[2],...scenery(root.children[0])])]);this.groundDepthReady=true;this.depthCameraKey=depthCameraKey;this.depthSceneKey=depthSceneKey;
     }
     for(const cycle of this.staticLayers.keys())if(!this.visibleCopies.includes(cycle))this.staticLayers.delete(cycle);
-    this.contactPass.setGroundMarks(marks);this.groundFrameKey=groundKey;renderWorld();this.drawUnitLabels(c);this.drawMinimap();
+    if(rebuildMarks){this.groundMarksKey=groundMarksKey;this.groundMarksOrigin={camX:this.cam.x,camY:this.cam.y,key:marksContentKey};this.contactPass.setGroundMarks(marks);this.contactPass.setGroundMarksTransform(0,0,1,1);}
+    else if(canShiftMarks){this.contactPass.setGroundMarksTransform(-mdx/this.width,mdy/this.height,1,1);}
+    else if(origin){this.contactPass.setGroundMarksTransform(0,0,1,1);}
+    this.groundFrameKey=groundKey;renderWorld();this.drawUnitLabels(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
     for(const t of viewport)if(!t.hidden&&this.inView(t)){
-      const p=this.screen(t),item=t.district?.item,city=t.district&&this.game.cities.find(c=>c.id===t.district.city),painted=t.fort||['barracks','airport','missilesilo'].includes(item)||t.district?.kind==='wonder'||t.construction?.kind==='wonder'||uniqueDistrictKey(t,city);
-      if(painted)this.worldSprites.draw('static','tile:'+t.id,this.position(t),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:135*this.zoom},sc=>{drawFortification(this,sc,t);if((t.district||t.construction)&&!drawWorldWonder(this,sc,t))drawUniqueDistrictStructure(this,sc,t);drawAirport(this,sc,t);drawMissileSilo(this,sc,t);return {key:JSON.stringify([t,city?.buildings,city?.hp])};},{bottom:12});
+      const p=this.screen(t),item=t.district?.item,city=t.district&&this.citiesById?.get(t.district.city),painted=t.fort||['barracks','airport','missilesilo'].includes(item)||t.district?.kind==='wonder'||t.construction?.kind==='wonder'||uniqueDistrictKey(t,city);
+      if(painted)this.worldSprites.draw('static','tile:'+t.id,this.position(t),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:135*this.zoom},sc=>{drawFortification(this,sc,t);if((t.district||t.construction)&&!drawWorldWonder(this,sc,t))drawUniqueDistrictStructure(this,sc,t);drawAirport(this,sc,t);drawMissileSilo(this,sc,t);return {key:[t.id,t.visible===false?0:1,t.fort?.hp,t.fort?.owner,t.pillaged?1:0,t.district?.item,t.district?.stage,t.district?.kind,t.construction?.item,t.construction?.stage,t.owner,city?.buildings?.join(','),city?.hp].join('|')};},{bottom:12});
       if(encounterArtKind(this,t))this.worldSprites.draw('static','encounter:'+t.id,this.position(t),{x:p.x-33*this.zoom,y:p.y-52*this.zoom,width:66*this.zoom,height:65*this.zoom},sc=>drawEncounterArt(this,sc,t),{bottom:10});
       if(t.cityState)drawCityStateLabel(this,c,t);
       if(t.ruin)this.worldSprites.draw('static','ruin:'+t.id,this.position(t),{x:p.x-26*this.zoom,y:p.y-42*this.zoom,width:52*this.zoom,height:54*this.zoom},sc=>drawRuin(this,sc,t,p),{bottom:8});
@@ -529,7 +619,7 @@ export class MapRenderer extends BaseRenderer{
   drawCityPhysical(city){
     const tile=this.game.map.tiles[city.tile];if(!tile||tile.hidden)return;const p=this.screen(tile);
     if((this.zoom<.35||!cityWallTier(city))&&!city.buildings.some(key=>UNIQUE_STRUCTURE_ART[key]))return;
-    this.worldSprites.draw('static','city:'+city.id,this.position(tile),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:140*this.zoom},sc=>{sc.save();if(city.remembered)sc.globalAlpha=.65;drawCityWalls(this,sc,city);drawUniqueCityStructures(this,sc,city);sc.restore();return {key:JSON.stringify(city)};},{bottom:28,lift:1});
+    this.worldSprites.draw('static','city:'+city.id,this.position(tile),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:140*this.zoom},sc=>{sc.save();if(city.remembered)sc.globalAlpha=.65;drawCityWalls(this,sc,city);drawUniqueCityStructures(this,sc,city);sc.restore();return {key:[city.id,city.owner,city.tile,city.remembered?1:0,city.population,city.hp,city.walls,city.wallLevel,city.wallMax,city.visualEra,city.buildings?.join(',')].join('|')};},{bottom:28,lift:1});
   }
   unitPose(unit,time=this.actionTime){
     const carrier=unit.carrierId===undefined?null:this.unitsById?.get(unit.carrierId);
@@ -548,14 +638,14 @@ export class MapRenderer extends BaseRenderer{
   }
   drawUnits(c,tile,units,ghost=null,onlyIndex=null){
     const t=this.game.map.tiles[tile];if(!t||t.hidden)return;
-    const names=!ghost&&this.showUnitNames&&this.zoom>.5,baseScale=Math.max(.12,1.15*this.zoom/DEFAULT_ZOOM),spread=56*this.zoom/DEFAULT_ZOOM;
+    const names=!ghost&&this.showUnitNames&&this.zoom>.5,baseScale=Math.max(.12,unitScaleAt(this.zoom)),spread=56*unitScaleAt(this.zoom)/1.15;
     for(let index=0;index<units.length;index++){
       if(onlyIndex!==null&&onlyIndex!==index)continue;
       const u=units[index],spec=UNITS[u.type],profile=u.type==='giantdeathrobot'&&!u.ranged?UNIT_MOTIONS.warrior:UNIT_MOTIONS[u.type],color=this.game.players[u.owner]?.color||(u.cityState?'#adbdc1':'#de806c'),effects=this.effectsByUnit?.get(u.id)||this.effects.filter(e=>e.actor.id===u.id&&this.actionTime>=e.started),attack=effects.findLast(e=>e.kind==='attack'),hurt=effects.findLast(e=>e.kind==='hurt'),work=effects.findLast(e=>e.kind==='work'),pose=this.unitPose(u),ground=pose.position;
       const deckHost=!ghost&&u.carrierId!==undefined?this.unitsById?.get(u.carrierId):null,scale=baseScale*(deckHost&&!attack?.42:1);
       if(u.type==='drone'&&attack){const target=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)target.x+=Math.round((ground.x-target.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(target.y-ground.y,target.x-ground.x);}
       let flightGround=ground;if(['bomber','stealthbomber','fighter','jetfighter','stealthfighter'].includes(u.type)&&attack&&!this.reduced){const f=Math.max(0,Math.min(1,(this.actionTime-attack.started)/1.1)),dest=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)dest.x+=Math.round((ground.x-dest.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(dest.y-ground.y,dest.x-ground.x)+(f>.70?Math.PI:0);const reach=f<.375?f/.375:f<.70?1:(1-f)/.30;flightGround={x:ground.x+(dest.x-ground.x)*reach,y:ground.y+(dest.y-ground.y)*reach};}if(spec.domain==='air'&&this.tileAtWorld(flightGround.x,flightGround.y)?.hidden)continue;
-      const p=this.projectGround(flightGround.x,flightGround.y),altitude=aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced})*scale;const companion=this.unitById?.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);p.x+=companion?(u.id<companion.id?-1:1)*spread*.5*pairing:(index-(units.length-1)/2)*spread;const clearance=id=>{const n=this.game.map.tiles[id];return n&&(this.cityIndex.has(id)||n.district||n.improvement||n.fort)?22*scale:0;};if(spec.domain!=='air')p.y+=moving?clearance(moving.from)*(1-progress(moving))+clearance(moving.to)*progress(moving):clearance(tile);
+      const p=this.projectGround(flightGround.x,flightGround.y),altitude=aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced})*scale;const companion=this.unitById?.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);p.x+=companion?(u.id<companion.id?-1:1)*spread*.5*pairing:(index-(units.length-1)/2)*spread;const clearance=id=>{const n=this.game.map.tiles[id];return n&&(this.cityIndex.has(id)||n.district||n.improvement||n.fort)?22*scale:0;};const clearancePx=spec.domain!=='air'?(moving?clearance(moving.from)*(1-progress(moving))+clearance(moving.to)*progress(moving):clearance(tile)):0;if(clearancePx)p.y+=clearancePx;
       if(deckHost&&!attack){const host=this.projectGround(ground.x,ground.y),hostIndex=units.findIndex(v=>v.id===deckHost.id),slot=units.filter(v=>v.carrierId===deckHost.id).findIndex(v=>v.id===u.id);p.x=host.x+(hostIndex-(units.length-1)/2)*spread+(slot?12:-8)*baseScale;p.y=host.y-15*baseScale;}
       if(p.x<-160||p.x>this.width+160||p.y<-160||p.y-altitude>this.height+160)continue;
       if(PAINTED_UNITS[u.type]?.lazy&&!this.unitSprites.painted.sheets.has(u.type)&&!this.unitSprites.painted.pending.has(u.type))this.unitSprites.painted.ensure(u.type,()=>{this.dirty=true;});
@@ -563,7 +653,7 @@ export class MapRenderer extends BaseRenderer{
       const hasPainted=this.unitSprites.painted.sheets.has(u.type);let dx=0,dy=0,rotation=0,alpha=1;
       if(!this.reduced&&!ghost){
         const step=pose.phase;dy=-Math.abs(Math.sin(step))*profile.bob*scale*pose.weight;rotation=Math.sin(step)*Math.min(profile.swing,.08)*.3*pose.weight;
-        if(pose.stage==='idle'&&this.zoom>=IDLE_MIN_ZOOM){dy+=Math.sin(this.actionTime*(naval?1.8:2.3)+u.id)*scale*(naval?.65:.28);if(naval)rotation+=Math.sin(this.actionTime*1.4+u.id)*.015;}
+        if(pose.stage==='idle'&&this.zoom>=IDLE_MIN_ZOOM){const qIdle=Math.floor((((this.actionTime*(naval?1.8:2.3)+u.id)%(Math.PI*2))+Math.PI*2)%(Math.PI*2)/(Math.PI*.5))*(Math.PI*.5);dy+=Math.sin(qIdle)*scale*(naval?.65:.28);if(naval)rotation+=Math.sin(qIdle)*.015;}
         if(pose.stage==='stop')rotation+=(pose.settle||0)*(rig.kind==='tracked'?.035:.018);dy+=(pose.settle||0)*scale*.55;
       }
       if(hasPainted){dy=0;rotation=0;}
@@ -573,30 +663,63 @@ export class MapRenderer extends BaseRenderer{
       if(hurt){const hurtF=Math.max(0,(this.actionTime-hurt.started)/hurt.duration);dx+=Math.sin(hurtF*32)*3*(1-hurtF);}
       const paintedDeath=ghost?.kind==='death'&&!!this.unitSprites.painted.sheets.get(u.type)?.death;
       if(ghost){const fade=Math.max(0,Math.min(1,(this.actionTime-ghost.started)/ghost.duration));alpha=paintedDeath?Math.min(1,(1-fade)/.28):(1-fade)**1.5;if(!hasPainted){dy+=fade*12;rotation+=ghost.kind==='death'?fade*.85:0;}}
-      if(onlyIndex===null){
-        const left=Math.min(p.x,p.x+dx)-90*scale,top=Math.min(p.y,p.y+dy-altitude)-110*scale;
-        const first=this.unitHits.length,entry=this.worldSprites.draw('dynamic',(ghost?'ghost:'+ghost.kind+':':'unit:')+u.id,flightGround,{x:left,y:top,width:180*scale+Math.abs(dx),height:155*scale+Math.abs(dy)+altitude},sc=>this.drawUnits(sc,tile,units,ghost,index),{bottom:20*scale/this.zoom,lift:altitude/this.zoom*SY+2});
-        for(let i=first;i<this.unitHits.length;i++)this.unitHits[i].worldDepth=entry.clipDepth;continue;
-      }
-      c.save();c.globalAlpha=alpha;if(!ghost)drawTravelEffects(c,p,u.type,pose,scale,naval||isWater(t),this.combatSprites);c.fillStyle=u.type==='drone'?'#142f3575':'#142f3555';c.beginPath();if(u.type==='drone'){c.save();c.translate(p.x,p.y+4*scale);c.transform(Math.cos(pose.heading)*scale,Math.sin(pose.heading)*SY*scale,-Math.sin(pose.heading)*scale,Math.cos(pose.heading)*SY*scale,0,0);for(const [x,y]of [[-9,-9],[9,-9],[-9,9],[9,9]]){c.moveTo(x+5,y);c.arc(x,y,5,0,Math.PI*2);}c.rect(-4,-4,8,8);c.fill();c.restore();}else{c.ellipse(p.x,p.y+4*scale,15*scale,5*scale,0,0,Math.PI*2);c.fill();}if(active){c.strokeStyle='#ffe4a3';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y+4*scale,20*scale,7*scale,0,0,Math.PI*2);c.stroke();}
-      let art=null;
       // Arrived envoys periodically present their document while awaiting negotiations.
       const envoyPhase=u.type==='envoy'&&u.envoy?.state==='arrived'&&pose.stage==='idle'?Math.max(0,this.actionTime-(u.envoy.arrivedAt||0))%16/4.8:null;
       const action=paintedDeath&&!transport?'death':attack&&!transport?'attack':!transport&&(work||envoyPhase!==null&&envoyPhase<1)?'work':pose.stage==='move'&&pose.weight>.12?'move':'idle';
       const phase=action==='death'?Math.max(0,Math.min(.999,(this.actionTime-ghost.started)/ghost.duration)):action==='attack'?Math.max(0,Math.min(.999,(this.actionTime-attack.started)/attack.duration)):action==='work'?work?Math.max(0,Math.min(.999,(this.actionTime-work.started)/work.duration)):envoyPhase:action==='move'?pose.phase/(Math.PI*2):((this.actionTime*.24+u.id*.173)%1);
-      const frameIndex=this.reduced||ghost&&!paintedDeath?-1:Math.floor(phase*this.unitSprites.frameCount)%this.unitSprites.frameCount,frame=this.unitSprites.frame(u.type,frameIndex,u.type==='giantdeathrobot'&&!u.ranged&&action==='attack'?'move':action,transport,u);
-      if(frame&&this.zoom>.25){const size=(transport==='cargo'?70:transport?57:frame.size||(naval?57:48))*scale,facing=frame.painted?{scaleX:(Math.cos(pose.heading)<0?-1:1)*frame.baseSign,shear:0}:facingTransform(u.type,pose.heading,transport?1:frame.baseSign??rig.baseSign),{scaleX,shear}=facing;art={frame,size,rotation,scaleX,shear,left:-size/2,top:frame.baseline?-size*frame.baseline:-size+11*scale,anchor:{x:p.x+dx,y:p.y+dy-altitude}};if(!window.__noRelight&&!altitude&&u.type!=='drone')drawSunShadow(c,frame.canvas,art,scale);c.save();c.translate(art.anchor.x,art.anchor.y);c.rotate(rotation);c.transform(scaleX,0,shear,1,0,0);if(hurt&&this.actionTime-hurt.started<.35)c.filter='brightness(1.7)';if(u.type==='envoy'&&u.envoy?.protected){c.shadowColor='#ffd35e';c.shadowBlur=20*scale;c.filter='brightness(1.25) sepia(.2)';}c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0),art.left,art.top,size,size);c.restore();}
-
-      const badgeScale=Math.max(.72,Math.min(1.18,scale)),badgeY=p.y-68*scale,badge=!ghost?drawUnitBadge(c,u.type,p.x,badgeY,color,{scale:badgeScale,active,ready,secondary:this.game.players[u.owner]?.secondaryColor}):null;
-      if(u.hp<(u.maxHp||spec.maxHp||100)){c.fillStyle='#593d33';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale,3);c.fillStyle='#bcdb91';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale*Math.max(0,u.hp)/(u.maxHp||spec.maxHp||100),3);}c.restore();
-      if(!ghost){
-        let bounds={x:p.x-34*scale,y:p.y-55*scale,width:68*scale,height:69*scale};
-        if(art){const corners=[];for(const x of [art.left,art.left+art.size])for(const y of [art.top,art.top+art.size]){const xx=art.scaleX*x+art.shear*y;corners.push({x:art.anchor.x+xx*Math.cos(rotation)-y*Math.sin(rotation),y:art.anchor.y+xx*Math.sin(rotation)+y*Math.cos(rotation)});}const xs=corners.map(v=>v.x),ys=corners.map(v=>v.y),left=Math.min(...xs)-1,top=Math.min(...ys)-1;bounds={x:left,y:top,width:Math.max(...xs)-left+1,height:Math.max(...ys)-top+1};}
-        const hit={unit:u,kind:'sprite',...bounds,art,ground:{x:p.x,y:p.y},altitude,pose:{stage:pose.stage,heading:pose.heading,frame:frameIndex,action,transport}};this.unitHits.push(hit);if(u.type==='drone')this.unitHits.push({unit:u,kind:'shadow',x:p.x-18*scale,y:p.y-3*scale,width:36*scale,height:14*scale});if(badge){const badgeHit={unit:u,kind:'badge',...badge};this.unitHits.push(badgeHit);this.labelBlocks.push(badgeHit);}this.labelBlocks.push(hit);if(names&&!deckHost)this.unitLabels.push({unit:u,screen:p,color,active,ready,transport});
+      const fc=this.unitSprites.frameCount,rawIndex=Math.floor(phase*fc)%fc,idleStride=Math.max(1,Math.floor(fc/4));
+      const frameIndex=this.reduced||ghost&&!paintedDeath?-1:action==='idle'?Math.floor(rawIndex/idleStride)*idleStride:rawIndex;
+      const promoAvailable=!ghost&&this.game.players[u.owner]?.manual&&this.game.visuals?.view===u.owner&&(u.upgradeOptions?.some(o=>o.available)||veteranChoices(u).length)?1:0;
+      const hurtStep=hurt&&this.actionTime-hurt.started<.35?Math.round((this.actionTime-hurt.started)*20):0;
+      if(onlyIndex===null){
+        const motionKey=pose.stage==='idle'?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
+        const facingKey=hasPainted?(Math.cos(pose.heading)<0?-1:1):pose.heading.toFixed(2);
+        const preKey=[u.type,u.owner,this.game.players[u.owner]?.secondaryColor||'',u.greatPersonClass||'',scale.toFixed(4),color,ready?1:0,active?1:0,u.hp,u.maxHp,transport||'',Math.round(altitude),Math.round(dx*2)/2,Math.round(dy*2)/2,rotation.toFixed(3),alpha.toFixed(2),hurtStep,u.envoy?.protected?1:0,frameIndex,action,facingKey,hasPainted?1:0,paintedDeath?1:0,this.artReady?1:0,this.extraArtReady?1:0,this.unitSprites.transports.ready?1:0,promoAvailable,window.__noRelight?1:0,motionKey].join(',');
+        const left=Math.min(p.x,p.x+dx)-110*scale,top=Math.min(p.y,p.y+dy-altitude)-135*scale;
+        const onHit=(meta,clipDepth)=>{
+          if(!meta||ghost)return;
+          const hit={unit:u,kind:'sprite',x:p.x+meta.bx,y:p.y+meta.by,width:meta.bw,height:meta.bh,art:meta.art?{...meta.art,anchor:{x:p.x+meta.art.adx,y:p.y+meta.art.ady}}:null,ground:{x:p.x,y:p.y},altitude,pose:meta.pose,worldDepth:clipDepth};
+          this.unitHits.push(hit);
+          if(meta.shadow)this.unitHits.push({unit:u,kind:'shadow',x:p.x+meta.shadow.x,y:p.y+meta.shadow.y,width:meta.shadow.w,height:meta.shadow.h,worldDepth:clipDepth});
+          if(meta.badge){const badgeHit={unit:u,kind:'badge',x:p.x+meta.badge.x,y:p.y+meta.badge.y,width:meta.badge.w,height:meta.badge.h,worldDepth:clipDepth};this.unitHits.push(badgeHit);this.labelBlocks.push(badgeHit);}
+          this.labelBlocks.push(hit);
+          if((names||this.zoom>.5&&this.hoveredUnit===u.id)&&!deckHost)this.unitLabels.push({unit:u,screen:p,color,active,ready,transport});
+          if(meta.promo)this.unitHits.push({unit:u,kind:'promotion',x:p.x+meta.promo.x,y:p.y+meta.promo.y,width:meta.promo.w,height:meta.promo.h,worldDepth:clipDepth});
+        };
+        const tileRelDepth=id=>{
+          const n=this.game.map.tiles[id];if(!n||n.hidden)return 0;
+          const tp=this.position(n),base=this.heightAt(n)*SY+tp.y*COS,off=this.renderOffset||0;let maxD=-Infinity;
+          for(const k of [n.cityId!==null&&n.cityId!==undefined?`static:${off}:city:${n.cityId}`:null,`static:${off}:tile:${id}`,`static:${off}:encounter:${id}`,`static:${off}:ruin:${id}`,`static:${off}:natural:${id}`]){
+            const e=k&&this.worldSprites.entries.get(k);if(e?.mesh.visible&&Number.isFinite(e.worldDepth))maxD=Math.max(maxD,e.worldDepth);
+          }
+          for(const map of [this.tileStructureDepths,this.tileResourceDepths]){const d=map?.get(id);if(Number.isFinite(d))maxD=Math.max(maxD,d);}
+          return Number.isFinite(maxD)?Math.max(0,maxD-base+2.5):0;
+        };
+        const relDepth=moving?tileRelDepth(moving.from)*(1-progress(moving))+tileRelDepth(moving.to)*progress(moving):tileRelDepth(tile);
+        const minDepth=relDepth>0?this.surfaceHeight(flightGround.x,flightGround.y)*SY+flightGround.y*COS+relDepth:-Infinity;
+        const unitBottom=Math.min(26,Math.max(15,(20*scale+clearancePx)/this.zoom));
+        const unitLift=altitude/this.zoom*SY+2+(deckHost&&!attack?2:0);
+        this.worldSprites.draw('dynamic',(ghost?'ghost:'+ghost.kind+':':'unit:')+u.id,flightGround,{x:left,y:top,width:220*scale+Math.abs(dx),height:185*scale+Math.abs(dy)+altitude},sc=>this.drawUnits(sc,tile,units,ghost,index),{bottom:unitBottom,lift:unitLift,minDepth,preKey,onHit});
+        continue;
       }
-      // Reuse repeated idle pose textures while their geometry moves in the scene.
-      if(!ghost&&this.game.players[u.owner]?.manual&&this.game.visuals?.view===u.owner&&(u.upgradeOptions?.some(o=>o.available)||veteranChoices(u).length)){const bx=p.x+23*badgeScale,by=badgeY;c.save();c.fillStyle='#173135';c.strokeStyle='#f3d38e';c.lineWidth=1.3*scale;c.beginPath();c.arc(bx,by,7*scale,0,Math.PI*2);c.fill();c.stroke();c.beginPath();c.moveTo(bx-4*scale,by+1*scale);c.lineTo(bx,by-3*scale);c.lineTo(bx+4*scale,by+1*scale);c.moveTo(bx,by-3*scale);c.lineTo(bx,by+4*scale);c.stroke();c.restore();this.unitHits.push({unit:u,kind:'promotion',x:bx-8*scale,y:by-8*scale,width:16*scale,height:16*scale});}
-      if(onlyIndex!==null)return {source:frame?.canvas,key:[scale,color,ready,active,u.hp,u.maxHp,transport,altitude,art?.scaleX,art?.shear,rotation,dx,dy,alpha,hurt?this.actionTime:0,u.envoy?.protected,pose.stage==='idle'?0:this.actionTime].join(',')};
+      c.save();c.globalAlpha=alpha;if(!ghost)drawTravelEffects(c,p,u.type,pose,scale,naval||isWater(t),this.combatSprites);if(u.type==='drone'){c.fillStyle='#142f3575';c.beginPath();c.save();c.translate(p.x,p.y+4*scale);c.transform(Math.cos(pose.heading)*scale,Math.sin(pose.heading)*SY*scale,-Math.sin(pose.heading)*scale,Math.cos(pose.heading)*SY*scale,0,0);for(const [x,y]of [[-9,-9],[9,-9],[-9,9],[9,9]]){c.moveTo(x+5,y);c.arc(x,y,5,0,Math.PI*2);}c.rect(-4,-4,8,8);c.fill();c.restore();}else{c.save();c.translate(p.x,p.y+4*scale);c.scale(14*scale,4.6*scale);const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(14,24,26,0.34)');g.addColorStop(0.55,'rgba(14,24,26,0.16)');g.addColorStop(1,'rgba(14,24,26,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,Math.PI*2);c.fill();c.restore();}if(active){c.strokeStyle='#ffe4a3';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y+4*scale,20*scale,7*scale,0,0,Math.PI*2);c.stroke();}
+      let art=null;
+      const frame=this.unitSprites.frame(u.type,frameIndex,u.type==='giantdeathrobot'&&!u.ranged&&action==='attack'?'move':action,transport,u);
+      if(frame&&this.zoom>.25){const size=(transport==='cargo'?70:transport?57:frame.displaySize||frame.size||(naval?57:48))*scale,facing=frame.painted?{scaleX:(Math.cos(pose.heading)<0?-1:1)*frame.baseSign,shear:0}:facingTransform(u.type,pose.heading,transport?1:frame.baseSign??rig.baseSign),{scaleX,shear}=facing;art={frame,size,rotation,scaleX,shear,left:-size/2,top:frame.baseline?-size*frame.baseline:-size+11*scale,anchor:{x:p.x+dx,y:p.y+dy-altitude}};if(!window.__noRelight&&!altitude&&u.type!=='drone')drawSunShadow(c,frame.canvas,art,scale);c.save();c.translate(art.anchor.x,art.anchor.y);c.rotate(rotation);c.transform(scaleX,0,shear,1,0,0);if(hurt&&this.actionTime-hurt.started<.35)c.filter='brightness(1.7)';if(u.type==='envoy'&&u.envoy?.protected){c.shadowColor='#ffd35e';c.shadowBlur=20*scale;c.filter='brightness(1.25) sepia(.2)';}c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0),art.left,art.top,size,size);c.restore();}
+
+      const badgeScale=Math.max(.72,Math.min(1.18,scale)),headTop=art&&!altitude?p.y+art.top+(art.frame.topRatio??.12)*art.size-20*scale:p.y-68*scale,badgeY=Math.min(p.y-68*scale,headTop),badge=!ghost?drawUnitBadge(c,u.type,p.x,badgeY,color,{scale:badgeScale,active,ready,secondary:this.game.players[u.owner]?.secondaryColor}):null;
+      if(u.hp<(u.maxHp||spec.maxHp||100)){c.fillStyle='#593d33';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale,3);c.fillStyle='#bcdb91';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale*Math.max(0,u.hp)/(u.maxHp||spec.maxHp||100),3);}c.restore();
+      let promo=null,bounds={x:p.x-34*scale,y:p.y-55*scale,width:68*scale,height:69*scale};
+      if(!ghost){
+        if(art){const corners=[];for(const x of [art.left,art.left+art.size])for(const y of [art.top,art.top+art.size]){const xx=art.scaleX*x+art.shear*y;corners.push({x:art.anchor.x+xx*Math.cos(rotation)-y*Math.sin(rotation),y:art.anchor.y+xx*Math.sin(rotation)+y*Math.cos(rotation)});}const xs=corners.map(v=>v.x),ys=corners.map(v=>v.y),left=Math.min(...xs)-1,top=Math.min(...ys)-1;bounds={x:left,y:top,width:Math.max(...xs)-left+1,height:Math.max(...ys)-top+1};}
+        if(promoAvailable){const bx=p.x+23*badgeScale,by=badgeY;c.save();c.fillStyle='#173135';c.strokeStyle='#f3d38e';c.lineWidth=1.3*scale;c.beginPath();c.arc(bx,by,7*scale,0,Math.PI*2);c.fill();c.stroke();c.beginPath();c.moveTo(bx-4*scale,by+1*scale);c.lineTo(bx,by-3*scale);c.lineTo(bx+4*scale,by+1*scale);c.moveTo(bx,by-3*scale);c.lineTo(bx,by+4*scale);c.stroke();c.restore();promo={x:bx-8*scale-p.x,y:by-8*scale-p.y,w:16*scale,h:16*scale};}
+      }
+      if(onlyIndex!==null){
+        const motionKey=pose.stage==='idle'?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
+        const cropMotion=pose.stage==='idle'?0:`${frameIndex}:${action}`;
+        const meta=ghost?null:{bx:bounds.x-p.x,by:bounds.y-p.y,bw:bounds.width,bh:bounds.height,art:art?{frame:art.frame,size:art.size,rotation:art.rotation,scaleX:art.scaleX,shear:art.shear,left:art.left,top:art.top,adx:art.anchor.x-p.x,ady:art.anchor.y-p.y}:null,pose:{stage:pose.stage,heading:pose.heading,frame:frameIndex,action,transport},shadow:u.type==='drone'?{x:-18*scale,y:-3*scale,w:36*scale,h:14*scale}:null,badge:badge?{x:badge.x-p.x,y:badge.y-p.y,w:badge.width,h:badge.height}:null,promo};
+        return {source:frame?.canvas,key:[scale,color,ready,active,u.hp,u.maxHp,transport,altitude,art?.scaleX,art?.shear,rotation,dx,dy,alpha,hurt?this.actionTime:0,u.envoy?.protected,motionKey].join(','),cropKey:[ready,active,u.hp<(u.maxHp||100),transport,Math.round(altitude/scale),art?.scaleX?.toFixed(2),art?.shear?.toFixed(2),rotation.toFixed(2),Math.round(dx/scale),Math.round(dy/scale),hurt?this.actionTime:0,u.envoy?.protected,cropMotion].join(','),meta};
+      }
     }
   }
   drawActionEffects(c){
@@ -605,7 +728,7 @@ export class MapRenderer extends BaseRenderer{
       if(e.kind==='launch'){drawSpaceLaunch(this,c,e,f);c.restore();continue;}
       if(e.kind==='nuke'){c.globalAlpha=1;drawNuclearBlast(this,c,e,f);c.restore();continue;}
       if(e.kind==='attack'){
-        const b=this.screenNear(this.game.map.tiles[e.target.tile],a),scale=Math.max(.4,1.15*this.zoom/DEFAULT_ZOOM),art=this.unitHits.find(h=>h.kind==='sprite'&&h.unit.id===e.actor.id)?.art;let painted=false;a.y-=23*scale;b.y-=16*scale;
+        const b=this.screenNear(this.game.map.tiles[e.target.tile],a),scale=Math.max(.4,unitScaleAt(this.zoom)),art=this.unitHits.find(h=>h.kind==='sprite'&&h.unit.id===e.actor.id)?.art;let painted=false;a.y-=23*scale;b.y-=16*scale;
         if(art?.frame.painted&&art.frame.muzzle){const [mx,my]=art.frame.muzzle,lx=art.left+art.size*mx,ly=art.top+art.size*my,xx=art.scaleX*lx+art.shear*ly;a.x=art.anchor.x+xx*Math.cos(art.rotation)-ly*Math.sin(art.rotation);a.y=art.anchor.y+xx*Math.sin(art.rotation)+ly*Math.cos(art.rotation);painted=true;}
         drawAttack(c,{a,b,f,family:profile.family,type:e.actor.type,scale,water:isWater(this.game.map.tiles[e.target.tile]),vfx:this.combatSprites,painted});
       }else if(e.kind==='hurt'){c.font='bold 13px Georgia';c.textAlign='center';c.fillStyle='#ffe1c3';c.shadowColor='#421e15';c.shadowBlur=4;c.fillText('-'+Math.round(e.damage),a.x,a.y-46-f*20);}
@@ -615,7 +738,12 @@ export class MapRenderer extends BaseRenderer{
   }
   drawRouteOverlay(c){
     for(const id of this.orderPreview?.nuclear||[]){const p=this.screen(this.game.map.tiles[id]);c.fillStyle='#df764950';c.strokeStyle='#ffd0a2';c.beginPath();c.ellipse(p.x,p.y,25*this.zoom,14*this.zoom,0,0,Math.PI*2);c.fill();c.stroke();}
-    const cityById=new Map(this.game.cities.map(city=>[city.id,city]));for(const route of this.game.routes){const from=cityById.get(route.from),to=cityById.get(route.to);if(!from||!to)continue;const a=this.screen(this.game.map.tiles[from.tile]),b=this.screenNear(this.game.map.tiles[to.tile],a);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle='#e9d2a57a';c.lineWidth=1;c.setLineDash([4,6]);c.stroke();c.setLineDash([]);const f=this.reduced?.5:(this.actionTime*.07+route.id*.13)%1;c.beginPath();c.arc(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,2.5,0,Math.PI*2);c.fillStyle='#ffe0a3';c.fill();}
+    const cityById=this.citiesById||new Map(this.game.cities.map(city=>[city.id,city]));for(const route of this.game.routes){const from=cityById.get(route.from),to=cityById.get(route.to);if(!from||!to)continue;const a=this.screen(this.game.map.tiles[from.tile]),b=this.screenNear(this.game.map.tiles[to.tile],a);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle='#e9d2a57a';c.lineWidth=1;c.setLineDash([4,6]);c.stroke();c.setLineDash([]);}
   }
-  get diagnostics(){return {engine:'Three.js',relight:relightStats,lighting:{baked:true,bakes:this.lightingBakeCount,...this.lightingBake?.stats},culling:{...this.cullingStats,units:this.unitCullingStats},terrainBuild:this.terrainBuildStats,shore:this.shoreStats,fishStyle:'submerged-shadows',borderStyle:this.borderStyle,resourceReady:!!this.resourceReady,resourceFrames:this.resourceFrameCounts,waterReady:!!this.waterReady,extraArtReady:!!this.extraArtReady,version:THREE.REVISION,tiles:this.game?.map.tiles.length,artReady:!!this.artReady,renderedFrames:this.renderedFrames,drawCalls:(this.worldRenderStats?.calls||0)+1,triangles:this.worldRenderStats?.triangles||0,geometries:this.gpu.info.memory.geometries,tilePixels:{width:R*SQ*this.zoom,height:R*2*SY*this.zoom},motionTypes:Object.keys(UNIT_MOTIONS).length,scenery:this.sceneryStats,camera:{wrap:this.wrapWorld,copies:this.visibleCopies,bounds:this.cameraBounds,minimumZoom:this.minimumZoom},unitAnimation:{rigs:Object.keys(UNIT_RIGS).length,framesPerCycle:this.unitSprites.frameCount,cachedFrames:this.unitSprites.frames.size,paintedTypes:[...this.unitSprites.painted.sheets.keys()],paintedFrames:this.unitSprites.painted.frames.size,paintedErrors:this.unitSprites.painted.errors,combatAtlasReady:this.combatSprites.ready,activeJourneys:this.unitJourneys.size,activeTurns:this.unitTurns.size},resourceTypes:Object.keys(RESOURCE_MARKS).length,activeEffects:[...this.effects.map(e=>({kind:e.kind,type:e.actor.type,id:e.actor.id})),...[...this.unitJourneys].map(([id,j])=>({kind:'move',type:j.type,id}))],cityEdges:this.cityEdges?.length,modelsReady:!!this.modelsReady,modelsLoaded:this.models.models.size,modelErrors:this.models.errors,buildingInstances:this.models.instanceCount,facilityReady:!!this.facilityReady,facilityFrames:this.facilityFrameCounts,modernizationReady:!!this.modernizationReady,modernizationFrames:this.modernizationFrameCounts,rivers:this.riverStats,unitScale:1.15*this.zoom/DEFAULT_ZOOM,borderWidths:this.borderMetrics,textureReady:!!this.textureReady,terrainMaterials:this.materialTileCounts,mountainMaterials:['rock','snow'],roadSegments:this.roadSegments,contactShadows:true};}
+  drawRouteDots(c){
+    if(!this.game.routes.length)return;
+    const cityById=this.citiesById||new Map(this.game.cities.map(city=>[city.id,city]));c.fillStyle='#ffe0a3';
+    for(const route of this.game.routes){const from=cityById.get(route.from),to=cityById.get(route.to);if(!from||!to)continue;const a=this.screen(this.game.map.tiles[from.tile]),b=this.screenNear(this.game.map.tiles[to.tile],a);const f=this.reduced?.5:(this.actionTime*.07+route.id*.13)%1,x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;if(x<-10||x>this.width+10||y<-10||y>this.height+10)continue;c.beginPath();c.arc(x,y,2.5,0,Math.PI*2);c.fill();}
+  }
+  get diagnostics(){return {engine:'Three.js',relight:relightStats,lighting:{baked:true,bakes:this.lightingBakeCount,...this.lightingBake?.stats},culling:{...this.cullingStats,units:this.unitCullingStats},terrainBuild:this.terrainBuildStats,shore:this.shoreStats,fishStyle:'submerged-shadows',borderStyle:this.borderStyle,resourceReady:!!this.resourceReady,resourceFrames:this.resourceFrameCounts,waterReady:!!this.waterReady,extraArtReady:!!this.extraArtReady,version:THREE.REVISION,tiles:this.game?.map.tiles.length,artReady:!!this.artReady,renderedFrames:this.renderedFrames,drawCalls:(this.worldRenderStats?.calls||0)+1,triangles:this.worldRenderStats?.triangles||0,geometries:this.gpu.info.memory.geometries,tilePixels:{width:R*SQ*this.zoom,height:R*2*SY*this.zoom},motionTypes:Object.keys(UNIT_MOTIONS).length,scenery:this.sceneryStats,camera:{wrap:this.wrapWorld,copies:this.visibleCopies,bounds:this.cameraBounds,minimumZoom:this.minimumZoom},unitAnimation:{rigs:Object.keys(UNIT_RIGS).length,framesPerCycle:this.unitSprites.frameCount,cachedFrames:this.unitSprites.frames.size,paintedTypes:[...this.unitSprites.painted.sheets.keys()],paintedFrames:this.unitSprites.painted.frames.size,paintedErrors:this.unitSprites.painted.errors,combatAtlasReady:this.combatSprites.ready,activeJourneys:this.unitJourneys.size,activeTurns:this.unitTurns.size},resourceTypes:Object.keys(RESOURCE_MARKS).length,activeEffects:[...this.effects.map(e=>({kind:e.kind,type:e.actor.type,id:e.actor.id})),...[...this.unitJourneys].map(([id,j])=>({kind:'move',type:j.type,id}))],cityEdges:this.cityEdges?.length,modelsReady:!!this.modelsReady,modelsLoaded:this.models.models.size,modelErrors:this.models.errors,buildingInstances:this.models.instanceCount,facilityReady:!!this.facilityReady,facilityFrames:this.facilityFrameCounts,modernizationReady:!!this.modernizationReady,modernizationFrames:this.modernizationFrameCounts,rivers:this.riverStats,unitScale:unitScaleAt(this.zoom),borderWidths:this.borderMetrics,textureReady:!!this.textureReady,terrainMaterials:this.materialTileCounts,mountainMaterials:['rock','snow'],roadSegments:this.roadSegments,contactShadows:true};}
 }

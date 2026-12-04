@@ -7,9 +7,11 @@ const ROOT=path.resolve(__dirname,'..');
 const PORT=Number(process.env.PORT)||43821;
 const URL=`http://127.0.0.1:${PORT}/`;
 const NODE=fs.existsSync(path.join(ROOT,'tools','node.exe'))?path.join(ROOT,'tools','node.exe'):'node';
-let window,server,quitting=false,operatorLink=null,ownedGame=false;
+let window,server,quitting=false,closingPrompt=false,operatorLink=null,ownedGame=false;
 app.setName('Hex Civilizations');
 app.setPath('userData',path.join(ROOT,'saves','desktop-profile'));
+// Prefer the discrete GPU on dual-GPU Windows laptops (Chromium D3D11 otherwise ignores WebGL powerPreference).
+if(process.platform==='win32'&&process.env.HEX_LOW_POWER_GPU!=='1')app.commandLine.appendSwitch('force_high_performance_gpu');
 if(!app.requestSingleInstanceLock())app.quit();
 else{
   app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.focus();}});
@@ -26,8 +28,10 @@ async function start(){
   if(!state){
     fs.mkdirSync(path.join(ROOT,'logs'),{recursive:true});
     const log=fs.openSync(path.join(ROOT,'logs','desktop-server.log'),'a');
+    let resolveOperator;
+    const operatorReady=new Promise(resolve=>{resolveOperator=resolve;});
     server=spawn(NODE,[path.join(ROOT,'server.mjs')],{cwd:ROOT,env:{...process.env,PORT:String(PORT)},windowsHide:true,stdio:['ignore',log,log,'ipc']});
-    server.on('message',message=>{if(message?.type==='desktop-setup')operatorLink=validOperatorLink(message.url,URL);});
+    server.on('message',message=>{if(message?.type==='desktop-setup'){operatorLink=validOperatorLink(message.url,URL);if(operatorLink)resolveOperator();}});
     fs.closeSync(log);
     fs.writeFileSync(path.join(ROOT,'logs','desktop-server.pid'),String(server.pid));
     for(let attempt=0;attempt<80&&!state;attempt++){
@@ -35,10 +39,11 @@ async function start(){
       if(server.exitCode!==null)throw new Error('The local game server exited. See logs/desktop-server.log.');
     }
     if(!state)throw new Error('The local game server did not become ready.');
+    if(!operatorLink)await Promise.race([operatorReady,new Promise(resolve=>setTimeout(resolve,1500))]);
     ownedGame=true;
   }
   Menu.setApplicationMenu(null);
-  window=new BrowserWindow({title:'诸文明 · 六角纪元',icon:path.join(ROOT,'web/assets/branding/game-icon.ico'),width:1440,height:900,minWidth:900,minHeight:640,backgroundColor:'#183132',show:false,fullscreen:true,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
+  window=new BrowserWindow({title:'诸文明 · 六角纪元',icon:path.join(ROOT,'web/assets/branding/game-icon.ico'),width:1440,height:900,minWidth:900,minHeight:640,backgroundColor:'#05070b',show:false,fullscreen:true,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   window.webContents.on('will-navigate',(event,target)=>{
     if(target.startsWith(URL))return;
@@ -50,8 +55,36 @@ async function start(){
     if(input.key==='F11'||input.key==='Enter'&&input.alt){event.preventDefault();window.setFullScreen(!window.isFullScreen());}
   });
   for(const event of ['enter-full-screen','leave-full-screen'])window.on(event,()=>{if(window&&!window.isDestroyed())window.webContents.send('desktop:fullscreen',window.isFullScreen());});
+  window.on('focus',()=>{if(window&&!window.isDestroyed())window.webContents.send('desktop:focus');});
   window.once('ready-to-show',()=>window.show());
-  window.on('close',event=>{if(!quitting){event.preventDefault();app.quit();}});
+  window.on('close',event=>{
+    if(quitting)return;
+    event.preventDefault();
+    if(closingPrompt)return;
+    closingPrompt=true;
+    (async()=>{
+      try{
+        if(operatorLink){
+          const cap=new URL(operatorLink).hash.slice('#setup='.length);
+          const lobby=await fetch(URL+'api/lobby',{headers:{Authorization:'Bearer '+cap},signal:AbortSignal.timeout(1500)}).then(r=>r.ok?r.json():null).catch(()=>null);
+          if(lobby?.started&&lobby?.unsaved){
+            const {response}=await dialog.showMessageBox(window,{type:'warning',title:'未保存的隔离对局',message:`当前隔离对局（第 ${lobby.turn} 回合）尚未保存。`,detail:'直接退出将终止本地对局服务并丢失未保存进度。',buttons:['保存并退出','不保存退出','取消'],defaultId:0,cancelId:2});
+            if(response===2){closingPrompt=false;return;}
+            if(response===0){
+              const saved=await fetch(URL+'api/lobby/save-local',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cap},body:JSON.stringify({label:`退出前保存 · 第 ${lobby.turn} 回合`}),signal:AbortSignal.timeout(8000)}).catch(e=>({ok:false,statusText:e.message}));
+              if(!saved.ok){
+                const detail=typeof saved.json==='function'?((await saved.json().catch(()=>null))?.error||`HTTP ${saved.status}`):(saved.statusText||'保存失败');
+                dialog.showErrorBox('保存失败',detail);
+                closingPrompt=false;return;
+              }
+            }
+          }
+        }
+      }catch{}
+      closingPrompt=false;
+      app.quit();
+    })();
+  });
   if(!operatorLink)operatorLink=await existingOperatorLink(ROOT,URL);
   await window.loadURL(operatorLink||URL);
 }

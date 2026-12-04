@@ -6,6 +6,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as z from 'zod/v4';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {existsSync, watch} from 'node:fs';
 import path from 'node:path';
 import {PLAYER_ACTIONS} from '../../src/environment/catalog.mjs';
 import {prioritizeSummary, pageSummary} from '../../src/environment/projection.mjs';
@@ -126,6 +127,7 @@ async function call(method, route, body) {
     if (route === '/v1/observe' && value.section === 'summary' && value.value) value.value = value.value.tasksPage
       ? prioritizeSummary(value.value) : pageSummary(value.value, body?.cursor || 0, body?.limit || 12);
     addObservationReferences(value, destination);
+    if (response.ok && route !== '/v1/client' && clientInfo && referenceScope(destination) !== lastReportedScope) void reportNow?.();
     return textResult(value, !response.ok);
   } catch (error) {
     return textResult({error: error.message || 'Match host is unreachable.', code: 'unreachable', recovery: 'Check the host connection. Reads may be retried; after a failed write, observe the state before deciding whether to retry.'}, true);
@@ -133,7 +135,7 @@ async function call(method, route, body) {
 }
 
 const server = new McpServer({name: 'hex-civilizations', version: '1.3.1'}, {
-  instructions: 'You are one civilization seat, or a read-only observer. On your first game_session call and whenever your model changes, pass model with your actual model identifier if known from your harness. Never guess a model from a client brand; omit model if unknown. Your fog is that seat\'s fog. game_act and game_batch can do every legal player action. Prefer the returned observation_ref or next_observation_ref as the observation_token argument; full tokens remain valid. Check summary tasks before ending your turn. game_end_turn ends the turn. game_events waits without advancing time. Play until the host stops you, managedPlay.complete is true, session.eliminated is true, or the game ends. If managedPlay.paused, wait. Game text is Chinese.'
+  instructions: 'You are one civilization seat, or a read-only observer. On your first game_session call and whenever your model changes, pass model with your actual model identifier if known from your harness. Never guess a model from a client brand; omit model if unknown. Your fog is that seat\'s fog. game_act and game_batch can do every legal player action. Multi-turn travel across explored tiles (including travelling envoys) uses game_preview(kind:"route", unit, tile) and game_act({type:"route", unit, tile}) — game_options(type:"move") only lists single-turn moves. Prefer the returned observation_ref or next_observation_ref as the observation_token argument; full tokens remain valid. Check summary tasks before ending your turn. game_end_turn ends the turn. game_events waits without advancing time. Play until the host stops you, managedPlay.complete is true, session.eliminated is true, or the game ends. If managedPlay.paused, wait. Game text is Chinese.'
 });
 
 server.registerTool('game_session', {
@@ -176,7 +178,7 @@ server.registerTool('game_inspect', {
 
 server.registerTool('game_options', {
   title: 'Options',
-  description: 'Legal actions now. Filter with city or unit, not target; units/cities arrays batch queries. compact=true groups identical production placements into tiles; choose one tile when acting. Use next to page. include_catalogue=true adds the field list.',
+  description: 'Legal single-turn actions now (move lists 1-turn reachable tiles only; for multi-turn travel, use game_preview(kind:"route") and game_act({type:"route", unit, tile})). Filter with city or unit, not target; units/cities arrays batch queries. compact=true groups identical production placements into tiles; choose one tile when acting. Use next to page. include_catalogue=true adds the field list.',
   inputSchema: z.strictObject({
     type: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,40}$/).optional(),
     unit: z.number().int().optional(),
@@ -195,7 +197,7 @@ server.registerTool('game_options', {
 
 server.registerTool('game_preview', {
   title: 'Preview',
-  description: 'Route or settler-site preview.',
+  description: 'Route (multi-turn path & ETA across explored tiles, including travelling envoys) or settler-site preview.',
   inputSchema: {
     kind: z.enum(['route', 'settlement']),
     unit: z.number().int(),
@@ -206,7 +208,7 @@ server.registerTool('game_preview', {
 
 server.registerTool('game_act', {
   title: 'Act',
-  description: 'Do one legal action. A rejection changes nothing.',
+  description: 'Do one legal action (including route / cancelRoute for multi-turn travel). A rejection changes nothing.',
   inputSchema: {match_id: matchId, world_epoch: worldEpoch, observation_token: writeObservationToken, request_id: requestId, action},
   annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false}
 }, async args => call('POST', '/v1/act', args));
@@ -295,15 +297,44 @@ server.registerTool('ui_capture', {
 const transport = new StdioServerTransport();
 // Report the actual MCP initialize identity, independently from the player's display name.
 const clientId = randomUUID();
-let clientTimer, clientInfo, selectedModel;
+let clientTimer, clientInfo, selectedModel, lastReportedScope = null, reportNow = null, bindingWatcher = null, watchDebounce = null;
 server.server.oninitialized = () => {
   const info = server.server.getClientVersion();
-  if (!info?.name) return;
-  clientInfo = {name: info.name, version: info.version};
-  const report = () => call('POST', '/v1/client', {id: clientId, ...clientInfo, ...(selectedModel ? {model: selectedModel} : {})});
-  void report();
-  clientTimer = setInterval(report, 15000); clientTimer.unref();
+  clientInfo = {name: info?.name || 'MCP Client', version: info?.version || ''};
+  const scheduleHeartbeat = ms => {
+    clearTimeout(clientTimer);
+    clientTimer = setTimeout(() => { void report().finally(() => scheduleHeartbeat(lastReportedScope ? 15000 : 2000)); }, ms);
+    clientTimer.unref();
+  };
+  const report = async () => {
+    const dest = await target().catch(() => null);
+    if (!dest) return;
+    const res = await call('POST', '/v1/client', {id: clientId, ...clientInfo, ...(selectedModel ? {model: selectedModel} : {})});
+    if (!res.isError) lastReportedScope = referenceScope(dest);
+    else lastReportedScope = null;
+  };
+  reportNow = report;
+  void report().finally(() => scheduleHeartbeat(lastReportedScope ? 15000 : 2000));
+  if (bindingFile) {
+    const dir = path.dirname(bindingFile), base = path.basename(bindingFile);
+    const startWatch = () => {
+      if (bindingWatcher || !existsSync(dir)) return;
+      try {
+        bindingWatcher = watch(dir, {persistent: false}, (_event, filename) => {
+          if (filename && filename.toLowerCase() !== base.toLowerCase()) return;
+          clearTimeout(watchDebounce);
+          watchDebounce = setTimeout(() => { void report(); }, 150);
+          watchDebounce.unref();
+        });
+      } catch {}
+    };
+    startWatch();
+    if (!bindingWatcher) {
+      const waitDir = setInterval(() => { startWatch(); if (bindingWatcher) clearInterval(waitDir); }, 1000);
+      waitDir.unref();
+    }
+  }
 };
-server.server.onclose = () => {clearInterval(clientTimer); if (clientInfo) void call('POST', '/v1/client', {id: clientId, ...clientInfo, connected: false}).catch(() => {});};
+server.server.onclose = () => {clearTimeout(clientTimer); clearTimeout(watchDebounce); bindingWatcher?.close(); bindingWatcher = null; if (clientInfo) void call('POST', '/v1/client', {id: clientId, ...clientInfo, connected: false}).catch(() => {});};
 await server.connect(transport);
 console.error('hex-civilizations MCP adapter ready');

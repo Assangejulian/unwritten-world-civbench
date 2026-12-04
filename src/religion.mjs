@@ -45,11 +45,21 @@ export function religionMovement(g,u){return UNITS[u.type]?.religious?religionBe
 export function religionIgnoresTerrain(g,u,to){return !!UNITS[u.type]?.religious&&religionBelief(g,unitReligionSource(g,u),'enhancer')?.effects?.ignoreTerrainCost?.some(k=>k==='hill'?to.hill:to.feature===k);}
 export function religionWonderMultiplier(g,p,item){const spec=pantheonEffect(p).wonderProductionMultiplier;return WONDERS[item]&&spec?.applicableEras.includes(WONDERS[item].era)?1+spec.multiplier:1;}
 function beliefCost(g,p,category){return p.beliefs?.[category]?250*gamePace(g).factor:['enhancer','worship'].includes(category)?100*gamePace(g).factor:0;}
+export function cityFaithPurchaseActions(g,p,c){
+ const actions=[],majority=g.players[c.religion],w=religionBelief(g,majority,'worship');
+ if(w&&!c.worship&&operationalBuilding(g,c,'temple')){const cost=Math.ceil(w.buildingSpec.cost*gamePace(g).factor);if(p.faith>=cost)actions.push({type:'worship',city:c.id,item:w.key,hint:{faithCost:cost}});}
+ const f=religionBelief(g,majority,'follower');
+ for(const key of f?.effects?.allowFaithPurchaseBuildings||[]){
+  const item=replacementFor(p,key),b=BUILDINGS[item],cost=Math.ceil(productionCost(g,item)*2);
+  if(b&&contentEligible(p,b)&&!c.buildings.some(k=>baseItem(k)===key)&&(!b.building||operationalBuilding(g,c,b.building))&&(!b.tech||p.techs.includes(b.tech))&&(!b.civic||p.civics.includes(b.civic))&&p.faith>=cost)actions.push({type:'faithBuilding',city:c.id,item,hint:{faithCost:cost}});
+ }
+ return actions;
+}
 export function religionActions(g,p){
- const actions=[],holy=g.cities.filter(c=>c.owner===p.id&&operationalBuilding(g,c,'holy'));
- if(!p.pantheon&&p.faith>=30)for(const item of PANTHEONS)if(!g.players.some(o=>o.pantheon===item.key))actions.push({type:'pantheon',item:item.key,hint:{utility:religionChoiceUtility(g,p,item)}});
- if(p.religion&&p.religionParent==null)for(const category of categories){if(['enhancer','worship'].includes(category)&&!p.civics.includes('theology')||p.beliefs?.[category]&&(!p.civics.includes('reform')||(p.reformationReadyAt||0)>(g.realtime?.time??g.turn*20)))continue;for(const b of BELIEFS[category])if(p.beliefs?.[category]!==b.key&&p.faith>=beliefCost(g,p,category))actions.push({type:'belief',item:b.key,category,hint:{faithCost:beliefCost(g,p,category),utility:religionChoiceUtility(g,p,b)}});}
- for(const c of g.cities.filter(c=>c.owner===p.id)){const majority=g.players[c.religion],w=religionBelief(g,majority,'worship');if(w&&!c.worship&&operationalBuilding(g,c,'temple')&&p.faith>=Math.ceil(w.buildingSpec.cost*gamePace(g).factor))actions.push({type:'worship',city:c.id,item:w.key,hint:{faithCost:Math.ceil(w.buildingSpec.cost*gamePace(g).factor)}});const f=religionBelief(g,majority,'follower');for(const key of f?.effects?.allowFaithPurchaseBuildings||[]){const item=replacementFor(p,key),b=BUILDINGS[item],cost=Math.ceil(productionCost(g,item)*2);if(b&&contentEligible(p,b)&&!c.buildings.some(k=>baseItem(k)===key)&&(!b.building||operationalBuilding(g,c,b.building))&&(!b.tech||p.techs.includes(b.tech))&&(!b.civic||p.civics.includes(b.civic))&&p.faith>=cost)actions.push({type:'faithBuilding',city:c.id,item,hint:{faithCost:cost}});}}
+ const actions=[];let summary=null;const getSummary=()=>summary||(summary=religionChoiceSummary(g,p));
+ if(!p.pantheon&&p.faith>=30)for(const item of PANTHEONS)if(!g.players.some(o=>o.pantheon===item.key))actions.push({type:'pantheon',item:item.key,hint:{utility:religionChoiceUtility(g,p,item,getSummary())}});
+ if(p.religion&&p.religionParent==null)for(const category of categories){if(['enhancer','worship'].includes(category)&&!p.civics.includes('theology')||p.beliefs?.[category]&&(!p.civics.includes('reform')||(p.reformationReadyAt||0)>(g.realtime?.time??g.turn*20)))continue;const cost=beliefCost(g,p,category);if(p.faith>=cost)for(const b of BELIEFS[category])if(p.beliefs?.[category]!==b.key)actions.push({type:'belief',item:b.key,category,hint:{faithCost:cost,utility:religionChoiceUtility(g,p,b,getSummary())}});}
+ for(const c of g.cities)if(c.owner===p.id)actions.push(...cityFaithPurchaseActions(g,p,c));
  return actions;
 }
 export function applyReligionAction(g,p,action,ctx){
@@ -59,21 +69,48 @@ export function applyReligionAction(g,p,action,ctx){
  else {if(action.type==='worship'){p.faith-=legal.hint.faithCost;c.worship=action.item;}else {if(ctx.completeProduction&&!ctx.completeProduction(g,p,c,{item:action.item,tile:null}))throw Error('建造条件已变化，未扣除信仰。');p.faith-=legal.hint.faithCost;if(!ctx.completeProduction)c.buildings.push(action.item);if(c.production&&baseItem(c.production.item)===baseItem(action.item)){c.storedProduction+=c.production.progress;c.production=null;}}}
  ctx.refreshVisibility?.(g);
 }
-export function religionChoiceUtility(g,p,b){
- const e=b.effects||{},weights=b.aiUtility?.preferenceWeights||{},cities=g.cities.filter(c=>c.owner===p.id),tiles=cities.flatMap(c=>(c.worked||[]).map(id=>g.map.tiles[id])).filter(t=>!t.pillaged);
- const holy=cities.flatMap(c=>c.districts.filter(d=>baseItem(d.item)==='holy'&&!g.map.tiles[d.tile].pillaged).map(d=>g.map.tiles[d.tile]));
- let value=Object.values(weights).reduce((a,n)=>a+n,0);
- if(e.workedImprovementBonus){const v=e.workedImprovementBonus;value+=tiles.filter(t=>v.improvements.includes(t.improvement)&&(!v.requiresResourceCategory||v.requiresResourceCategory.includes(RESOURCES[t.resource]?.category))&&(!v.requiresResources||v.requiresResources.includes(t.resource))&&(!RESOURCES[t.resource]?.tech||p.techs.includes(RESOURCES[t.resource].tech))).length*3;}
- if(e.holySiteAdjacentTerrainBonus)value+=holy.reduce((n,t)=>n+neighbors(g.map,t).filter(v=>v.terrain===e.holySiteAdjacentTerrainBonus.terrain).length,0)*3;
- if(e.holySiteAdjacentFeatureBonus)value+=holy.reduce((n,t)=>n+neighbors(g.map,t).filter(v=>v.feature===e.holySiteAdjacentFeatureBonus.feature).length,0)*3;
- if(e.riverHolySiteCityBonus)value+=holy.filter(t=>t.river).length*5;
- if(e.holySiteProductionEqualsFaithAdjacency)value+=holy.reduce((n,t)=>{const ring=neighbors(g.map,t);return n+ring.filter(v=>v.terrain==='mountain').length*2+Math.floor(ring.filter(v=>v.feature==='forest').length/2)+holyPantheonAdjacency(g,p,t);},0)*3;
- for(const key of ['shrine','temple'])value+=cities.filter(c=>operationalBuilding(g,c,key)).length*((e[key+'Food']||0)+(e[key+'Culture']||0)+(e[key+'Housing']||0)*2);
- if(e.originRouteGoldPerHolySiteBuilding)value+=g.routes.filter(r=>r.owner===p.id).length*3;
+function religionChoiceSummary(g,p){
+ const cities=g.cities.filter(c=>c.owner===p.id),tiles=[];
+ const holy=[];
+ let shrineCount=0,templeCount=0,ownReligionCities=0,lowLoyaltyCities=0;
+ for(const c of cities){
+  for(const id of c.worked||[]){const t=g.map.tiles[id];if(!t.pillaged)tiles.push(t);}
+  for(const d of c.districts)if(baseItem(d.item)==='holy'){const t=g.map.tiles[d.tile];if(!t.pillaged)holy.push(t);}
+  if(operationalBuilding(g,c,'shrine'))shrineCount++;
+  if(operationalBuilding(g,c,'temple'))templeCount++;
+  if(c.religion===p.id)ownReligionCities++;
+  if(c.loyalty<75)lowLoyaltyCities++;
+ }
+ const terrainCounts=new Map(),featureCounts=new Map();
+ let riverHoly=0,mountainForestHoly=0;
+ for(const t of holy){
+  if(t.river)riverHoly++;
+  const ring=neighbors(g.map,t);
+  let mountains=0,forests=0;
+  for(const v of ring){
+   if(v.terrain){terrainCounts.set(v.terrain,(terrainCounts.get(v.terrain)||0)+1);if(v.terrain==='mountain')mountains++;}
+   if(v.feature){featureCounts.set(v.feature,(featureCounts.get(v.feature)||0)+1);if(v.feature==='forest')forests++;}
+  }
+  mountainForestHoly+=mountains*2+Math.floor(forests/2)+holyPantheonAdjacency(g,p,t);
+ }
+ let routeCount=0;for(const r of g.routes)if(r.owner===p.id)routeCount++;
  const war=Object.values(p.relations).some(r=>r.status==='war');
- if(e.friendlyTerritoryCombatBonus)value+=cities.filter(c=>c.religion===p.id).length*(war?6:1);
- if(e.enemyTerritoryCombatBonus)value+=war&&p.focus==='domination'?8:0;
- if(b.buildingSpec?.cityLoyaltyBonus)value+=cities.filter(c=>c.loyalty<75).length*5;
+ return {tiles,terrainCounts,featureCounts,riverHoly,mountainForestHoly,shrineCount,templeCount,routeCount,war,ownReligionCities,lowLoyaltyCities};
+}
+export function religionChoiceUtility(g,p,b,s=religionChoiceSummary(g,p)){
+ const e=b.effects||{},weights=b.aiUtility?.preferenceWeights||{};
+ let value=0;for(const n of Object.values(weights))value+=n;
+ if(e.workedImprovementBonus){const v=e.workedImprovementBonus;for(const t of s.tiles)if(v.improvements.includes(t.improvement)){const res=RESOURCES[t.resource];if((!v.requiresResourceCategory||v.requiresResourceCategory.includes(res?.category))&&(!v.requiresResources||v.requiresResources.includes(t.resource))&&(!res?.tech||p.techs.includes(res.tech)))value+=3;}}
+ if(e.holySiteAdjacentTerrainBonus)value+=(s.terrainCounts.get(e.holySiteAdjacentTerrainBonus.terrain)||0)*3;
+ if(e.holySiteAdjacentFeatureBonus)value+=(s.featureCounts.get(e.holySiteAdjacentFeatureBonus.feature)||0)*3;
+ if(e.riverHolySiteCityBonus)value+=s.riverHoly*5;
+ if(e.holySiteProductionEqualsFaithAdjacency)value+=s.mountainForestHoly*3;
+ if(s.shrineCount)value+=s.shrineCount*((e.shrineFood||0)+(e.shrineCulture||0)+(e.shrineHousing||0)*2);
+ if(s.templeCount)value+=s.templeCount*((e.templeFood||0)+(e.templeCulture||0)+(e.templeHousing||0)*2);
+ if(e.originRouteGoldPerHolySiteBuilding)value+=s.routeCount*3;
+ if(e.friendlyTerritoryCombatBonus)value+=s.ownReligionCities*(s.war?6:1);
+ if(e.enemyTerritoryCombatBonus)value+=s.war&&p.focus==='domination'?8:0;
+ if(b.buildingSpec?.cityLoyaltyBonus)value+=s.lowLoyaltyCities*5;
  const focus={science:'science',culture:'culture',religion:'faith',domination:'military',economy:'commerce'}[p.focus];return value+(weights[focus]||0)*5;
 }
 export function religionAIOrders(obs){

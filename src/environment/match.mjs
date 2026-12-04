@@ -398,7 +398,7 @@ export class MatchRuntime {
         truncated: start + limit < rows.length,
         next: start + limit < rows.length ? start + limit : null,
         actions: rows.slice(start, start + limit),
-        note: query.compact === true ? 'tiles 为等价选址；提交时删除 tiles 并选一个 tile。分页不影响合法性。' : '分页不影响合法性。需要动作字段表时再传 include_catalogue=true。'
+        note: query.compact === true ? 'tiles 为等价选址；提交时删除 tiles 并选一个 tile。分页不影响合法性。多回合远距离移动请用 game_preview(kind:"route") 与 route 行动。' : '分页不影响合法性。需要动作字段表时再传 include_catalogue=true。多回合远距离移动请用 game_preview(kind:"route") 与 route 行动。'
       };
     });
   }
@@ -409,16 +409,22 @@ export class MatchRuntime {
       if (grant.role !== 'seat') throw new EnvironmentError('forbidden', '观察者不能请求座位预览。', 403);
       const player = this.game.players[grant.seat];
       const unit = this.game.units.find(item => item.id === query.unit && item.owner === player.id);
-      let value = null;
+      let value = null, reason = null;
       if (query.kind === 'route') {
         if (!unit || !Number.isInteger(query.tile)) throw new EnvironmentError('not_visible', '看不到该对象。', 404);
         value = unitRoute(this.game, player, unit, query.tile);
+        if (!value) {
+          if (!player.explored.includes(query.tile)) reason = '地块尚未探索';
+          else if (UNITS[unit.type]?.domain === 'air') reason = '空中单位请使用 rebase 转场';
+          else if (unit.type === 'envoy' && unit.envoy?.state !== 'travelling') reason = '来使已抵达或不可规划路线';
+          else reason = '已探索地图中没有可通行路线（请检查山脉、水域、闭关边界或占用）';
+        }
       } else if (query.kind === 'settlement') {
         if (!unit || unit.type !== 'settler') throw new EnvironmentError('invalid_action', '只有开拓者可以查看定居适宜度。');
         value = settlementLens(this.game, player);
       } else throw new EnvironmentError('invalid_action', '未知的预览类型。');
       const {token: observation} = this.#projected(grant.seat);
-      return {match_id: this.id, world_epoch: this.epoch, observation_token: observation, kind: query.kind, preview: publicPreview(value)};
+      return {match_id: this.id, world_epoch: this.epoch, observation_token: observation, kind: query.kind, preview: publicPreview(value), ...(reason ? {reason} : {})};
     });
   }
 
@@ -779,7 +785,8 @@ export class MatchRuntime {
       prepareObservation: this.savedPrepare,
       onChange() {},
       onRejected() {},
-      onEconomy() {}
+      onEconomy() {},
+      preserveTurnMode: true
     });
     this.simulation.onNative = entry => this.nativeBuffer.push(entry);
   }
@@ -804,6 +811,7 @@ export class MatchRuntime {
       const loaded = restore(typeof save === 'string' ? save : JSON.stringify(save));
       if (record) this.commands.push({kind: 'load', save: JSON.parse(serialize(loaded))});
       this.#mountSimulation(loaded);
+      if (this.simulation.stalled && this.game.players.some(p => p.alive && isDecisionSeat(p))) await this.simulation.resume();
       this.actionRevision++;
       this.ledger.clear();
       this.managedPlay.clear();
@@ -861,7 +869,8 @@ export class MatchRuntime {
       prepareObservation: runtime.savedPrepare,
       onChange() {},
       onRejected() {},
-      onEconomy() {}
+      onEconomy() {},
+      preserveTurnMode: true
     });
     runtime.simulation.onNative = entry => runtime.nativeBuffer.push(entry);
     runtime.hostToken = runtime.#issue('host', null, 0, 'host');

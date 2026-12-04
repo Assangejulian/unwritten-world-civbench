@@ -219,11 +219,42 @@ export class HarnessConnections {
   async #windowsExecutables() {
     if (process.platform !== 'win32') return {};
     const names = [...new Set(CLIENTS.map(client => client.executable).filter(Boolean))].map(name => "'" + name + "'").join(',');
-    const script = "Get-CimInstance Win32_Process | Where-Object { $_.Name -in @(" + names + ") } | Select-Object Name,ExecutablePath | ConvertTo-Json -Compress";
+    const clis = [...new Set(CLIENTS.map(client => client.cli).filter(Boolean))].map(name => "'" + name + "'").join(',');
+    const script = [
+      '$names = @(' + names + ');',
+      '$clis = @(' + clis + ');',
+      '$procs = Get-CimInstance Win32_Process | Select-Object Name,ExecutablePath,CommandLine;',
+      '$rows = New-Object System.Collections.Generic.List[object];',
+      '$seen = New-Object "System.Collections.Generic.HashSet[string]";',
+      'foreach ($p in $procs) {',
+      '  if ($p.ExecutablePath -and $p.Name -in $names) {',
+      '    $k = $p.Name.ToLowerInvariant();',
+      '    if ($seen.Add($k)) { $rows.Add([pscustomobject]@{Name=$p.Name;ExecutablePath=$p.ExecutablePath}) }',
+      '  }',
+      '}',
+      'foreach ($p in $procs) {',
+      '  if (-not $p.CommandLine -or $p.Name -notin @("node.exe","python.exe","python3.exe","cmd.exe","powershell.exe","pwsh.exe","bun.exe")) { continue }',
+      '  $cmd = $p.CommandLine;',
+      '  foreach ($c in $clis) {',
+      '    $ck = "cli:" + $c.ToLowerInvariant();',
+      '    if (-not $seen.Contains($ck) -and $cmd -match ("(?:^|[\\\\/\\s\\"`\'])" + [regex]::Escape($c) + "(?:\\.exe|\\.cmd|\\.js|\\.mjs|\\.py)?(?:$|[\\s\\"`\'])")) {',
+      '      [void]$seen.Add($ck);',
+      '      $rows.Add([pscustomobject]@{Name=$ck;ExecutablePath=$(if ($p.ExecutablePath) { $p.ExecutablePath } else { $c })});',
+      '    }',
+      '  }',
+      '}',
+      '$rows | ConvertTo-Json -Compress'
+    ].join(' ');
     try {
-      const {stdout} = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {windowsHide: true, timeout: 5000, maxBuffer: 65536});
+      const {stdout} = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {windowsHide: true, timeout: 10000, maxBuffer: 512 * 1024});
       const parsed = stdout.trim() ? JSON.parse(stdout) : [];
-      return Object.fromEntries((Array.isArray(parsed) ? parsed : [parsed]).filter(row => row.ExecutablePath && path.basename(row.ExecutablePath).toLowerCase() === row.Name.toLowerCase()).map(row => [row.Name.toLowerCase(), row.ExecutablePath]));
+      const entries = [];
+      for (const row of (Array.isArray(parsed) ? parsed : [parsed])) {
+        if (!row?.Name || !row.ExecutablePath) continue;
+        const key = row.Name.toLowerCase();
+        if (key.startsWith('cli:') || path.basename(row.ExecutablePath).toLowerCase() === key) entries.push([key, row.ExecutablePath]);
+      }
+      return Object.fromEntries(entries);
     } catch {return {};}
   }
 
@@ -234,9 +265,10 @@ export class HarnessConnections {
     for (const client of CLIENTS) {
       const configFile = this.#configFile(client);
       const executable = this.executables[client.executable?.toLowerCase()];
+      const cliRunning = !!(client.cli && this.executables['cli:' + client.cli.toLowerCase()]);
       const installed = !!executable || !!configFile && existsSync(configFile) || !client.fileOnly && existsSync(this.#directory(client)) || (client.traces || []).some(parts => existsSync(path.join(this.home, ...parts))) || this.#cliInstalled(client);
       const ownInstances = instances.filter(row => row.harness === client.id);
-      if (!installed && !ownInstances.length) continue;
+      if (!installed && !ownInstances.length && !cliRunning) continue;
       let configured = false, configError = false;
       try {
         if (configFile) {
@@ -244,9 +276,11 @@ export class HarnessConnections {
           configured = (await this.#servers(config, client))[SERVER_KEY]?.env?.CIV_BINDING_FILE === this.#binding(client.id);
         }
       } catch {configError = true;}
-      const binding = await json(this.#binding(client.id), null).catch(() => null);
-      const current = !!binding && !!lobby.runtime && binding.match_id === lobby.runtime.id;
-      clients.push({id: client.id, name: client.name, installed: !!installed, running: !!executable, canOpen: !!executable && !client.cli, configured, configError, setup: client.patch ? 'patch' : client.workspaceOnly ? 'workspace' : client.manual ? 'manual' : 'config', canIsolate: !!client.workspace, instances: ownInstances.map(row => ({id: row.id, label: row.label, configured: row.configured, seat: row.binding?.match_id === lobby.runtime?.id ? row.binding?.seat ?? null : null})), seat: current ? binding.seat : null});
+      const bindingFile = this.#binding(client.id);
+      const hasBinding = existsSync(bindingFile);
+      const binding = hasBinding ? await json(bindingFile, null).catch(() => null) : null;
+      const current = !!binding?.url && !!lobby.runtime && binding.match_id === lobby.runtime.id;
+      clients.push({id: client.id, name: client.name, installed: !!(installed || cliRunning), running: !!executable || cliRunning, canOpen: !!executable && !client.cli, configured, configError, setup: client.patch ? 'patch' : client.workspaceOnly ? 'workspace' : client.manual ? 'manual' : 'config', hasBinding, canIsolate: !!client.workspace, instances: ownInstances.map(row => ({id: row.id, label: row.label, configured: row.configured, seat: row.binding?.match_id === lobby.runtime?.id ? row.binding?.seat ?? null : null})), seat: current ? binding.seat : null});
     }
     return {clients, modelSelection: 'client'};
   }
@@ -257,10 +291,39 @@ export class HarnessConnections {
     return next;
   }
 
-  async #bind(lobby, {harness, seat, isolated = false, instance} = {}) {
+  async #bind(lobby, {harness, seat, isolated = false, instance, bindingOnly = false} = {}) {
     const client = this.#client(harness);
     if (typeof isolated !== 'boolean') throw new EnvironmentError('invalid_action', '独立会话选项无效。');
+    if (typeof bindingOnly !== 'boolean') throw new EnvironmentError('invalid_action', '绑定模式参数无效。');
     if (isolated || instance !== undefined) return this.#bindInstance(lobby, client, {seat, instance});
+    if (client.manual && (bindingOnly || existsSync(this.#binding(client.id)))) {
+      if (!Number.isInteger(seat)) throw new EnvironmentError('invalid_action', '请选择要交给客户端的文明。');
+      const card = lobby.copy(seat), matchId = lobby.runtime.id, bindingFile = this.#binding(client.id);
+      const previous = await json(bindingFile, null);
+      if (previous?.url && previous?.token && (previous.match_id !== matchId || previous.seat !== seat)) {
+        const session = await existingSession(previous.url, previous.token);
+        if (previous.match_id === matchId || session && !session.terminal && !session.eliminated) {
+          throw new EnvironmentError('harness_in_use', '这个客户端已经绑定另一个文明或对局，请先解除原连接。', 409);
+        }
+      }
+      if (lobby.runtime?.id !== matchId) throw new EnvironmentError('stale_lobby', '对局设置已改变，请重新配置连接。', 409);
+      const binding = {version: 1, url: card.url, token: card.env.CIV_MATCH_TOKEN, match_id: matchId, world_epoch: lobby.runtime.epoch, seat, name: card.displayName};
+      await atomic(bindingFile, binding);
+      if (lobby.runtime?.id !== matchId) {
+        await atomic(bindingFile, {version: 1, revoked: true}).catch(() => {});
+        throw new EnvironmentError('stale_lobby', '对局设置已改变，请重新配置连接。', 409);
+      }
+      const persistentJson = JSON.stringify({mcpServers: {[SERVER_KEY]: {command: process.execPath, args: [ADAPTER], env: {CIV_BINDING_FILE: bindingFile}}}}, null, 2);
+      const persistentToml = '[mcp_servers.' + SERVER_KEY + ']\ncommand = ' + JSON.stringify(process.execPath) + '\nargs = [' + JSON.stringify(ADAPTER) + ']\n\n[mcp_servers.' + SERVER_KEY + '.env]\nCIV_BINDING_FILE = ' + JSON.stringify(bindingFile) + '\n';
+      return {
+        harness: client.id, name: client.name, seat, configured: true, bindingOnly: true, bindingFile,
+        json: persistentJson, toml: persistentToml,
+        connected: lobby.runtime.connectionState(seat).state === 'connected',
+        message: previous
+          ? '已更新 ' + client.name + ' 绑定文件（' + path.basename(bindingFile) + '）。若客户端 MCP 正在运行，将自动接入本局，无需改配置。'
+          : '已生成持久绑定文件（' + path.basename(bindingFile) + '）。将持久配置粘贴到 ' + client.name + ' 一次，以后开新局点一下更新即可自动切换。'
+      };
+    }
     if (client.workspaceOnly || client.manual) throw new EnvironmentError('client_manual_required', client.workspace ? '请选择独立会话，或使用手动 MCP 配置。' : '已识别此客户端，请使用手动 MCP 配置。');
     if (!Number.isInteger(seat)) throw new EnvironmentError('invalid_action', '请选择要交给客户端的文明。');
     const card = lobby.copy(seat);
@@ -330,7 +393,8 @@ export class HarnessConnections {
     const client = this.#client(harness), file = this.#binding(client.id);
     const binding = await json(file, null);
     if (binding?.match_id !== lobby.runtime?.id) throw new EnvironmentError('harness_in_use', '这不是当前对局的客户端连接。', 409);
-    await unlink(file);
+    if (client.manual) await atomic(file, {version: 1, revoked: true});
+    else await unlink(file);
     lobby.disconnect(binding.seat);
     return {harness, configured: true, bound: false};
   }
@@ -344,7 +408,10 @@ export class HarnessConnections {
   async #releaseMatch(matchId) {
     for (const client of CLIENTS) {
       const file = this.#binding(client.id), binding = await json(file, null).catch(() => null);
-      if (binding?.match_id === matchId) await unlink(file).catch(() => {});
+      if (binding?.match_id === matchId) {
+        if (client.manual) await atomic(file, {version: 1, revoked: true}).catch(() => {});
+        else await unlink(file).catch(() => {});
+      }
     }
     for (const row of await this.#instances()) if (row.binding?.match_id === matchId) await unlink(this.#instanceFiles(row.id).binding).catch(() => {});
   }
@@ -352,7 +419,11 @@ export class HarnessConnections {
   async open({harness} = {}) {
     const client = this.#client(harness);
     if (client.cli) throw new EnvironmentError('client_terminal_required', '请在终端启动 ' + client.cli + '，游戏不会代你创建终端会话。', 409);
-    const executable = this.executables[client.executable?.toLowerCase()];
+    let executable = this.executables[client.executable?.toLowerCase()];
+    if (!executable || !existsSync(executable)) {
+      this.executables = await this.discoverExecutables();
+      executable = this.executables[client.executable?.toLowerCase()];
+    }
     if (!executable || !existsSync(executable)) throw new EnvironmentError('client_not_running', '暂未找到客户端启动位置，请从桌面打开它。', 409);
     try {await this.openClient(executable);}
     catch {throw new EnvironmentError('client_open_failed', '客户端未能启动，请从桌面打开它。', 409);}

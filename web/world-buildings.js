@@ -9,10 +9,11 @@ const random=n=>{const a=Math.sin(n*127.1+311.7)*43758.5453;return a-Math.floor(
 
 export function populateStructures(renderer){
   const {game,structureGroup:group,models}=renderer;models.begin();
+  renderer.tileStructureDepths=new Map();
   ensureModernization(renderer);
   const shapes=new Map(),roads=[],roadColors=[],facilities=[],modernFacilities=[],clearance=sceneryClearance(renderer);
   const period=game.map.wrapX?35*Math.sqrt(3)*game.map.width:0,left=75-35*Math.sqrt(3)/2;
-  const add=(kind,x,y,z,sx,sy,sz,color,angle=0)=>{const key=kind+':'+Math.floor(x/480)+':'+Math.floor(z/360);if(!shapes.has(key))shapes.set(key,[]);shapes.get(key).push({x,y,z,sx,sy,sz,color,angle});};
+  const add=(kind,x,y,z,sx,sy,sz,color,angle=0)=>{const key=kind+':'+Math.floor(x/960)+':'+Math.floor(z/720);if(!shapes.has(key))shapes.set(key,[]);shapes.get(key).push({x,y,z,sx,sy,sz,color,angle});};
   const road=(a,b,width=2,color='#a89670')=>{
     const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz)||1,nx=-dz/length*width/2,nz=dx/length*width/2,c=new THREE.Color(color),steps=Math.ceil(length/2.5);
     for(let i=0;i<steps;i++){
@@ -36,7 +37,7 @@ export function populateStructures(renderer){
     for(let i=0;i<12;i++){const a=i*Math.PI/6;add('column',x+Math.cos(a)*10,y+8,z+Math.sin(a)*10,1,13,1,'#e8e0cf');}add('cylinder',x,y+15,z,12,2,12,'#d1c5aa');add('dome',x,y+16,z,11,8,11,color);
   };
   for(const city of renderer.structureCities||game.cities){const tile=game.map.tiles[city.tile];if(tile.hidden)continue;const p=renderer.position(tile),y=renderer.heightAt(tile),owner=game.players[city.owner],era=city.visualEra??civilizationEra(owner);
-    if(renderer.modernizationReady){modernFacilities.push({frame:'city-'+cityEraStyle(era),x:p.x,y:y+.35,z:p.y,remembered:!!city.remembered,...cityCorePlacement(city)});continue;}
+    if(renderer.modernizationReady){modernFacilities.push({frame:'city-'+cityEraStyle(era),x:p.x,y:y+.35,z:p.y,tile:city.tile,remembered:!!city.remembered,...cityCorePlacement(city)});continue;}
     add('cylinder',p.x,y+.2,p.y,19,.4,19,'#c3b896');
     for(let j=0;j<Math.min(22,city.population*2+5);j++){const angle=j*2.399,ring=11+Math.floor(j/7)*7,x=p.x+Math.cos(angle)*ring,z=p.y+Math.sin(angle)*ring,size=.58+random(city.id*17+j)*.32;models.house(x,y+.4,z,size,angle,j%3===0,j<3?0:j<7?.3:.65);if(j<7)road({x:p.x,y:y+.65,z:p.y},{x,y:y+.65,z},1.5,'#beb298');}
     if(era>=4){for(let j=0;j<4;j++)add('box',p.x+(j%2-.5)*12,y+9+j*2,p.y+(Math.floor(j/2)-.5)*12,9,18+j*4,9,'#a6b4af');}
@@ -49,17 +50,17 @@ export function populateStructures(renderer){
     // Generated tier-specific wall rings are cached by the map overlay.
   }
   for(const tile of game.map.tiles){if(tile.hidden||tile.cityId)continue;const p=renderer.position(tile),y=renderer.heightAt(tile),x=p.x,z=p.y;
-    const city=game.cities.find(c=>c.id===tile.district?.city),frame=facilityFrame(tile,city);
+    const city=renderer.citiesById?.get(tile.district?.city)??game.cities.find(c=>c.id===tile.district?.city),frame=facilityFrame(tile,city);
     if(uniqueDistrictKey(tile,city)){
       const atlasReady=frame&&(MODERNIZATION_FRAMES.includes(frame)?renderer.modernizationReady:renderer.facilityReady);
       if(city&&!isWater(tile)&&(!game.map.roadRules||!atlasReady))connect(city.tile,tile.id);
       continue;
     }
-    if(frame&&MODERNIZATION_FRAMES.includes(frame)&&renderer.modernizationReady){modernFacilities.push({frame,x,y:y+.35,z});if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
-    if(frame&&renderer.facilityReady&&!MODERNIZATION_FRAMES.includes(frame)){facilities.push({frame,x,y:y+.35,z});if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
+    if(frame&&MODERNIZATION_FRAMES.includes(frame)&&renderer.modernizationReady){modernFacilities.push({frame,x,y:y+.35,z,tile:tile.id});if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
+    if(frame&&renderer.facilityReady&&!MODERNIZATION_FRAMES.includes(frame)){facilities.push({frame,x,y:y+.35,z,tile:tile.id});if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
     if(['barracks','airport','aqueduct'].includes(tile.district?.item))continue;
     if(tile.district?.kind==='wonder'&&WONDER_STRUCTURE_ART[tile.district.item]&&tile.visible!==false)continue;
-    if(tile.district){const item=tile.district.item,city=game.cities.find(c=>c.id===tile.district.city),color=game.players[tile.owner]?.color||'#8baaaa';
+    if(tile.district){const item=tile.district.item,city=renderer.citiesById?.get(tile.district.city)??game.cities.find(c=>c.id===tile.district.city),color=game.players[tile.owner]?.color||'#8baaaa';
       if(city&&!isWater(tile))connect(city.tile,tile.id);
       if(item==='holy'||item==='oracle')cathedral(x,y,z,color);
       else if(['campus','greatlibrary','oxford','observatory'].includes(item)){models.house(x-9,y,z,1.6,0);models.house(x+11,y,z+5,1.1,Math.PI/2);models.place('keep',x+7,y,z-10,8,22,8);add('dome',x+7,y+22,z-10,6,5,6,'#879d9c');models.place('fountain',x-2,y,z+11,7,2.5,7);}
@@ -77,7 +78,7 @@ export function populateStructures(renderer){
     if(['mine','quarry','well'].includes(tile.improvement)){models.house(x-8,y,z,1,0,true);models.place('cart',x+8,y,z+5,5,3,5);add('box',x+5,y+10,z-5,1.7,20,1.7,'#7d725d');add('box',x+10,y+16,z-5,14,1.5,1.5,'#887252');}
     if(tile.camp){models.house(x,y,z,.8,0,true);models.place('cart',x+9,y,z+8,5,3,5);}
   }
-  for(const route of game.routes){const a=game.cities.find(c=>c.id===route.from),b=game.cities.find(c=>c.id===route.to);if(!game.map.roadRules&&a&&b)connect(a.tile,b.tile);}
+  for(const route of game.routes){const a=renderer.citiesById?.get(route.from)??game.cities.find(c=>c.id===route.from),b=renderer.citiesById?.get(route.to)??game.cities.find(c=>c.id===route.to);if(!game.map.roadRules&&a&&b)connect(a.tile,b.tile);}
   models.finish(group);wallRearMeshes(renderer);
   const geometries={box:()=>new THREE.BoxGeometry(1,1,1),cylinder:()=>new THREE.CylinderGeometry(1,1,1,24),column:()=>new THREE.CylinderGeometry(.85,1,1,8),dome:()=>new THREE.SphereGeometry(1,20,10,0,Math.PI*2,0,Math.PI/2),cone:()=>new THREE.ConeGeometry(1,1,12)};
   const object=new THREE.Object3D(),color=new THREE.Color();

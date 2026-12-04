@@ -56,6 +56,31 @@ try{for(const variant of ['baseline','candidate']){
     const positions=[];for(let i=1;i<=30;i++){window.step(11+i/60);const hit=r.unitHits.find(h=>h.unit.id===unit.id&&h.kind==='sprite');if(hit?.ground)positions.push(hit.ground.x);}
     return {samples:positions.length,distinct:new Set(positions.map(x=>x.toFixed(5))).size,monotonic:positions.every((x,i)=>!i||x>=positions[i-1]-.0001)};
   });assert(data.motion.samples===30&&data.motion.distinct>18&&data.motion.monotonic,'Actual rendered marching positions lost interpolation or advanced inconsistently');
+  data.facilityFog=await page.evaluate(async id=>{
+    const tile=r.game.map.tiles[id],city=r.game.cities.at(-1);
+    r.reduced=true;r.zoom=1.1;r.cam=r.position(tile);r.targetCam=null;
+    const entry=()=>[...r.worldSprites.entries.values()].find(e=>e.key==='tile:'+id&&e.mesh.visible);
+    const show=(visible,hidden=false)=>{
+      const tiles=r.game.map.tiles.slice();
+      tiles[id]=hidden?{id,q:tile.q,r:tile.r,col:tile.col,row:tile.row,hidden:true}:
+        {...tile,visible,district:{kind:'district',item:'airport',city:city.id}};
+      r.setState({...r.game,map:{...r.game.map,tiles}});window.step();
+    };
+    const alpha=canvas=>{
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let max=0;for(let i=3;i<pixels.length;i+=4)max=Math.max(max,pixels[i]);return max;
+    };
+    show(true);
+    for(let i=0;!entry()?.mesh.material.map&&i<80;i++){await new Promise(resolve=>setTimeout(resolve,50));window.step();}
+    if(!entry()?.mesh.material.map)throw Error('Airport artwork did not load');
+    const lit=alpha(entry().mesh.material.map.image);
+    show(false);const painted=alpha(entry().canvas),remembered=alpha(entry().mesh.material.map.image);
+    show(true);const restored=alpha(entry().mesh.material.map.image);
+    show(false,true);return {lit,painted,remembered,restored,hidden:!entry()};
+  },f.tile(16,12).id);
+  const {lit,painted,remembered,restored,hidden}=data.facilityFog;
+  assert(lit>0&&Math.abs(painted-lit*.65)<=2&&remembered===painted&&restored===lit&&hidden,
+    'Facility texture did not follow projected visibility: '+JSON.stringify(data.facilityFog));
  }
  delete data.cached;delete data.fresh;results.push({variant,...data});await page.close();
 }assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'frame-checks.json'),JSON.stringify({passed:true,pacing,easeInvariant:true,results,errors,scope:'Deterministic isolated raster/CPU comparison with software WebGL; not a real-device 60 FPS guarantee'},null,2));console.log(JSON.stringify({passed:true,pacing,results:results.map(({variant,panPaints,panPaintMs,rasterDifference})=>({variant,panPaints,panPaintMs,rasterDifference}))}));

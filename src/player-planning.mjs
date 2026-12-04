@@ -2,6 +2,7 @@ import * as E from './engine.mjs';
 import {UNITS,isWater,dist} from './rules.mjs';
 import {neighbors,indexMap} from './world.mjs';
 import {unitDetected,zocField,movementBlocked} from './movement-rules.mjs';
+import {protectedEnvoy} from './warfare.mjs';
 
 // Planning reads remembered geography and visible occupancy, never hidden live entities.
 function planningWorld(g,p){
@@ -18,7 +19,7 @@ class Queue{
  pop(){const a=this.nodes,first=a[0],last=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let j=i*2+1;if(j+1<a.length&&a[j+1].rank<a[j].rank)j++;if(a[j].rank>=last.rank)break;a[i]=a[j];i=j;}a[i]=last;}return first;}
 }
 export function unitRoute(g,p,u,destination){
- if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||u.type==='envoy'||!Number.isInteger(destination)||!p.explored.includes(destination))return null;
+ if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||(u.type==='envoy'&&u.envoy?.state!=='travelling')||!Number.isInteger(destination)||!p.explored.includes(destination))return null;
  const w=planningWorld(g,p),actor=w.units.find(v=>v.id===u.id),partner=E.linkedPartner(w,actor),escort=partner?.tile===actor.tile,limit=Math.min(E.movementAllowance(w,actor),escort?E.movementAllowance(w,partner):Infinity),controls=zocField(w,actor),otherControls=escort?zocField(w,partner):new Set();
  if(!Number.isFinite(limit)||limit<=0)return null;
  const remaining=u.acted||movementBlocked(g,u)?0:Math.min(u.moves,escort?partner.moves:Infinity,limit),round=remaining>0?0:1,start={tile:u.tile,round,remaining:remaining||limit,steps:0,parent:null,rank:round*(limit+1)},queue=new Queue(),best=new Map();queue.push(start);let reached;
@@ -38,7 +39,7 @@ export function unitRoute(g,p,u,destination){
 // Each leg is admitted again using the real engine, including new blockers and fog discoveries.
 export function advanceMoveOrder(g,p,u,command){
  if(!u.moveOrder||u.acted||u.moves<=0)return false;
- const enemyNear=()=>g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
+ const enemyNear=()=>!protectedEnvoy(u)&&g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
  if(enemyNear()){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);return false;}
  const route=unitRoute(g,p,u,u.moveOrder.destination);if(!route){delete u.moveOrder;E.event(g,'military','路线已受阻，请重新下达行军命令。',p.id,u.tile);return false;}
  let moved=false;for(let i=1;i<route.path.length;i++){if(u.acted||u.moves<=0||route.arrivals[i]>1)break;if(i>1&&enemyNear()){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);break;}const tile=route.path[i];if(!E.reachable(g,p,u).some(v=>v.tile===tile)){delete u.moveOrder;E.event(g,'military','前方出现新的阻碍，自动行军已停止。',p.id,u.tile);break;}command({type:'move',unit:u.id,tile,continueRoute:true});moved=true;if(u.tile===route.destination){delete u.moveOrder;break;}}

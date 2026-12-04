@@ -1,6 +1,6 @@
 import {activeGovernor} from './governors.mjs';
 import {RESOURCES,CIVICS,UNITS,leaderFor} from './rules.mjs';
-import {lendableSupply,cessionTiles} from './peace-terms.mjs';
+import {lendableSupply,lendableResourceCatalogues,cessionTiles} from './peace-terms.mjs';
 import {transferCityTerritory} from './territory.mjs';
 import {workSlots} from './heritage.mjs';
 import {strategicBalance} from './geopolitics.mjs';
@@ -111,4 +111,16 @@ export function courtTurn(g,emit,{allowBorderExit}={}){initializeCourt(g);const 
 }
 export function allianceCityBonus(g,c){const p=g.players[c.owner],flat={science:0,culture:0,faith:0,gold:0,tourism:0};for(const [id,r]of Object.entries(p.relations)){if(r.status!=='alliance'||!ALLIANCES[r.allianceType]||r.allianceUntil<=now(g))continue;const n=g.routes.filter(v=>v.owner===p.id&&v.from===c.id&&occupied(g,v.to)?.owner===+id).length,level=allianceLevel(r),capital=c.id===p.capital;if(r.allianceType==='research')flat.science+=n*2+(capital?(level-1)*2:0);if(r.allianceType==='culture'){flat.culture+=n*2;if(capital)flat.tourism+=(level-1)*2;}if(r.allianceType==='religious')flat.faith+=n*2+(capital?(level-1)*2:0);if(r.allianceType==='economic')flat.gold+=n*4+(capital?(level-1)*3:0);}return flat;}
 export function allianceCombat(g,p,enemy){return p&&enemy>=0&&Object.entries(p.relations).some(([id,r])=>r.status==='alliance'&&r.allianceType==='military'&&r.allianceUntil>now(g)&&g.players[id]?.relations[enemy]?.status==='war')?5:0;}
-export function courtView(g,view=-1){const known=id=>view<0||view===id||g.players[view]?.met.includes(id),participant=o=>view<0||o.from===view||o.to===view;return {rules:COURT_RULES,alliances:ALLIANCES,ready:Object.fromEntries(Object.entries(g.court?.ready||{}).filter(([key])=>view<0||key.startsWith(view+':'))),offers:(g.court?.offers||[]).filter(participant),deals:(g.court?.deals||[]).filter(participant),dialogues:(g.court?.dialogues||[]).filter(participant),relations:g.players.filter(p=>known(p.id)).flatMap(a=>g.players.filter(b=>b.id>a.id&&known(b.id)&&(view<0||a.id===view||b.id===view)).map(b=>({from:a.id,to:b.id,a:{...a.relations[b.id]},b:{...b.relations[a.id]}}))),catalogues:g.players.filter(p=>known(p.id)).map(p=>({player:p.id,gold:Math.floor(p.gold),faith:Math.floor(p.faith),resources:Object.entries(RESOURCES).filter(([k])=>courtLendable(g,p.id,k)>0).map(([key])=>({key,amount:courtLendable(g,p.id,key)})),cities:g.cities.filter(c=>c.owner===p.id&&!c.isCapital&&!g.players.some(o=>o.capital===c.id||o.originalCapital===c.id)&&(view<0||p.id===view||g.players[view].knownCities?.[c.id])).map(c=>({id:c.id,name:c.name})),prisoners:(g.espionage?.agents||[]).filter(s=>s.status==='captured'&&s.captor===p.id&&(view<0||s.owner===view||p.id===view)).map(s=>({id:s.id,owner:s.owner})),works:(g.heritage?.works||[]).filter(w=>ownerOf(g,w)===p.id&&!w.transfer).map(w=>({id:w.id,title:w.title,type:w.type})),slots:g.cities.filter(c=>c.owner===p.id).flatMap(c=>workSlots(g,c)).filter(s=>s.active&&!g.heritage.works.some(w=>w.slot===s.id||w.transfer?.slot===s.id)).map(s=>({type:s.type}))}))};}
+export function courtView(g,view=-1){
+ const players=g.players.filter(p=>view<0||view===p.id||g.players[view]?.met.includes(p.id));
+ const participant=o=>view<0||o.from===view||o.to===view,resources=lendableResourceCatalogues(g,players);
+ return {rules:COURT_RULES,alliances:ALLIANCES,ready:Object.fromEntries(Object.entries(g.court?.ready||{}).filter(([key])=>view<0||key.startsWith(view+':'))),
+  offers:(g.court?.offers||[]).filter(participant),deals:(g.court?.deals||[]).filter(participant),dialogues:(g.court?.dialogues||[]).filter(participant),
+  relations:players.flatMap(a=>players.filter(b=>b.id>a.id&&(view<0||a.id===view||b.id===view)).map(b=>({from:a.id,to:b.id,a:{...a.relations[b.id]},b:{...b.relations[a.id]}}))),
+  catalogues:players.map(p=>({player:p.id,gold:Math.floor(p.gold),faith:Math.floor(p.faith),resources:resources.get(p.id),
+   cities:g.cities.filter(c=>c.owner===p.id&&!c.isCapital&&!g.players.some(o=>o.capital===c.id||o.originalCapital===c.id)&&(view<0||p.id===view||g.players[view].knownCities?.[c.id])).map(c=>({id:c.id,name:c.name})),
+   prisoners:(g.espionage?.agents||[]).filter(s=>s.status==='captured'&&s.captor===p.id&&(view<0||s.owner===view||p.id===view)).map(s=>({id:s.id,owner:s.owner})),
+   works:(g.heritage?.works||[]).filter(w=>ownerOf(g,w)===p.id&&!w.transfer).map(w=>({id:w.id,title:w.title,type:w.type})),
+   slots:g.cities.filter(c=>c.owner===p.id).flatMap(c=>workSlots(g,c)).filter(s=>s.active&&!g.heritage.works.some(w=>w.slot===s.id||w.transfer?.slot===s.id)).map(s=>({type:s.type}))
+  }))};
+}

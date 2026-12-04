@@ -1,0 +1,860 @@
+{
+ "created": "2026-12-01",
+ "generator": "Codex CLI 0.167.0-alpha.4.1, built-in image_generation tool (ChatGPT sign-in), one generation per prompt via gen-one.sh",
+ "conversion": "build-assets.sh (ffmpeg libwebp; orbs 256px, icons 96px, era emblems 128px, menu 1536px, murals 1280px, corner mirrored to four files, divider cropped)",
+ "notes": "menu-industrial was regenerated with a reworded prompt after a moderation false positive on the first wording. 2026-12-02: sketch-tech/civic-1..9 are pen-and-wash vedute converted to white line masks (ink density to alpha) for the codex backdrops.",
+ "items": [
+  {
+   "name": "era-0",
+   "prompt": "Subject: a knapped flint hand axe lashed with leather cord to a short wooden haft. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-0.png",
+   "originalSha256": "865fb7a4eca3e05579788a6025bdf9eeb4a4c3b2716260af2a2a3074133e1220",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-0.webp",
+     "sha256": "53a1bd789b2708b0c90a53f69944abcd9c9612abb95efafd870d5a79b6aa8d38"
+    }
+   ]
+  },
+  {
+   "name": "era-1",
+   "prompt": "Subject: a white marble Ionic column capital with volutes, wrapped by a small golden laurel sprig. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-1.png",
+   "originalSha256": "09462ba8806035c0cc1ea114d66ecb6d22528bd36bdb524058e01b52c88e3995",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-1.webp",
+     "sha256": "15f311b20c2ee2bd3792e3380e5e5a5a30090810c1cd5e13ddd9594c30ddb82d"
+    }
+   ]
+  },
+  {
+   "name": "era-2",
+   "prompt": "Subject: a stone castle keep tower with battlements and a small crimson pennant flying from the top. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-2.png",
+   "originalSha256": "4c200866a16b16ee60dc08c4087b4a13d3b937f9f63a3a194798146ab0a85bfb",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-2.webp",
+     "sha256": "4b04611ccac55c6dfa73a57364df018d946c4aea27759f0c0f769f12504ad686"
+    }
+   ]
+  },
+  {
+   "name": "era-3",
+   "prompt": "Subject: a white feather quill crossed over a rolled parchment map, with a small brass telescope. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-3.png",
+   "originalSha256": "29c889d5d4d09cb5d79dd224a44bd8f793baed62bbaa7bba7788927c10b4d039",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-3.webp",
+     "sha256": "09d47f80e12650f638768685fb3a80277941893cddb7f1eedb17d451e2035368"
+    }
+   ]
+  },
+  {
+   "name": "era-4",
+   "prompt": "Subject: a polished brass steam pressure gauge with a red needle, a small valve wheel and a puff of white steam. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-4.png",
+   "originalSha256": "33935814f8dcd57f0001e4f803f0f7a6d18c8da659a04cf9676ce1f8b8a16dfa",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-4.webp",
+     "sha256": "c1bfbc9648e7fdd09e412127549a819251891dabb057da6130448d784560cbf4"
+    }
+   ]
+  },
+  {
+   "name": "era-5",
+   "prompt": "Subject: a vintage 1930s silver and red propeller biplane in three-quarter view. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-5.png",
+   "originalSha256": "788b4fd23086be78cca85395eeabb5835ef12a5c3a93e5e0d41fa9f946b51b88",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-5.webp",
+     "sha256": "5dfd4a8a796c213cdd2b7c1a940d9e0027a37f2c283dc12f347689a8ba569110"
+    }
+   ]
+  },
+  {
+   "name": "era-6",
+   "prompt": "Subject: a stylised atom with a glowing cyan nucleus and three brass electron orbit rings. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-6.png",
+   "originalSha256": "562fe9a45ecce32522042d20022d0f30aec47d0a148bd58a3645db81af56f537",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-6.webp",
+     "sha256": "4332f626f22b02d3d1ea5199d543b0faa923f79ae3c67b0c17f0f89c383d7377"
+    }
+   ]
+  },
+  {
+   "name": "era-7",
+   "prompt": "Subject: a square computer microchip with gold contact pins and glowing blue circuit traces. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-7.png",
+   "originalSha256": "ac5ef5e8ef41ca6e3090b4c90b670ea83f25efeeb1950f8c757799ce9b393253",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-7.webp",
+     "sha256": "81b72fba27bff11f3611e88831ce425c83fdcfa9acd437d2e295ee16022b2347"
+    }
+   ]
+  },
+  {
+   "name": "era-8",
+   "prompt": "Subject: a sleek white and pearl humanoid robot head in profile facing left, with a soft glowing cyan visor line, calm and friendly. Square 1024x1024. Small era emblem icon for a historical strategy game in the style of Sid Meier's Civilization VI interface art: glossy painterly 3D, bold readable silhouette that still reads when shrunk to 28 pixels, warm key light from the upper left, centered, filling about 78% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/era-8.png",
+   "originalSha256": "9a34e9494bef717f47e61b9efc21a1af99ba591ae85a51550857426cd4e54175",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/era-8.webp",
+     "sha256": "9ebc118e5450225610a2a9e61aa6c788a322ca11d03af0fa662baac749f2599b"
+    }
+   ]
+  },
+  {
+   "name": "ic-gem",
+   "prompt": "Subject: a small cluster of three faceted cut gemstones: a ruby, an emerald and a sapphire, sparkling. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-gem.png",
+   "originalSha256": "312a68c6b43703fbd0b6795da51e6102ce420a15e9c73828aa87e2c86ab3b00f",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-gem.webp",
+     "sha256": "5b3d587e2507a518e063900a861d382bb418685c13657b4d6f31a56a859c759a"
+    }
+   ]
+  },
+  {
+   "name": "ic-gold",
+   "prompt": "Subject: a neat stack of four shiny gold coins with embossed crown motifs, with one more coin leaning against the stack. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-gold.png",
+   "originalSha256": "4c226a41366bc3af8a28b18988037751252e275baf456254731e5390ca909ede",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-gold.webp",
+     "sha256": "569d5fe09eb0f995b0e0cf30ae4cef769f8f39f78cba95ac3ed22f1242e36095"
+    }
+   ]
+  },
+  {
+   "name": "ic-horses",
+   "prompt": "Subject: a proud chestnut-brown horse head and neck in profile facing left, flowing dark mane. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-horses.png",
+   "originalSha256": "8f8dbfb0024e5a3352690366884448f9d3378ddffc6572d8362483df261e0eaa",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-horses.webp",
+     "sha256": "0ccb4b1621888ffa3bc0e8aec5171899bb3420f332b9f64ea26fbd746648902e"
+    }
+   ]
+  },
+  {
+   "name": "ic-iron",
+   "prompt": "Subject: three dark forged iron ingots stacked in a small pyramid, cool steel-blue metallic sheen and hammered texture. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-iron.png",
+   "originalSha256": "f66dbe29af266d593c1f89665f42383f6d541c6b455905b181ec04105565550d",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-iron.webp",
+     "sha256": "7cc34be66ad9cea6b1f0fb835f876e9fd104dd9fcaa2936a0b5c94bfc24c3f7a"
+    }
+   ]
+  },
+  {
+   "name": "ic-oil",
+   "prompt": "Subject: a single glossy black crude-oil droplet with an iridescent rainbow sheen highlight. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-oil.png",
+   "originalSha256": "1219183ba5d15d993839f1f09c71714ade2ebf9767432ff294d746bb68cb1700",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-oil.webp",
+     "sha256": "dd738136d4845fa87d57e113e3900495d1953814618035883d6dee0c7ac13a95"
+    }
+   ]
+  },
+  {
+   "name": "ic-route",
+   "prompt": "Subject: a single loaded desert caravan camel in side view walking left, warm tan fur, with colourful trade-goods bundles on its back. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-route.png",
+   "originalSha256": "f4e77e4a62cd57103a5304ef44b3c3ef33b290fdd6ae34dd9175d11f32fb5ef2",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-route.webp",
+     "sha256": "186a1fd58ca7a1e948d18eb71adeb92f9d61bdf0000fb70ce889ef5172e21278"
+    }
+   ]
+  },
+  {
+   "name": "ic-uranium",
+   "prompt": "Subject: a jagged chunk of dark ore with glowing radioactive lime-green uranium crystals emitting a soft green glow. Square 1024x1024. Small top-bar resource icon for a historical strategy game in the style of Sid Meier's Civilization VI interface icons: glossy painterly 3D, bold simple silhouette that still reads clearly when shrunk to 24 pixels, minimal fine detail, strong value contrast, warm light from the upper left, centered, filling about 80% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no frame, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/ic-uranium.png",
+   "originalSha256": "1639c1b3ee2ea0c759217626e2fc1ee049530eeba00e0cbca989f8cd825166cf",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/ic-uranium.webp",
+     "sha256": "c7f6742849f9048a91bb332389a07ce87c0123dc7bef3508ffd94193028f0988"
+    }
+   ]
+  },
+  {
+   "name": "menu-ancient",
+   "prompt": "Scene: the dawn of civilisation - a fertile river valley at sunrise with reed boats, early farmers harvesting wheat with sickles, mud-brick houses and a stepped ziggurat under construction with workers and ropes, a herd of goats, smoke from cooking fires, distant standing stones on a hill. Warm rose and amber light. Landscape 1536x1024. Background painting for the slowly animated main menu of a historical strategy game, in the style of Sid Meier's Civilization VI key art and loading screens: rich painterly realism, cinematic depth, atmospheric perspective, readable large shapes. Composition rule: the left 38 percent of the frame is calm, dark and low in detail (deep shadow, mist or dusky sky) so pale menu text can sit there; the main subject and the brightest light sit in the right 60 percent. Real-looking people at small scale where mentioned, no close-up faces. No text, no letters, no logos, no UI, no frame, no border, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/menu-ancient.png",
+   "originalSha256": "632e57e1e1dc40b059db6a76524afe65656172f0c25529acc15194ec659d9934",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/menu-ancient.webp",
+     "sha256": "593fbe550d30e1ea69a2cddc6fe6fbd2772eaaf7df2ac346eba511000ec7dda9"
+    }
+   ]
+  },
+  {
+   "name": "menu-discovery",
+   "prompt": "Scene: the age of discovery - a bustling Renaissance harbour at golden hour with tall-masted galleons and caravels with billowing sails, a domed city of terracotta roofs and a lighthouse, sailors loading cargo, a cartographer's balcony with a large globe, gulls over shimmering water. Landscape 1536x1024. Background painting for the slowly animated main menu of a historical strategy game, in the style of Sid Meier's Civilization VI key art and loading screens: rich painterly realism, cinematic depth, atmospheric perspective, readable large shapes. Composition rule: the left 38 percent of the frame is calm, dark and low in detail (deep shadow, mist or dusky sky) so pale menu text can sit there; the main subject and the brightest light sit in the right 60 percent. Real-looking people at small scale where mentioned, no close-up faces. No text, no letters, no logos, no UI, no frame, no border, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/menu-discovery.png",
+   "originalSha256": "4ba468dd13eec57392adecd15cb3f3815b0a8d852632035113fa30f0e3573f27",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/menu-discovery.webp",
+     "sha256": "e55abda4a04a932a82f6e3bb0c2b91996e4c05562bce08c67f40775db6a01f60"
+    }
+   ]
+  },
+  {
+   "name": "menu-future",
+   "prompt": "Scene: the information and AI age - a luminous future city at night beside the sea, elegant towers with gardens, a space elevator rising into the stars, satellites and orbital stations glinting, soft data-light streams flowing between buildings like rivers, people on a terraced plaza watching a rocket ascend. Teal, violet and gold light, hopeful and calm, not dystopian. Landscape 1536x1024. Background painting for the slowly animated main menu of a historical strategy game, in the style of Sid Meier's Civilization VI key art and loading screens: rich painterly realism, cinematic depth, atmospheric perspective, readable large shapes. Composition rule: the left 38 percent of the frame is calm, dark and low in detail (deep shadow, mist or dusky sky) so pale menu text can sit there; the main subject and the brightest light sit in the right 60 percent. Real-looking people at small scale where mentioned, no close-up faces. No text, no letters, no logos, no UI, no frame, no border, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/menu-future.png",
+   "originalSha256": "c2487f85a0a649fc1d3925a01bddaa15af2ec0999a2665db1d24a1d1558a0b61",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/menu-future.webp",
+     "sha256": "5af98fa609a293d339e44b76d5f4c54f14adbb532f7e056d0d12ef03c0fdbc69"
+    }
+   ]
+  },
+  {
+   "name": "menu-industrial",
+   "prompt": "Scene: the age of steam in the nineteenth century - a gleaming steam train with brass trim crossing a tall arched stone viaduct over a green river valley, red-brick mills with tall chimneys, an elegant iron bridge, canal boats, a small airship drifting in a warm amber sunset sky, passengers waving on a station platform. Golden copper light and soft haze. Landscape 1536x1024. Background painting for the slowly animated main menu of a historical strategy game, in the style of Sid Meier's Civilization VI key art and loading screens: rich painterly realism, cinematic depth, atmospheric perspective, readable large shapes. Composition rule: the left 38 percent of the frame is calm, dark and low in detail (deep shadow, mist or dusky sky) so pale menu text can sit there; the main subject and the brightest light sit in the right 60 percent. Real-looking people at small scale where mentioned, no close-up faces. No text, no letters, no logos, no UI, no frame, no border, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/menu-industrial.png",
+   "originalSha256": "660a35cf4489fb9e2eb559d03c857ff6938f3a95da1319c0ffecdb8cb6c8d996",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/menu-industrial.webp",
+     "sha256": "b0f745c359167aa0154d5343da9b828c33f9880704fb8f788527ee41f86309c9"
+    }
+   ]
+  },
+  {
+   "name": "menu-medieval",
+   "prompt": "Scene: a medieval kingdom on a misty autumn morning - a great stone castle with banners on a cliff above a river, a gothic cathedral rising from a walled town, a stone bridge with a procession of knights on horseback and merchants with carts, a watermill turning, monks walking to the abbey. Soft silver and gold light. Landscape 1536x1024. Background painting for the slowly animated main menu of a historical strategy game, in the style of Sid Meier's Civilization VI key art and loading screens: rich painterly realism, cinematic depth, atmospheric perspective, readable large shapes. Composition rule: the left 38 percent of the frame is calm, dark and low in detail (deep shadow, mist or dusky sky) so pale menu text can sit there; the main subject and the brightest light sit in the right 60 percent. Real-looking people at small scale where mentioned, no close-up faces. No text, no letters, no logos, no UI, no frame, no border, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/menu-medieval.png",
+   "originalSha256": "4cf23fc76eadab4e3d7caf2c70339c11fa6e9a52a32e7e2a322c9025b5a846ce",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/menu-medieval.webp",
+     "sha256": "61b5bfc053d08bccd63bbd31bdb63355b0daad74acbdcccedd22e4654738346b"
+    }
+   ]
+  },
+  {
+   "name": "menu-modern",
+   "prompt": "Scene: the modern age, 1940s to 1960s - a grand art-deco city skyline at dusk with searchlights sweeping the clouds, propeller airliners flying over, radio towers with red lights, a busy harbour with ocean liners, crowds on a bridge, a distant rocket on a launch tower. Deep blue and amber light. Landscape 1536x1024. Background painting for the slowly animated main menu of a historical strategy game, in the style of Sid Meier's Civilization VI key art and loading screens: rich painterly realism, cinematic depth, atmospheric perspective, readable large shapes. Composition rule: the left 38 percent of the frame is calm, dark and low in detail (deep shadow, mist or dusky sky) so pale menu text can sit there; the main subject and the brightest light sit in the right 60 percent. Real-looking people at small scale where mentioned, no close-up faces. No text, no letters, no logos, no UI, no frame, no border, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/menu-modern.png",
+   "originalSha256": "74c183cb97db40dfae46e295018ccbd23cef520d695749a0c895257b7ac10829",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/menu-modern.webp",
+     "sha256": "76592095857984887d6aa8446ff9f3e65731b760545d9499fcafa4b116a87818"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-1",
+   "prompt": "Era: early tribal society - elders and families gathered around a council fire, a shaman with a drum, hunters returning with game, a mother teaching a child to paint a cave wall, standing stones. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-1.png",
+   "originalSha256": "ccf48e31d7b3c37bf2d34b2a1fb1ac98cd4749d61f1f17c0fe680797bcad1295",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-1.webp",
+     "sha256": "130949288936a3d655dd6ebd53449d315b95b5de734d53e8d80db495852150fe"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-2",
+   "prompt": "Era: classical antiquity - an orator speaking in a forum to citizens in togas, philosophers debating beside columns, actors with theatre masks, a lawgiver holding stone tablets, a laurel-crowned ruler. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-2.png",
+   "originalSha256": "0894b54330caf2432f33da59889ee46217f80a548fdf479de66c7363b3e4a4ef",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-2.webp",
+     "sha256": "ff0640fc9dce3b002d20d1b08187b8abf88739137a3b5a1a4a374608cb9e8958"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-3",
+   "prompt": "Era: the Middle Ages - a king being crowned by a bishop, kneeling vassals swearing a feudal oath, guild craftsmen with their tools, pilgrims walking to a cathedral, a minstrel with a lute. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-3.png",
+   "originalSha256": "053dd2db79bd8c40f62142e9cf597c26c79dbb1c2a458f549eed35155d9075fd",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-3.webp",
+     "sha256": "434d504449b94dc4062c379864cb590a1c8b1e3f4b0424a36897cea7ba543df5"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-4",
+   "prompt": "Era: the Renaissance and Enlightenment - a painter at an easel, humanist scholars reading, merchants and bankers counting coins at a table, a philosopher addressing a salon, a parliament of robed delegates signing a charter. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-4.png",
+   "originalSha256": "692cac9362c6b2b029255668fadf045e27b1a5b730609cc7f0d8ec12e01d9b67",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-4.webp",
+     "sha256": "d9b4df764bf3871e6663798d351e1930ed78427144dd4b30405ed8231485fad0"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-5",
+   "prompt": "Era: the industrial age of reform - workers marching with banners, a newspaper printer and a newsboy, a parliament debate, a teacher in a classroom with children, citizens casting ballots. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-5.png",
+   "originalSha256": "6e9a22a80fd2d73956400782e64c15a4ed5938d5e7e7e64b2588e54853920c73",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-5.webp",
+     "sha256": "e95a09128f06bf49989a23d283b28df3e7a243637a7b18d425155eede930bb85"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-6",
+   "prompt": "Era: the early twentieth century - suffragettes marching, a cinema audience, a radio family listening at home, factory workers on the home front during the Second World War, returning soldiers greeted by families, a great hall assembly. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-6.png",
+   "originalSha256": "ccba88e42b35c7dfd5185cc48a2c75ac1955616aa962c5d1b2993c56cbb52e02",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-6.webp",
+     "sha256": "baadd17008d97b453010b5d8d2ee16b6da39bd252d9fc58850f88baa536781da"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-7",
+   "prompt": "Era: the atomic age and postwar world - delegates of many nations at a round assembly table, a civil rights march, astronauts celebrated by crowds, musicians and dancers, a television broadcast. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-7.png",
+   "originalSha256": "307d94caade212b70995daa4ff597276a42538a4b24decf2fa4ea9901b3b5727",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-7.webp",
+     "sha256": "ef3d4087ce1f41e61f9b81771c1d796668267bb006fda72bd96effc7856113a4"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-8",
+   "prompt": "Era: the information age - people of many cultures connected by glowing lines between handheld devices, a global online forum, a museum crowd, students in a modern library, a world map of connections. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-8.png",
+   "originalSha256": "8c4754b028cf3ddc911a1ee86366dbc8519f8b9b50546af56f118613556d8d6a",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-8.webp",
+     "sha256": "37a8022f698b8dae3a4c94e09392e45893ce93ed084c7c65f8af3e231ca825bb"
+    }
+   ]
+  },
+  {
+   "name": "mural-civic-9",
+   "prompt": "Era: the future - humans and gentle AI companions governing together in a circular open-air assembly, a garden city, children learning with holographic teachers, a starship crew. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a civics and government tree: matte deep royal-purple amethyst jasper ground with finely carved white and pale-lilac figures in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain purple ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-civic-9.png",
+   "originalSha256": "e4e4e7395c9c81b4a714fce2d85a902b6e7a7a386540beef9eeca04e7d14802d",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-civic-9.webp",
+     "sha256": "ade8f527175f290af2ad073c3fb15cdd2f8f6a55874e6a9f1a677b7ba5c98276"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-1",
+   "prompt": "Era: the Stone Age dawn of technology - a hunter knapping a flint spearhead, a woman kindling fire with a bow drill, a potter shaping a clay jar, a farmer with a wooden sickle among wheat, a cave wall with painted animals and handprints. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-1.png",
+   "originalSha256": "209f625ae526a1ab2d4f78120a9066b80da28c73fe6cc7a882b8e9a54c45d17a",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-1.webp",
+     "sha256": "c01fcb271fef69cab514556281bd019e7f152a96e73ace3d85b7fb61e3fef54c"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-2",
+   "prompt": "Era: classical antiquity - a builder team raising a column with a wooden treadwheel crane, an astronomer with an armillary sphere, a charioteer with a spoked-wheel chariot, a scribe writing on a wax tablet, an aqueduct arch behind them. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-2.png",
+   "originalSha256": "2b09ed60c1451968b302ebd17c56f059b4508d02d61c27cf4bc79b7e14b4862e",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-2.webp",
+     "sha256": "ea071f1768ca85c9e10f969e1b23e952123aa66b7a16d990131bf05c1c771d5f"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-3",
+   "prompt": "Era: the Middle Ages - a blacksmith hammering a sword at an anvil, a watermill and a windmill, masons with a lifting wheel building a gothic arch, a monk scholar with an astrolabe, a knight in mail armour holding a lance. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-3.png",
+   "originalSha256": "da9c086a8bf1e950dd1509e12235662ecef95a6c4842cc9f1460477e6083a400",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-3.webp",
+     "sha256": "e09ad08fbefa9e672c548ee88e758b640a750e66ab3c64ac913fddd4b4baa920"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-4",
+   "prompt": "Era: the Renaissance - a printer working a wooden printing press, an astronomer at a telescope, an inventor sketching a flying machine beside a large gear model, a navigator with a globe and a caravel sailing behind. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-4.png",
+   "originalSha256": "9553bb555267c01e5ecc3dec4ce723c174ba3104015c93a688ed76c72284f622",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-4.webp",
+     "sha256": "3468096410e79ce31e355b45555d8ae2204d2a5b2b4672a3462c49eb60e8a5ea"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-5",
+   "prompt": "Era: the Industrial Revolution - a steam locomotive on rails, engineers with a beam steam engine and large gears, a woman at a spinning loom, a telegraph operator, a cast-iron bridge and factory chimneys behind. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-5.png",
+   "originalSha256": "67c7397a55f2fef432e3ad357cb50b122289c93aed725e8c9a0198a39a55b353",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-5.webp",
+     "sha256": "81d0782a00f0b35557834393e2f02b31950921a255c6f40a3bdb528e346c9948"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-6",
+   "prompt": "Era: the early modern age of electricity, 1900 to 1945 - an electrician beside a dynamo and light bulbs, pilots beside a propeller biplane, workers at an automobile assembly line, a radio operator with headphones, soldiers' steel helmets on a wall of sandbags in the distance. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-6.png",
+   "originalSha256": "04c4a2f838fadf847ba5a1c732c09de55c99066fc85fbf521cd644e5d3e5e39d",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-6.webp",
+     "sha256": "447814754079f59e8ac7ac0dbb28586f5b460db63722967e98b852ac2429acb8"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-7",
+   "prompt": "Era: the atomic age - physicists in lab coats beside a large atom model, a jet fighter and a tall rocket on a launch gantry, an engineer at a dam turbine, radar dishes. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-7.png",
+   "originalSha256": "892b4ba6a0940ba09e9ec93e30717b7cce9bc070ba0055a43b4915a1a3d8da29",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-7.webp",
+     "sha256": "fe2c247b027c32c7db3eaa0cb5e1ebdee96d99b5a5078900e1f74c84563ab6de"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-8",
+   "prompt": "Era: the information age - programmers at early computers with tape reels, a satellite orbiting above a globe, a scientist with a DNA double helix model, a young woman with a laptop, a network of connected nodes and a cell tower. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-8.png",
+   "originalSha256": "d2f8b291ee69269bffbc640d22ed09bc37378842cfc29c1f312f91a31a0c424e",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-8.webp",
+     "sha256": "9e9de1015e206447ef6f9ef1fe067fde438d30af57a7c2aebe3ae3ff28b65d3e"
+    }
+   ]
+  },
+  {
+   "name": "mural-tech-9",
+   "prompt": "Era: the future and artificial intelligence - a humanoid robot shaking hands with a human scientist, a fusion reactor ring, a city of domes on another planet, a space elevator, a glowing neural network pattern woven into the background. Landscape 1536x1024, edge to edge. A Wedgwood-style jasperware bas-relief frieze used as a subtle background mural behind a technology tree: matte deep cobalt-blue jasper ground with finely carved white and pale-blue figures and objects in shallow relief, soft raking light from the upper left, delicate museum-quality carving. The people are anatomically believable men and women in period dress with natural poses (not stick figures, not cartoons), arranged as a calm horizontal scene across the lower two thirds; the upper third is mostly plain blue ground with a thin carved ornamental border band along the top and bottom edges. Low contrast, restful, no text, no letters, no numbers, no watermark.",
+   "original": "art-source/ui-overhaul-20261201/raw/mural-tech-9.png",
+   "originalSha256": "c833693e4cf4ad50e5c6db2297e695fcde022c3206871dba44d385b45a194d19",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/mural-tech-9.webp",
+     "sha256": "6ee6cefdbc184b24c2183e585e54b9efb43654ed0af595bb6e49a3fd0475d850"
+    }
+   ]
+  },
+  {
+   "name": "orb-capture",
+   "prompt": "Subject: a crimson war banner with gold fringe hanging from a crossbar on a tall gilded pole topped with a laurel and eagle finial, the cloth gently waving. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-capture.png",
+   "originalSha256": "21a7712682dd8dc04d01b1c7e2570a19f658ba4f698dae6d984532ec56166e85",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-capture.webp",
+     "sha256": "3f6abf1a7e6f2ad6d0d18883d8f48c1c7e4e3a20e0592447a18b03920b14bf7c"
+    }
+   ]
+  },
+  {
+   "name": "orb-civic",
+   "prompt": "Subject: a small pristine white marble capitol building - a classical parliament with a central ribbed dome, a little lantern on top, a pediment and six columns, front three-quarter view, gleaming white stone with cool lilac shadows and a touch of gold on the dome lantern. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-civic.png",
+   "originalSha256": "ca9f001ab981141a44db764d0d8bde0b646605010a3f0d25987d78b881977622",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-civic.webp",
+     "sha256": "30f94dd658cb0b17d6ce143ece0bcb4b1af3c3d0adba936d0c37ff189abfd136"
+    }
+   ]
+  },
+  {
+   "name": "orb-congress",
+   "prompt": "Subject: a polished antique brass balance scale (scales of justice) with two hanging pans perfectly level, a small laurel wreath ornament on the central pillar, three-quarter view. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-congress.png",
+   "originalSha256": "4fbf1bd7911739cce0d4a2c789fc996d23ba72fc47f8f6ec6235f060acda3d16",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-congress.webp",
+     "sha256": "dc51e1321a5b9797c503de8c550a85fe71f1f493f57df68fa839c0daa6eb5aa7"
+    }
+   ]
+  },
+  {
+   "name": "orb-culture",
+   "prompt": "Subject: a stylised double eighth musical note (two beamed notes) sculpted from glossy violet amethyst enamel with thin polished gold edges, slight three-quarter tilt. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-culture.png",
+   "originalSha256": "da32404cf6d016f0ab4c8e67a78a15fecf209f40fe6499b3d10b1448cdebf353",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-culture.webp",
+     "sha256": "7f24d9a116daf1403ff01059bd0f6cb738193f7482afbc2ce2b2abcf9c77cc3f"
+    }
+   ]
+  },
+  {
+   "name": "orb-defense",
+   "prompt": "Subject: a steel heater shield with a deep crimson enamel field and a polished steel rim, with two crossed swords behind it, hilts at the top, three-quarter view. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-defense.png",
+   "originalSha256": "efe601384665b5c0ea86ccf63f65c876cd85315f2dc30e5f76087fea53577feb",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-defense.webp",
+     "sha256": "195fdb02dcabd04a7d9cd4c8c91483a271e9dfd02a61916cf9da2fb669645ad3"
+    }
+   ]
+  },
+  {
+   "name": "orb-end",
+   "prompt": "Subject: an ornate hourglass with a polished brass and dark walnut frame and twisted brass pillars, glowing warm golden sand flowing from the top bulb into the bottom, three-quarter view. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-end.png",
+   "originalSha256": "d7fed3f9e2a5430461a52d8ebc82b1d19a632cc1e2e7943c2a2935d3f3a4683c",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-end.webp",
+     "sha256": "292d28c123f5a5a391625ef40991076c17b1a3e64019010fde1f693bc2c808ff"
+    }
+   ]
+  },
+  {
+   "name": "orb-faith",
+   "prompt": "Subject: a pair of pure white feathered angelic wings spread upward and outward symmetrically, layered soft feathers, with a thin glowing golden halo ring floating between and above them, gentle holy radiance. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-faith.png",
+   "originalSha256": "ec70a79a84ac38138e608789187fd6c1f09b4867c094d78762092ef5ce6d5f38",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-faith.webp",
+     "sha256": "d8720e8588966d2789d02d1bc7d7d69aa2e41c4734dff78ed4747b917f60a212"
+    }
+   ]
+  },
+  {
+   "name": "orb-research",
+   "prompt": "Subject: an antique round-bottomed laboratory glass flask with a long neck, filled two thirds with glowing luminous sapphire-blue liquid and tiny rising bubbles, a thin polished brass collar at the neck, clear glass with bright specular highlights, slight three-quarter tilt. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-research.png",
+   "originalSha256": "d56e32c0d172965471c8b128ac235d3515c5e3f03f5a0c1ca6f6f17d4ef19164",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-research.webp",
+     "sha256": "0d71b7252e5c46bd4d06b43df6f245e818fd0997ba265ed5692a73275d4eae92"
+    }
+   ]
+  },
+  {
+   "name": "orb-unit",
+   "prompt": "Subject: an ancient Greek bronze Corinthian hoplite helmet with a tall crimson horsehair crest, polished bronze with patina in the recesses, three-quarter view facing left. Square 1024x1024. Painterly yet crisp 3D emblem for the big round 'next action' button of a historical strategy game, in the style of Sid Meier's Civilization VI interface art. Warm key light from the upper left, soft rim light, rich materials, centered, filling about 72% of the frame. Fully transparent background (PNG with alpha). No text, no letters, no circular frame or disc behind it, no background plate, no cast shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orb-unit.png",
+   "originalSha256": "fa5e266efd20c556eb59ce6424b06305d4d1bbbd517d1500392c23b24d461f2b",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orb-unit.webp",
+     "sha256": "7239a5e28d9d7ff2fdb10ce7aabfc24df7fb52da807df606c9ac34d929924ade"
+    }
+   ]
+  },
+  {
+   "name": "orn-corner",
+   "prompt": "Square 1024x1024. A single ornate antique gilded baroque corner ornament for the top-left corner of a game dialog frame: carved gold acanthus scrollwork forming an L-shaped bracket along the top and left edges, a small round cartouche with a ruby cabochon at the corner, front view, flat-on, warm gold with dark recesses. The ornament occupies the top-left area of the square and fades into two thin straight gilt mouldings running toward the right and bottom edges. Fully transparent background (PNG with alpha). No text, no shadow, no background.",
+   "original": "art-source/ui-overhaul-20261201/raw/orn-corner.png",
+   "originalSha256": "e2887b2f8efc6e5a4620a8ab4b47a000eccc77efa2089638c8702209ccd1eeb5",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orn-corner-bl.webp",
+     "sha256": "c9c9ad799d85ded6d034baee4171076749ee0000ab9575d6ec922b78588fee8d"
+    },
+    {
+     "file": "web/assets/ui/annals/orn-corner-br.webp",
+     "sha256": "bffd73f0c5f980d53690f401e0bdb83e81581d7afd0cf60c9e5bf023ce700d85"
+    },
+    {
+     "file": "web/assets/ui/annals/orn-corner-tr.webp",
+     "sha256": "b2fb697486ceac30ebd68bedf21fd6a205560c512c1292426afee31f41324d00"
+    },
+    {
+     "file": "web/assets/ui/annals/orn-corner.webp",
+     "sha256": "e71e4617d859bc9176720d5d9a71901dccd44a0d6f8576a2a15de34776c1e133"
+    }
+   ]
+  },
+  {
+   "name": "orn-divider",
+   "prompt": "Landscape 1536x1024. A long thin horizontal gilded ornamental divider flourish for a game interface: symmetric carved gold scrollwork tapering to fine points at both ends, a small central rosette medallion, spanning the full width across the middle of the image, only about 10 percent of the image height tall. Fully transparent background (PNG with alpha). No text, no shadow.",
+   "original": "art-source/ui-overhaul-20261201/raw/orn-divider.png",
+   "originalSha256": "61f3485815c46a35e376a8ce9511d3f1f0704747e5ab1de3becf4ac9e8eaa2c0",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/orn-divider.webp",
+     "sha256": "70f4558c26c1efb17f0cd5c3a6a158a39c2a0cc8f5296b058d555be66fd22917"
+    }
+   ]
+  },
+  {
+   "name": "tex-parchment",
+   "prompt": "Square 1024x1024. Seamless tileable texture of aged warm vellum parchment, subtle paper fibres, faint mottled tea stains and very soft creases, warm cream and honey tones, even flat lighting, no vignette, no edges, no text, no drawings, top-down scan.",
+   "original": "art-source/ui-overhaul-20261201/raw/tex-parchment.png",
+   "originalSha256": "6ecb333d363073b114a499a80d1f1ff637fa46468aa9ab3af1d68fc2b2a067c9",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/tex-parchment.webp",
+     "sha256": "522334ed006b4f20ed006e35d52143ec8209e9383161d10cba4d6b83db6141b5"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-1",
+   "prompt": "Subject - early tribal society: a gathering of elders and families around a council fire in front of standing stones, storytellers, children, huts of a village. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-1.png",
+   "originalSha256": "ff1c35d09eb15455bdea80c5c79f22f966c038e882962aa6d20b3218ce0bcac4",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-1.webp",
+     "sha256": "cee81578d91fcc2b594ab767f09c0d574424f2105792386654f274e42abc0e9e"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-2",
+   "prompt": "Subject - classical antiquity: an orator addressing citizens in a colonnaded forum, magistrates on steps, a lawgiver holding inscribed stone tablets, an open-air theatre in the distance. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-2.png",
+   "originalSha256": "280dce35040695ad7237e666fcd5e2e53c89b53b2ad80ac2298d1b244d4aee9d",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-2.webp",
+     "sha256": "61d3f35af2968aad2cc56b067bc8146a79d22048b1168af39c18be9186a1b1af"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-3",
+   "prompt": "Subject - the Middle Ages: a coronation procession leaving a gothic cathedral, a king and bishop, vassals kneeling to swear oaths, guild craftsmen and townspeople watching. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-3.png",
+   "originalSha256": "63e68691981f1c6d04dc86927140b984bd17603afba053dd351c4da1d82a263b",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-3.webp",
+     "sha256": "01abe8524db8ce480f2c06a8ef0571dd3b8b297b595535a3c84c1623fd04d408"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-4",
+   "prompt": "Subject - the Renaissance: a council hall loggia where robed delegates sign a charter at a long table, a painter at an easel on the square, scholars with books, merchants. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-4.png",
+   "originalSha256": "30ccdd2ff8d166bd27bf71beafe4bb02cdeaaf5b357513a00cb11a80942f2306",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-4.webp",
+     "sha256": "3a20ead4e2ad40d61c1090b7bbfac1d0330263ddb57f23ac8cddb92fa8d38d99"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-5",
+   "prompt": "Subject - the age of reform: a parliament building with a clock tower, a crowd of workers marching with banners, citizens queuing at a polling station, a newspaper seller. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-5.png",
+   "originalSha256": "fa2834a253fc45009d0816e2266cfd284d24bd4320bda86cd7ad75bc3ad1352d",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-5.webp",
+     "sha256": "22c4a7b0e167ae969eeb63fc78f3214d0d735d9c63e63d41e81570aa53b97d1c"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-6",
+   "prompt": "Subject - the early twentieth century: a suffrage march with placards along a boulevard, a cinema facade, families listening to a radio at a cafe, a grand civic hall. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-6.png",
+   "originalSha256": "fc8dc35b37b32b0a290615bf1f67a862b50384727a89061ec44cb9ec5926d1a5",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-6.webp",
+     "sha256": "6397393c26482d006bfee9f49a3b2d26aafdddaa4c46c0b9f27275eb18ddbd62"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-7",
+   "prompt": "Subject - the postwar world: delegates of many nations gathered at a great round assembly table in a modern hall, flags, a civil rights march outside, doves above. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-7.png",
+   "originalSha256": "6fba9e8594aa00ef3784e41918939a774f02f2eede99a8a86010b312a307f63a",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-7.webp",
+     "sha256": "0595139ee40de60e1b29f563af3695dd32bff4df30c1c97cfe3b69cfd3e8be43"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-8",
+   "prompt": "Subject - the information age: a busy public library and museum square, people of many cultures with phones and laptops, a giant public screen, students and families. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-8.png",
+   "originalSha256": "fe2b202144f41ea432399a783e67f1ddf303249c93b60decd55e7195a61751b0",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-8.webp",
+     "sha256": "c9c10d484efbf223b6fd84750658c9fe100f9ea306f5e8b319c2c0e0a5ca1bde"
+    }
+   ]
+  },
+  {
+   "name": "sketch-civic-9",
+   "prompt": "Subject - the near future: an open-air circular assembly in a garden city where humans and gentle humanoid robots deliberate together, children learning outdoors, terraces of trees. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-civic-9.png",
+   "originalSha256": "61d83277c9e9510f711d125b9be0e134cfdf92953e7932841d2333d4ee7e8607",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-civic-9.webp",
+     "sha256": "42d6b7525ac0d8092bf10c5521ffe87d758150aef88f9f16be90e1e1145bf225"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-1",
+   "prompt": "Subject - the Stone Age: a river camp with hide tents, people knapping flint, a woman tending a fire, a potter shaping clay, hunters with spears returning, distant hills. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-1.png",
+   "originalSha256": "51c4488404d1453a9a6c502a4c414eab6657da50a0d09aaa74613de5dbc78f96",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-1.webp",
+     "sha256": "fc165dc27a83e34454bed3ab3c312eddab89b88650dbf1bb8036b16b1b6890fc"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-2",
+   "prompt": "Subject - classical antiquity: a temple with columns under construction, workers raising a column with a wooden treadwheel crane, an astronomer with an armillary sphere, a chariot crossing a stone aqueduct bridge. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-2.png",
+   "originalSha256": "1a6832db0dc3bec1e85e00acb84d066dc4f1e84168ef8512c32936546343c220",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-2.webp",
+     "sha256": "560941b105bd38fa657f2055d20784ac11a986b74f73b75503d900c2c85cc1d4"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-3",
+   "prompt": "Subject - the Middle Ages: a walled town and castle on a hill above a river, a watermill turning, a blacksmith at an anvil, masons on scaffolding building a gothic church. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-3.png",
+   "originalSha256": "2861ca29761d0d286827668abc0aa555f3b788968eeca54a3b8a1313cd59a433",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-3.webp",
+     "sha256": "4ffdbfe7bedbd4601beea767390131b0cb6b41dad642cb153f1c9d5be847aa43"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-4",
+   "prompt": "Subject - the Renaissance: a harbour with a domed cathedral and a lighthouse, a printing workshop with a press in the foreground, an astronomer at a telescope on a terrace, tall sailing ships at anchor. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-4.png",
+   "originalSha256": "7c29aac89adf4388d4d1a8718f30d75ac2cd75f162cd9bb2d99f079a5b681ed7",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-4.webp",
+     "sha256": "d01901492e0c7ce55f62b012c49f68467131ebaa714b8e7790c86b32412c0698"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-5",
+   "prompt": "Subject - the Industrial Revolution: a steam locomotive crossing an arched stone viaduct, brick mills with tall chimneys and smoke, an iron bridge over a canal with barges, workers and engineers. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-5.png",
+   "originalSha256": "72673b0b01eea3b2024bd8be8069b7f9de48b086f2ee1cc66a6d9a6d3b3fec3b",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-5.webp",
+     "sha256": "65584f258ef92e88f36d68d2632b137aaa935720799761691250d1b604d09d3d"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-6",
+   "prompt": "Subject - the early twentieth century: a city boulevard with early automobiles and trams, a propeller biplane overhead, a tall radio mast, electric street lamps, people in coats and hats. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-6.png",
+   "originalSha256": "07239a58c4acaaf1980db7373290def5206793877213e99bfca14f18988cec21",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-6.webp",
+     "sha256": "9820ce12cda6ba5b39509a618f07f192db7247336614298782785e5c7b5ae686"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-7",
+   "prompt": "Subject - the atomic and space age: a rocket on a launch tower with gantries, radar dishes, a laboratory building, scientists and technicians in lab coats, a jet aircraft high above. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-7.png",
+   "originalSha256": "b473459e828df4ba8fc84055042d10f2df02254b76dbd5cf8f8b9a01e6d8dbc6",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-7.webp",
+     "sha256": "5f7a0e08440ec2499a219a43028e1aa3162841aa4a6b8cf182f6a7b209760c40"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-8",
+   "prompt": "Subject - the information age: a modern glass and steel city with a television tower, satellite dishes on roofs, people with laptops and phones in a plaza, a data centre and power lines. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-8.png",
+   "originalSha256": "167830c76ff1e167a828090ff5676e9f14e943ee82f4795f0d4b7ce9a0cbddca",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-8.webp",
+     "sha256": "81e2b6207cbdc2277fdfa63c0a6c9159e2e0a68c0a1023029467afd7bbcf18bf"
+    }
+   ]
+  },
+  {
+   "name": "sketch-tech-9",
+   "prompt": "Subject - the near future: an elegant city of domes and gardens beside the sea, a space elevator rising to the sky, humans walking with humanoid robots, wind turbines and maglev trains. Landscape 1536x1024, edge to edge. An eighteenth-century Italian veduta-style pen and brown ink drawing with a light grey-brown wash on plain warm cream paper, in the manner of a Grand Tour sketchbook study: fine confident pen lines, light cross-hatching, delicate transparent washes, loose but accurate perspective. The scene sits in the lower 60 percent of the sheet; the upper 40 percent is mostly blank paper with only a faint horizon or sky line. Small but believable human figures in period dress with natural poses (no stick figures, no cartoons). Monochrome sepia ink only, no colour. No text, no handwriting, no inscriptions, no signature, no stamps, no border, no frame, no torn edges.",
+   "original": "art-source/ui-overhaul-20261201/raw/sketch-tech-9.png",
+   "originalSha256": "3286005cb6239b7f841133fb05c56a24121828b6cb12440937ee367d99cd9b67",
+   "runtime": [
+    {
+     "file": "web/assets/ui/annals/sketch-tech-9.webp",
+     "sha256": "3cf5de5962681cad89dba9d90c0cc36be321407828df2b9f60a6fba4bb9df18c"
+    }
+   ]
+  }
+ ]
+}

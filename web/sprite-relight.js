@@ -28,11 +28,11 @@ export function relitFrame(canvas,mirrored){
     const foot=Math.max(0,Math.min(1,((y-top)/span-.80)/.20));f*=1-foot*.18;
     const rim=edge*Math.max(0,facing)*.16;
     for(let c=0;c<3;c++){const v=d[i*4+c]*f+rim*(c===0?205:c===1?180:140);d[i*4+c]=v<0?0:v>255?255:v;}}
-  const out=document.createElement('canvas');out.width=w;out.height=h;out.getContext('2d').putImageData(img,0,0);retain(entry,key,out);
+  const out=document.createElement('canvas');out.width=w;out.height=h;out.getContext('2d',{willReadFrequently:true}).putImageData(img,0,0);retain(entry,key,out);
   relightStats.frames++;relightStats.ms+=performance.now()-t0;return out;}
 export function silhouetteShadow(canvas){
   if(!canvas?.width)return null;const entry=cached(canvas);if(entry.shadow){relightStats.hits++;return entry.shadow;}const pad=12;const s=document.createElement('canvas');s.width=canvas.width+pad*2;s.height=canvas.height+pad*2;
-  const ctx=s.getContext('2d');ctx.filter='blur(3px)';ctx.drawImage(canvas,pad,pad);ctx.filter='none';ctx.globalCompositeOperation='source-in';ctx.fillStyle='#0b0f0c';ctx.fillRect(0,0,s.width,s.height);s.pad=pad;retain(entry,'shadow',s);relightStats.shadowFrames++;return s;}
+  const ctx=s.getContext('2d',{willReadFrequently:true});ctx.filter='blur(3px)';ctx.drawImage(canvas,pad,pad);ctx.filter='none';ctx.globalCompositeOperation='source-in';ctx.fillStyle='#0b0f0c';ctx.fillRect(0,0,s.width,s.height);s.pad=pad;retain(entry,'shadow',s);relightStats.shadowFrames++;return s;}
 // Draw the shadow on the ground plane: flatten the silhouette and shear it away from the sun (to screen lower-right).
 export function drawSunShadow(c,frameCanvas,art,scale){
   const s=silhouetteShadow(frameCanvas);if(!s)return;const feet=art.top+art.size-6*scale,k=art.size/frameCanvas.width,pad=s.pad*k;

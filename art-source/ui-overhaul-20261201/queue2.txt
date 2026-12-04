@@ -1,0 +1,12 @@
+prompts/era-0.txt
+prompts/era-1.txt
+prompts/era-2.txt
+prompts/era-3.txt
+prompts/era-4.txt
+prompts/era-5.txt
+prompts/era-6.txt
+prompts/era-7.txt
+prompts/era-8.txt
+prompts/orn-corner.txt
+prompts/orn-divider.txt
+prompts/tex-parchment.txt

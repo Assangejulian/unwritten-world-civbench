@@ -11,7 +11,7 @@ export function activeUniqueBuildings(g,c){return c.buildings.filter(k=>BUILDING
 export function uniqueCityBonuses(g,p,c,adjacency){
  if(!uniqueEnabled(p)&&!c.buildings.some(k=>BUILDINGS[k]?.leader))return {flat:{},amenities:0};
  const flat={},add=(key,n)=>flat[key]=(flat[key]||0)+n,t=g.map.tiles[c.tile],specs=activeUniqueBuildings(g,c);
- const routes=g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&o.owner!==p.id)).slice(0,4);
+ const routes=specs.some(s=>s.foreignRouteScience||s.foreignRouteCulture)?g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&o.owner!==p.id)).slice(0,4):[];
  const needsPlots=specs.some(s=>s.resourceGold||s.luxuryWonderYields||s.luxuryGold);
  const plots=needsPlots?g.map.tiles.filter(n=>n.owner===p.id&&n.territoryCity===c.id&&!n.pillaged):[];
  let amenities=0;

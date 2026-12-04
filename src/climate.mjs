@@ -225,7 +225,9 @@ function damageFootprint(g, disaster, emit) {
       if (disaster.severity === 3 && disaster.lastApplied < disaster.started && state.population > 2) state.population--;
     }
     for (const unit of g.units.filter(unit => unit.tile === id && unit.hp > 0)) {
+      const wasAlive = unit.hp > 0;
       if (spec.damage) unit.hp = Math.max(unit.greatPerson || unit.envoy ? 1 : 0, unit.hp - damage);
+      if (wasAlive && unit.hp <= 0) emit?.(g, 'climate', `${g.players[unit.owner]?.short || ''} 的 ${UNITS[unit.type]?.name || unit.type}（#${unit.id}）在自然灾害中损失。`.trim(), unit.owner, id, unit.owner >= 0 ? [unit.owner] : null);
       if (unit.owner >= 0) warnings.set(unit.owner, id);
     }
     if (tile.owner >= 0 && Number.isInteger(tile.owner)) warnings.set(tile.owner, id);

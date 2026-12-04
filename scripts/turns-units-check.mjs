@@ -93,6 +93,12 @@ await check('Eliminating the last decision seat returns the world to realtime, l
  const loaded=E.restore(saved),again=new GameSimulation(loaded,{execute:async()=>({orders:[]})});assert(!again.turnBased);assert(!again.stalled);again.play();again.dispose();
  const legacy=JSON.parse(saved);legacy.settings.playMode='turns';legacy.turnOrder={version:1,round:legacy.turn,order:legacy.players.filter(x=>x.alive).map(x=>x.id),index:0};const old=new GameSimulation(E.restore(JSON.stringify(legacy)),{execute:async()=>({orders:[]})});assert(!old.turnBased);old.play();old.dispose();
 });
+await check('Hotseat relinquish control resumes stalled turn to next human seat',async()=>{
+ const {g,p,q}=fixture();q.manual=true;q.controller={kind:'human',displayName:'人类玩家',agentId:'human',generation:1};
+ const s=new GameSimulation(g,{execute:async()=>({orders:[]})});assert.equal(s.activePlayer,p.id);
+ s.setControl(p,false);assert(s.turnBased);assert(s.stalled);await s.resume();
+ assert(!s.stalled);assert.equal(s.activePlayer,q.id);assert.equal(s.phase,'human');s.dispose();
+});
 await check('All production saves remain byte-identical',()=>{
  const base={saves:saveBaseline};assert.equal(fs.readdirSync('saves').filter(f=>f.endsWith('.json')).length,base.saves.length);for(const row of base.saves)assert.equal(crypto.createHash('sha256').update(fs.readFileSync('saves/'+row.file)).digest('hex'),row.sha256,row.file);
 });

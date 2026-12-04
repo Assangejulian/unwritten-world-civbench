@@ -297,7 +297,7 @@ r('#b4-codex .b5-era-big', 'font-family:var(--ep-latin)!important;opacity:.06!im
 r('#b4-codex .b5-lane.odd', 'background:rgba(150,185,230,.025)!important');
 
 /* ---------- 10. dispatches (toasts) with wax seals ---------- */
-r('#toast', 'font-family:var(--ep-display)!important;font-weight:600!important;color:var(--ep-ink)!important;padding:10px 18px 10px 60px!important;border:0!important;border-radius:4px!important;background:var(--ep-parch)!important;background-color:#eedfb9!important;box-shadow:var(--ep-bevel),0 14px 34px rgba(0,0,0,.5)!important');
+r('#toast', 'left:12px!important;right:12px!important;margin:0 auto!important;width:fit-content!important;font-family:var(--ep-display)!important;font-weight:600!important;color:var(--ep-ink)!important;padding:10px 18px 10px 60px!important;border:0!important;border-radius:4px!important;background:var(--ep-parch)!important;background-color:#eedfb9!important;box-shadow:var(--ep-bevel),0 14px 34px rgba(0,0,0,.5)!important');
 r('#toast::before', `content:"";position:absolute;left:12px;top:50%;width:36px;height:36px;margin-top:-18px;border-radius:50%;background:${star('rgb(255,226,160)')} center/18px 18px no-repeat,radial-gradient(circle at 36% 30%,#3d6bb0,#183a6e 60%,#0d2140)!important;box-shadow:0 0 0 2px rgba(24,58,110,.4),0 3px 6px rgba(0,0,0,.4),inset 0 -3px 5px rgba(0,0,0,.35)`);
 r('#toast[data-tone="alert"]::before', `background:${exclaim} center/18px 18px no-repeat,radial-gradient(circle at 36% 30%,#c4472f,#7e2113 58%,#4f130a)!important;box-shadow:0 0 0 2px rgba(126,33,19,.4),0 3px 6px rgba(0,0,0,.4),inset 0 -3px 5px rgba(0,0,0,.35)`);
 r('#toast[data-tone="alert"]', 'color:#3a1208!important');
@@ -401,7 +401,8 @@ const PLATES = {
   heritage: plate(`<path d='M12 152h216'/><path d='M28 152L96 50l68 102z'/><path d='M96 50l20 102'/><path d='M104 70l44 82M108 90l30 62M111 110l18 42M113 130l8 22' stroke-dasharray='2 4'/><path d='M44 128h36M56 110h30M68 92h22M80 74h14'/><path d='M180 152V72l8-12 8 12v80z'/><path d='M184 84h8M184 100h8M184 116h8M184 132h8'/><path d='M206 152v-38M220 152v-38M202 114h22M200 152h26M208 114c0-6 10-6 10 0'/><circle cx='42' cy='40' r='10'/><path d='M42 22v-6M42 64v-6M24 40h-6M66 40h-6'/>`),
   archive: plate(`<path d='M120 62c-20-12-48-12-72-4v84c24-8 52-8 72 4 20-12 48-12 72-4V58c-24-8-52-8-72 4z'/><path d='M120 62v84'/><path d='M62 78c14-4 30-4 46 2M62 92c14-4 30-4 46 2M62 106c14-4 30-4 46 2M62 120c14-4 30-4 46 2M132 80c16-6 32-6 46-2M132 94c16-6 32-6 46-2M132 108c16-6 32-6 46-2M132 122c16-6 32-6 46-2'/><path d='M204 22c-22 14-40 40-48 70l6 2c14-22 30-44 42-72zM156 92l-6 18'/><path d='M176 50l10 4M168 64l10 4' stroke-dasharray='2 3'/><path d='M40 156c26-8 54-8 80 4 26-12 54-12 80-4'/>`)
 };
-const meander = svg(`<svg ${NS} width='24' height='8' viewBox='0 0 24 8'><path d='M0 7h20V1H6v4h8' fill='none' stroke='rgb(232,203,136)' stroke-opacity='.55' stroke-width='1'/></svg>`);
+// Empty spacing after section rules.
+const flourish = svg(`<svg ${NS} viewBox='0 0 120 12'><g fill='none' stroke='rgb(232,203,136)' stroke-opacity='.8' stroke-width='1' stroke-linecap='round'><path d='M2 6h38M80 6h38'/><path d='M44 6c4-5 8-5 12 0s8 5 12 0 8-5 8 0'/><circle cx='60' cy='6' r='1.6' fill='rgb(232,203,136)'/><path d='M6 3v6M114 3v6'/></g></svg>`);
 // Each panel family carries its own engraved plate where the generic compass watermark used to sit.
 const parchBase = `${grain},repeating-linear-gradient(0deg,rgba(110,76,30,.055) 0 1px,transparent 1px 56px),repeating-linear-gradient(90deg,rgba(110,76,30,.055) 0 1px,transparent 1px 56px),radial-gradient(ellipse 75% 70% at 50% 45%,transparent 55%,rgba(120,80,28,.26) 100%),linear-gradient(180deg,#f4e8c8,#e7d3a5)`;
 for (const [hue, art] of Object.entries(PLATES)) r(`#modal[data-rn-panel="${hue}"]:not([data-workshop])`, `background:${art} right 22px bottom 18px/270px auto no-repeat,${parchBase}!important;background-color:#eedfb9!important`);
@@ -435,8 +436,9 @@ r('#b-dossier .b-more', 'min-width:28px!important;min-height:24px!important');
 r('#civ-rankings-btn', 'border:0!important;color:#f1d48e!important;background:radial-gradient(circle at 34% 24%,#3a6aa6,#132a48 66%,#081322)!important;box-shadow:0 0 0 1px #160f05,0 0 0 2px #e8cb88,0 0 0 3px #6b4a19,inset 0 2px 2px rgba(255,255,255,.3),0 4px 9px rgba(0,0,0,.55)!important');
 r('#civ-rankings-btn:is(:hover,[aria-expanded="true"])', 'filter:brightness(1.2) drop-shadow(0 0 6px rgba(255,220,150,.55))');
 // The detail-panel handle no longer sits on top of the rankings medallion.
-r('#right-panel-tab', 'top:58%!important;right:0!important;width:16px!important;height:48px!important;padding:0!important;border:0!important;border-radius:6px 0 0 6px!important;display:grid!important;place-items:center!important;color:#2a1c08!important;background:linear-gradient(90deg,#f1d48f,#b98b3e 45%,#8c6529)!important;box-shadow:0 0 0 1px #160f05,-3px 3px 8px rgba(0,0,0,.4)!important');
-r('#right-panel-tab svg', 'width:10px!important;height:10px!important');
+r('#right-panel-tab', 'top:58%!important;right:0!important;width:11px!important;height:56px!important;padding:0!important;border:0!important;border-radius:5px 0 0 5px!important;display:grid!important;place-items:center!important;color:#2a1c08!important;background:linear-gradient(90deg,#f1d48f,#b98b3e 45%,#8c6529)!important;box-shadow:0 0 0 1px #160f05,-3px 3px 8px rgba(0,0,0,.4)!important');
+r('#right-panel-tab svg', 'width:8px!important;height:8px!important');
+
 // Nations roster: a slate ledger with a brass frame; portrait, name and relation bar read as one row.
 r('#b4-rpanel', 'background:var(--ep-slate)!important;border-radius:4px!important;box-shadow:var(--ep-bevel),var(--ep-lift)!important');
 r('#b-roster>header', 'align-items:center!important;padding:11px 16px 12px!important;border-bottom:0!important;background:linear-gradient(0deg,#e2bf72 0 1px,#160f05 1px 2px,transparent 2px),linear-gradient(100deg,#2b5185,#11233d 78%)!important');
@@ -452,7 +454,7 @@ r('#b-rows .b-name', 'grid-column:2!important;grid-row:1!important;justify-self:
 r('#b-rows li.active .b-name', 'color:#fff2c8!important');
 r('#b-rows .b-score', 'grid-column:3!important;grid-row:1 / span 2!important;align-self:center!important;font-family:var(--ep-num)!important;font-weight:700!important;font-size:20px!important;color:#fff2c8!important');
 r('#b-rows .b-att', 'grid-column:2!important;grid-row:2!important;align-self:start!important;width:100%!important;max-width:128px!important;height:3px!important;border-radius:2px!important');
-r('#b-roster-foot', `display:grid!important;gap:9px!important;padding:18px 14px 14px!important;border-top:0!important;background:${meander} left 14px top 6px/24px 8px repeat-x!important`);
+r('#b-roster-foot', `display:grid!important;gap:9px!important;padding:18px 14px 14px!important;border-top:0!important;background:${flourish} center top 4px/150px 12px no-repeat!important`);
 r('#b-roster-foot .perspective', 'display:flex!important;align-items:center!important;gap:10px!important;margin:0!important;padding:0!important;background:none!important;border:0!important');
 r('#b-roster-foot .perspective label', 'color:var(--ep-ivory-2)!important;font-family:var(--ep-display)!important;white-space:nowrap');
 r('#b-roster-foot #perspective', 'flex:1 1 auto!important;min-width:0!important;min-height:30px!important;padding:3px 26px 3px 10px!important;border:0!important;border-radius:3px!important;color:#fff2c8!important;background-color:#10223d!important;box-shadow:0 0 0 1px #160f05,0 0 0 2px rgba(226,191,114,.7)!important');
@@ -475,16 +477,16 @@ r('#b4-feed .b4-feed-toggle b', 'position:absolute!important;top:-5px!important;
 r('#b4-feed .b4-ch-t', 'width:auto!important;margin:0 6px 2px!important;padding:0 0 5px!important;border-radius:0!important;background:none!important;box-shadow:none!important;border-bottom:1px solid rgba(232,203,136,.35)!important;color:var(--ep-brass-3)!important');
 r('#civ-unit-dock .cud-stats', 'padding-left:6px!important');
 // Engraved cartouche behind the turn orb label and the atlas plaque rules.
-const flourish = svg(`<svg ${NS} viewBox='0 0 120 12'><g fill='none' stroke='rgb(232,203,136)' stroke-opacity='.8' stroke-width='1' stroke-linecap='round'><path d='M2 6h38M80 6h38'/><path d='M44 6c4-5 8-5 12 0s8 5 12 0 8-5 8 0'/><circle cx='60' cy='6' r='1.6' fill='rgb(232,203,136)'/><path d='M6 3v6M114 3v6'/></g></svg>`);
-r('#b-roster-foot', `background:${flourish} center top 4px/150px 12px no-repeat!important`);
+// Empty spacing after section rules.
+
 // Tracker heading and world-progress cards share one engraved rule.
 r('#b4-tracker .b4-tr', 'position:relative');
 // Parchment notification cards: a quiet woodcut wave along the lower edge.
 const wave = svg(`<svg ${NS} width='36' height='8' viewBox='0 0 36 8'><path d='M0 5c4-4 8-4 12 0s8 4 12 0 8-4 12 0' fill='none' stroke='rgb(96,66,24)' stroke-opacity='.28' stroke-width='1'/></svg>`);
 r('#b4-feed .b4-n', `background:${wave} left bottom 3px/36px 8px repeat-x,var(--ep-parch)!important;background-color:#eedfb9!important`);
 // Third sweep: short and narrow viewports.
-r('#right-panel-tab', 'width:11px!important;height:56px!important;border-radius:5px 0 0 5px!important');
-r('#right-panel-tab svg', 'width:8px!important;height:8px!important');
+// Right-panel tab sizing merged above.
+
 raw(`@media (max-height:780px){
 ${P} #b4-feed .b4-chb{width:22px!important;height:22px!important}
 ${P} #b4-feed .b4-chb .b4i{width:12px!important;height:12px!important}
@@ -501,6 +503,7 @@ ${P} #b-hud .b-menu-pop{max-height:calc(100vh - 64px)!important;overflow:auto!im
 ${P} #b4-feed .b4-feed-body .b4-n:nth-child(n+2){display:none!important}
 ${P} #civ-unit-dock .cud-body{min-width:0!important;max-width:calc(100vw - 178px)!important}
 ${P} #civ-unit-dock .cud-stats{gap:8px!important;font-size:12px!important}
+${P}.b4-has-notice:not(.b4-feed-collapsed) #b4-left{top:calc(var(--b4-ribbon-bottom,120px) + 56px)!important}
 }`);
 fs.writeFileSync('web/ui-b/epic.css', L.join('\n') + '\n');
 console.log('epic.css written:', L.length, 'blocks,', fs.statSync('web/ui-b/epic.css').size, 'bytes');

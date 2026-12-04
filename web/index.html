@@ -18,6 +18,15 @@
   <link rel="stylesheet" href="/leader-badge.css">
   <link rel="stylesheet" href="/materials.css">
   <link rel="stylesheet" href="/leader-meeting.css">
+  <link rel="stylesheet" href="/peace-negotiation.css">
+  <link rel="stylesheet" href="/imperial-council.css">
+  <link rel="stylesheet" href="/city-workshop.css">
+  <link rel="stylesheet" href="/ui-b/classic.css" id="classic-css">
+  <link rel="stylesheet" href="/ui-b/renaissance.css" id="renaissance-css">
+  <link rel="stylesheet" href="/climate-panel.css">
+  <link rel="stylesheet" href="/ui-b/command-hud.css" id="command-hud-css">
+  <link rel="stylesheet" href="/ui-b/epic.css" id="epic-css">
+  <link rel="stylesheet" href="/ui-b/annals.css" id="annals-css">
   <script type="module" src="/materials.js"></script>
 </head>
 <body>
@@ -58,15 +67,18 @@
     <symbol id="i-scales" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M4 7h16M6 7l-3 6h6l-3-6ZM18 7l-3 6h6l-3-6ZM3 13a3 3 0 0 0 6 0M15 13a3 3 0 0 0 6 0"/></symbol>
     <symbol id="i-climate" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1M9 20h9a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 8 14.5 3 3 0 0 0 9 20Z"/></symbol>
   </defs></svg>
-  <main id="app">
-    <section id="start-menu" class="start-menu" aria-label="游戏主菜单" hidden>
+  <main id="app" class="menu-open">
+    <section id="start-menu" class="start-menu" aria-label="游戏主菜单">
       <div class="menu-cover-frame" aria-hidden="true"><img class="menu-cover" src="/assets/branding/cover.webp" alt="" width="1672" height="941" fetchpriority="high"></div>
+      <div class="an-reel" aria-hidden="true"></div>
       <i class="menu-vignette" aria-hidden="true"></i>
       <div class="menu-content"><div class="menu-crest"><img class="menu-emblem" src="/assets/branding/game-icon.png" width="80" height="80" alt=""></div><span class="menu-kicker">HEX · CIVILIZATIONS</span><h1>诸文明<span>六角纪元</span></h1><p class="menu-intro">在这片世界，写下你的文明。</p>
         <nav class="menu-actions" aria-label="主菜单选项"><button id="menu-continue"><svg class="mi" aria-hidden="true"><use href="#i-m-continue"/></svg><span class="ml">继续游戏</span> <span id="menu-turn"></span></button><button id="menu-new"><svg class="mi" aria-hidden="true"><use href="#i-m-compass"/></svg><span class="ml">开始新游戏</span></button><button id="menu-load"><svg class="mi" aria-hidden="true"><use href="#i-m-scroll"/></svg><span class="ml">加载存档</span></button><button id="menu-save"><svg class="mi" aria-hidden="true"><use href="#i-m-seal"/></svg><span class="ml">保存当前游戏</span></button><button id="menu-leaders"><svg class="mi" aria-hidden="true"><use href="#i-crown"/></svg><span class="ml">领袖与国家战略</span></button><button id="menu-audio"><svg class="mi" aria-hidden="true"><use href="#i-m-lyre"/></svg><span class="ml">音乐与声音</span></button></nav><p id="menu-loading" class="menu-loading" role="status" hidden>正在载入山河与军队…</p>
         <p id="menu-world" class="menu-world"></p><small class="menu-footnote">I–XVI CIVITATES · 1–16 个文明 · 离线世界</small>
       </div>
+      <aside class="an-chron" aria-hidden="true"><small class="an-chron-k"></small><strong class="an-chron-t"></strong><span class="an-chron-s"></span><ol class="an-chron-pips"></ol></aside>
     </section>
+    <script src="/menu-boot.js"></script>
     <canvas id="map" aria-label="可拖动、缩放和选择的六角文明地图" tabindex="0"></canvas>
     <header class="topbar">
       <button id="brand" class="brand" title="返回主菜单"><img src="/assets/branding/favicon.png" width="36" height="36" alt=""><span>诸文明<small>HEX CIVILIZATIONS</small></span></button>
@@ -98,7 +110,7 @@
     <button id="left-panel-tab" class="edge-tab left" aria-controls="council" aria-expanded="true" title="隐藏 / 展开文明面板">‹</button>
     <button id="right-panel-tab" class="edge-tab right" aria-controls="inspector" aria-expanded="true" title="隐藏 / 展开详情面板">›</button>
     <div id="hover" class="map-tooltip" hidden></div>
-    <div class="map-tools"><button id="zoom-in" aria-label="放大地图">+</button><button id="zoom-out" aria-label="缩小地图">−</button><button id="home-map" title="返回所选文明首都 · Home" aria-label="返回首都"><svg><use href="#i-crown"/></svg></button><button id="fit-map" title="全览地图 · F" aria-label="全览地图"><svg><use href="#i-world"/></svg></button><button id="toggle-grid" title="显示 / 隐藏六角网格" aria-label="显示六角网格" aria-pressed="false">格</button><button id="toggle-unit-names" title="显示 / 隐藏单位名称" aria-label="显示单位名称" aria-pressed="true">兵</button><button id="toggle-yields" title="地块产出：● 食物 · ◆ 生产 · ¤ 金币 · ⚗ 科技 · ♫ 文化 · ☀ 信仰" aria-label="显示地块产出" aria-pressed="false">♣</button><button id="toggle-resources" title="显示 / 隐藏资源标识" aria-label="显示资源标识" aria-pressed="true">◆</button><button id="toggle-borders" title="显示 / 隐藏城市边界" aria-label="显示城市边界">⬡</button></div>
+    <div class="map-tools"><button id="zoom-in" aria-label="放大地图">+</button><button id="zoom-out" aria-label="缩小地图">−</button><button id="home-map" title="返回所选文明首都 · Home" aria-label="返回首都"><svg><use href="#i-crown"/></svg></button><button id="fit-map" title="全览地图 · F" aria-label="全览地图"><svg><use href="#i-world"/></svg></button><button id="toggle-grid" title="显示 / 隐藏六角网格" aria-label="显示六角网格" aria-pressed="false">格</button><button id="toggle-unit-names" title="显示 / 隐藏单位名称" aria-label="显示单位名称" aria-pressed="false">兵</button><button id="toggle-yields" title="地块产出：● 食物 · ◆ 生产 · ¤ 金币 · ⚗ 科技 · ♫ 文化 · ☀ 信仰" aria-label="显示地块产出" aria-pressed="false">♣</button><button id="toggle-resources" title="显示 / 隐藏资源标识" aria-label="显示资源标识" aria-pressed="true">◆</button><button id="toggle-borders" title="显示 / 隐藏城市边界" aria-label="显示城市边界">⬡</button><button id="toggle-map-fx" title="地图画质：水体 · 地形融合 · 接地阴影" aria-label="地图画质" aria-haspopup="dialog" aria-expanded="false">✧</button></div>
     <div class="minimap-wrap"><canvas id="minimap" width="220" height="140" aria-label="点击定位的小地图"></canvas><span>WORLD ATLAS</span></div>
     <aside id="chronicle" class="chronicle panel"><button id="chronicle-toggle" aria-expanded="false"><span>世界纪事</span><small id="latest-event">文明的故事即将开始</small><span class="chevron">⌃</span></button><div id="events"></div></aside>
     <section id="turn-phase" class="turn-phase panel" aria-label="实时模拟状态">
@@ -116,16 +128,9 @@
     <input id="cpp-file" type="file" accept=".cpp" hidden>
     <input id="save-file" type="file" accept=".json" hidden>
   </main>
-  <link rel="stylesheet" href="/peace-negotiation.css">
-  <link rel="stylesheet" href="/imperial-council.css">
-  <link rel="stylesheet" href="/city-workshop.css">
-  <link rel="stylesheet" href="/ui-b/classic.css" id="classic-css">
-  <link rel="stylesheet" href="/ui-b/renaissance.css" id="renaissance-css">
-  <link rel="stylesheet" href="/climate-panel.css">
-  <link rel="stylesheet" href="/ui-b/command-hud.css" id="command-hud-css">
-  <link rel="stylesheet" href="/ui-b/epic.css" id="epic-css">
   <script type="module" src="/ui-b/renaissance-hooks.js"></script>
   <script type="module" src="/startup.js"></script>
   <script type="module" src="/ui-b/epic-fx.js"></script>
+  <script type="module" src="/ui-b/annals.js"></script>
 </body>
 </html>

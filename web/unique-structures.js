@@ -8,14 +8,37 @@ const images=new Map();
 // across all three states so damage and ruins never change scale or anchoring.
 export const STRUCTURE_SIZE={width:56,height:48,groundOffset:6};
 function structureFrame(image){
- const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+ const w=image.naturalWidth,h=image.naturalHeight,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
- const data=ctx.getImageData(0,0,canvas.width,canvas.height).data,frameWidth=canvas.width/3;
- let left=frameWidth,top=canvas.height,right=0,bottom=0;
- for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++)if(data[(y*canvas.width+x)*4+3]>=32){const local=x-Math.min(2,Math.floor(x/frameWidth))*frameWidth;left=Math.min(left,local);right=Math.max(right,local+1);top=Math.min(top,y);bottom=Math.max(bottom,y+1);}
- if(right<=left||bottom<=top)return {x:0,y:0,width:frameWidth,height:canvas.height};
- left=Math.max(0,Math.floor(left));right=Math.min(frameWidth,Math.ceil(right));
+ const buf=new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer),frameWidth=w/3,fwInt=Math.floor(frameWidth),step=w>600?2:1;
+ let left=frameWidth,top=h,right=0,bottom=0;
+ for(let y=0;y<h;y+=step){
+  const row=y*w;
+  for(let x=0;x<w;x+=step){
+   if((buf[row+x]>>>24)>=32){
+    const frameIdx=x<fwInt?0:x<fwInt*2?1:2,local=x-frameIdx*frameWidth;
+    if(local<left)left=local;if(local+step>right)right=local+step;if(y<top)top=y;if(y+step>bottom)bottom=y+step;
+   }
+  }
+ }
+ if(right<=left||bottom<=top)return {x:0,y:0,width:frameWidth,height:h};
+ left=Math.max(0,Math.floor(left));right=Math.min(frameWidth,Math.ceil(right));bottom=Math.min(h,bottom);
  return {x:left,y:top,width:right-left,height:bottom-top};
+}
+const frameQueue=[];let frameTimer=0;
+function scheduleStructureScan(image,renderer){
+ frameQueue.push([image,renderer]);
+ if(frameTimer)return;
+ const flush=()=>{
+  frameTimer=0;const start=performance.now();let dirty=null;
+  while(frameQueue.length&&performance.now()-start<5){
+   const [img,r]=frameQueue.shift();
+   if(!img.structureFrame&&img.complete&&img.naturalWidth){img.structureFrame=structureFrame(img);if(r)dirty=r;}
+  }
+  if(dirty)dirty.dirty=true;
+  if(frameQueue.length)frameTimer=requestAnimationFrame(flush);
+ };
+ frameTimer=requestAnimationFrame(flush);
 }
 export function drawUniqueStructure(renderer,ctx,key,tile,state=0){return drawStructureSprite(renderer,ctx,key,UNIQUE_STRUCTURE_ART[key],tile,state);}
 export function drawWorldWonder(renderer,ctx,tile){
@@ -25,7 +48,7 @@ export function drawWorldWonder(renderer,ctx,tile){
 }
 function drawStructureSprite(renderer,ctx,key,file,tile,state=0,construction=null){
  if(!file||!tile||tile.hidden||tile.visible===false)return false;
- let image=images.get(key);if(!image){image=new Image();image.onload=()=>{image.structureFrame=structureFrame(image);renderer.dirty=true;};image.onerror=()=>{image.failed=true;};image.src='/assets/'+file;images.set(key,image);}
+ let image=images.get(key);if(!image){image=new Image();image.onload=()=>{if(renderer.gpu)scheduleStructureScan(image,renderer);else{image.structureFrame=structureFrame(image);renderer.dirty=true;}};image.onerror=()=>{image.failed=true;};image.src='/assets/'+file;images.set(key,image);}
  if(!image.complete||!image.naturalWidth||image.failed)return false;
  const frame=image.structureFrame||(image.structureFrame=structureFrame(image)),p=renderer.screen(tile),zoom=Math.max(.001,renderer.zoom??1),scale=Math.min(STRUCTURE_SIZE.width/frame.width,STRUCTURE_SIZE.height/frame.height)*zoom,width=frame.width*scale,height=frame.height*scale;
  const left=p.x-width*.5,ground=p.y+STRUCTURE_SIZE.groundOffset*zoom,top=ground-height;

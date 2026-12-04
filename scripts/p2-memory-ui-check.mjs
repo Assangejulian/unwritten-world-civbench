@@ -28,7 +28,7 @@ try{
  // Move the camera so a tile sits at a chosen screen fraction, then hover it with the real mouse.
  const hoverAt=async(tile,fx=.5,fy=.5)=>{await page.evaluate(([tile,fx,fy])=>{const r=window.__civ.renderer;r.focus(tile);const inst=r.instance||r;inst.zoom=inst.targetZoom||inst.zoom;inst.cam={...inst.targetCam};const canvas=inst.canvas||document.querySelector('canvas'),W=canvas.clientWidth,H=canvas.clientHeight,t=window.__civ.game.map.tiles[tile];for(let i=0;i<4;i++){const s=inst.screen(t),c={...inst.cam};inst.cam={x:c.x+1,y:c.y};const sx=inst.screen(t);inst.cam={x:c.x,y:c.y+1};const sy=inst.screen(t);const kx=sx.x-s.x||-inst.zoom,ky=sy.y-s.y||-inst.zoom;inst.cam={x:c.x+(fx*W-s.x)/kx,y:c.y+(fy*H-s.y)/ky};}inst.targetCam={...inst.cam};inst.dirty=true;},[tile,fx,fy]);await page.waitForTimeout(400);
   const pt=await page.evaluate(tile=>{const r=window.__civ.renderer,inst=r.instance||r,t=window.__civ.game.map.tiles[tile],s=inst.screen(t),c=(inst.canvas||document.querySelector('canvas')).getBoundingClientRect();return {x:c.left+s.x,y:c.top+s.y};},tile);
-  await page.mouse.move(pt.x-3,pt.y-3);await page.mouse.move(pt.x,pt.y);await page.waitForTimeout(250);return pt;};
+  await page.mouse.move(pt.x-3,pt.y-3);await page.mouse.move(pt.x,pt.y);await page.waitForTimeout(650);return pt;};
  const hoverLines=()=>page.evaluate(()=>{const h=document.getElementById('hover');return h.hidden?null:{kind:h.dataset.memory,lines:[...h.querySelectorAll('span')].map(s=>s.textContent)};});
  const inspectorLines=()=>page.evaluate(()=>[...document.querySelectorAll('#inspector .inspector-body .inspector-note')].map(p=>p.textContent));
  // Find a hoverable remembered city with an appearance (renderer picks the tile under the pointer).
