@@ -359,7 +359,7 @@ html[data-ui="b"] #modal[data-page="leaders"] .replacement-info{border:1px solid
 }
 
 /* Human games expose a single end-turn control in both interface styles. */
-#app.turn-based #step,#app.turn-based #speed,#app.turn-based label:has(#speed){display:none!important}
+#app.turn-based:not(.native-turn-spectator) #step,#app.turn-based #speed,#app.turn-based label:has(#speed){display:none!important}
 
 #app.turn-based .transport label[for="speed"]{display:none!important}
 @media(max-width:760px){#app.turn-based .turnbar{justify-content:flex-end!important;gap:8px!important}#app.turn-based .turnbar .research-status,#app.turn-based .turnbar .run-status{display:none!important}#app.turn-based .transport{margin-left:auto!important;gap:0!important;min-width:0}#app.turn-based #play{max-width:100%}}
@@ -420,3 +420,23 @@ button.current-production{filter:saturate(.3);opacity:.65;box-shadow:inset 3px 0
 #modal[data-page="setup"] .setup-live-actions{display:flex;flex-wrap:wrap;gap:8px}
 .env-save-panel .inspector-note{margin:6px 0 10px;opacity:.85}
 @media(max-width:600px){#modal[data-page="setup"] .setup-harness-actions select{flex-basis:100%}}
+
+/* The launch mode sits in the existing world form rather than adding a tab. */
+#modal[data-page="setup"] .setup-mode-field{min-width:0;margin:0;padding:0;border:0;display:block}
+#modal[data-page="setup"] .setup-mode-field legend{font-size:11px;padding:0;margin:0 0 5px;color:var(--muted)}
+#modal[data-page="setup"] .setup-mode-switch{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;padding:3px;gap:0;min-height:36px;border:1px solid var(--line);border-radius:6px;background:rgba(20,37,40,.19)}
+#modal[data-page="setup"] .setup-mode-switch::before{content:"";position:absolute;z-index:-1;inset:3px auto 3px 3px;width:calc((100% - 6px)/2);border-radius:4px;background:rgba(188,153,84,.25);box-shadow:inset 0 0 0 1px rgba(194,157,88,.54);transition:transform .18s ease}
+#modal[data-page="setup"] .setup-mode-switch[data-mode="turns"]::before{transform:translateX(100%)}
+#modal[data-page="setup"] .setup-mode-switch input{position:absolute;width:1px;height:1px;padding:0;min-height:0;clip-path:inset(50%);opacity:0;overflow:hidden}
+#modal[data-page="setup"] .setup-mode-switch label{display:grid;place-items:center;min-width:0;padding:5px 4px;border-radius:4px;font-size:12px;cursor:pointer;color:var(--muted);white-space:nowrap}
+#modal[data-page="setup"] .setup-mode-switch input:checked+label{color:var(--gold);font-weight:700}
+#modal[data-page="setup"] .setup-mode-switch input:disabled+label{opacity:.55;cursor:not-allowed}
+#modal[data-page="setup"] .setup-mode-switch input:focus-visible+label{outline:2px solid var(--gold);outline-offset:-2px}
+#modal[data-page="setup"] .setup-mode-caption{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;line-height:1.55;font-size:10.5px;color:var(--muted);margin-top:4px}
+#modal[data-page="setup"] .setup-mode-caption span{flex:1 1 180px}
+#modal[data-page="setup"] .setup-mode-link{min-height:22px;padding:0 2px;border:0;background:none;font:inherit;box-shadow:none;color:var(--gold);text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-switch{background:#e6d6ae;border-color:rgba(104,74,31,.38)}
+html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-switch::before{background:#f5e2a9;box-shadow:inset 0 0 0 1px #ae894a}
+html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-field legend,html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-switch label,html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-caption{color:#5f482a}
+html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-switch input:checked+label,html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-link{color:#462f12}
+@media(prefers-reduced-motion:reduce){#modal[data-page="setup"] .setup-mode-switch::before{transition:none}}

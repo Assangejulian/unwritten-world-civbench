@@ -132,10 +132,14 @@ try {
   await page.locator('#setup-size').selectOption('small');
   await page.locator('#setup-count').selectOption('2');
   await page.locator('[data-controller="0"]').selectOption('native');
-  await page.locator('#setup-play-mode').selectOption('realtime');
+  assert(await page.locator('#setup-all-native').isHidden());
+  assert(await page.locator('#setup-mode-realtime').isDisabled());
+  assert(await page.locator('#setup-mode-turns').isChecked());
+  assert(await page.locator('#create-world').isDisabled());
+  assert.match(await page.locator('#setup-roster-status').innerText(), /本地游戏/);
   await page.locator('#setup-observer').check();
-  await page.locator('#setup-play-mode').selectOption('turns');
   await page.locator('[data-controller="1"]').selectOption('agent');
+  assert(await page.locator('#create-world').isEnabled());
   assert.equal(await page.locator('[data-ai-name="1"]').getAttribute('readonly'),'');
   await page.locator('#setup-prepare').click();
   await page.waitForFunction(() => document.getElementById('setup-mcp-readiness')?.textContent.includes('就绪'));

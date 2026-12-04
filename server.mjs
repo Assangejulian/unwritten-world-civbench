@@ -41,7 +41,8 @@ function stateResponse(view,url){
   if(hasSince&&since===served&&clientGame===game.id)return {unchanged:true,session};
   const result=transport.response(game.id,served,view,since,clientGame,()=>{
     if(now-entry.memoAt>DETAIL_MAX_AGE||entry.memoTurn!==game.turn||entry.epoch!==detailEpoch||game.winner){entry.memo=new Map();entry.memoAt=now;entry.memoTurn=game.turn;entry.epoch=detailEpoch;}
-    return snapshot(game,view,{manualOptionsOnly:true,memo:entry.memo});
+    const world=simulation.autonomousTurns?restore(serialize(game)):game;
+    return snapshot(world,view,{manualOptionsOnly:true,memo:entry.memo});
   });
   if(served===revision){entry.revision=revision;entry.at=now;entry.generation=transport.generation;}
   return {...result,session};
@@ -97,7 +98,12 @@ async function lobbyPost(route,data){
   const error=new Error('Unknown API route');error.status=404;throw error;
 }
 function schedule(){lastTick=performance.now();simulation.rate=speed;simulation.play();}
-const timer=setInterval(()=>{const now=performance.now(),elapsed=Math.max(0,Math.min(.25,(now-lastTick)/1000));lastTick=now;if(!simulation.running||busy)return;try{simulation.tick(elapsed*speed);const active=simulation;void active.plan().catch(error=>{if(active!==simulation)return;pause();lastError=error.message;changed();});if(game.winner)pause();}catch(error){pause();lastError=error.message;changed();}},50);
+const timer=setInterval(()=>{const now=performance.now(),elapsed=Math.max(0,Math.min(.25,(now-lastTick)/1000));lastTick=now;if(!simulation.running||busy)return;
+  if(simulation.autonomousTurns){
+    const active=simulation;busy=true;changed();
+    void active.stepNativeRound().catch(error=>{if(active===simulation){pause();lastError=error.message;}}).finally(()=>{busy=false;changed();});return;
+  }
+  try{simulation.tick(elapsed*speed);const active=simulation;void active.plan().catch(error=>{if(active!==simulation)return;pause();lastError=error.message;changed();});if(game.winner)pause();}catch(error){pause();lastError=error.message;changed();}},50);
 const json=(res,code,value)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 function bearerToken(req){return (/^Bearer ([A-Fa-f0-9]{16,128})$/.exec(req.headers.authorization||'')||[])[1]||'';}
 async function body(req,limit=1024*1024){const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>limit)throw new Error(`请求超过 ${Math.round(limit/(1024*1024))} MB 上限。`);chunks.push(chunk);}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('请求体必须是 JSON 对象。');return parsed;}
@@ -151,6 +157,7 @@ const server=http.createServer(async(req,res)=>{
       if(route==='/api/end-turn'){if(!simulation.turnBased)throw Error('当前为实时观战。');if(data.view!==data.player||!Number.isInteger(data.view)||data.view<0)throw Error('观察者不能结束回合。');busy=true;changed();try{await simulation.endTurn(data.player,{force:data.force===true});simulation.leaveTurns();}finally{busy=false;changed();}json(res,200,{ok:true,turn:game.turn});return;}
       if(route==='/api/play'){if(game.winner)throw new Error('本局已结束。');changed();schedule();json(res,200,{ok:true});return;}
       if(route==='/api/step'){
+        if(simulation.autonomousTurns){pause();busy=true;try{const step=await simulation.stepNativeRound();json(res,200,{ok:true,...step});}finally{busy=false;changed();}return;}
         if(simulation.turnBased)throw Error('回合制对局请结束回合。');pause();busy=true;const seconds=Math.max(.1,Math.min(10,Number(data.seconds)||1));try{if(simulation.jobs.size)await Promise.allSettled([...simulation.jobs.values()]);for(let i=0;i<Math.ceil(game.players.length/2);i++)await simulation.plan({force:true});simulation.tick(seconds);}finally{busy=false;}json(res,200,{ok:true,turn:game.turn,winner:game.winner});return;
       }
       if(route==='/api/new'){
