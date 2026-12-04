@@ -1,0 +1,62 @@
+const assert=require('node:assert/strict'),{spawn}=require('node:child_process'),fs=require('node:fs/promises'),path=require('node:path');
+const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright');
+(async()=>{
+ const port=Number(process.env.CIV_UI_TEST_PORT)||43906,base='http://127.0.0.1:'+port;
+ const {compileDriver}=await import('../src/drivers.mjs');
+ for(const file of ['01_astra.cpp','02_legion.cpp'])await compileDriver(file);
+ const launch=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','pipe']});
+ let browser,serverLog='';
+ for(const stream of [launch.stdout,launch.stderr])stream.on('data',b=>{serverLog+=b.toString();serverLog=serverLog.slice(-8000);});
+ const out=path.resolve(process.env.CIV_UI_OUTPUT||'output/native-turn-mode-ui');await fs.mkdir(out,{recursive:true});
+ try{
+  let ready=false;for(let i=0;i<100;i++){if(await fetch(base+'/health').then(r=>r.ok).catch(()=>false)){ready=true;break;}await new Promise(r=>setTimeout(r,120));}assert(ready,serverLog);
+  browser=await chromium.launch({headless:true,executablePath:audit.chromiumExecutable(),args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:1380,height:965},reducedMotion:'reduce'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base);
+  await page.waitForFunction(()=>window.__civ?.game,{timeout:45000});
+  await page.locator('#menu-new').click();
+  await page.locator('#setup-mode-switch').waitFor();
+  const left=page.locator('#setup-mode-realtime'),right=page.locator('#setup-mode-turns'),label=value=>page.locator('label[for="setup-mode-'+value+'"]');
+  assert(await right.isChecked()&&await left.isDisabled(),'Human seat must lock to serial');
+  await page.locator('#setup-size').selectOption('small');
+  await page.locator('#setup-count').selectOption('2');
+  for(const mode of ['agent','api','human']){
+   await page.locator('[data-controller="0"]').selectOption(mode);
+   assert(await right.isChecked()&&await left.isDisabled(),mode+' seat must lock to serial');
+   assert.match(await page.locator('#setup-mode-detail').innerText(),/只能串行/);
+  }
+  await page.locator('#setup-all-native').click();
+  assert(await left.isChecked()&&!await left.isDisabled(),'All-native defaults to realtime');
+  await left.press('ArrowRight');
+  assert(await right.isChecked(),'Arrow keys change the radio selection');
+  await page.locator('#setup-game-speed').selectOption('quick');
+  await page.screenshot({path:path.join(out,'selector-desktop.png')});
+  await page.setViewportSize({width:390,height:844});
+  const pick=await page.locator('#setup-mode-switch').boundingBox();
+  assert(pick&&pick.x>=0&&pick.x+pick.width<=391,'Selector must fit the small layout');
+  await page.screenshot({path:path.join(out,'selector-mobile.png')});
+  await page.setViewportSize({width:1380,height:965});
+  let posted=page.waitForRequest(r=>r.url()===base+'/api/new'&&r.method()==='POST');
+  await page.locator('#create-world').click();
+  let data=(await posted).postDataJSON();assert.equal(data.playMode,'turns');assert.equal(data.nativeTurns,true);
+  await page.waitForFunction(()=>window.__civ.session?.autonomous===true&&!window.__civ.menuShown,null,{timeout:120000});
+  assert.match(await page.locator('#play').innerText(),/继续模拟/);
+  assert.match(await page.locator('#step').innerText(),/推进一轮/);
+  const before=await page.evaluate(()=>window.__civ.game.turn);
+  await page.locator('#step').click();
+  await page.waitForFunction(old=>window.__civ.game.turn===old+1&&!window.__civ.session.busy,before,{timeout:30000});
+  assert(await page.evaluate(()=>window.__civ.game.players.every(p=>!p.manual&&p.driver.calls>0)));
+  await page.evaluate(()=>window.__civ.openModal('setup'));
+  await page.locator('#setup-size').selectOption('small');
+  await page.locator('#setup-count').selectOption('2');
+  await page.locator('#setup-all-native').click();
+  await label('realtime').click();
+  posted=page.waitForRequest(r=>r.url()===base+'/api/new'&&r.method()==='POST');
+  await page.locator('#create-world').click();
+  data=(await posted).postDataJSON();assert.equal(data.playMode,'realtime');assert.equal(data.nativeTurns,false);
+  await page.waitForFunction(()=>window.__civ.session?.mode==='realtime'&&!window.__civ.menuShown,null,{timeout:120000});
+  assert.deepEqual(errors,[]);
+  console.log('PASS all-native realtime and serial create worlds; actual turn step; human/MCP/API lock; keyboard and narrow layout');
+ }catch(e){console.error(serverLog.replace(/#setup=[0-9a-f]+/gi,'#setup=[redacted]'));throw e;}finally{if(browser)await browser.close();launch.kill();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

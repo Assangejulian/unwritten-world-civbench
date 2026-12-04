@@ -132,9 +132,9 @@ try {
   await page.locator('#setup-size').selectOption('small');
   await page.locator('#setup-count').selectOption('2');
   await page.locator('[data-controller="0"]').selectOption('native');
-  await page.locator('#setup-play-mode').selectOption('realtime');
+  await page.locator('label[for="setup-mode-realtime"]').click();
   await page.locator('#setup-observer').check();
-  await page.locator('#setup-play-mode').selectOption('turns');
+  await page.locator('label[for="setup-mode-turns"]').click();
   await page.locator('[data-controller="1"]').selectOption('agent');
   assert.equal(await page.locator('[data-ai-name="1"]').getAttribute('readonly'),'');
   await page.locator('#setup-prepare').click();
