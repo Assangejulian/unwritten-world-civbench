@@ -46,6 +46,12 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   await page.waitForFunction(()=>window.__civ.session?.autonomous===true&&!window.__civ.menuShown,null,{timeout:120000});
   assert.match(await page.locator('#play').innerText(),/继续模拟/);
   assert.match(await page.locator('#step').innerText(),/推进一轮/);
+  // The spectator only animates actions in view. Fit the two-seat world and let the camera settle before stepping.
+  await page.keyboard.press('f');
+  await page.waitForFunction(()=>{
+   const r=window.__civ.renderer;
+   return r.renderedFrames>=4&&r.modelsReady&&!r.targetCam&&Math.abs(r.zoom-r.minimumZoom)<.01;
+  },null,{timeout:30000});
   const before=await page.evaluate(()=>({turn:window.__civ.game.turn,epoch:window.__civ.game.visuals.epoch,sequence:window.__civ.game.visuals.sequence}));
   await page.evaluate(()=>{
    const renderer=window.__civ.renderer,render=renderer.render.bind(renderer);
@@ -70,7 +76,15 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   const visuals=await page.evaluate(()=>window.__civ.game.visuals);
   assert.equal(visuals.epoch,before.epoch,'Round snapshots must keep the same presentation journal');
   assert(visuals.events.some(event=>event.id>before.sequence&&event.kind==='move'&&event.path.length>1),'The observer must receive the movements executed by the native drivers');
-  await page.waitForFunction(()=>window.__nativeTurnMotionObserved,null,{timeout:15000});
+  try{await page.waitForFunction(()=>window.__nativeTurnMotionObserved,null,{timeout:15000});}
+  catch(error){
+   const motion=await page.evaluate(()=>{
+    const r=window.__civ.renderer;
+    return {reduced:r.reduced,camera:r.cam,zoom:r.zoom,now:r.actionTime,frames:r.renderedFrames,
+     end:r.spectatorActionEnd,visibleMoves:r.game.visuals.events.filter(e=>e.kind==='move'&&r.actionInViewport(r.game,e)).length};
+   });
+   throw new Error('A visible native unit must interpolate while marching: '+JSON.stringify(motion),{cause:error});
+  }
   await page.locator('#play').click();
   await page.waitForFunction(()=>window.__civ.session?.running===true);
   await page.locator('#play').click();

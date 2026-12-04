@@ -10,6 +10,7 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
  city.name='阿奎莱亚';city.population=11;g.players[0].techs=Object.keys(R.TECHS).filter(key=>R.TECHS[key].era<=5);city.buildings=['walls','medievalwalls','renaissancewalls'];city.walls=100;city.hp=200;
  const wonder=tile(25,30);wonder.owner=0;wonder.district={kind:'wonder',item:'chichen_itza',city:city.id};g.wonders.chichen_itza={item:'chichen_itza',city:city.id,owner:0,tile:wonder.id,birthGranted:true};
  const back=tile(23,30);back.owner=0;back.district={kind:'wonder',item:'temple_of_heaven',city:city.id};g.wonders.temple_of_heaven={item:'temple_of_heaven',city:city.id,owner:0,tile:back.id,birthGranted:true};
+ tile(51,75).feature='forest';
  tile(26,29).terrain='mountain';tile(25,29).fort={owner:0,hp:160};tile(25,29).owner=0;
  g.units=[];const unit=E.addUnit(g,0,'warrior',tile(24,31).id);E.refreshVisibility(g);const projection=E.snapshot(g,-1,{manualOptionsOnly:true});
  const server=http.createServer((req,res)=>{let name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);if(name==='/')name='/index.html';let file=path.resolve(root,'web','.'+name);if(!fs.existsSync(file))file=path.resolve(root,'src','.'+name);if(!['web','src'].some(d=>file.startsWith(path.join(root,d)+path.sep))||!fs.existsSync(file)){res.writeHead(404);return res.end();}const previous=path.join(out,'before',path.relative(root,file));if(before&&fs.existsSync(previous))file=previous;res.setHeader('Content-Type',({'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);});
@@ -87,6 +88,37 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
     for(const zoom of [.4,1.1,2.8]){const info=await page.evaluate(zoom=>{const r=window.__civ.renderer;r.zoom=zoom;window.__depthRender();return {zoom:r.zoom,objects:r.worldSprites.entries.size,groundWidth:r.groundMarksCanvas.width,width:r.width,copies:r.visibleCopies};},zoom);assert(info.objects>0);metrics.layouts.push({...viewport,...info});}
    }
    await page.setViewportSize({width:1280,height:900});await page.waitForTimeout(100);metrics.wrap=await page.evaluate(()=>{const r=window.__civ.renderer;r.zoom=r.minimumZoom;r.cam.x=r.cameraBounds.right;window.__depthRender();const count=r.worldSprites.entries.size,copies=[...r.visibleCopies];r.cam.x-=r.cameraBounds.period*3;window.__depthRender();return {copies,count,after:r.worldSprites.entries.size,layers:r.staticLayers.size,visible:r.visibleCopies.length};});assert(metrics.wrap.copies.length>1);assert(metrics.wrap.layers<=metrics.wrap.visible);checks.push('Desktop/mobile resizing, repeated texture reallocations, zoom and wrapped copies retain bounded caches');
+   metrics.spectatorViewport=await page.evaluate(async({cityTile,farTile})=>{
+    const r=window.__civ.renderer;
+    r.setSimulationState({mode:'turns',autonomous:true,presentationPaused:true,running:false});
+    r.zoom=1.98;r.cam=r.position(r.game.map.tiles[cityTile]);window.__depthRender();
+    const ground=r.terrainGroup.children.filter(mesh=>mesh.name==='terrain-ground').map(mesh=>mesh.geometry);
+    const baseline={bakes:r.lightingBakeCount,terrain:r.terrainRevision};
+    const tiles=r.game.map.tiles.slice();
+    tiles[farTile]={...tiles[farTile],improvement:'lumbermill'};
+    r.setState({...r.game,map:{...r.game.map,tiles}});window.__depthRender();
+    const deferred=r.terrainRevision===baseline.terrain&&r.lightingBakeCount===baseline.bakes&&r.pendingTerrainTiles?.has(farTile);
+    r.cam=r.position(r.game.map.tiles[farTile]);window.__depthRender();
+    const rebuilt=r.terrainBuildStats,lighting=r.lightingBake.stats;
+    const caughtUp=!r.pendingTerrainTiles.has(farTile)&&r.terrainRevision>baseline.terrain&&r.lightingBakeCount>baseline.bakes;
+    const retained=r.terrainGroup.children.filter(mesh=>mesh.name==='terrain-ground').every(mesh=>ground.includes(mesh.geometry));
+    r.cam=r.position(r.game.map.tiles[cityTile]);window.__depthRender();
+    const oldHeight=r.heightAt(r.game.map.tiles[farTile]),borders=r.borderRevision;
+    const raised=tiles.slice();raised[farTile]={...raised[farTile],hill:true};
+    r.setState({...r.game,map:{...r.game.map,tiles:raised}});window.__depthRender();
+    const deferredElevation=r.heightAt(raised[farTile])===oldHeight;
+    r.cam=r.position(raised[farTile]);window.__depthRender();
+    const updatedElevation=r.heightAt(raised[farTile])>oldHeight&&r.borderRevision>borders&&!r.terrainBuildStats.sceneryOnly;
+    const {lightingPointInRegion}=await import('/world-lighting.js');
+    r.cam.x=r.cameraBounds.right-25;window.__depthRender();
+    const region=r.lightingRegion, x=r.cam.x, z=r.cam.y;
+    const seam=region.period>0&&lightingPointInRegion(region,x,z)&&lightingPointInRegion(region,x-region.period,z)
+      &&r.groundMaterial.userData.bakedLighting.period.value===region.period;
+    return {deferred,caughtUp,retained,deferredElevation,updatedElevation,seam,rebuilt,lighting,total:tiles.length};
+   },{cityTile:city.tile,farTile:tile(51,75).id});
+   const viewport=metrics.spectatorViewport;
+   assert(viewport.deferred&&viewport.caughtUp&&viewport.retained&&viewport.deferredElevation&&viewport.updatedElevation&&viewport.seam&&viewport.rebuilt.sceneryOnly&&viewport.rebuilt.tiles<viewport.total&&viewport.lighting.scope==='viewport'&&viewport.lighting.tiles<viewport.total,JSON.stringify(viewport));
+   checks.push('Autonomous spectator defers distant scenery, catches up on pan, retains ground meshes and wraps local light across the seam');
    metrics.twoD=await page.evaluate(async()=>{
     const source=window.__civ.renderer;source.menuOpen=true;const {MapRenderer}=await import('/map.js'),canvas=document.createElement('canvas'),mini=document.createElement('canvas');canvas.style.cssText='position:fixed;inset:0;width:1280px;height:900px';document.body.append(canvas);const r=new MapRenderer(canvas,mini,()=>{},()=>{});r.menuOpen=true;r.reduced=true;r.setState(window.__civ.game);r.cam=r.position(r.game.map.tiles[r.game.cities[0].tile]);r.targetCam=null;r.zoom=2.8;const calls=[],draw=CanvasRenderingContext2D.prototype.drawImage;CanvasRenderingContext2D.prototype.drawImage=function(image,...args){if(image.src)calls.push(new URL(image.src).pathname);return draw.call(this,image,...args);};try{r.render();}finally{CanvasRenderingContext2D.prototype.drawImage=draw;}const rear=calls.findIndex(p=>p.includes('temple_of_heaven')),wall=calls.findIndex(p=>p.includes('/siege-aviation/')&&p.includes('renaissance')),front=calls.findIndex(p=>p.includes('chichen_itza'));canvas.remove();return {rear,wall,front,labels:r.labelBlocks.filter(b=>b.city!==undefined).length};
    });assert(metrics.twoD.rear<metrics.twoD.wall&&metrics.twoD.wall<metrics.twoD.front&&metrics.twoD.labels>0,JSON.stringify(metrics.twoD));checks.push('Retained 2D paints rear wonder, city wall and front wonder in geographic order before information labels');

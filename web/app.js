@@ -844,7 +844,13 @@ renderPanels();await refresh(true);if(game){started=!!game.cities.length;focusPl
 window.__appBooted=true;
 if(window.__earlyMenuAction){const id=window.__earlyMenuAction;window.__earlyMenuAction=null;const loading=$('menu-loading');if(loading)loading.hidden=true;const btn=$(id);if(btn&&!btn.disabled&&menuShown&&!(id==='menu-continue'&&!game))btn.click();}
 function schedulePoll(ms){clearTimeout(pollTimer);pollTimer=setTimeout(poll,ms);}
-async function poll(){await refresh();schedulePoll(document.hidden?2000:(session?.busy||session?.running)?160:800);}schedulePoll(800);
+async function poll(){
+  await refresh();
+  const active=session?.busy||session?.running;
+  const interval=active?(session?.autonomous?400:160):800;
+  schedulePoll(document.hidden?2000:interval);
+}
+schedulePoll(800);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedulePoll(0);});
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('button'))commandTrigger=null;void audio.unlock();},{capture:true});
 document.addEventListener('keydown',event=>{if(!event.repeat)audio.unlock();},{capture:true});

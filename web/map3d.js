@@ -28,12 +28,12 @@ import {sceneryClearance} from './world-clearance.js';
 import {worldBounds,wholeWorldZoom,constrainCamera,visibleWorldCopies,canonicalColumn} from './world-camera.js';
 import {drawAttack,attackTiming,meleeApproach} from './unit-combat.js';
 import {PaintedCombatAtlas,PAINTED_UNITS} from './painted-actions.js';
-import {scheduleActions} from './action-schedule.js';
+import {scheduleActions,spectatorActionDuration} from './action-schedule.js';
 import {spatialMeshes,addSpatialMeshes} from './spatial-meshes.js';
 import {WorldSprites} from './world-sprites.js';
 import {structureShadowCasterKind,structureShadowCasterKey} from './structure-shadow.js';
 import {relitFrame,drawSunShadow,relightStats} from './sprite-relight.js';
-import {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting,smoothGroundNormals} from './world-lighting.js';
+import {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting,smoothGroundNormals,lightingViewport,lightingPointInRegion} from './world-lighting.js';
 import {terrainProfile,interiorRelief,RELIEF_SUBDIVISIONS,TERRAIN_TRIANGLES,triangleDepthAt} from './terrain-relief.js';
 // Idle poses retain their low cadence; active positions may refresh at the presentation ceiling.
 const IDLE_FPS=12,ROUTE_FPS=8,IDLE_MIN_ZOOM=.35;
@@ -257,86 +257,136 @@ export class MapRenderer extends BaseRenderer{
     }
     return null;
   }
-  buildTerrain(changedTiles=null){
-    this._surfaceCache?.clear();
+  updateTerrain(changedTiles,oldTiles,oldDepths){
+    if(!changedTiles||!this.simulationClock?.autonomous||this.game.visuals?.view!==-1||!this.cornerVertices){
+      const deferred=this.pendingTerrainTiles;
+      if(changedTiles&&deferred?.size)changedTiles=[...new Set([...changedTiles,...deferred.keys()])];
+      deferred?.clear();
+      this.buildTerrain(changedTiles);
+      return;
+    }
+    this.pendingTerrainTiles??=new Map();
+    for(const id of changedTiles){
+      const tile=this.game.map.tiles[id],old=oldTiles[id];
+      const surface=tile.hidden!==old.hidden||tile.terrain!==old.terrain||tile.hill!==old.hill||tile.feature!==old.feature||
+        tile.variant!==old.variant||tile.naturalWonder!==old.naturalWonder||
+        String(tile.riverEdges??'')!==String(old.riverEdges??'')||
+        oldDepths?.get(id)!==this.waterDepths.get(id)||
+        isWater(tile)&&(tile.resource!==old.resource||tile.visible!==old.visible||resourceSceneryVisible(tile)!==resourceSceneryVisible(old));
+      this.pendingTerrainTiles.set(id,surface||this.pendingTerrainTiles.get(id)===true);
+    }
+    this.flushVisibleTerrain();
+  }
+  flushVisibleTerrain(){
+    const pending=this.pendingTerrainTiles;
+    if(!pending?.size)return;
+    const period=this.game.map.wrapX?R*SQ*this.game.map.width:0;
+    const doAll=!this.simulationClock?.autonomous||this.game.visuals?.view!==-1,changed=[];let surface=false;
+    const halfWidth=this.width/(2*this.zoom)+R*5,halfHeight=this.height/(2*this.zoom*SY)+R*6;
+    for(const [id,changesSurface] of pending){
+      const {x,y}=this.position(this.game.map.tiles[id]),dx=x-this.cam.x;
+      const localX=period?dx-Math.round(dx/period)*period:dx;
+      if(!doAll&&(Math.abs(localX)>halfWidth||Math.abs(y-this.cam.y)>halfHeight))continue;
+      changed.push(id);surface||=changesSurface;pending.delete(id);
+    }
+    if(changed.length)this.buildTerrain(changed,!surface);
+    return surface;
+  }
+  buildTerrain(changedTiles=null,sceneryOnly=false){
+    if(!changedTiles)this.pendingTerrainTiles?.clear();
+    if(!sceneryOnly)this._surfaceCache?.clear();
     this.base={width:R*SQ*(this.game.map.width+.8)+150,height:R*1.5*(this.game.map.height+1)+160};
     if(!this.gpu)return;
-    const network=visibleRiverEdges(this.game.map),riverKey=network.edges.map(e=>`${e.a}/${e.b}`).join('|'),riversChanged=riverKey!==this.riverNetworkKey;
-    this.riverNetworkKey=riverKey;
+    const network=sceneryOnly?null:visibleRiverEdges(this.game.map);
+    const riverKey=network?.edges.map(e=>`${e.a}/${e.b}`).join('|'),riversChanged=!!network&&riverKey!==this.riverNetworkKey;
+    if(network)this.riverNetworkKey=riverKey;
     let chunks=null;
-    const tileChunks=t=>{const p=this.position(t),keys=[];for(let x=Math.floor((p.x-R)/960);x<=Math.floor((p.x+R)/960);x++)for(let z=Math.floor((p.y-R)/720);z<=Math.floor((p.y+R)/720);z++)keys.push(x+':'+z);return keys;};
+    const tileChunks=(t,padding=R)=>{const p=this.position(t),keys=[];for(let x=Math.floor((p.x-padding)/960);x<=Math.floor((p.x+padding)/960);x++)for(let z=Math.floor((p.y-padding)/720);z<=Math.floor((p.y+padding)/720);z++)keys.push(x+':'+z);return keys;};
     if(changedTiles?.length&&this.cornerVertices){
       chunks=new Set();
       for(const id of changedTiles){const t=this.game.map.tiles[id];for(let dq=-3;dq<=3;dq++)for(let dr=-3;dr<=3;dr++){const near=this.index.get(`${t.q+dq},${t.r+dr}`);if(near)for(const key of tileChunks(near))chunks.add(key);}}
-      const removed=[];for(const mesh of [...this.terrainGroup.children])if(mesh.name==='river-channel-and-banks'?riversChanged:chunks.has(mesh.userData.spatialChunk)){this.terrainGroup.remove(mesh);removed.push(mesh);}
+      const removed=[];for(const mesh of [...this.terrainGroup.children])if(sceneryOnly?mesh.isInstancedMesh&&chunks.has(mesh.userData.spatialChunk):mesh.name==='river-channel-and-banks'?riversChanged:chunks.has(mesh.userData.spatialChunk)){this.terrainGroup.remove(mesh);removed.push(mesh);}
       const retainedGeometry=new Set(),retainedMaterial=new Set([this.groundMaterial]);this.terrainGroup.traverse(mesh=>{if(mesh.geometry)retainedGeometry.add(mesh.geometry);if(mesh.material)retainedMaterial.add(mesh.material);});
       for(const mesh of removed){mesh.dispose?.();if(!retainedGeometry.has(mesh.geometry))mesh.geometry?.dispose();if(!retainedMaterial.has(mesh.material))mesh.material?.dispose();}
     }else release(this.terrainGroup);
-    this.heights=new Map();this.reliefProfiles=new Map();
-    const climateDetails=new Map();
-    const vertices=new Map(),tiles=this.game.map.tiles,shore=shoreProfile(tiles,this.index,t=>this.position(t),R,this.game.map.wrapX?R*SQ*this.game.map.width:0),seamGroups=[];this.shoreStats={edges:shore.edges,channels:shore.channelSegments,beaches:true,wetSand:true};this.materialTileCounts=Object.fromEntries(TERRAIN_MATERIALS.map(name=>[name,0]));
-    for(const t of tiles){const p=this.position(t),near=DIRECTIONS.map(([dq,dr])=>this.index.get(`${t.q+dq},${t.r+dr}`)),profile=terrainProfile(t,near),detail=surfaceDetail(t,near,this.game.map.height),{height,shoulder}=profile,color=new THREE.Color(t.hidden?'#30484b':palette[t.terrain]);
-      const weights=surfaceWeights(t);weights.forEach((weight,i)=>{if(weight>.001)this.materialTileCounts[TERRAIN_MATERIALS[i]]++;});
-      this.heights.set(t.id,height);this.reliefProfiles.set(t.id,profile);climateDetails.set(t.id,detail);
-      for(let i=0;i<6;i++){const angle=(i*60-30)*Math.PI/180,x=p.x+Math.cos(angle)*R,z=p.y+Math.sin(angle)*R,k=key(x,z);let vertex=vertices.get(k);if(!vertex){vertex={x,z,height:0,color:new THREE.Color(0,0,0),weights:[0,0,0,0,0,0],detail:[0,0,0,0],count:0,water:false,waterDepth:0,waterCount:0};vertices.set(k,vertex);}vertex.height+=shoulder;vertex.color.add(color);for(let j=0;j<6;j++)vertex.weights[j]+=weights[j];detail.forEach((value,j)=>vertex.detail[j]+=value);vertex.count++;vertex.water||=isWater(t);if(!t.hidden&&isWater(t)){vertex.waterDepth+=this.waterDepths.get(t.id)??1;vertex.waterCount++;}}
-    }
-    if(this.game.map.wrapX){
-      const period=R*SQ*this.game.map.width,left=75-R*SQ/2,seams=new Map();
-      for(const v of vertices.values()){
-        if(v.x>left+R*2&&v.x<left+period-R*2)continue;
-        const x=left+((v.x-left)%period+period)%period,k=key(x,v.z);if(!seams.has(k))seams.set(k,[]);seams.get(k).push(v);
+    const tiles=this.game.map.tiles;
+    let vertices,climateDetails,shore;
+    if(!sceneryOnly){
+      this.heights=new Map();this.reliefProfiles=new Map();
+      climateDetails=new Map();
+      vertices=new Map();shore=shoreProfile(tiles,this.index,t=>this.position(t),R,this.game.map.wrapX?R*SQ*this.game.map.width:0);const seamGroups=[];this.shoreStats={edges:shore.edges,channels:shore.channelSegments,beaches:true,wetSand:true};this.materialTileCounts=Object.fromEntries(TERRAIN_MATERIALS.map(name=>[name,0]));
+      for(const t of tiles){const p=this.position(t),near=DIRECTIONS.map(([dq,dr])=>this.index.get(`${t.q+dq},${t.r+dr}`)),profile=terrainProfile(t,near),detail=surfaceDetail(t,near,this.game.map.height),{height,shoulder}=profile,color=new THREE.Color(t.hidden?'#30484b':palette[t.terrain]);
+        const weights=surfaceWeights(t);weights.forEach((weight,i)=>{if(weight>.001)this.materialTileCounts[TERRAIN_MATERIALS[i]]++;});
+        this.heights.set(t.id,height);this.reliefProfiles.set(t.id,profile);climateDetails.set(t.id,detail);
+        for(let i=0;i<6;i++){const angle=(i*60-30)*Math.PI/180,x=p.x+Math.cos(angle)*R,z=p.y+Math.sin(angle)*R,k=key(x,z);let vertex=vertices.get(k);if(!vertex){vertex={x,z,height:0,color:new THREE.Color(0,0,0),weights:[0,0,0,0,0,0],detail:[0,0,0,0],count:0,water:false,waterDepth:0,waterCount:0};vertices.set(k,vertex);}vertex.height+=shoulder;vertex.color.add(color);for(let j=0;j<6;j++)vertex.weights[j]+=weights[j];detail.forEach((value,j)=>vertex.detail[j]+=value);vertex.count++;vertex.water||=isWater(t);if(!t.hidden&&isWater(t)){vertex.waterDepth+=this.waterDepths.get(t.id)??1;vertex.waterCount++;}}
       }
-      for(const group of seams.values())if(group.length>1){
-        seamGroups.push(group);
-        const sum={height:0,color:new THREE.Color(0,0,0),weights:[0,0,0,0,0,0],detail:[0,0,0,0],count:0,water:false,waterDepth:0,waterCount:0};
-        for(const v of group){sum.height+=v.height;sum.color.add(v.color);sum.count+=v.count;sum.water||=v.water;sum.waterDepth+=v.waterDepth;sum.waterCount+=v.waterCount;v.weights.forEach((n,i)=>sum.weights[i]+=n);v.detail.forEach((n,i)=>sum.detail[i]+=n);}
-        for(const v of group)Object.assign(v,{...sum,color:sum.color.clone(),weights:[...sum.weights],detail:[...sum.detail]});
+      if(this.game.map.wrapX){
+        const period=R*SQ*this.game.map.width,left=75-R*SQ/2,seams=new Map();
+        for(const v of vertices.values()){
+          if(v.x>left+R*2&&v.x<left+period-R*2)continue;
+          const x=left+((v.x-left)%period+period)%period,k=key(x,v.z);if(!seams.has(k))seams.set(k,[]);seams.get(k).push(v);
+        }
+        for(const group of seams.values())if(group.length>1){
+          seamGroups.push(group);
+          const sum={height:0,color:new THREE.Color(0,0,0),weights:[0,0,0,0,0,0],detail:[0,0,0,0],count:0,water:false,waterDepth:0,waterCount:0};
+          for(const v of group){sum.height+=v.height;sum.color.add(v.color);sum.count+=v.count;sum.water||=v.water;sum.waterDepth+=v.waterDepth;sum.waterCount+=v.waterCount;v.weights.forEach((n,i)=>sum.weights[i]+=n);v.detail.forEach((n,i)=>sum.detail[i]+=n);}
+          for(const v of group)Object.assign(v,{...sum,color:sum.color.clone(),weights:[...sum.weights],detail:[...sum.detail]});
+        }
       }
+      for(const vertex of vertices.values()){vertex.height=vertex.water?0:vertex.height/vertex.count;vertex.color.multiplyScalar(1/vertex.count);vertex.weights=vertex.weights.map(weight=>weight/vertex.count);vertex.detail=vertex.detail.map(value=>value/vertex.count);}
+      // The topology also contains non-river corners; only carve the chosen channels.
+      const riverCorners=new Set(network.edges.flatMap(edge=>[edge.a,edge.b]));
+      for(const id of riverCorners){const node=network.vertices.get(id),v=vertices.get(key(node.x*R+75,node.z*R+90));if(v&&!v.water)v.height=Math.max(.35,v.height-2.2);}
+      for(const group of seamGroups){const height=Math.min(...group.map(v=>v.height));for(const v of group)v.height=height;}
+      this.cornerVertices=vertices;
+      this.surfaceRevision=(this.surfaceRevision||0)+1;
     }
-    for(const vertex of vertices.values()){vertex.height=vertex.water?0:vertex.height/vertex.count;vertex.color.multiplyScalar(1/vertex.count);vertex.weights=vertex.weights.map(weight=>weight/vertex.count);vertex.detail=vertex.detail.map(value=>value/vertex.count);}
-    // The topology also contains non-river corners; only carve the chosen channels.
-    const riverCorners=new Set(network.edges.flatMap(edge=>[edge.a,edge.b]));
-    for(const id of riverCorners){const node=network.vertices.get(id),v=vertices.get(key(node.x*R+75,node.z*R+90));if(v&&!v.water)v.height=Math.max(.35,v.height-2.2);}
-    for(const group of seamGroups){const height=Math.min(...group.map(v=>v.height));for(const v of group)v.height=height;}
-    this.cornerVertices=vertices;
     if(!chunks||!this.lightingCasters)this.lightingCasters={trees:new Map()};
-    const clearance=sceneryClearance(this);this.sceneryStats={treesPlaced:0,treesCleared:0};
-    const positions=[],colors=[],surfaceA=[],surfaceB=[],surfaceLight=[],details=[],waterData=[],shoreDistance=[],roundedShoreDistance=[],shorePassage=[],fishData=[],tileIds=[],rivers=[],coasts=[],trunks=[],leaves=[],jungle=[];
+    const affected=chunks?tiles.filter(t=>tileChunks(t).some(key=>chunks.has(key))):tiles;
+    const clearance=sceneryClearance(this,chunks?tiles.filter(t=>tileChunks(t,235).some(key=>chunks.has(key))):tiles);
+    this.sceneryStats={treesPlaced:0,treesCleared:0};
+    const positions=[],colors=[],surfaceA=[],surfaceB=[],surfaceLight=[],details=[],waterData=[],shoreDistance=[],roundedShoreDistance=[],shorePassage=[],fishData=[],tileIds=[],rivers=[],trunks=[],leaves=[],jungle=[];
     let terrainTileId;
     const addVertex=(x,y,z,color,weights,light,water,fish,hidden,detail)=>{tileIds.push(terrainTileId);positions.push(x,y,z);colors.push(color.r,color.g,color.b);surfaceA.push(...weights.slice(0,3));surfaceB.push(...weights.slice(3));details.push(...detail);surfaceLight.push(light);waterData.push(...water);shoreDistance.push(hidden?-120:shore.distanceAt(x,z,water[0]>.5));roundedShoreDistance.push(hidden?-120:shore.roundedAt(x,z,water[0]>.5));shorePassage.push(!hidden&&water[0]>.5?shore.passageAt(x,z):0);fishData.push(...fish);};
-    for(const t of tiles){if(t.hidden||chunks&&!tileChunks(t).some(key=>chunks.has(key)))continue;terrainTileId=t.id;this.lightingCasters.trees.set(t.id,[]);const p=this.position(t),profile=this.reliefProfiles.get(t.id),color=new THREE.Color(t.hidden?'#30484b':palette[t.terrain]);if(t.visible===false)color.multiplyScalar(.62);
-      const weights=surfaceWeights(t),masked=t.hidden||isWater(t),light=t.visible===false?.62:1,water=[!t.hidden&&isWater(t)?1:0,this.waterDepths.get(t.id)??1],fish=[p.x,p.y,t.resource==='fish'&&resourceSceneryVisible(t)?1:0];
-      // Corner-only shoreline interpolation paints sand across narrow water bridges.
-      // Sample shared edge midpoints near known shores; keep distant water inexpensive.
-      const fine=(this.mapFx?.water||0)>0,subdivisions=water[0]&&shore.distanceAt(p.x,p.y,true)<R*2?(fine?4:SHORE_WATER_SUBDIVISIONS):profile.amplitude?RELIEF_SUBDIVISIONS:fine&&!masked&&shore.distanceAt(p.x,p.y,false)>-R*1.15?3:1;
-      for(let i=0;i<6;i++){
-        const angle=(i*60-30)*Math.PI/180,next=(i*60+30)*Math.PI/180,a=vertices.get(key(p.x+Math.cos(angle)*R,p.y+Math.sin(angle)*R)),b=vertices.get(key(p.x+Math.cos(next)*R,p.y+Math.sin(next)*R)),n=subdivisions,centerDetail=climateDetails.get(t.id);
-        const point=([u,v])=>{const w=1-u-v,x=p.x*w+a.x*u+b.x*v,z=p.y*w+a.z*u+b.z*v,c=color.clone().multiplyScalar(w).add(a.color.clone().multiplyScalar(u*light)).add(b.color.clone().multiplyScalar(v*light)),ww=weights.map((value,j)=>masked?value:value*w+a.weights[j]*u+b.weights[j]*v),dd=centerDetail.map((value,j)=>masked?value:value*w+a.detail[j]*u+b.detail[j]*v);return [x,this.groundVertexHeight(t,p,a,b,u,v,profile),z,c,ww,light,[water[0],water[1]*w+(a.waterCount?a.waterDepth/a.waterCount:water[1])*u+(b.waterCount?b.waterDepth/b.waterCount:water[1])*v],fish,t.hidden,dd];};
-        for(const triangle of TERRAIN_TRIANGLES[n])for(const uv of triangle)addVertex(...point(uv));
-      }
+    for(const t of affected){
+      this.lightingCasters.trees.set(t.id,[]);
       if(t.hidden)continue;
-      if(t.terrain==='coast')for(let i=0;i<6;i++){const n=this.index.get(`${t.q+DIRECTIONS[i][0]},${t.r+DIRECTIONS[i][1]}`);if(n&&!n.hidden&&!isWater(n)){const a=(-30-i*60)*Math.PI/180,b=(30-i*60)*Math.PI/180;coasts.push(p.x+Math.cos(a)*R,.6,p.y+Math.sin(a)*R,p.x+Math.cos(b)*R,.6,p.y+Math.sin(b)*R);}}
+      const p=this.position(t);
+      if(!sceneryOnly){
+        terrainTileId=t.id;const profile=this.reliefProfiles.get(t.id),color=new THREE.Color(t.hidden?'#30484b':palette[t.terrain]);if(t.visible===false)color.multiplyScalar(.62);
+        const weights=surfaceWeights(t),masked=t.hidden||isWater(t),light=t.visible===false?.62:1,water=[!t.hidden&&isWater(t)?1:0,this.waterDepths.get(t.id)??1],fish=[p.x,p.y,t.resource==='fish'&&resourceSceneryVisible(t)?1:0];
+        // Corner-only shoreline interpolation paints sand across narrow water bridges.
+        // Sample shared edge midpoints near known shores; keep distant water inexpensive.
+        const fine=(this.mapFx?.water||0)>0,subdivisions=water[0]&&shore.distanceAt(p.x,p.y,true)<R*2?(fine?4:SHORE_WATER_SUBDIVISIONS):profile.amplitude?RELIEF_SUBDIVISIONS:fine&&!masked&&shore.distanceAt(p.x,p.y,false)>-R*1.15?3:1;
+        for(let i=0;i<6;i++){
+          const angle=(i*60-30)*Math.PI/180,next=(i*60+30)*Math.PI/180,a=vertices.get(key(p.x+Math.cos(angle)*R,p.y+Math.sin(angle)*R)),b=vertices.get(key(p.x+Math.cos(next)*R,p.y+Math.sin(next)*R)),n=subdivisions,centerDetail=climateDetails.get(t.id);
+          const point=([u,v])=>{const w=1-u-v,x=p.x*w+a.x*u+b.x*v,z=p.y*w+a.z*u+b.z*v,c=color.clone().multiplyScalar(w).add(a.color.clone().multiplyScalar(u*light)).add(b.color.clone().multiplyScalar(v*light)),ww=weights.map((value,j)=>masked?value:value*w+a.weights[j]*u+b.weights[j]*v),dd=centerDetail.map((value,j)=>masked?value:value*w+a.detail[j]*u+b.detail[j]*v);return [x,this.groundVertexHeight(t,p,a,b,u,v,profile),z,c,ww,light,[water[0],water[1]*w+(a.waterCount?a.waterDepth/a.waterCount:water[1])*u+(b.waterCount?b.waterDepth/b.waterCount:water[1])*v],fish,t.hidden,dd];};
+          for(const triangle of TERRAIN_TRIANGLES[n])for(const uv of triangle)addVertex(...point(uv));
+        }
+      }
       if(t.feature&&!t.cityId&&!t.naturalWonder&&!isWater(t))for(let j=0;j<15;j++){let n=t.id*19+j,angle=j*2.399+(random(n+6)-.5)*.6,radius=['lumbermill','camp'].includes(t.improvement)?24+random(n)*8:Math.sqrt(random(n))*35,jit=(this.mapFx?.contact||0)>0&&!['lumbermill','camp'].includes(t.improvement),x=p.x+Math.cos(angle)*radius+(jit?(random(n+11)-.5)*13:0),z=p.y+Math.sin(angle)*radius+(jit?(random(n+12)-.5)*11:0),grove=jit?.84+.32*random(Math.floor(x/90)*7.13+Math.floor(z/90)*3.71):1,h=(9+random(n+5)*10)*grove;if(jit){const tw=this.tileAtWorld(x,z);if(!tw||tw.hidden||isWater(tw)){x=p.x+Math.cos(angle)*radius;z=p.y+Math.sin(angle)*radius;}}const base=this.surfaceHeight(x,z);if(!clearance.treeAllowed(x,z,base,h)){this.sceneryStats.treesCleared++;continue;}this.sceneryStats.treesPlaced++;this.lightingCasters.trees.get(t.id).push({x,z,height:h,radius:h*.52});trunks.push({position:[x,base+h*.2,z],scale:[.55,h*.4,.55],color:'#655132',distant:j%4===0});const entry={distant:j%4===0,position:[x,base+(t.feature==='jungle'?h*.62:h*.07),z],scale:t.feature==='jungle'?[h*.35,h*.4,h*.35]:[h*.62,h*.92,h*.62],rotation:[0,random(n+2)*6.28,0],color:jit?['#7f9e5c','#8aab66','#9db26b','#b0bb73'][Math.floor(random(n+8)*4)]:random(n+8)>.5?'#8aab66':'#b0bb73'};(t.feature==='jungle'?jungle:leaves).push(entry);}
 
     }
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('surfaceA',new THREE.Float32BufferAttribute(surfaceA,3));geometry.setAttribute('surfaceB',new THREE.Float32BufferAttribute(surfaceB,3));geometry.setAttribute('shoreDistance',new THREE.Float32BufferAttribute(shoreDistance,1));geometry.setAttribute('roundedShoreDistance',new THREE.Float32BufferAttribute(roundedShoreDistance,1));geometry.setAttribute('shorePassage',new THREE.Float32BufferAttribute(shorePassage,1));geometry.setAttribute('fishData',new THREE.Float32BufferAttribute(fishData,3));geometry.setAttribute('waterData',new THREE.Float32BufferAttribute(waterData,2));geometry.setAttribute('surfaceLight',new THREE.Float32BufferAttribute(surfaceLight,1));geometry.computeVertexNormals();smoothGroundNormals(geometry);
-    geometry.setAttribute('surfaceDetail',new THREE.Float32BufferAttribute(details,4));geometry.setAttribute('tileId',new THREE.Uint16BufferAttribute(tileIds,1));
-    const material=chunks?this.groundMaterial:groundMaterial(this.terrainTexture,this.waterTexture,this.biomeTexture,this.mapSurfaceLight);
-    const ground=new THREE.Mesh(geometry,material);ground.receiveShadow=true;ground.name='terrain-ground';
-    for(const mesh of spatialMeshes(ground)){if(!chunks||chunks.has(mesh.userData.spatialChunk))this.terrainGroup.add(mesh);else mesh.geometry.dispose();}
-    this.groundMaterial=material;material.userData.softCoast.value=Number(this.softCoast);material.userData.coastContinuity.value=Number(this.coastContinuity!==false);material.userData.softCoastWrap.value.set(75-R*SQ*.5,this.game.map.wrapX?R*SQ*this.game.map.width:0);this.indexFogRanges();
+    if(!sceneryOnly){
+      const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('surfaceA',new THREE.Float32BufferAttribute(surfaceA,3));geometry.setAttribute('surfaceB',new THREE.Float32BufferAttribute(surfaceB,3));geometry.setAttribute('shoreDistance',new THREE.Float32BufferAttribute(shoreDistance,1));geometry.setAttribute('roundedShoreDistance',new THREE.Float32BufferAttribute(roundedShoreDistance,1));geometry.setAttribute('shorePassage',new THREE.Float32BufferAttribute(shorePassage,1));geometry.setAttribute('fishData',new THREE.Float32BufferAttribute(fishData,3));geometry.setAttribute('waterData',new THREE.Float32BufferAttribute(waterData,2));geometry.setAttribute('surfaceLight',new THREE.Float32BufferAttribute(surfaceLight,1));geometry.computeVertexNormals();smoothGroundNormals(geometry);
+      geometry.setAttribute('surfaceDetail',new THREE.Float32BufferAttribute(details,4));geometry.setAttribute('tileId',new THREE.Uint16BufferAttribute(tileIds,1));
+      const material=chunks?this.groundMaterial:groundMaterial(this.terrainTexture,this.waterTexture,this.biomeTexture,this.mapSurfaceLight);
+      const ground=new THREE.Mesh(geometry,material);ground.receiveShadow=true;ground.name='terrain-ground';
+      for(const mesh of spatialMeshes(ground)){if(!chunks||chunks.has(mesh.userData.spatialChunk))this.terrainGroup.add(mesh);else mesh.geometry.dispose();}
+      this.groundMaterial=material;material.userData.softCoast.value=Number(this.softCoast);material.userData.coastContinuity.value=Number(this.coastContinuity!==false);material.userData.softCoastWrap.value.set(75-R*SQ*.5,this.game.map.wrapX?R*SQ*this.game.map.width:0);this.indexFogRanges();
+    }
     const add=(shape,entries,lod=null)=>{if(!entries.length){shape.dispose();lod?.mid?.dispose();return;}const buckets=new Map(),material=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,vertexColors:!!shape.attributes.color,flatShading:false});for(const e of entries){const k=Math.floor(e.position[0]/960)+':'+Math.floor(e.position[2]/720);if(chunks&&!chunks.has(k))continue;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(e);}if(!buckets.size){shape.dispose();material.dispose();return;}for(const [key,chunk]of buckets){const mesh=instances(shape,chunk,material);if(mesh){mesh.userData.spatialChunk=key;mesh.userData.minZoom=lod?.near??.65;this.terrainGroup.add(mesh);if(lod?.mid){const mid=instances(lod.mid,chunk,material);if(mid){mid.userData.spatialChunk=key;mid.userData.minZoom=.65;mid.userData.maxZoom=lod.near;this.terrainGroup.add(mid);}}if(lod?.distant!==false){const entries=chunk.filter((e,i)=>e.distant??i%4===0);if(entries.length){const distant=instances(shape,entries,material);distant.castShadow=false;distant.userData.spatialChunk=key;distant.userData.maxZoom=.65;this.terrainGroup.add(distant);}}}}};
     add(new THREE.CylinderGeometry(1,1,1,5),trunks,{near:1.25,distant:false});add(pineGeometry(),leaves,{near:1.25,mid:pineGeometry(6)});add(leafGeometry(),jungle);
-    if(!chunks||riversChanged){
+    if(!sceneryOnly&&(!chunks||riversChanged)){
       for(const edge of network.edges){const a=network.vertices.get(edge.a),b=network.vertices.get(edge.b),va=vertices.get(key(a.x*R+75,a.z*R+90)),vb=vertices.get(key(b.x*R+75,b.z*R+90));if(va&&vb)rivers.push(va.x,va.height,va.z,vb.x,vb.height,vb.z);}
       this.riverMesh=waterways(rivers,(x,z)=>this.surfaceHeight(x,z),this.waterTexture);addSpatialMeshes(this.terrainGroup,this.riverMesh);this.riverStats=this.riverMesh.userData;
-    }else for(const mesh of this.terrainGroup.children)if(mesh.name==='river-channel-and-banks'&&chunks.has(mesh.userData.spatialChunk)){
+    }else if(!sceneryOnly)for(const mesh of this.terrainGroup.children)if(mesh.name==='river-channel-and-banks'&&chunks.has(mesh.userData.spatialChunk)){
       const position=mesh.geometry.getAttribute('position'),offset=mesh.geometry.getAttribute('surfaceOffset');
       for(let i=0;i<position.count;i++)position.setY(i,this.surfaceHeight(position.getX(i),position.getZ(i))+offset.getX(i));
       position.needsUpdate=true;mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
     }
 
-    this.terrainBuildStats={partial:!!chunks,replacedChunks:chunks?.size??null};
+    this.terrainBuildStats={partial:!!chunks,sceneryOnly,replacedChunks:chunks?.size??null,tiles:affected.length};
     this.gpu.shadowMap.needsUpdate=true;this.terrainRevision=(this.terrainRevision||0)+1;this.applyMapFx();this.buildResources();
   }
   // Clock and transient animation updates repaint units; authoritative state still invalidates static layers.
@@ -378,6 +428,17 @@ export class MapRenderer extends BaseRenderer{
     if(!clock)return this.game.realtime.time;
     return clock.time+(clock.running?Math.max(0,Math.min(.3,now-clock.received))*clock.rate:0);
   }
+  actionInViewport(game,event){
+    const ids=[event.actor.tile,event.from,event.target?.tile,...(event.path||[])];
+    const period=game.map.wrapX?R*SQ*game.map.width:0;
+    return ids.some(id=>{
+      const tile=game.map.tiles[id];
+      if(!tile||tile.hidden)return false;
+      const {x,y}=this.position(tile),dx=x-this.cam.x;
+      const localX=period?dx-Math.round(dx/period)*period:dx;
+      return Math.abs(localX)*this.zoom<this.width/2+100&&Math.abs(y-this.cam.y)*this.zoom*SY<this.height/2+160;
+    });
+  }
   setState(game){
     for(const u of [...game.units,...(game.visuals?.events||[]).map(e=>e.actor)])if(UNITS[u.type]?.medical)this.unitSprites.painted.ensure(u.type,()=>{this.dirty=true;});
     const oldTiles=this.game?.map.tiles;
@@ -401,14 +462,34 @@ export class MapRenderer extends BaseRenderer{
     }
     for(const [id,journey]of this.unitJourneys)poses.set(id,sampleJourney(journey,now));
     for(const u of previous.values())if(this.unitTurns.has(u.id)&&!poses.has(u.id))poses.set(u.id,this.unitPose(u,now));
-    if(reset){this.effects=[];this.unitJourneys.clear();this.unitFacings.clear();this.unitTurns.clear();}
-    const occupied=[...[...this.unitJourneys.values()].map(j=>j.started+j.duration),...this.effects.filter(e=>['attack','work'].includes(e.kind)).map(e=>e.started+(e.kind==='attack'?1.95:1.25))];
-    const inferred=reset?[]:game.units.filter(u=>!returned.has(u.id)&&UNITS[u.type].domain!=='air'&&previous.has(u.id)&&previous.get(u.id).tile!==u.tile&&!pending.some(e=>['move','attack'].includes(e.kind)&&e.actor.id===u.id)&&(journal?.view<0||journal?.view===undefined||u.owner===journal.view)).map(u=>({id:-u.id,kind:'move',actor:u}));
-    const starts=game.realtime&&game.settings?.playMode!=='turns'?new Map(pending.map(e=>[e.id,e.time??now])):this.reduced?new Map():scheduleActions([...pending,...inferred],now,occupied);
+    if(reset){this.effects=[];this.unitJourneys.clear();this.unitFacings.clear();this.unitTurns.clear();this.spectatorActionEnd=0;}
+    const spectator=this.simulationClock?.autonomous===true;
+    const occupied=[...[...this.unitJourneys.values()].map(j=>j.started+j.duration),...this.effects.filter(e=>['attack','work'].includes(e.kind)).map(e=>e.started+(spectator?spectatorActionDuration(e):e.kind==='attack'?1.95:1.25))];
+    if(spectator)occupied.push(this.spectatorActionEnd||0);
+    const explicit=new Set(pending.filter(e=>e.kind==='move'||e.kind==='attack').map(e=>e.actor.id));
+    const inferred=reset?[]:game.units.filter(u=>!returned.has(u.id)&&UNITS[u.type].domain!=='air'&&previous.has(u.id)&&previous.get(u.id).tile!==u.tile&&!explicit.has(u.id)&&(journal?.view<0||journal?.view===undefined||u.owner===journal.view)).map(u=>({id:-u.id,kind:'move',actor:u,from:previous.get(u.id).tile}));
+    let actions=[...pending,...inferred];
+    if(spectator){
+      const moving=new Set();
+      actions=actions.filter(e=>{
+        if(!this.actionInViewport(game,e))return false;
+        if(e.kind!=='move')return true;
+        const id=e.actor.id,journey=this.unitJourneys.get(id);
+        if(moving.has(id)||journey&&journey.started+journey.duration>now)return false;
+        moving.add(id);return true;
+      });
+    }
+    const pacing=spectator?{limit:1,gap:.10,rest:.10,latest:now+1.55,duration:spectatorActionDuration}:undefined;
+    const starts=game.realtime&&game.settings?.playMode!=='turns'?new Map(pending.map(e=>[e.id,e.time??now])):this.reduced?new Map():scheduleActions(actions,now,occupied,pacing);
+    if(spectator&&starts.size){
+      const last=actions.findLast(event=>starts.has(event.id));
+      this.spectatorActionEnd=starts.get(last.id)+spectatorActionDuration(last);
+    }
     this.visualKey=journalKey;this.visualSequence=journal?.sequence||0;
     if(isNew)this.worldSprites.clear?.('dynamic');
+    this.citiesById=new Map(game.cities.map(c=>[c.id,c]));
     super.setState(game);
-    this.unitsById=new Map(game.units.map(u=>[u.id,u]));this.citiesById=new Map(game.cities.map(c=>[c.id,c]));this.groundMarksKey=null;this.groundMarksOrigin=null;
+    this.unitsById=new Map(game.units.map(u=>[u.id,u]));this.groundMarksKey=null;this.groundMarksOrigin=null;
     this.movingUnits=game.units.filter(u=>['move','rebase'].includes(u.activity?.action.type));this.airUnits=game.units.filter(u=>UNITS[u.type].domain==='air');
     if(tilesChanged)this.updateFog(oldTiles);
     this.animations.clear();
@@ -422,12 +503,30 @@ export class MapRenderer extends BaseRenderer{
       if(ids.at(-1)!==u.tile){ids.length=1;ids.push(u.tile);}
       let points=ids.map(id=>this.position(game.map.tiles[id]));if(poses.has(u.id)){const pose=poses.get(u.id),oldJourney=this.unitJourneys.get(u.id);points=[pose.position,...(oldJourney&&['turn','move'].includes(pose.stage)?oldJourney.points.slice(pose.segment+1):[]),...points.slice(1)];}
       if(game.map.wrapX){const period=R*SQ*game.map.width;for(let i=1;i<points.length;i++)points[i].x+=Math.round((points[i-1].x-points[i].x)/period)*period;}
-      const heading=poses.get(u.id)?.heading??this.unitFacings.get(u.id),attackEvent=pending.find(e=>e.kind==='attack'&&e.actor.id===u.id),journey=createJourney(u.type,points,heading,starts.get(events[0]?.id??attackEvent?.id??-u.id)??now);
+      const heading=poses.get(u.id)?.heading??this.unitFacings.get(u.id),attackEvent=pending.find(e=>e.kind==='attack'&&e.actor.id===u.id);
+      const prior=this.unitJourneys.get(u.id),priorEnd=prior?prior.started+prior.duration:now;
+      const moveEvent=spectator?(events.find(e=>starts.has(e.id))??events[0]):events[0];
+      const start=spectator&&priorEnd>now?Math.max(now,prior.started):starts.get(moveEvent?.id??attackEvent?.id??-u.id);
+      const journey=createJourney(u.type,points,heading,start??now);
       if(!journey)continue;journey.jump=events.some(e=>e.jump);this.unitTurns.delete(u.id);
-      if(this.reduced)this.unitFacings.set(u.id,journey.headings.at(-1));else this.unitJourneys.set(u.id,journey);
+      if(this.reduced||spectator&&start===undefined){
+        this.unitFacings.set(u.id,journey.headings.at(-1));this.unitJourneys.delete(u.id);
+      }else{
+        if(spectator){
+          const duration=priorEnd>now?priorEnd-journey.started:spectatorActionDuration({kind:'move'});
+          const speed=Math.min(1,duration/journey.duration);
+          journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
+        }
+        this.unitJourneys.set(u.id,journey);
+      }
     }
     const lastAttack=new Map();for(const event of pending){
-      const start=starts.get(event.id)??now;
+      const scheduled=starts.get(event.id);
+      if(spectator&&event.kind!=='launch'&&event.kind!=='nuke'){
+        if(!this.actionInViewport(game,event))continue;
+        if((event.kind==='attack'||event.kind==='work')&&scheduled===undefined&&!this.reduced)continue;
+      }
+      const start=scheduled??now;
       if(event.kind==='attack'){lastAttack.set(event.actor.id,event);if(event.target)lastAttack.set(event.target.id,event);}
       if((event.kind==='attack'||event.kind==='work'&&event.action==='heal'&&event.target)&&UNIT_RIGS[event.actor.type]&&!this.unitJourneys.has(event.actor.id)){
         const from=this.position(game.map.tiles[event.actor.tile]),to=this.position(game.map.tiles[event.target.tile]);if(game.map.wrapX){const period=R*SQ*game.map.width;to.x+=Math.round((from.x-to.x)/period)*period;}const heading=Math.atan2(to.y-from.y,to.x-from.x),startHeading=this.unitFacings.get(event.actor.id)??initialHeading(event.actor.type);
@@ -465,9 +564,7 @@ export class MapRenderer extends BaseRenderer{
     const structRebuilt=this.structureKey!==structureKey;
     if(structRebuilt){this.structureKey=structureKey;this.buildStructures();}
     updateWallRearHealth(this);
-    const borderKey=this.terrainRevision+'|'+game.id+'|'+this._borderTilesRev+'|'+JSON.stringify([game.cities.map(c=>[c.id,c.owner,c.tile]),game.players.map(p=>p.color)]);
-    const borderRebuilt=this.borderKey!==borderKey;
-    if(borderRebuilt){this.borderKey=borderKey;this.buildBorders();}
+    const borderRebuilt=this.refreshBorders();
     const nextLightState=[game.id,this.terrainRevision,this._lightTilesRev,JSON.stringify(this.structureCities.map(c=>[c.tile,game.map.tiles[c.tile]?.hidden]))].join(':');
     const lightChanged=this.lightingStateKey!==nextLightState;
     this.lightingStateKey=nextLightState;
@@ -482,6 +579,13 @@ export class MapRenderer extends BaseRenderer{
   }
   buildStructures(){
     release(this.structureGroup);populateStructures(this);this.structureRevision=(this.structureRevision||0)+1;this.gpu.shadowMap.needsUpdate=true;
+  }
+  refreshBorders(){
+    const {game}=this;
+    const key=[this.surfaceRevision,game.id,this._borderTilesRev,JSON.stringify([game.cities.map(c=>[c.id,c.owner,c.tile]),game.players.map(p=>p.color)])].join('|');
+    if(this.borderKey===key)return false;
+    this.borderKey=key;this.buildBorders();
+    return true;
   }
   buildBorders(){
     release(this.borderGroup);if(this.gridMesh){this.terrainGroup.remove(this.gridMesh);release(this.gridMesh);}const byOwner=new Map(),grid=[];
@@ -501,9 +605,28 @@ export class MapRenderer extends BaseRenderer{
   }
   updateLightingBake(){
     if(!this.groundMaterial)return;
-    const key=this.structureShadowTrial?[this.lightingStateKey,'structure-shadows',this.structureShadowStateKey,this.terrainRevision].join('|'):this.lightingStateKey;
+    const region=this.simulationClock?.autonomous&&this.game.visuals?.view===-1?lightingViewport(this,this.lightingRegion):null;
+    this.lightingRegion=region;
+    const contact=this.mapFx?.contact??0;
+    const source=[this.lightingStateKey,this.structureShadowTrial?this.structureShadowStateKey:'',this.terrainRevision,contact,this.structureShadowTrial].join('|');
+    let key=source;
+    if(region){
+      const regionKey=[region.world,region.left,region.right,region.top,region.bottom].join(':');
+      const checkKey=regionKey+'|'+source;
+      if(this.lightingCheckKey!==checkKey){
+        const nearby=tile=>{const {x,y}=this.position(tile);return lightingPointInRegion(region,x,y,235);};
+        const tiles=this.game.map.tiles.filter(nearby);
+        const tileKeys=tiles.map(t=>t.hidden?`${t.id}:h`:
+          [t.id,t.terrain,t.hill,t.feature,t.visible,t.variant,t.naturalWonder,t.riverEdges,this._lightTileKeys?.[t.id],this._structTileKeys?.[t.id],this._shadowTileKeys?.[t.id],(this.lightingCasters?.trees.get(t.id)||[]).map(p=>[p.x,p.z,p.height]).join(',')].join(':'));
+        const cities=this.structureCities.filter(c=>nearby(this.game.map.tiles[c.tile])).map(c=>
+          [c.tile,this.structureShadowTrial?structureShadowCasterKey(this.game.map.tiles[c.tile],c):''].join(':'));
+        this.lightingRegionKey=[regionKey,contact,this.structureShadowTrial,this.surfaceRevision,tileKeys.join('|'),cities.join('|')].join(';');
+        this.lightingCheckKey=checkKey;
+      }
+      key=this.lightingRegionKey;
+    }
     if(this.lightingBakeKey!==key){
-      const bake=bakeWorldLighting(this);this.lightingBake?.dispose();this.lightingBake=bake;this.lightingBakeKey=key;this.lightingBakeCount=(this.lightingBakeCount||0)+1;
+      const bake=bakeWorldLighting(this,region);this.lightingBake?.dispose();this.lightingBake=bake;this.lightingBakeKey=key;this.lightingBakeCount=(this.lightingBakeCount||0)+1;
     }
     bindWorldLighting(this.groundMaterial,this.lightingBake,this.nearShadows);
   }
@@ -561,7 +684,10 @@ export class MapRenderer extends BaseRenderer{
     if(this.game.routes.length&&!this.reduced&&this.time-(this.lastRouteFrame||0)>=(this.zoom>=IDLE_MIN_ZOOM?1/ROUTE_FPS:2/ROUTE_FPS)){this.lastRouteFrame=this.time;this.unitFrame=true;}
     if(!this.dirty&&!this.unitFrame&&!this.waterFrame)return;
     if(!this.dirty&&((this._modalEl??=document.getElementById('modal'))?.open&&!this._modalEl.hasAttribute('data-workshop')||(this._clpEl??=document.querySelector('dialog.clp'))?.open)){this.unitFrame=false;this.waterFrame=false;return;}
-    const overlayFrame=this.dirty||this.unitFrame;this.dirty=false;this.unitFrame=false;this.waterFrame=false;this.applyCameraBounds();this.updateCamera();this.syncWorldCopies();ensureWallArt(this);
+    this.applyCameraBounds();
+    if(this.flushVisibleTerrain()){this.buildStructures();this.refreshBorders();}
+    const overlayFrame=this.dirty||this.unitFrame;this.dirty=false;this.unitFrame=false;this.waterFrame=false;
+    this.updateCamera();this.syncWorldCopies();ensureWallArt(this);
     if(this.groundMaterial?.userData.resources)this.groundMaterial.userData.resources.value=this.showResources?1:0;
     this.borderGroup.visible=false;this.resourceGroup.visible=this.showResources;if(this.gridMesh)this.gridMesh.visible=this.showGrid;
     this.cullScenery();this.updateLightingBake();
@@ -630,7 +756,7 @@ export class MapRenderer extends BaseRenderer{
     for(const id of this.unitJourneys.keys()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
     let candidates=0;for(const tile of unitTiles){const units=this.unitIndex.get(tile);if(units){candidates+=units.length;this.drawUnits(c,tile,units);}}
     this.unitCullingStats={total:this.game.units.length,candidates};
-    for(const effect of this.effects.filter(e=>e.kind==='death'||e.kind==='work'&&e.retired))this.drawUnits(c,effect.actor.tile,[effect.actor],effect);
+    for(const effect of this.effects)if((!autonomous||effect.started<=actionTime)&&(effect.kind==='death'||effect.kind==='work'&&effect.retired))this.drawUnits(c,effect.actor.tile,[effect.actor],effect);
     this.drawActionEffects(c);
     this.drawRouteDots(c);
     if(rebuildMarks){

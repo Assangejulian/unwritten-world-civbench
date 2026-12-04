@@ -154,7 +154,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
     shader.uniforms.mapSurfaceSun={value:new THREE.Vector3(...MAP_SUN).normalize()};
     shader.uniforms.mapSurfaceStrength=material.userData.mapSurfaceStrength;shader.uniforms.softCoast=material.userData.softCoast;shader.uniforms.coastContinuity=material.userData.coastContinuity;shader.uniforms.softCoastWrap=material.userData.softCoastWrap;
     const bake=material.userData.bakedLighting;
-    if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;shader.uniforms.projectedShadowMap=bake.projectedMap;shader.uniforms.projectedShadowEnabled=bake.projectedEnabled;}
+    if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;shader.uniforms.bakedLightPeriod=bake.period;shader.uniforms.projectedShadowMap=bake.projectedMap;shader.uniforms.projectedShadowEnabled=bake.projectedEnabled;}
     const varyings='varying vec4 vSurfaceDetail;varying vec2 vWaterData;varying vec3 vGround;varying vec3 vSurfaceA;varying vec3 vSurfaceB;varying float vSurfaceLight;varying vec3 vShoreDistances;varying vec3 vFishData;varying vec3 vMapSurfaceNormal;\n';
     shader.vertexShader='attribute vec4 surfaceDetail;attribute float shoreDistance;attribute float roundedShoreDistance;attribute float shorePassage;attribute vec3 fishData;attribute vec2 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSurfaceDetail=surfaceDetail;vShoreDistances=vec3(shoreDistance,roundedShoreDistance,shorePassage);vFishData=fishData;vWaterData=waterData;vGround=position;vSurfaceA=surfaceA;vSurfaceB=surfaceB;vSurfaceLight=surfaceLight;vMapSurfaceNormal=normal;');
@@ -351,9 +351,14 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.84,.72,step(1.5,waterFx)),wMask);').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(wMask>0.0){normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}');
     if(bake){
-      shader.fragmentShader='uniform sampler2D bakedLightMap;uniform vec4 bakedLightBounds;uniform float bakedShadowStrength;uniform sampler2D projectedShadowMap;uniform float projectedShadowEnabled;\n'+shader.fragmentShader;
+      shader.fragmentShader='uniform sampler2D bakedLightMap;uniform vec4 bakedLightBounds;uniform float bakedShadowStrength;uniform float bakedLightPeriod;uniform sampler2D projectedShadowMap;uniform float projectedShadowEnabled;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-        vec2 lightUV=(vGround.xz-bakedLightBounds.xy)/bakedLightBounds.zw;
+        vec2 lightPosition=vGround.xz;
+        if(bakedLightPeriod>0.0){
+          float center=bakedLightBounds.x+bakedLightBounds.z*.5;
+          lightPosition.x+=floor((center-lightPosition.x)/bakedLightPeriod+.5)*bakedLightPeriod;
+        }
+        vec2 lightUV=(lightPosition-bakedLightBounds.xy)/bakedLightBounds.zw;
 
         float landMask=coastalLandMask;
         vec4 bakedFull=texture2D(bakedLightMap,clamp(lightUV,0.0,1.0));vec2 groundShade=bakedFull.rg;

@@ -5,7 +5,7 @@ import {executeDriver} from '../src/drivers.mjs';
 import {executeOrderQueue} from '../src/order-queue.mjs';
 import {StateTransport} from '../src/state-transport.mjs';
 import {mergeStateDelta} from '../web/state-sync.js';
-import {scheduleActions} from '../web/action-schedule.js';
+import {scheduleActions,spectatorActionDuration} from '../web/action-schedule.js';
 
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],metrics={};
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
@@ -43,6 +43,13 @@ const events=Array.from({length:20},(_,i)=>({id:i+1,kind:i%3===0?'attack':'move'
 const reservations=[[10,11],[10,12],[10,13],...events.map(e=>[scheduled.get(e.id),scheduled.get(e.id)+(e.kind==='move'?3:1.95)])];
 assert(reservations.every(([start])=>reservations.filter(([a,b])=>a<=start&&b>start).length<=3));assert([...scheduled.values()].every((t,i,a)=>!i||t>a[i-1]));
 pass('Batched or resumed snapshots also schedule visual actions in order with a three-action limit');
+const spectatorMoves=Array.from({length:8},(_,i)=>({id:i+1,kind:'move',actor:{id:i+1}}));
+const spectatorStarts=scheduleActions(spectatorMoves,10,[10.1,10.2,10.3],{limit:1,gap:.10,rest:.10,latest:11.55,duration:spectatorActionDuration});
+assert.deepEqual([...spectatorStarts.keys()],[1,2]);
+assert(Math.abs(spectatorStarts.get(1)-10.4)<1e-6);
+assert(Math.abs(spectatorStarts.get(2)-spectatorStarts.get(1)-.94)<1e-6);
+assert.equal(scheduleActions(spectatorMoves.slice(0,1),10.05,[10],{limit:1,rest:.10}).get(1),10.1);
+pass('Autonomous playback reserves one short action with a rest and drops excess animation backlog');
 const native=createGame({seed:'QUEUED-NATIVE',players:8,size:'huge',barbarians:false}),golden=restore(serialize(native));let calls=0,totalRejected=0;
 const started=performance.now();for(let round=0;round<20;round++){
   const first=(native.turn-1)%native.players.length;

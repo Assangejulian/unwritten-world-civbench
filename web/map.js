@@ -184,6 +184,7 @@ export class MapRenderer{
     if(!y){y=tileYield(tile,tileYieldPerspective(this.game,tile,this.yieldView??this.yieldPlayer?.id??-1,this.yieldPlayer).player);this.yieldCache.set(tile,y);}return y;
   }
   yieldLabel(tile){const marks=['●','◆','¤','⚗','♫','☀'],y=this.tileYields(tile);return YIELD_KEYS.map((k,i)=>y[k]?`${y[k]}${marks[i]}`:'').filter(Boolean).join(' ');}
+  updateTerrain(changedTiles){this.buildTerrain(changedTiles);}
   setState(game){
     const isNew=this.game?.id!==game.id||this.game?.map.wrapX!==game.map.wrapX,previous=new Map((this.game?.units||[]).map(u=>[u.id,u]));
     if(isNew)this.animations.clear();else if(!this.reduced)for(const u of game.units){const old=previous.get(u.id);if(old&&(old.returnSequence||0)!==(u.returnSequence||0))this.animations.delete(u.id);else if(old&&old.tile!==u.tile)this.animations.set(u.id,{from:this.position(this.game.map.tiles[old.tile]),to:this.position(game.map.tiles[u.tile]),started:performance.now()/1000});}
@@ -200,14 +201,26 @@ export class MapRenderer{
       for(let i=0;i<tiles.length;i++){
         const t=tiles[i];
         if(!isNew&&oldTiles&&t===oldTiles[i])continue;
-        const tk=t.hidden?'h':`${t.terrain}|${t.hill?1:0}|${t.feature||''}|${t.improvement||''}|${t.resource||''}|${t.cityId??''}|${t.district?.item||''}|${t.district?.stage||''}|${t.construction?.item||''}|${t.construction?.stage||''}|${t.fort?1:0}|${t.ruin?1:0}|${t.village?1:0}|${t.cityState??''}|${t.camp?1:0}|${t.variant}|${t.riverEdges||''}`;
+        const tk=t.hidden?'h':`${t.terrain}|${t.hill?1:0}|${t.feature||''}|${t.improvement||''}|${t.resource||''}|${t.cityId??''}|${t.district?.item||''}|${t.district?.stage||''}|${t.construction?.item||''}|${t.construction?.stage||''}|${t.fort?1:0}|${t.ruin?1:0}|${t.village?1:0}|${t.cityState??''}|${t.camp?1:0}|${t.variant}|${t.naturalWonder||''}|${t.riverEdges||''}`;
         if(tk!==this.tileTerrainKeys[i]){this.tileTerrainKeys[i]=tk;if(changedTiles)changedTiles.push(i);}
       }
     }
     let baseChanged=false;
     if(isNew||changedTiles?.length){
       const key=game.id+'|'+this.tileTerrainKeys.join('|');
-      if(key!==this.baseKey){baseChanged=true;this.baseKey=key;const oldDepths=this.waterDepths;this.waterDepths=waterDepths(game.map);if(changedTiles&&oldDepths)for(const [id,depth]of this.waterDepths)if(depth!==oldDepths.get(id))changedTiles.push(id);this.buildTerrain(changedTiles);}
+      if(key!==this.baseKey){
+        baseChanged=true;this.baseKey=key;
+        const oldDepths=this.waterDepths;
+        const changedWater=!changedTiles||changedTiles.some(id=>{
+          const tile=game.map.tiles[id],old=oldTiles[id];
+          return tile.hidden!==old.hidden||isWater(tile)!==isWater(old);
+        });
+        if(!oldDepths||changedWater){
+          this.waterDepths=waterDepths(game.map);
+          if(changedTiles&&oldDepths)for(const [id,depth]of this.waterDepths)if(depth!==oldDepths.get(id))changedTiles.push(id);
+        }
+        this.updateTerrain(changedTiles,oldTiles,oldDepths);
+      }
     }
     const playerColors=game.players.map(p=>p.color).join('|');
     if(tilesChanged){

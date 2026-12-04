@@ -4,9 +4,9 @@ import {resourceSceneryVisible} from './resource-art.js';
 import {cityCoreWidth,cityWallWidth,fortificationWidth,structureDensity} from './structure-layout.js';
 
 // Clearance only affects scenery. Tile features, yields and movement remain untouched.
-export function sceneryClearance(renderer){
+export function sceneryClearance(renderer,tiles=renderer.game.map.tiles){
   const buckets=new Map(),entries=[],cell=100;
-  for(const tile of renderer.game.map.tiles){
+  for(const tile of tiles){
     if(tile.hidden)continue;
     const cityId=tile.cityId??tile.district?.city,city=cityId==null?null:(renderer.citiesById?.get(cityId)??renderer.game.cities.find(c=>c.id===cityId));
     const frame=facilityFrame(tile,city),isCity=tile.cityId!=null;
