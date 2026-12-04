@@ -342,8 +342,10 @@ export class MapRenderer extends BaseRenderer{
   // Clock and transient animation updates repaint units; authoritative state still invalidates static layers.
   setSimulationState(session){
     const mode=session.mode==='turns',time=session.time??this.game?.realtime?.time??0,rate=session.rate||1,running=!!session.running,prev=this.simulationClock;
-    const changed=this.turnPresentation!==mode||!prev||prev.time!==time||prev.rate!==rate||prev.running!==running;
-    this.turnPresentation=mode;this.simulationClock={time,rate,running,received:performance.now()/1000};
+    const now=performance.now()/1000,autonomous=mode&&session.autonomous===true,presentationPaused=autonomous&&session.presentationPaused===true;
+    const presentationTime=mode&&this.turnPresentation&&prev?prev.presentationTime+(prev.presentationPaused?0:now-prev.received):now;
+    const changed=this.turnPresentation!==mode||!prev||prev.time!==time||prev.rate!==rate||prev.running!==running||prev.presentationPaused!==presentationPaused;
+    this.turnPresentation=mode;this.simulationClock={time,rate,running,received:now,autonomous,presentationPaused,presentationTime};
     if(changed||running)this.unitFrame=true;
   }
   indexFogRanges(){
@@ -369,7 +371,13 @@ export class MapRenderer extends BaseRenderer{
     }
     if(changed){this.fogRevision=(this.fogRevision||0)+1;this.groundFrameKey=null;this.dirty=true;}
   }
-  get actionTime(){if(this.turnPresentation)return performance.now()/1000;if(!this.game?.realtime)return this.time;const clock=this.simulationClock;if(!clock)return this.game.realtime.time;return clock.time+(clock.running?Math.max(0,Math.min(.3,performance.now()/1000-clock.received))*clock.rate:0);}
+  get actionTime(){
+    const clock=this.simulationClock,now=performance.now()/1000;
+    if(this.turnPresentation)return clock?clock.presentationTime+(clock.presentationPaused?0:now-clock.received):now;
+    if(!this.game?.realtime)return this.time;
+    if(!clock)return this.game.realtime.time;
+    return clock.time+(clock.running?Math.max(0,Math.min(.3,now-clock.received))*clock.rate:0);
+  }
   setState(game){
     for(const u of [...game.units,...(game.visuals?.events||[]).map(e=>e.actor)])if(UNITS[u.type]?.medical)this.unitSprites.painted.ensure(u.type,()=>{this.dirty=true;});
     const oldTiles=this.game?.map.tiles;
@@ -537,12 +545,16 @@ export class MapRenderer extends BaseRenderer{
     const delta=cameraElapsed(this.renderTime,this.time);this.renderTime=this.time;
 
     if(this.keys.size&&!document.querySelector('dialog[open]')){const step=16*delta*30/this.zoom;this.cam.x+=((this.keys.has('ArrowRight')||this.keys.has('KeyD')?1:0)-(this.keys.has('ArrowLeft')||this.keys.has('KeyA')?1:0))*step;this.cam.y+=((this.keys.has('ArrowDown')||this.keys.has('KeyS')?1:0)-(this.keys.has('ArrowUp')||this.keys.has('KeyW')?1:0))*step/SY;this.markCameraDirty();}
-    for(const [id,journey]of this.unitJourneys){if(this.reduced||this.actionTime-journey.started>=journey.duration){this.unitFacings.set(id,journey.headings.at(-1));this.unitJourneys.delete(id);}this.unitFrame=true;}
-    for(const [id,turn]of this.unitTurns){if(this.reduced||this.actionTime-turn.started>=turn.duration){this.unitFacings.set(id,turn.to);this.unitTurns.delete(id);}this.unitFrame=true;}
-    {const unitMotion=this.movingUnits.length>0||this.unitJourneys.size>0||this.unitTurns.size>0||this.effects.length>0,idleVisible=this.zoom>=IDLE_MIN_ZOOM&&(this.unitCullingStats?.candidates??1)>0;
-    if(!this.reduced&&this.game.units.length&&(unitMotion||idleVisible)&&this.time-(this.lastUnitFrame||0)>=(unitMotion?1/60-.0001:1/IDLE_FPS)){this.lastUnitFrame=this.time;this.unitFrame=true;}}
+    const autonomous=this.simulationClock?.autonomous,presentationPaused=this.simulationClock?.presentationPaused;
+    const actionTime=this.actionTime;
+    for(const [id,journey]of this.unitJourneys){if(this.reduced||actionTime-journey.started>=journey.duration){this.unitFacings.set(id,journey.headings.at(-1));this.unitJourneys.delete(id);this.unitFrame=true;}else if(!autonomous)this.unitFrame=true;}
+    for(const [id,turn]of this.unitTurns){if(this.reduced||actionTime-turn.started>=turn.duration){this.unitFacings.set(id,turn.to);this.unitTurns.delete(id);this.unitFrame=true;}else if(!autonomous)this.unitFrame=true;}
+    const idleVisible=!this.reduced&&this.game.units.length&&this.zoom>=IDLE_MIN_ZOOM&&(this.unitCullingStats?.candidates??1)>0;
+    const animatedUnits=!this.reduced&&(this.movingUnits.length||this.unitJourneys.size||this.unitTurns.size);
+    const unitMotion=animatedUnits||this.effects.length,motionInterval=1/(autonomous?30:60)-.0001;
+    if(!presentationPaused&&(unitMotion||idleVisible)&&this.time-(this.lastUnitFrame||0)>=(unitMotion?motionInterval:1/IDLE_FPS)){this.lastUnitFrame=this.time;this.unitFrame=true;}
     if(!this.reduced&&this.game.climate?.disasters?.length&&this.time-(this.lastWeatherFrame||0)>=1/8){this.lastWeatherFrame=this.time;this.unitFrame=true;}
-    const oldEffects=this.effects.length;this.effects=this.effects.filter(e=>this.actionTime-e.started<e.duration);if(oldEffects||this.effects.length)this.unitFrame=true;
+    const oldEffects=this.effects.length;this.effects=this.effects.filter(e=>actionTime-e.started<e.duration);if(oldEffects!==this.effects.length||!autonomous&&oldEffects)this.unitFrame=true;
     if(this.targetCam){this.applyCameraBounds();this.targetZoom=Math.max(this.minimumZoom,Math.min(2.8,this.targetZoom));this.targetCam=constrainCamera(this.targetCam,this.targetZoom,this.width,this.height,this.cameraBounds,this.wrapWorld,SY,this.chartInsets);if(this.wrapWorld)this.targetCam.x+=Math.round((this.cam.x-this.targetCam.x)/this.cameraBounds.period)*this.cameraBounds.period;}
     if(this.targetCam){const f=this.reduced?1:cameraEase(delta);this.cam.x+=(this.targetCam.x-this.cam.x)*f;this.cam.y+=(this.targetCam.y-this.cam.y)*f;this.zoom+=(this.targetZoom-this.zoom)*f;if(Math.abs(this.cam.x-this.targetCam.x)+Math.abs(this.cam.y-this.targetCam.y)<.7&&Math.abs(this.zoom-this.targetZoom)<.002){this.cam={...this.targetCam};this.zoom=this.targetZoom;this.targetCam=null;}this.markCameraDirty();}
     if(!this.reduced&&(this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/this.waterRate()){this.waterFrame=true;this.lastRiverFrame=this.time;}
@@ -560,7 +572,7 @@ export class MapRenderer extends BaseRenderer{
     this.renderedFrames++;
     // Water-only ticks refresh the WebGL terrain; the 2D overlay canvas above it is left untouched.
     if(!overlayFrame){if(groundKey!==this.groundFrameKey){this.groundFrameKey=groundKey;renderWorld();}this.waterOnlyFrames=(this.waterOnlyFrames||0)+1;return;}
-    const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,this.width,this.height);this.labelBlocks=[];this.unitLabels=[];this.unitHits=[];
+    const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,this.width,this.height);this.labelBlocks=[];this.unitBadges=[];this.unitLabels=[];this.unitHits=[];
     this.effectsByUnit=new Map();for(const effect of this.effects){if(this.actionTime<effect.started)continue;if(!this.effectsByUnit.has(effect.actor.id))this.effectsByUnit.set(effect.actor.id,[]);this.effectsByUnit.get(effect.actor.id).push(effect);}
     const vKey=this.width+':'+this.height;
     if(this._vignetteKey!==vKey){this._vignetteKey=vKey;const vignette=c.createRadialGradient(this.width/2,this.height/2,Math.min(this.width,this.height)*.3,this.width/2,this.height/2,this.width*.8);vignette.addColorStop(0,'#5e432000');vignette.addColorStop(1,'#5e432025');this._vignette=vignette;}
@@ -645,7 +657,7 @@ export class MapRenderer extends BaseRenderer{
     if(rebuildMarks){this.groundMarksKey=groundMarksKey;this.groundMarksOrigin={camX:this.cam.x,camY:this.cam.y,key:marksContentKey};this.contactPass.setGroundMarks(marks);this.contactPass.setGroundMarksTransform(0,0,1,1);}
     else if(canShiftMarks){this.contactPass.setGroundMarksTransform(-mdx/this.width,mdy/this.height,1,1);}
     else if(origin){this.contactPass.setGroundMarksTransform(0,0,1,1);}
-    this.groundFrameKey=groundKey;renderWorld();this.drawUnitLabels(c);this.drawMinimap();
+    this.groundFrameKey=groundKey;renderWorld();this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
@@ -691,6 +703,20 @@ export class MapRenderer extends BaseRenderer{
     const worldWallShadow=this.structureShadowTrial&&this.zoom>=.35&&structureShadowCasterKind(tile,city)==='wall';
     const shadowPaint=worldWallShadow&&city.buildings.some(key=>UNIQUE_STRUCTURE_ART[key])?(sc=>drawUniqueCityStructures(this,sc,city)):null;
     this.worldSprites.draw('static','city:'+city.id,this.position(tile),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:140*this.zoom},sc=>{sc.save();if(city.remembered)sc.globalAlpha=.65;drawUniqueCityStructures(this,sc,city);drawCityWalls(this,sc,city);sc.restore();return {key:[city.id,city.owner,city.tile,structureDensity(this.index,tile),city.remembered?1:0,city.population,city.hp,city.walls,city.wallLevel,city.wallMax,city.visualEra,city.buildings?.join(',')].join('|')};},{bottom:28,lift:1,paintShadow:!worldWallShadow,shadowPaint,surfaceLight:this.mapSurfaceLight&&!city.remembered&&tile.visible!==false?.88:0});
+  }
+  drawUnitBadges(c){
+    for(const {unit,x,y,scale,color,active,ready,promotion} of this.unitBadges){
+      const badgeScale=Math.max(.72,Math.min(1.18,scale));
+      const badge=drawUnitBadge(c,unit.type,x,y,color,{scale:badgeScale,active,ready,secondary:this.game.players[unit.owner]?.secondaryColor});
+      const hit={...badge,unit,kind:'badge'};
+      this.unitHits.push(hit);this.labelBlocks.push(hit);
+      if(!promotion)continue;
+      const bx=x+23*badgeScale;
+      c.save();c.fillStyle='#173135';c.strokeStyle='#f3d38e';c.lineWidth=1.3*scale;
+      c.beginPath();c.arc(bx,y,7*scale,0,Math.PI*2);c.fill();c.stroke();
+      c.beginPath();c.moveTo(bx-4*scale,y+1*scale);c.lineTo(bx,y-3*scale);c.lineTo(bx+4*scale,y+1*scale);c.moveTo(bx,y-3*scale);c.lineTo(bx,y+4*scale);c.stroke();c.restore();
+      this.unitHits.push({unit,kind:'promotion',x:bx-8*scale,y:y-8*scale,width:16*scale,height:16*scale});
+    }
   }
   unitPose(unit,time=this.actionTime){
     const carrier=unit.carrierId===undefined?null:this.unitsById?.get(unit.carrierId);
@@ -762,17 +788,16 @@ export class MapRenderer extends BaseRenderer{
         }
         const motionKey=pose.stage==='idle'?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
         const facingKey=hasPainted?(Math.cos(pose.heading)<0?-1:1):pose.heading.toFixed(2);
-        const preKey=[u.type,u.owner,this.game.players[u.owner]?.secondaryColor||'',u.greatPersonClass||'',scale.toFixed(4),color,ready?1:0,active?1:0,u.hp,u.maxHp,transport||'',Math.round(altitude),Math.round(dx*2)/2,Math.round(dy*2)/2,rotation.toFixed(3),alpha.toFixed(2),hurtStep,u.envoy?.protected?1:0,frameIndex,action,facingKey,hasPainted?1:0,paintedDeath?1:0,this.artReady?1:0,this.extraArtReady?1:0,this.unitSprites.transports.ready?1:0,promoAvailable,window.__noRelight?1:0,this.mapSurfaceLight?1:0,unitProjection?1:0,motionKey].join(',');
+        const preKey=[u.type,u.owner,this.game.players[u.owner]?.secondaryColor||'',u.greatPersonClass||'',scale.toFixed(4),color,ready?1:0,active?1:0,u.hp,u.maxHp,transport||'',Math.round(altitude),Math.round(dx*2)/2,Math.round(dy*2)/2,rotation.toFixed(3),alpha.toFixed(2),hurtStep,u.envoy?.protected?1:0,frameIndex,action,facingKey,hasPainted?1:0,paintedDeath?1:0,this.artReady?1:0,this.extraArtReady?1:0,this.unitSprites.transports.ready?1:0,window.__noRelight?1:0,this.mapSurfaceLight?1:0,unitProjection?1:0,motionKey].join(',');
         const left=Math.min(p.x,p.x+dx)-110*scale,top=Math.min(p.y,p.y+dy-altitude)-135*scale;
         const onHit=(meta,clipDepth)=>{
           if(!meta||ghost)return;
           const hit={unit:u,kind:'sprite',x:p.x+meta.bx,y:p.y+meta.by,width:meta.bw,height:meta.bh,art:meta.art?{...meta.art,anchor:{x:p.x+meta.art.adx,y:p.y+meta.art.ady}}:null,ground:{x:p.x,y:p.y},altitude,pose:meta.pose,worldDepth:clipDepth};
           this.unitHits.push(hit);
           if(meta.shadow)this.unitHits.push({unit:u,kind:'shadow',x:p.x+meta.shadow.x,y:p.y+meta.shadow.y,width:meta.shadow.w,height:meta.shadow.h,worldDepth:clipDepth});
-          if(meta.badge){const badgeHit={unit:u,kind:'badge',x:p.x+meta.badge.x,y:p.y+meta.badge.y,width:meta.badge.w,height:meta.badge.h,worldDepth:clipDepth};this.unitHits.push(badgeHit);this.labelBlocks.push(badgeHit);}
+          this.unitBadges.push({unit:u,x:p.x,y:p.y+meta.badgeOffset,scale,color,active,ready,promotion:promoAvailable});
           this.labelBlocks.push(hit);
           if((names||this.zoom>.5&&this.hoveredUnit===u.id)&&!deckHost)this.unitLabels.push({unit:u,screen:p,color,active,ready,transport});
-          if(meta.promo)this.unitHits.push({unit:u,kind:'promotion',x:p.x+meta.promo.x,y:p.y+meta.promo.y,width:meta.promo.w,height:meta.promo.h,worldDepth:clipDepth});
         };
         const tileRelDepth=id=>{
           const n=this.game.map.tiles[id];if(!n||n.hidden)return 0;
@@ -795,17 +820,16 @@ export class MapRenderer extends BaseRenderer{
       const frame=this.unitSprites.frame(u.type,frameIndex,u.type==='giantdeathrobot'&&!u.ranged&&action==='attack'?'move':action,transport,u);
       if(frame&&this.zoom>.25){const size=(transport==='cargo'?70:transport?57:frame.displaySize||frame.size||(naval?57:48))*scale,facing=frame.painted?{scaleX:(Math.cos(pose.heading)<0?-1:1)*frame.baseSign,shear:0}:facingTransform(u.type,pose.heading,transport?1:frame.baseSign??rig.baseSign),{scaleX,shear}=facing;art={frame,size,rotation,scaleX,shear,left:-size/2,top:frame.baseline?-size*frame.baseline:-size+11*scale,anchor:{x:p.x+dx,y:p.y+dy-altitude}};if(!unitProjection&&!window.__noRelight&&!altitude&&u.type!=='drone')drawSunShadow(c,frame.canvas,art,scale);c.save();c.translate(art.anchor.x,art.anchor.y);c.rotate(rotation);c.transform(scaleX,0,shear,1,0,0);if(hurt&&this.actionTime-hurt.started<.35)c.filter='brightness(1.7)';if(u.type==='envoy'&&u.envoy?.protected){c.shadowColor='#ffd35e';c.shadowBlur=20*scale;c.filter='brightness(1.25) sepia(.2)';}c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0,this.mapSurfaceLight),art.left,art.top,size,size);c.restore();}
 
-      const badgeScale=Math.max(.72,Math.min(1.18,scale)),headTop=art&&!altitude?p.y+art.top+(art.frame.topRatio??.12)*art.size-20*scale:p.y-68*scale,badgeY=Math.min(p.y-68*scale,headTop),badge=!ghost?drawUnitBadge(c,u.type,p.x,badgeY,color,{scale:badgeScale,active,ready,secondary:this.game.players[u.owner]?.secondaryColor}):null;
+      const badgeOffset=Math.min(-68*scale,art&&!altitude?art.top+(art.frame.topRatio??.12)*art.size-20*scale:0);
       if(u.hp<(u.maxHp||spec.maxHp||100)){c.fillStyle='#593d33';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale,3);c.fillStyle='#bcdb91';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale*Math.max(0,u.hp)/(u.maxHp||spec.maxHp||100),3);}c.restore();
-      let promo=null,bounds={x:p.x-34*scale,y:p.y-55*scale,width:68*scale,height:69*scale};
+      let bounds={x:p.x-34*scale,y:p.y-55*scale,width:68*scale,height:69*scale};
       if(!ghost){
         if(art){const corners=[];for(const x of [art.left,art.left+art.size])for(const y of [art.top,art.top+art.size]){const xx=art.scaleX*x+art.shear*y;corners.push({x:art.anchor.x+xx*Math.cos(rotation)-y*Math.sin(rotation),y:art.anchor.y+xx*Math.sin(rotation)+y*Math.cos(rotation)});}const xs=corners.map(v=>v.x),ys=corners.map(v=>v.y),left=Math.min(...xs)-1,top=Math.min(...ys)-1;bounds={x:left,y:top,width:Math.max(...xs)-left+1,height:Math.max(...ys)-top+1};}
-        if(promoAvailable){const bx=p.x+23*badgeScale,by=badgeY;c.save();c.fillStyle='#173135';c.strokeStyle='#f3d38e';c.lineWidth=1.3*scale;c.beginPath();c.arc(bx,by,7*scale,0,Math.PI*2);c.fill();c.stroke();c.beginPath();c.moveTo(bx-4*scale,by+1*scale);c.lineTo(bx,by-3*scale);c.lineTo(bx+4*scale,by+1*scale);c.moveTo(bx,by-3*scale);c.lineTo(bx,by+4*scale);c.stroke();c.restore();promo={x:bx-8*scale-p.x,y:by-8*scale-p.y,w:16*scale,h:16*scale};}
       }
       if(onlyIndex!==null){
         const motionKey=pose.stage==='idle'?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
         const cropMotion=pose.stage==='idle'?0:`${frameIndex}:${action}`;
-        const meta=ghost?null:{bx:bounds.x-p.x,by:bounds.y-p.y,bw:bounds.width,bh:bounds.height,art:art?{frame:art.frame,size:art.size,rotation:art.rotation,scaleX:art.scaleX,shear:art.shear,left:art.left,top:art.top,adx:art.anchor.x-p.x,ady:art.anchor.y-p.y}:null,pose:{stage:pose.stage,heading:pose.heading,frame:frameIndex,action,transport},shadow:u.type==='drone'?{x:-18*scale,y:-3*scale,w:36*scale,h:14*scale}:null,badge:badge?{x:badge.x-p.x,y:badge.y-p.y,w:badge.width,h:badge.height}:null,promo};
+        const meta=ghost?null:{bx:bounds.x-p.x,by:bounds.y-p.y,bw:bounds.width,bh:bounds.height,art:art?{frame:art.frame,size:art.size,rotation:art.rotation,scaleX:art.scaleX,shear:art.shear,left:art.left,top:art.top,adx:art.anchor.x-p.x,ady:art.anchor.y-p.y}:null,pose:{stage:pose.stage,heading:pose.heading,frame:frameIndex,action,transport},shadow:u.type==='drone'?{x:-18*scale,y:-3*scale,w:36*scale,h:14*scale}:null,badgeOffset};
         return {source:frame?.canvas,key:[scale,color,ready,active,u.hp,u.maxHp,transport,altitude,art?.scaleX,art?.shear,rotation,dx,dy,alpha,hurt?this.actionTime:0,u.envoy?.protected,this.mapSurfaceLight?1:0,unitProjection?1:0,motionKey].join(','),cropKey:[ready,active,u.hp<(u.maxHp||100),transport,Math.round(altitude/scale),art?.scaleX?.toFixed(2),art?.shear?.toFixed(2),rotation.toFixed(2),Math.round(dx/scale),Math.round(dy/scale),hurt?this.actionTime:0,u.envoy?.protected,cropMotion].join(','),meta};
       }
     }

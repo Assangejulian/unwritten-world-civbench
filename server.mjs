@@ -41,8 +41,7 @@ function stateResponse(view,url){
   if(hasSince&&since===served&&clientGame===game.id)return {unchanged:true,session};
   const result=transport.response(game.id,served,view,since,clientGame,()=>{
     if(now-entry.memoAt>DETAIL_MAX_AGE||entry.memoTurn!==game.turn||entry.epoch!==detailEpoch||game.winner){entry.memo=new Map();entry.memoAt=now;entry.memoTurn=game.turn;entry.epoch=detailEpoch;}
-    const world=simulation.autonomousTurns?restore(serialize(game)):game;
-    return snapshot(world,view,{manualOptionsOnly:true,memo:entry.memo});
+    return snapshot(game,view,{manualOptionsOnly:true,memo:entry.memo,isolateWorld:simulation.autonomousTurns});
   });
   if(served===revision){entry.revision=revision;entry.at=now;entry.generation=transport.generation;}
   return {...result,session};
@@ -65,7 +64,7 @@ async function listSaves(){
   for(const file of files){try{const info=await stat(path.join(saveDir,file)),key=info.mtimeMs+':'+info.size;let entry=saveMetadata.get(file);if(entry?.key!==key){const saved=JSON.parse(await readFile(path.join(saveDir,file),'utf8'));entry={key,file,label:saved.saveLabel||(file==='autosave.json'?'自动存档':file.startsWith('env-')?'隔离对局存档':file.startsWith('save-before-world-leaders-')?'重构前保留存档':file.startsWith('before-new-')?'新游戏前保留存档':'手动存档'),turn:saved.turn,seed:saved.seed,time:saved.realtime?.time||0,players:saved.players?.length,updatedAt:new Date(info.mtimeMs).toISOString(),valid:saved.version===1&&Array.isArray(saved.map?.tiles)&&Array.isArray(saved.players)};saveMetadata.set(file,entry);}const {key:_,...metadata}=entry;entries.push(metadata);}catch{entries.push({file,label:'无法读取的存档',valid:false});}}
   entries.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));return {files:entries.map(e=>e.file),entries};
 }
-function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=>pool.execute(p,obs),prepareObservation:(world,p)=>observations.prepare(world,p),onChange:changed,onRejected:recordRejection,onEconomy:before=>{
+function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=>pool.execute(p,obs),prepareObservation:(world,p)=>observations.prepare(world,p),observationIsolated:true,onChange:changed,onRejected:recordRejection,onEconomy:before=>{
   lastRound={turn:world.turn-1,finishedAt:Date.now(),players:before.map(b=>{const p=world.players[b.id];return {id:p.id,gold:p.gold-b.gold,faith:p.faith-b.faith,science:p.scienceTotal-b.science,culture:p.cultureTotal-b.culture,cities:world.cities.filter(c=>c.owner===p.id).length-b.cities,population:world.cities.filter(c=>c.owner===p.id).reduce((n,c)=>n+c.population,0)-b.population,units:world.units.filter(u=>u.owner===p.id).length-b.units,techs:p.techs.filter(k=>!b.techs.includes(k)),civics:p.civics.filter(k=>!b.civics.includes(k))};})};
   if(world.settings.autosaveEnabled!==false&&(world.turn%(world.settings.autosaveEvery||3)===0||world.winner)){const contents=serialize(world);void writeSave('autosave.json',contents).catch(error=>{lastError=error.message;changed();});}
 }});}
@@ -101,7 +100,7 @@ function schedule(){lastTick=performance.now();simulation.rate=speed;simulation.
 const timer=setInterval(()=>{const now=performance.now(),elapsed=Math.max(0,Math.min(.25,(now-lastTick)/1000));lastTick=now;if(!simulation.running||busy)return;
   if(simulation.autonomousTurns){
     const active=simulation;busy=true;changed();
-    void active.stepNativeRound().catch(error=>{if(active===simulation){pause();lastError=error.message;}}).finally(()=>{busy=false;changed();});return;
+    void active.stepNativeRound({continuous:true}).catch(error=>{if(active===simulation){pause();lastError=error.message;}}).finally(()=>{busy=false;changed();});return;
   }
   try{simulation.tick(elapsed*speed);const active=simulation;void active.plan().catch(error=>{if(active!==simulation)return;pause();lastError=error.message;changed();});if(game.winner)pause();}catch(error){pause();lastError=error.message;changed();}},50);
 const json=(res,code,value)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};

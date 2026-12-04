@@ -16,6 +16,7 @@ export class GameSimulation extends RealtimeSimulation {
     this.replayNative=options.replayNative||null;
     this.preserveTurnMode=options.preserveTurnMode===true;
     this.nativeDeadlineMs=Math.max(1,options.nativeDeadlineMs??5000);
+    this.observationIsolated=options.observationIsolated===true;
     if(saved)for(const old of saved){const u=game.units.find(u=>u.id===old.id);if(u)Object.assign(u,old);}
     if(game.settings.playMode==='turns'||game.players.some(p=>p.alive&&p.manual))this.enterTurns();
   }
@@ -65,7 +66,8 @@ export class GameSimulation extends RealtimeSimulation {
   ready(){return this.turnBased?false:super.ready();}
   advance(seconds){if(!this.turnBased)return super.advance(seconds);}
   async plan(options){if(!this.turnBased)return super.plan(options);}
-  play(){if(this.autonomousTurns){this.running=true;this.onChange();return;}if(this.turnBased)throw Error('回合制对局请点击「结束回合」。');return super.play();}
+  pause(){if(this.running&&this.autonomousTurns)this.presentationPaused=true;super.pause();}
+  play(){if(this.autonomousTurns){this.presentationPaused=false;this.running=true;this.onChange();return;}if(this.turnBased)throw Error('回合制对局请点击「结束回合」。');return super.play();}
   command(p,action){
     if(!this.turnBased)return this.enqueue(p,[action],{manual:true});
     if(p.id!==this.activePlayer||this.game.winner)throw Error('现在不是该文明的回合。');
@@ -119,10 +121,10 @@ export class GameSimulation extends RealtimeSimulation {
     }
     this.beginPlayer();return false;
   }
-  async runNativePlayer(p){
+  async runNativePlayer(p,canContinue=()=>true){
     const g=this.game;
     // A nation finishes its own bounded decision passes before the next nation is observed.
-    for(let pass=0;pass<3&&!g.winner;pass++){
+    for(let pass=0;pass<3&&!g.winner&&canContinue();pass++){
       if(!this.execute&&!this.replayNative)break;
       try{
         if(this.replayNative){
@@ -140,7 +142,8 @@ export class GameSimulation extends RealtimeSimulation {
         const decide=async()=>{
           // Yield projections can refresh worked-tile caches. A spectator
           // round must replay identically even when nobody requests a view.
-          const world=this.autonomousTurns?restore(serialize(g)):g;
+          // The desktop worker already receives a detached world.
+          const world=this.autonomousTurns&&!this.observationIsolated?restore(serialize(g)):g;
           const obs=await this.prepareObservation(world,world.players[p.id]);
           if(expired||this.disposed)throw Error('回合决策已取消。');
           const extra=developmentAIOrders(obs),committedFaith=extra.reduce((n,a)=>n+(a.hint?.faithCost||0),0);
@@ -171,15 +174,17 @@ export class GameSimulation extends RealtimeSimulation {
   }
   // Observe the active native seat before incrementing the cursor. This path
   // is only for explicit native spectator matches, never for human/agent seats.
-  async stepNativeRound(){
+  async stepNativeRound({continuous=false}={}){
     const g=this.game;
     if(!this.autonomousTurns||this.phase==='ai'||g.winner||this.disposed)throw Error('无法推进当前全 AI 回合。');
-    const round=g.turn,visited=[];
+    if(!continuous)this.presentationPaused=false;
+    const generation=this.generation,round=g.turn,visited=[];
+    const canContinue=()=>!continuous||this.running&&this.generation===generation;
     this.phase='ai';this.onChange();
     try{
-      for(let remaining=g.players.length;remaining>0&&!g.winner&&g.turn===round;remaining--){
+      for(let remaining=g.players.length;remaining>0&&!g.winner&&g.turn===round&&canContinue();remaining--){
         const p=g.players[this.activePlayer];
-        if(p?.alive&&!isInactiveSeat(p)){visited.push(p.id);this.onChange();await this.runNativePlayer(p);}
+        if(p?.alive&&!isInactiveSeat(p)){visited.push(p.id);this.onChange();await this.runNativePlayer(p,canContinue);}
         if(!g.winner)this.advanceTurnCursor();
       }
       return {round,turn:g.turn,visited,winner:g.winner};
@@ -190,6 +195,7 @@ export class GameSimulation extends RealtimeSimulation {
   async resume(){if(this.stalled)await this.endTurn(this.activePlayer,{force:true,system:true});}
   state(view=-1){
     if(!this.turnBased)return super.state(view);
-    return {...super.state(view),mode:'turns',autonomous:this.autonomousTurns,running:this.autonomousTurns&&this.running,turn:this.game.turn,activePlayer:this.activePlayer,phase:this.phase||'human',canEndTurn:view>=0&&view===this.activePlayer&&this.phase!=='ai'&&isDecisionSeat(this.game.players[view]),players:this.game.players.filter(p=>view<0||p.id===view).map(p=>({id:p.id,planning:this.phase==='ai'&&p.id===this.activePlayer,queued:0,active:0}))};
+    const autonomous=this.autonomousTurns;
+    return {...super.state(view),mode:'turns',autonomous,running:autonomous&&this.running,presentationPaused:autonomous&&this.presentationPaused===true,turn:this.game.turn,activePlayer:this.activePlayer,phase:this.phase||'human',canEndTurn:view>=0&&view===this.activePlayer&&this.phase!=='ai'&&isDecisionSeat(this.game.players[view]),players:this.game.players.filter(p=>view<0||p.id===view).map(p=>({id:p.id,planning:this.phase==='ai'&&p.id===this.activePlayer,queued:0,active:0}))};
   }
 }

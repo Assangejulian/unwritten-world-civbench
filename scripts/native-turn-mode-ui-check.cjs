@@ -11,7 +11,7 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
  try{
   let ready=false;for(let i=0;i<100;i++){if(await fetch(base+'/health').then(r=>r.ok).catch(()=>false)){ready=true;break;}await new Promise(r=>setTimeout(r,120));}assert(ready,serverLog);
   browser=await chromium.launch({headless:true,executablePath:audit.chromiumExecutable(),args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  const page=await browser.newPage({viewport:{width:1380,height:965},reducedMotion:'reduce'}),errors=[];
+  const page=await browser.newPage({viewport:{width:1380,height:965},reducedMotion:'no-preference'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base);
   await page.waitForFunction(()=>window.__civ?.game,{timeout:45000});
@@ -32,6 +32,7 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   assert(await page.locator('#setup-observer').isHidden(),'Local native matches start from the spectator view');
   await left.press('ArrowRight');
   assert(await right.isChecked(),'Arrow keys change the radio selection');
+  await page.locator('#setup-seed').fill('NATIVE-TURN-UI-MOVEMENT');
   await page.locator('#setup-game-speed').selectOption('quick');
   await page.screenshot({path:path.join(out,'selector-desktop.png')});
   await page.setViewportSize({width:390,height:844});
@@ -45,10 +46,42 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   await page.waitForFunction(()=>window.__civ.session?.autonomous===true&&!window.__civ.menuShown,null,{timeout:120000});
   assert.match(await page.locator('#play').innerText(),/继续模拟/);
   assert.match(await page.locator('#step').innerText(),/推进一轮/);
-  const before=await page.evaluate(()=>window.__civ.game.turn);
+  const before=await page.evaluate(()=>({turn:window.__civ.game.turn,epoch:window.__civ.game.visuals.epoch,sequence:window.__civ.game.visuals.sequence}));
+  await page.evaluate(()=>{
+   const renderer=window.__civ.renderer,render=renderer.render.bind(renderer);
+   renderer.render=()=>{
+    const moving=[...renderer.unitJourneys].some(([id,journey])=>{
+     const unit=renderer.unitsById.get(id),pose=unit&&renderer.unitPose(unit);
+     if(pose?.stage!=='move')return false;
+     const start=journey.points[0],end=journey.points.at(-1);
+     return Math.hypot(pose.position.x-start.x,pose.position.y-start.y)>1&&
+      Math.hypot(pose.position.x-end.x,pose.position.y-end.y)>1;
+    });
+    if(moving){
+     window.__nativeTurnMotionObserved=true;
+     renderer.render=render;
+    }
+    return render();
+   };
+  });
   await page.locator('#step').click();
-  await page.waitForFunction(old=>window.__civ.game.turn===old+1&&!window.__civ.session.busy,before,{timeout:30000});
+  await page.waitForFunction(turn=>window.__civ.game.turn===turn+1&&!window.__civ.session.busy,before.turn,{timeout:30000});
   assert(await page.evaluate(()=>window.__civ.game.players.every(p=>!p.manual&&p.driver.calls>0)));
+  const visuals=await page.evaluate(()=>window.__civ.game.visuals);
+  assert.equal(visuals.epoch,before.epoch,'Round snapshots must keep the same presentation journal');
+  assert(visuals.events.some(event=>event.id>before.sequence&&event.kind==='move'&&event.path.length>1),'The observer must receive the movements executed by the native drivers');
+  await page.waitForFunction(()=>window.__nativeTurnMotionObserved,null,{timeout:15000});
+  await page.locator('#play').click();
+  await page.waitForFunction(()=>window.__civ.session?.running===true);
+  await page.locator('#play').click();
+  await page.waitForFunction(()=>window.__civ.session?.presentationPaused&&!window.__civ.session.busy);
+  const pauseClock=await page.evaluate(()=>window.__civ.renderer.actionTime);
+  await page.waitForTimeout(180);
+  assert.equal(await page.evaluate(()=>window.__civ.renderer.actionTime),pauseClock,'Pausing freezes the queued movement');
+  const pausedTurn=await page.evaluate(()=>window.__civ.game.turn);
+  await page.locator('#step').click();
+  await page.waitForFunction(turn=>window.__civ.game.turn===turn+1&&!window.__civ.session.busy,pausedTurn,{timeout:30000});
+  assert.equal(await page.evaluate(()=>window.__civ.session.presentationPaused),false,'Manual step enables movement while the simulation stays stopped');
   await page.evaluate(()=>window.__civ.openModal('setup'));
   await page.locator('#setup-size').selectOption('small');
   await page.locator('#setup-count').selectOption('2');
@@ -59,6 +92,6 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   data=(await posted).postDataJSON();assert.equal(data.playMode,'realtime');assert.equal(data.nativeTurns,false);
   await page.waitForFunction(()=>window.__civ.session?.mode==='realtime'&&!window.__civ.menuShown,null,{timeout:120000});
   assert.deepEqual(errors,[]);
-  console.log('PASS all-native realtime and serial create worlds; actual turn step; human/MCP/API lock; keyboard and narrow layout');
+  console.log('PASS all-native realtime and serial create worlds; turn movement plays; human/MCP/API lock; keyboard and narrow layout');
  }catch(e){console.error(serverLog.replace(/#setup=[0-9a-f]+/gi,'#setup=[redacted]'));throw e;}finally{if(browser)await browser.close();launch.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -46,6 +46,25 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
     const hidden=r.hitUnit(point.x,point.y)?.id!==id,label=r.unitHits.find(h=>h.kind==='label'&&h.unit.id===id),labelWorks=!label||r.hitUnit(label.x+label.width/2,label.y+label.height/2)?.id===id;
     r.scene.remove(block);block.geometry.dispose();block.material.dispose();window.__depthRender();return {visible:true,hidden,labelWorks};
    },unit.id);assert(metrics.picking.hidden&&metrics.picking.labelWorks,JSON.stringify(metrics.picking));checks.push('Actual GPU depth blocks clicking a unit behind an opaque foreground mesh; HUD name remains selectable');
+   metrics.badge=await page.evaluate(async id=>{
+    const r=window.__civ.renderer,THREE=await import('/vendor/three/three.module.js');
+    const badge=r.unitHits.find(hit=>hit.kind==='badge'&&hit.unit.id===id);
+    const entry=[...r.worldSprites.entries.values()].find(value=>value.key==='unit:'+id&&value.mesh.visible);
+    if(!badge||!entry)throw Error('Missing visible unit badge');
+    const x=badge.x+badge.width/2,y=badge.y+badge.height/2;
+    const cover=new THREE.Mesh(new THREE.PlaneGeometry(badge.width/r.zoom,badge.height/r.zoom),new THREE.MeshBasicMaterial({color:0x617351,side:THREE.DoubleSide}));
+    cover.position.copy(new THREE.Vector3(x/r.width*2-1,1-y/r.height*2,(entry.clipDepth-.005)*2-1).unproject(r.camera));
+    cover.quaternion.copy(r.camera.quaternion);r.scene.add(cover);
+    try{
+     r.contactPass.render(r.scene,r.camera);
+     const depth=r.contactPass.depthAt(x/r.width,1-y/r.height);
+     const pixel=r.ctx.getImageData(Math.round(x*r.dpr),Math.round(y*r.dpr),1,1).data;
+     return {foreground:depth+.000002<entry.clipDepth,selectable:r.hitUnit(x,y)?.id===id,hudAlpha:pixel[3]};
+    }finally{r.scene.remove(cover);cover.geometry.dispose();cover.material.dispose();window.__depthRender();}
+   },unit.id);
+   assert(metrics.badge.foreground,JSON.stringify(metrics.badge));
+   assert(metrics.badge.selectable&&metrics.badge.hudAlpha>200,'Foreground geometry must leave the unit badge visible and clickable: '+JSON.stringify(metrics.badge));
+   checks.push('Unit badge remains visible and clickable over foreground geometry');
    metrics.groundInk=await page.evaluate(async()=>{
     const r=window.__civ.renderer,THREE=await import('/vendor/three/three.module.js'),w=Math.round(r.width),h=Math.round(r.height),target=new THREE.WebGLRenderTarget(w,h),sample=()=>{r.gpu.setRenderTarget(target);r.gpu.render(r.contactPass.scene,r.contactPass.camera);const pixels=new Uint8Array(w*h*4);r.gpu.readRenderTargetPixels(target,0,0,w,h,pixels);return pixels;},withMarks=sample(),original=r.contactPass.material.uniforms.groundMarks.value,emptyCanvas=document.createElement('canvas');emptyCanvas.width=emptyCanvas.height=1;const empty=new THREE.CanvasTexture(emptyCanvas);r.contactPass.material.uniforms.groundMarks.value=empty;const without=sample();r.contactPass.material.uniforms.groundMarks.value=original;
     const gc=r.groundMarksCanvas.getContext('2d'),marks=gc.getImageData(0,0,r.groundMarksCanvas.width,r.groundMarksCanvas.height),ratio=r.dpr;let tested=0,bad=0;

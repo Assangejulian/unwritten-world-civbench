@@ -35,6 +35,29 @@ const auto=setup();assignController(auto.players[1],'inactive');
 const skips=new GameSimulation(auto,{prepareObservation:observation,execute:async()=>noop()});
 assert.deepEqual((await skips.stepNativeRound()).visited,[0,2]);assert.equal(auto.turn,2);skips.dispose();
 
+const pausedGame=setup(),decisionCalls=[];
+let finishDecision,beginDecision;
+const began=new Promise(resolve=>{beginDecision=resolve;}),hold=new Promise(resolve=>{finishDecision=resolve;});
+const stoppable=new GameSimulation(pausedGame,{prepareObservation:observation,execute:async p=>{
+ decisionCalls.push(p.id);
+ if(decisionCalls.length===1){beginDecision();await hold;return {...noop(),orders:[{type:'research',item:'pottery'}]};}
+ return noop();
+}});
+stoppable.play();
+const interruptedRound=stoppable.stepNativeRound({continuous:true});
+await began;
+stoppable.pause();
+assert(!stoppable.state().running&&stoppable.state().presentationPaused);
+finishDecision();
+assert.deepEqual((await interruptedRound).visited,[0]);
+assert.deepEqual(decisionCalls,[0]);
+assert.equal(pausedGame.turn,1);
+assert.equal(stoppable.activePlayer,1);
+assert.deepEqual((await stoppable.stepNativeRound()).visited,[1,2]);
+assert.equal(pausedGame.turn,2);
+assert(!stoppable.state().presentationPaused);
+stoppable.dispose();
+
 const turn=setup({nativeTurns:false});
 const manual=new GameSimulation(turn,{prepareObservation:observation,execute:async()=>noop()});
 assert(manual.turnBased&&!manual.autonomousTurns&&turn.players[0].manual);
