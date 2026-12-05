@@ -71,6 +71,7 @@
     "check:world-soak": "node scripts/world-native-soak.mjs 48",
     "check:science-pace": "node scripts/science-marathon-check.mjs",
     "check:technology-tree": "node scripts/technology-tree-check.mjs",
+    "check:epoch-rules": "node scripts/epoch-rules-check.mjs",
     "check:drone-art": "node scripts/drone-art-check.mjs",
     "check:unit-upgrade": "node scripts/unit-upgrade-check.mjs",
     "check:city-memory": "node scripts/city-memory-check.mjs",

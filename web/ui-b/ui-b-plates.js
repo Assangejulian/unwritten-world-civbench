@@ -91,4 +91,17 @@ K('<path d="M10 150c50-30 130-30 180 0"/>')+'<path d="M86 72h28v28H86zM30 66h46v
 // 8 Future — ringed station
 K('<circle cx="100" cy="100" r="88"/>')+'<ellipse cx="100" cy="100" rx="78" ry="26"/><ellipse cx="100" cy="100" rx="62" ry="20"/><circle cx="100" cy="100" r="16"/><path d="M100 84V40M100 116v44M84 100H38M116 100h46"/>'+T('<path d="M30 30h2M170 40h2M160 170h2M40 160h2M96 96l8 8M104 96l-8 8"/>')
 ];
+// 纪元律典 (ruleset 3): information-age and artificial-intelligence plates in the same manuscript manner.
+Object.assign(TECH_PLATES,{
+internet:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5c-3 2.6-3 14.4 0 17M12 3.5c3 2.6 3 14.4 0 17M4 9h16M4 15h16"/>'+H('<circle cx="5" cy="5" r="1.2"/><circle cx="19" cy="19" r="1.2"/><path d="M6 6l2 2M16 16l2 2"/>'),
+cybersecurity:'<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><rect x="9" y="10.5" width="6" height="5" rx=".8"/><path d="M10.2 10.5V9a1.8 1.8 0 0 1 3.6 0v1.5"/>'+H('<path d="M12 12.4v1.4"/>'),
+bigdata:'<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 10c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5M5 14.5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'+H('<path d="M8 8h.2M8 12.4h.2M8 16.8h.2"/>'),
+genetics:'<path d="M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>'+H('<path d="M9.2 6h5.6M10 9h4M10 15h4M9.2 18h5.6"/>'),
+machinelearning:'<circle cx="5" cy="7" r="1.6"/><circle cx="5" cy="17" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'+H('<path d="M6.5 7.5l4 3.8M6.5 7l4-1.6M6.5 16.5l4-3.8M6.5 17l4 1.6M13.5 5.8l4 5.2M13.5 12h4M13.5 18.2l4-5.2"/>'),
+ai:'<path d="M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z"/><path d="M9.5 15l2.5-6 2.5 6M10.4 13h3.2"/>'+H('<path d="M9 2.5V5M15 2.5V5M9 19v2.5M15 19v2.5M2.5 9H5M2.5 15H5M19 9h2.5M19 15h2.5"/>'),
+quantum:'<circle cx="12" cy="12" r="1.8"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>',
+neurotech:'<path d="M9 4.5c-2.6 0-4.5 2-4.5 4.4 0 1.2.4 2 1 2.8-.8.8-1 1.8-.8 2.8.4 1.8 2 3 3.8 3H12V4.5zM15 4.5c2.6 0 4.5 2 4.5 4.4"/><path d="M12 9h3.5v3H19M15.5 12v4H19"/>'+H('<circle cx="19.6" cy="9" r=".9"/><circle cx="19.6" cy="12" r=".9"/><circle cx="19.6" cy="16" r=".9"/>'),
+smartcity:'<path d="M3 20h18M5 20V10h4v10M10 20V5h4v15M15 20v-8h4v8"/>'+H('<path d="M11.5 8h1M11.5 11h1M11.5 14h1M6.5 13h1M16.5 15h1M12 2.5v2.5M9.5 3.5l1 1M14.5 3.5l-1 1"/>'),
+agi:'<circle cx="12" cy="12" r="8.8"/><path d="M12 6.5l1.6 3.6 3.9.4-2.9 2.6.8 3.8-3.4-2-3.4 2 .8-3.8-2.9-2.6 3.9-.4z"/>'+C('<circle cx="12" cy="12" r="5.6"/>')
+});
 export const PLATE_SYMBOLS=Object.fromEntries(Object.entries(TECH_PLATES).map(([k,v])=>['p-'+k,v]));

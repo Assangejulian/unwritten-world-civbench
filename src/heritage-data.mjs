@@ -1,4 +1,5 @@
 // Accepted heritage catalogue with scoped user-authorized religion/movement revisions.
+import {NEW_WONDERS,NEW_GREAT_PEOPLE,NEW_POINT_SOURCES} from './epoch-content.mjs';
 export const HERITAGE_DESIGN = {
   "version": "3.0.2",
   "gameVersion": "2.26.0",
@@ -15368,3 +15369,9 @@ export const HERITAGE_DESIGN = {
 export const HERITAGE_WONDERS = HERITAGE_DESIGN.wonders;
 export const GREAT_PEOPLE = HERITAGE_DESIGN.greatPeopleRoster;
 export const GREAT_PERSON_CLASSES = HERITAGE_DESIGN.greatPeopleClasses;
+// 纪元律典 (ruleset 3): five modern wonders, information-age Great People and new point sources.
+HERITAGE_WONDERS.push(...NEW_WONDERS);
+GREAT_PEOPLE.push(...NEW_GREAT_PEOPLE);
+for(const c of GREAT_PERSON_CLASSES)c.pointSources.push(...(NEW_POINT_SOURCES[c.key]||[]));
+HERITAGE_DESIGN.recipeRegistry.epoch_dynamic={classKey:'scientist|engineer|merchant',targetRequirement:'varies',scope:'city_and_empire',timing:'instant_and_permanent',description:'纪元律典：即时奖励（尤里卡、科技/生产/金币储备）+ 以效果语言描述的永久传承。',parameters:['eurekaTechs','instantScienceBurst','instantCityProduction','instantGold','epoch']};
+HERITAGE_DESIGN.statistics.wondersCount=HERITAGE_WONDERS.length;HERITAGE_DESIGN.statistics.greatPeopleCount=GREAT_PEOPLE.length;

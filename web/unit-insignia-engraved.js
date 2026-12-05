@@ -244,3 +244,5 @@ Object.assign(ENGRAVED_INSIGNIA,{
 Object.assign(ENGRAVED_INSIGNIA,{envoy:['M-9-8H9V7H-9Z'+'M-14-12Q-12-14-10-12V12Q-12 14-14 12Z'+'M10-12Q12-14 14-12V12Q12 14 10 12Z'+ring(0,11,3.5)+'M-1 13L-3 18 0 16 3 18 1 13Z','','M-6-4H6M-6-1H6M-6 2H3M-12-11V11M12-11V11']});
 // v5: settler as a planted banner (Civ-style founding flag)
 Object.assign(ENGRAVED_INSIGNIA,{settler:['M-9-16H-6V14H-9Z'+ring(-7.5,-17,2.2)+'M-6-14Q2-17 8-13Q12-11 16-12L13-6 16 0Q11 1 7-1Q1-4-6-1Z'+'M-15 13Q-7.5 9 0 13V16H-15Z','','M-6-9Q2-12 8-8.5Q11-7 14-7.5M-6-5Q1-8 7-5M-7.5-13V12M-12 14.5H-3']});
+// 纪元律典 units reuse the closest engraved family silhouette.
+for(const [k,src]of [['camelrider','horseman'],['journalist','rockband'],['autonomousinfantry','infantry'],['swarmdrone','drone']])if(!ENGRAVED_INSIGNIA[k]&&ENGRAVED_INSIGNIA[src])ENGRAVED_INSIGNIA[k]=ENGRAVED_INSIGNIA[src];

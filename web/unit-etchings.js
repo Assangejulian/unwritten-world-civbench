@@ -208,5 +208,14 @@ Object.assign(UNIT_INSIGNIA,{
 });
 Object.assign(UNIT_INSIGNIA,ENGRAVED_INSIGNIA);
 export function insigniaMarkup(key){const [body,line,detail]=UNIT_INSIGNIA[key]||UNIT_INSIGNIA.warrior;return `<path fill="currentColor" fill-rule="nonzero" stroke="#000" stroke-opacity=".45" stroke-width=".7" d="${body}"/>${line?`<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="${line}"/>`:''}${detail?`<path fill="none" stroke="#000" stroke-opacity=".55" stroke-width=".8" stroke-linecap="round" d="${detail}"/>`:''}`;}
+// 纪元律典 units (ruleset 3): painted 20 living + 8 death atlases in assets/unit-poses.
+Object.assign(UNIT_ETCHINGS,{
+ camelrider:['horseman','沙漠骑兵','M-13 10V1Q-13-5-7-5Q-5-11 0-9Q4-5 6-5L9-10 12-9 13-6 10-4V10M-9 10V3M7 10V2M-3-9V-14H2V-9'],
+ journalist:['missionary','舆论报道','M-13-6H1V4H-13ZM1-3L7-6V3L1 0M-6 4V12M-9 12H-3M9-13a3 3 0 1 0 0 6a3 3 0 1 0 0-6M9-7V11'],
+ autonomousinfantry:['infantry','无人近战','M-5-15H5V-8H-5ZM-3-12H3M-8-6H8V5H-8ZM-8-4L-14 4M8-4L15-3M-6 5L-7 15M6 5L7 15'],
+ swarmdrone:['drone','蜂群打击','M-14-8H-6M-10-8V-4M-12-4H-8V-1H-12ZM6-8H14M10-8V-4M8-4H12V-1H8ZM-4 4H4M0 4V8M-2 8H2V11H-2Z']
+});
+Object.assign(UNIT_ANIMATION_HINTS,{camelrider:{family:'cavalry'},journalist:{family:'civilian'},autonomousinfantry:{family:'bullet',muzzle:[.86,.47],muzzleHeight:.62},swarmdrone:{family:'missile',muzzle:[.55,.7]}});
+for(const [k,src]of [['camelrider','horseman'],['journalist','rockband'],['autonomousinfantry','infantry'],['swarmdrone','drone']])if(!UNIT_INSIGNIA[k])UNIT_INSIGNIA[k]=UNIT_INSIGNIA[src]||[UNIT_ETCHINGS[k][2],''];
 export const etchingSvg=(key,cls='')=>UNIT_ETCHINGS[key]?`<svg class="${cls}" viewBox="-18 -18 36 36" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle r="16" opacity=".4"/><path d="${UNIT_ETCHINGS[key][2]}"/></svg>`:'';
 export const EXPANSION_SYMBOLS=Object.fromEntries(Object.entries(UNIT_ETCHINGS).map(([key,v])=>['unit-'+key,`<g transform="translate(12 12) scale(.65)"><circle r="16" stroke-width=".6" opacity=".5"/><path d="${v[2]}" stroke-width="1.2"/></g>`]));

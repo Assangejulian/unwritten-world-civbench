@@ -1,0 +1,5 @@
+FAIL unit-swarmdrone
+ok unit-journalist
+ok unit-autonomousinfantry
+ok unit-camelrider
+UNITSDONE

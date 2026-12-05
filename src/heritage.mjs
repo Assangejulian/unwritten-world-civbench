@@ -4,7 +4,7 @@ import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,
 import {retreatDestination,movementBlocked} from './movement-rules.mjs';
 import {improvementTourism} from './rules.mjs';
 import {HERITAGE_DESIGN,HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES} from './heritage-data.mjs';
-import {UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra,cityWallCapacity} from './rules.mjs';
+import {nationalEffects,UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra,cityWallCapacity} from './rules.mjs';
 import {baseItem,hasBuilding,buildingOperational} from './unique-content.mjs';
 import {neighbors,tilesInRange,gameRandom,tileYield} from './world.mjs';
 import {publicEncounterTile} from './encounters.mjs';
@@ -52,7 +52,8 @@ export function greatPersonRate(g,p,classKey){
  if(p.pantheon==='divine_spark'){const district={scientist:'campus',prophet:'holy',writer:'theater'}[classKey];if(district)n+=ownCities(g,p).filter(c=>operational(g,c,district)).length;}
  const pointField='great'+classKey[0].toUpperCase()+classKey.slice(1)+'Points';
  for(const wonder of HERITAGE_WONDERS)if(!cls.pointSources.some(source=>source.type==='wonder'&&source.key===wonder.key)&&operationalWonder(g,wonder.key,p.id))n+=wonder.passiveEffects?.[pointField]||0;
- return n;
+ const national=nationalEffects(p,time(g));n+=national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0;
+ return n*(1+(national.gpRate||0));
 }
 export function greatPersonCandidate(g,classKey){
  const era=Math.max(0,...g.players.filter(p=>p.alive).map(civilizationEra));
@@ -61,7 +62,8 @@ export function greatPersonCandidate(g,classKey){
 export function recruitmentTerms(g,p,key){
  const person=people.get(key);if(!person||greatPersonCandidate(g,person.classKey)?.key!==key)return null;
  const threshold=Math.round(person.baseThreshold*gamePace(g).factor),points=p.greatPeople.points[person.classKey]||0,remaining=Math.max(0,threshold-points);
- return {threshold,points,gold:Math.round(remaining*4.5),faith:Math.round(remaining*(operationalWonder(g,'oracle',p.id)?2.25:3)),passed:p.greatPeople.passed.includes(key)};
+ const patron=1-Math.min(.5,nationalEffects(p,time(g)).patronDiscount||0);
+ return {threshold,points,gold:Math.round(remaining*4.5*patron),faith:Math.round(remaining*(operationalWonder(g,'oracle',p.id)?2.25:3)*patron),passed:p.greatPeople.passed.includes(key)};
 }
 export function workSlots(g,c){
  const result=[];

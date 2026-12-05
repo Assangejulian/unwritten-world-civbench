@@ -14,7 +14,7 @@ const checks=[],evidence=[];
 function field(){
  const g=E.createGame({aiAlgorithm:'unified',seed:'REV2-INDEPENDENT',players:4,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});
  g.cityStates={version:1,states:[],seeded:true};
- for(const t of g.map.tiles){Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,river:false,cityId:null,owner:null,district:null,improvement:null,camp:false,ruin:false});delete t.cityStateTerritory;}
+ for(const t of g.map.tiles){Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,river:false,cityId:null,owner:null,district:null,improvement:null,camp:false,ruin:false});delete t.cityState;delete t.cityStateTerritory;}
  // Rebuild geography after flattening the artificial diplomatic test map.
  delete g.climate;initializeClimate(g);
  g.units=[];for(const p of g.players){p.manual=true;p.gold=500;p.met=g.players.filter(o=>o!==p).map(o=>o.id);E.foundCity(g,p,E.addUnit(g,p.id,'settler',(8+Math.floor(p.id/2)*10)*g.map.width+8+(p.id%2)*10));}
@@ -85,6 +85,58 @@ await check('Real native drivers do not send reserved troops beyond home coverag
  const drivers=(await listDrivers()).filter(d=>CIVS.some(c=>c.file===d.file));assert.equal(drivers.length,8);assert(drivers.every(d=>d.status==='ready'));
  for(const driver of drivers){p.driver={...p.driver,file:driver.file};const obs=E.observation(g,p),native=await executeDriver(p,obs);const outgoing=native.orders.filter(a=>a.type==='move'&&reserve.has(a.unit)&&dist(g.map.tiles[a.tile],g.map.tiles[city.tile],g.map)>4).filter(a=>{const h=obs.legalActions.find(x=>x.type===a.type&&x.unit===a.unit&&x.tile===a.tile)?.hint;return h?.siegeProgress>0&&!h.defenseDuty&&!h.homeDefenseProgress&&!h.danger;});results.push({driver:driver.file,outgoing});}
  evidence.push({case:'native-reserve-routing',army:g.units.length,reserve:[...reserve],drivers:results});assert(results.every(r=>!r.outgoing.length),'Reserve membership currently does not constrain ordinary native siege movement');
+});
+await check('A quiet reserve approaches the inner ring, holds a blocked post and responds to a local threat',async()=>{
+ const g=field(),p=g.players[0],city=g.cities[0],center=g.map.tiles[city.tile];p.manual=false;g.settings.playMode='turns';
+ const guard=E.addUnit(g,p.id,'slinger',city.tile+3);
+ const sync=()=>{E.refreshVisibility(g);p.explored=g.map.tiles.map(t=>t.id);p.visible=[...p.explored];p.knownTiles=Object.fromEntries(g.map.tiles.map(t=>[t.id,{...t}]));};
+ const guardObservation=()=>{sync();const obs=E.observation(g,p);return {...obs,legalActions:obs.legalActions.filter(a=>a.unit===guard.id)};};
+ let observation=guardObservation();
+ assert(observation.legalActions.some(a=>a.type==='move'&&a.hint.defenseDuty&&a.hint.homeDefenseProgress>0));
+ let result=await executeDriver(p,observation);
+ const approach=result.orders.find(a=>a.type==='move');
+ assert(approach&&dist(center,g.map.tiles[approach.tile],g.map)<3);
+ const ring=g.map.tiles.filter(t=>dist(t,center,g.map)<=1);
+ const blockers=ring.map(t=>E.addUnit(g,p.id,'builder',t.id));
+ observation=guardObservation();
+ assert(!observation.legalActions.some(a=>a.type==='move'&&a.hint.homeDefenseProgress>0));
+ result=await executeDriver(p,observation);
+ assert.deepEqual(result.orders.map(a=>a.type),['fortify']);
+ const blockedIds=new Set(blockers.map(u=>u.id));g.units=g.units.filter(u=>!blockedIds.has(u.id));
+ assert((await executeDriver(p,guardObservation())).orders.some(a=>a.type==='move'));
+ guard.tile=city.tile+1;guard.fortified=true;guard.moves=2;guard.acted=false;
+ result=await executeDriver(p,guardObservation());
+ assert.deepEqual(result.orders,[]);
+ const enemy=E.addUnit(g,-1,'warrior',city.tile+2);enemy.hp=5;
+ observation=guardObservation();
+ assert(observation.legalActions.some(a=>a.type==='attack'&&a.targetUnit===enemy.id));
+ result=await executeDriver(p,observation);
+ assert(result.orders.some(a=>a.type==='attack'&&a.targetUnit===enemy.id));
+});
+await check('Native SDK uses explicit turn mode with a clock and retains realtime and legacy reservations',async()=>{
+ const g=field(),p=g.players[0],obs=E.observation(g,p),clock={time:0,period:20,nextEconomy:20};
+ const unit=(id,tile,type='scout',extra={})=>({id,tile,type,domain:type==='scout'?'land':'air',hp:100,...extra});
+ const units=[unit(1,11),unit(2,10),unit(3,21),unit(4,22)];
+ const legalActions=[
+  {type:'move',unit:1,tile:12,hint:{trafficYield:true}},
+  {type:'move',unit:2,tile:13,hint:{exploration:20,transit:[11,13]}},
+  {type:'move',unit:3,tile:24,hint:{exploration:20,transit:[22,24]}},
+ ];
+ const driver=async(override,entities=units,actions=legalActions)=>(await executeDriver(p,{...obs,units:entities,legalActions:actions,realtime:clock,...override})).orders.map(a=>a.unit);
+ assert.deepEqual(await driver({playMode:'turns'}),[1,2]);
+ assert.deepEqual(await driver({playMode:'realtime'}),[1]);
+ assert.deepEqual(await driver({playMode:undefined}),[1]);
+ assert.deepEqual(await driver({playMode:undefined,realtime:undefined}),[1,2]);
+ for(const onCarrier of [false,true]){
+  const carrier=onCarrier?{id:3,tile:11,type:'aircraftcarrier',domain:'sea',airCapacity:1,deck:[1]}:null;
+  const aircraft=[unit(1,11,'fighter',onCarrier?{carrierId:3}:{}),unit(2,10,'fighter'),...(carrier?[carrier]:[])];
+  const actions=[
+   {type:'rebase',unit:1,tile:12,hint:{baseLost:true,blockedEvacuation:true}},
+   {type:'rebase',unit:2,tile:11,...(carrier?{carrier:3}:{}),hint:{airProgress:2}},
+  ];
+  assert.deepEqual(await driver({playMode:'turns'},aircraft,actions),[1,2]);
+  assert.deepEqual(await driver({playMode:'realtime'},aircraft,actions),[1]);
+ }
 });
 const files=['src/ai.mjs','src/engine.mjs','src/strategy.mjs','src/peace-terms.mjs','src/warfare.mjs','sdk/civ.hpp'];const sources=Object.fromEntries(await Promise.all(files.map(async file=>[file,createHash('sha256').update(await readFile(new URL('../'+file,import.meta.url))).digest('hex')])));
 await writeFile(new URL('../'+(process.env.AI_CHECK_OUTPUT||'output/unified-ai-20261021')+'/strategy-checks.json',import.meta.url),JSON.stringify({completed:true,passed:checks.every(c=>c.passed),checks,evidence,sources,liveSaveWritten:false,formalRuntimeIntegrated:true},null,2)+'\n');console.log(JSON.stringify({checks:checks.length,passed:checks.filter(c=>c.passed).length,failed:checks.filter(c=>!c.passed)}));process.exitCode=checks.some(c=>!c.passed)?1:0;

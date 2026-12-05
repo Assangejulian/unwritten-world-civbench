@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createGame,serialize,restore} from '../src/engine.mjs';
+import {createGame,serialize,restore,observation as projectObservation} from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
 const setup=(opts={})=>createGame({players:3,size:'small',seed:'NATIVE-TURN-CHECK',barbarians:false,playMode:'turns',nativeTurns:true,autosaveEnabled:false,...opts});
@@ -8,6 +8,9 @@ const observation=async(g,p)=>({player:{id:p.id,faith:0,beliefs:{}},legalActions
 const calls=[];
 const g=setup(),s=new GameSimulation(g,{prepareObservation:observation,execute:async p=>{calls.push(p.id);return noop();}});
 assert(s.autonomousTurns&&!s.stalled);
+const nativeObservation=projectObservation(g,g.players[0]);
+assert.equal(nativeObservation.playMode,'turns');
+assert.equal(nativeObservation.realtime.time,g.realtime.time);
 assert(g.players.every(p=>!p.manual));
 assert.deepEqual((await s.stepNativeRound()).visited,[0,1,2]);
 assert.deepEqual((await s.stepNativeRound()).visited,[0,1,2]);

@@ -71,8 +71,8 @@ pass('Independent deterministic placement preserves base maps, starts and unrela
 for(const [speed,pace]of Object.entries(R.GAME_SPEEDS)){
   const f=fixture();f.g.settings.gameSpeed=speed;const source=f.tile(5,3);source.terrain='desert';N.placeNaturalWonder(f.g,'eye_of_the_sahara',source.id);
   const culture=f.p.cultureBank||0,score=f.p.age.score;E.refreshVisibility(f.g);
-  assert.equal(f.p.cultureBank-culture,Math.round(10*pace.factor));assert.equal(f.p.age.score-score,2);
-  E.refreshVisibility(f.g);assert.equal(f.p.cultureBank-culture,Math.round(10*pace.factor));
+  const legend=f.p.civics.includes('exploration')?20*(1+R.civilizationEra(f.p)*.5):0;assert.equal(f.p.cultureBank-culture,Math.round(10*pace.factor)+legend);assert.equal(f.p.age.score-score,2);
+  E.refreshVisibility(f.g);assert.equal(f.p.cultureBank-culture,Math.round(10*pace.factor)+legend);
 }
 pass('Discovery culture scales through all six game speeds; repeated exploration never duplicates culture or era points');
 
@@ -101,7 +101,7 @@ const fog=fixture();
   assert.equal(shown.naturalYield,undefined);assert.equal(N.naturalWonderView(g,p.id).landmarks.length,0);
   const culture=p.cultureBank||0,era=p.age.score;
   known(fog,source);
-  assert.equal(p.cultureBank,culture+Math.round(10*R.gamePace(g).factor));assert.equal(p.age.score,era+2);
+  assert.equal(p.cultureBank,culture+Math.round(10*R.gamePace(g).factor)+(p.civics.includes('exploration')?20*(1+R.civilizationEra(p)*.5):0));assert.equal(p.age.score,era+2);
   assert.ok(home.worked.includes(plot.id));assert.ok(E.cityYields(g,home).culture>before.culture);
   const human=E.snapshot(g,0),native=E.observation(g,p),projected=human.map.tiles[plot.id];
   assert.equal(projected.naturalYield.culture,1);assert.deepEqual(R.tileYield(projected,human.players[0]),R.tileYield(plot,p));

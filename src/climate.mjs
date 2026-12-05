@@ -1,6 +1,6 @@
 // Authoritative, complete-round climate settlement with a private weather RNG.
 import {CLIMATE_VERSION, CLIMATE_PHASES, DISASTERS, CLEAN_POWER, CLIMATE_BUILDINGS} from './climate-data.mjs';
-import {UNITS, BUILDINGS, POWER_PLANTS, NATURAL_WONDERS, WORLD_RAINFALL, gamePace, isWater, dist, applyClimateTileYield} from './rules.mjs';
+import {UNITS, BUILDINGS, POWER_PLANTS, NATURAL_WONDERS, WORLD_RAINFALL, gamePace, isWater, dist, applyClimateTileYield, nationalEffects} from './rules.mjs';
 import {neighbors, tilesInRange, seedNumber} from './world.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 
@@ -57,10 +57,12 @@ function random(c) {
 
 export function climateCityEmissions(g, city) {
   const sources = emptySources();
-  if (!g.climate?.enabled || !city || !g.players[city.owner]?.alive) return {current: 0, sources};
+  const player = city && g.players[city.owner];
+  if (!g.climate?.enabled || !player?.alive) return {current: 0, sources};
   const plant = [...POWER_PLANTS].reverse().find(key => operational(g, city, key));
-  if (plant === 'coalplant') sources.coal = 8;
-  if (plant === 'oilplant') sources.oil = 5;
+  const factor = 1 - Math.min(.9, nationalEffects(player, g.realtime?.time ?? g.turn * 20).emissionCut || 0);
+  if (plant === 'coalplant') sources.coal = 8 * factor;
+  if (plant === 'oilplant') sources.oil = 5 * factor;
   if (operational(g, city, 'factory')) sources.industry = CLEAN_POWER.includes(plant) ? .5 : 2;
   return {current: round(Object.values(sources).reduce((n, v) => n + v, 0)), sources};
 }

@@ -18,7 +18,7 @@ function ancestors(key,catalog=R.TECHS,path=[]){
 const completedThrough=key=>[...ancestors(key),key];
 for(const catalog of [R.TECHS,R.CIVICS])for(const key of Object.keys(catalog))ancestors(key,catalog);
 for(const spec of Object.values(R.PRODUCTION)){if(spec.tech)assert(R.TECHS[spec.tech]);if(spec.civic)assert(R.CIVICS[spec.civic]);}
-assert.equal(Object.keys(R.TECHS).length,64);
+assert.equal(Object.keys(R.TECHS).length,74);
 pass('Both research graphs are acyclic, reference real prerequisites and never depend on a later era; all production unlocks exist');
 
 const droneTech=R.UNITS.drone.tech,chain=['flight','rocketry','satellites','telecommunications','guidance',droneTech];

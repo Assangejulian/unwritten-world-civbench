@@ -18,8 +18,8 @@ import {UNIT_MOTIONS} from '../web/visuals.js';
 import {unitCooldown,ACTION_LIMITS,fortConstructionSeconds,maintainFortresses,protectedEnvoy} from './warfare.mjs';
 
 export const ECONOMY_PERIOD=20,STEP=.05;
-export const timed=new Set(['excavate','establishPark','concert','religiousHeal','nuke','move','rebase','attack','cityAttack','found','improve','chop','fortify','upgrade','spread','buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
-const entityKey=a=>a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.type==='assignGovernor'&&a.governor!==undefined?'gov'+a.governor:a.city!==undefined?(a.type==='cityAttack'?'ca'+a.city:a.type==='nuke'?'cn'+a.city:a.type==='trade'?'ct'+a.city:['keepCity','razeCity'].includes(a.type)?'cd'+a.city:['produce','purchase','recruitFaith'].includes(a.type)?'c'+a.city:'c:'+a.type+':'+a.city):['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
+export const timed=new Set(['excavate','establishPark','concert','religiousHeal','report','nuke','move','rebase','attack','cityAttack','found','improve','chop','fortify','upgrade','spread','buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
+const entityKey=a=>a.type==='cyberOp'?'cyber:'+a.op+':'+a.player+':'+(a.city??''):a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.type==='assignGovernor'&&a.governor!==undefined?'gov'+a.governor:a.city!==undefined?(a.type==='cityAttack'?'ca'+a.city:a.type==='nuke'?'cn'+a.city:a.type==='trade'?'ct'+a.city:['keepCity','razeCity'].includes(a.type)?'cd'+a.city:['produce','purchase','recruitFaith'].includes(a.type)?'c'+a.city:'c:'+a.type+':'+a.city):['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
 const cooldown=a=>['move','attack','cityAttack','fortify'].includes(a.type)?.4:2;
 const NATIVE_UNIT_QUEUE_LIMIT=112;
 export const admissionUrgency=(q,time)=>{
@@ -88,7 +88,7 @@ export class RealtimeSimulation{
   play(){if(this.game.winner)throw new Error('本局已结束。');this.running=true;}
   pause(){this.running=false;this.generation++;this.nextDecision.clear();}
   dispose(){this.pause();this.disposed=true;}
-  scrubQueues(){const g=this.game,queues=g.realtime?.queues;if(!queues)return;let hasQueued=false;for(const queue of Object.values(queues))if(Array.isArray(queue)&&queue.length){hasQueued=true;break;}if(!hasQueued)return;const unitOwners=new Map(g.units.map(u=>[u.id,u.owner])),cityOwners=new Map(g.cities.map(c=>[c.id,c.owner]));for(const [ownerKey,queue]of Object.entries(queues)){if(!Array.isArray(queue)||!queue.length)continue;const owner=Number(ownerKey);let w=0;for(let i=0;i<queue.length;i++){const q=queue[i],a=q?.action;if(!a)continue;if(a.unit!==undefined&&unitOwners.get(a.unit)!==owner)continue;if(a.city!==undefined&&a.type!=='spyMission'&&cityOwners.get(a.city)!==owner)continue;if(!q.manual&&['attack','cityAttack','heal'].includes(a.type)&&a.targetUnit!==undefined&&!unitOwners.has(a.targetUnit))continue;queue[w++]=q;}queue.length=w;}}
+  scrubQueues(){const g=this.game,queues=g.realtime?.queues;if(!queues)return;let hasQueued=false;for(const queue of Object.values(queues))if(Array.isArray(queue)&&queue.length){hasQueued=true;break;}if(!hasQueued)return;const unitOwners=new Map(g.units.map(u=>[u.id,u.owner])),cityOwners=new Map(g.cities.map(c=>[c.id,c.owner]));for(const [ownerKey,queue]of Object.entries(queues)){if(!Array.isArray(queue)||!queue.length)continue;const owner=Number(ownerKey);let w=0;for(let i=0;i<queue.length;i++){const q=queue[i],a=q?.action;if(!a)continue;if(a.unit!==undefined&&unitOwners.get(a.unit)!==owner)continue;if(a.city!==undefined&&a.type!=='spyMission'&&a.type!=='cyberOp'&&cityOwners.get(a.city)!==owner)continue;if(!q.manual&&['attack','cityAttack','heal'].includes(a.type)&&a.targetUnit!==undefined&&!unitOwners.has(a.targetUnit))continue;queue[w++]=q;}queue.length=w;}}
   enqueue(p,orders,{manual=false,continuation=false}={}){
     if(!p?.alive||this.game.winner)throw new Error('文明已覆灭或对局已结束。');
     if(!Array.isArray(orders)||orders.length>128)throw new Error('最多提交 128 条指令。');
@@ -129,7 +129,7 @@ export class RealtimeSimulation{
     if(a.type==='jump'){applyAction(this.game,p,a);const u=this.game.units.find(u=>u.id===a.unit);if(u){u.moveUntil=this.game.realtime.time+unitCooldown(u.type,'move');u.cooldownUntil=this.game.realtime.time+.4;}return true;}
     if(a.type==='separate')a={...a,type:'move',detach:true};
     const g=this.game,r=g.realtime,u=a.unit!==undefined?g.units.find(u=>u.id===a.unit&&u.owner===p.id):null,c=a.city!==undefined?g.cities.find(c=>c.id===a.city&&c.owner===p.id):null;
-    if(a.unit!==undefined&&!u||a.city!==undefined&&a.type!=='spyMission'&&!c)throw new Error('指令对象已不存在。');
+    if(a.unit!==undefined&&!u||a.city!==undefined&&a.type!=='spyMission'&&a.type!=='cyberOp'&&!c)throw new Error('指令对象已不存在。');
     const entity=u||(['cityAttack','nuke'].includes(a.type)?c:null);
     if(entity&&(entity.activity||(entity.cooldownUntil||0)>r.time))return false;
     if((a.type==='attack'||a.type==='cityAttack'||a.type==='nuke')&&(entity.attackUntil||0)>r.time)return false;
@@ -156,7 +156,7 @@ export class RealtimeSimulation{
     if(a.type==='attack'&&!attackTargets(g,p,u).some(t=>a.targetUnit!==undefined?t.targetUnit===a.targetUnit:t.targetCity===a.targetCity))throw new Error('目标不在射程内或尚未宣战。');
     if(a.type==='attack'&&UNITS[u.type].domain==='air'){const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);if(!flightAllowed(g,p,u,g.map.tiles[target.tile]))throw new Error('飞行路线经过未开放的中立领空。');}
     if(a.type==='cityAttack'&&!canCityAttackUnit(g,p,c,g.units.find(target=>target.id===a.targetUnit)))throw new Error('城市无法攻击。');
-    if(['excavate','establishPark','concert','religiousHeal'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>v.type===a.type&&(v.targetUnit===undefined||v.targetUnit===a.targetUnit)&&(v.city===undefined||v.city===a.city)))throw Error('平民任务条件已变化。');
+    if(['excavate','establishPark','concert','religiousHeal','report'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>v.type===a.type&&(v.targetUnit===undefined||v.targetUnit===a.targetUnit)&&(v.city===undefined||v.city===a.city)&&(v.targetCity===undefined||v.targetCity===a.targetCity)))throw Error('平民任务条件已变化。');
     if(a.type==='heal'&&!healingTargets(g,p,u).some(t=>t.targetUnit===a.targetUnit))throw Error('伤员无法接受治疗。');
     if(a.type==='trainVeteran'&&!canTrainVeteran(g,p,u,a.item))throw new Error('训练需要可用专长名额、空闲部队及本国领土。');
     if(a.type==='upgrade'){const op=unitUpgradeOptions(g,p,u).find(o=>o.item===a.item);if(!op?.available)throw Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(a.expectedCost!==undefined&&a.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');a={...a,expectedCost:op.goldCost};}

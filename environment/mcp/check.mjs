@@ -280,7 +280,8 @@ try {
 
   // Exercise the advertised full activation command through the real stdio boundary.
   const player = runtime.game.players[0];
-  player.techs = Object.keys(TECHS);
+  player.techs = Object.keys(TECHS).filter(key => key !== 'engineering');
+  assert.ok(!player.boosts.includes('engineering'));
   city.buildings.push('campus', 'library');
   const districtTile = neighbors(runtime.game.map, runtime.game.map.tiles[city.tile]).find(tile => !tile.district && tile.cityId === null);
   assert.ok(districtTile);

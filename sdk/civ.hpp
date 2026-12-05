@@ -130,7 +130,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     std::unordered_map<int, int> positions, airportUsed, carrierUsed;
     std::set<int> peaceful, reservedCaptures, reservedDistricts, reservedNuclearCells;
     std::unordered_set<int> atWarOwners, realtimeReservedTiles;
-    const bool isRealtime = !obs["realtime"].isNull();
+    const std::string playMode = obs["playMode"].str();
+    const bool isRealtime = playMode == "realtime" || (playMode != "turns" && !obs["realtime"].isNull());
     atWarOwners.insert(-1);
     for (const auto& other : obs["opponents"].array) if (other["relation"]["status"].str() == "war") atWarOwners.insert(other["id"].integer());
     for (const auto& cell : player["pendingNuclearCells"].array) reservedNuclearCells.insert(cell.integer());
@@ -647,6 +648,14 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             }
             if (type == "move" && h["landingCapturer"].flag() && h["siegeProgress"].num() > 0) score = std::max(score, 500 + h["siegeProgress"].num() * 30);
             if (type == "move" && h["trafficYield"].flag()) score = 650 + (h["yieldWater"].flag() ? 35 : 0) - h["danger"].num() * 10;
+            if (h["quietHomeGuard"].flag()) {
+                const double incoming = h["currentIncomingDamage"].num();
+                if (type == "fortify" && incoming == 0) score = std::max(score, 110.0);
+                // Wait at a safe post or for a blocked route. Tactical escapes and traffic clearances still take precedence.
+                if (type == "move" && h["homeDefenseProgress"].num() <= 0 &&
+                    !h["trafficYield"].flag() && h["captureCity"].isNull() && h["captureCivilian"].str().empty() &&
+                    (incoming <= 0 || h["incomingDamage"].num() >= incoming)) score = std::min(score, -100.0);
+            }
             if (type == "fortify" && unitAt(a["unit"].integer())["hp"].num() >= unitAt(a["unit"].integer())["maxHp"].num(100) && unitAt(a["unit"].integer())["fortified"].flag()) score = -100;
             // A treasury pays several future payrolls; same-response queues reserve their running costs.
             // Missing researched supplies override saturated ordinary improvement quotas.

@@ -7,9 +7,10 @@ import * as R from '../src/rules.mjs';
 import {regionalThreat,domesticSituation} from '../src/domestic.mjs';
 import {NativeDriverPool} from '../src/driver-pool.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
+import {tilesInRange} from '../src/world.mjs';
 const checks=[],metrics={drivers:[]},pool=new NativeDriverPool(),pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(count=3,players=3){
- const g=E.createGame({players,seed:'NEIGHBOUR-SIEGE',barbarians:false}),tile=(x,y)=>g.map.tiles[y*g.map.width+x];g.units=[];
+ const g=E.createGame({players,seed:'NEIGHBOUR-SIEGE',barbarians:false,naturalWondersEnabled:false,climateEnabled:false}),tile=(x,y)=>g.map.tiles[y*g.map.width+x];g.units=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false,road:false});
  for(const p of g.players)Object.assign(p,{manual:false,gold:1000,techs:['archery','writing','bronze','currency'],civics:[],met:g.players.filter(o=>o.id!==p.id).map(o=>o.id),strategy:'adaptive',doctrine:'balanced'});
  const p=g.players[0],cities=[];for(let i=0;i<count;i++){const c=E.foundCity(g,p,E.addUnit(g,0,'settler',tile(10+i*8,14).id));c.population=4;c.buildings.push('campus');c.production={item:'library',progress:0,cost:R.PRODUCTION.library.cost};cities.push(c);}
@@ -31,11 +32,30 @@ try{
   E.applyAction(g,p,recruits[0]);assert.equal(cities.filter(c=>R.UNITS[c.production?.item]&&!R.UNITS[c.production.item].civilian).length,1);assert(!E.legalActions(g,p).some(a=>a.type==='produce'&&a.hint.preparationSwitch),'Pending guard prevents cascading interruptions');
   metrics.drivers.push({file:civ.file,regionalRisk:offered[0].hint.regionalRisk,item:recruits[0].item,city:recruits[0].city});
  }pass('All eight native policies replan one early development queue, preserve other cities and count pending recruitment');
- for(const civ of R.CIVS){const {g,p,cities}=field(5);for(const c of cities)c.production=null;p.driver.file=civ.file;const obs=E.observation(g,p);obs.legalActions=obs.legalActions.filter(a=>a.type==='produce'&&(guardOrder(a)||a.item==='library'));const quiet=structuredClone(obs);for(const a of quiet.legalActions)Object.assign(a.hint,{regionalRisk:0,reserveTarget:1,preparation:0});const normal=await pool.execute(p,quiet),out=await pool.execute(p,obs);assert(out.orders.filter(guardOrder).length<=normal.orders.filter(guardOrder).length+2,civ.file+' bounded additional regional mobilisation');assert(out.orders.some(a=>a.item==='library'));}
- pass('Regional recruitment preference is limited to two selections per response and every native strategy continues development');
+ let economicProfiles=0;
+ for(const civ of R.CIVS){
+  const {g,p,cities}=field(5);for(const c of cities)c.production=null;p.driver.file=civ.file;
+  const obs=E.observation(g,p);obs.legalActions=obs.legalActions.filter(a=>a.type==='produce'&&(guardOrder(a)||a.item==='library'));
+  const quiet=structuredClone(obs);for(const a of quiet.legalActions)Object.assign(a.hint,{regionalRisk:0,reserveTarget:1,preparation:0});
+  const normal=await pool.execute(p,quiet),out=await pool.execute(p,obs);
+  const libraries=normal.orders.filter(a=>a.item==='library').length;
+  economicProfiles+=Number(libraries>0);
+  assert(out.orders.filter(guardOrder).length<=normal.orders.filter(guardOrder).length+2,civ.file+' bounded additional regional mobilisation');
+  assert(out.orders.filter(a=>a.item==='library').length>=Math.max(0,libraries-2),civ.file+' preserves unaffected development');
+ }
+ assert(economicProfiles>0,'the fixture must exercise economic choices');
+ pass('Regional recruitment can replace at most two quiet production choices and preserves the remaining development');
  {const {g,p,guard}=field();p.driver.file=R.CIVS[0].file;const obs=E.observation(g,p);obs.legalActions=obs.legalActions.filter(a=>a.unit===guard.id&&['move','fortify'].includes(a.type));const out=await pool.execute(p,obs),move=out.orders.find(a=>a.type==='move');assert(move);const match=obs.legalActions.find(a=>a.type==='move'&&a.tile===move.tile);assert(match.hint.defenseDuty&&match.hint.homeDefenseProgress>0);E.applyAction(g,p,move);assert.equal(p.relations[1].status,'peace');}
  pass('An existing healthy defender advances toward the threatened home frontier using legal movement, without attacking the neighbour');
- {const {g,p,tile}=field();const far=E.addUnit(g,0,'warrior',tile(26,14).id);E.addUnit(g,-1,'warrior',tile(10,15).id);E.refreshVisibility(g);const actions=E.legalActions(g,p);assert(!actions.some(a=>a.hint?.preparationSwitch));assert(!actions.some(a=>a.type==='move'&&a.unit===far.id&&a.hint.defenseDuty));}
+ {
+  const {g,p,tile}=field(),far=E.addUnit(g,0,'warrior',tile(26,14).id);
+  E.addUnit(g,-1,'warrior',tile(10,15).id);E.refreshVisibility(g);
+  const defense=actions=>actions.filter(a=>a.type==='move'&&a.unit===far.id).map(a=>[a.tile,a.hint.defenseDuty,a.hint.homeDefenseProgress]);
+  const actions=E.legalActions(g,p);
+  assert(!actions.some(a=>a.hint?.preparationSwitch));
+  g.players[1].relations[2].status=g.players[2].relations[1].status='peace';
+  assert.deepEqual(defense(actions),defense(E.legalActions(g,p)),'the third-party siege must not redirect a home defender during an invasion');
+ }
  pass('An actual homeland invasion takes priority over regional staging and precautionary production');
  {const {g,p,cities}=field();for(const c of cities)c.production.progress=c.production.cost*.8;assert(!E.legalActions(g,p).some(a=>a.hint?.preparationSwitch));for(const c of cities)c.production={item:'colony',progress:0,cost:R.PRODUCTION.colony.cost};assert(!E.legalActions(g,p).some(a=>a.hint?.preparationSwitch));for(const c of cities)c.production={item:'library',progress:0,cost:R.PRODUCTION.library.cost,funded:true};assert(!E.legalActions(g,p).some(a=>a.hint?.preparationSwitch));p.manual=true;for(const c of cities)c.production.funded=false;assert(!E.legalActions(g,p).some(a=>a.hint?.preparationSwitch));}
  pass('Almost-completed work, funded work, space projects and manual control are protected from precautionary queue replacement');
@@ -47,7 +67,12 @@ try{
  pass('All eight indebted policies preserve strict recruitment budgets and repair income despite regional alarm');
  {const {g,p}=field();const count=g.diplomacy.agendas.length,a=regionalThreat(g,p);g.diplomacy.agendas.push(...structuredClone(g.diplomacy.agendas));assert.equal(regionalThreat(g,p).risk,a.risk);g.diplomacy.agendas.length=count;g.turn+=50;p.visible=p.visible.filter(id=>!g.units.some(u=>u.owner===1&&u.tile===id)&&!g.cities.some(c=>c.owner===2&&c.tile===id));assert(regionalThreat(g,p).risk<.5);const normalized=E.restore(E.serialize(g)),saved=E.serialize(normalized),restored=E.restore(saved);const digest=s=>createHash('sha256').update(s).digest('hex');assert.equal(digest(E.serialize(restored)),digest(saved));}
  pass('Repeated incidents do not multiply threat, old news cools down, and regional preparation adds no save fields');
- {const {g,p,tile,cities}=field(3,12);for(const other of g.players.slice(3))E.foundCity(g,other,E.addUnit(g,other.id,'settler',tile(60+(other.id-3)*4,44).id));
+ {const {g,p,tile,cities}=field(3,12);for(const other of g.players.slice(3)){
+   const desired=tile(60+(other.id-3)*4,44),site=tilesInRange(g.map,desired,4)
+     .filter(t=>E.canSettle(g,other,t)).sort((a,b)=>R.dist(a,desired,g.map)-R.dist(b,desired,g.map)||a.id-b.id)[0];
+   assert(site,'a remote civilization needs a legal start in the replay fixture');
+   E.foundCity(g,other,E.addUnit(g,other.id,'settler',site.id));
+  }
   const sim=new RealtimeSimulation(g);g.realtime.time=800;g.realtime.nextEconomy=820;sim.play();let calls=0,peakActive=0,peakMoving=0,peakNation=0;const refusals=[];sim.onRejected=r=>refusals.push(r);
   try{for(let decision=0;decision<12;decision++){
    const living=g.players.filter(p=>p.alive);for(let i=0;i<living.length;i+=2){const batch=living.slice(i,i+2),responses=await Promise.all(batch.map(p=>pool.execute(p,E.observation(g,p))));for(let j=0;j<batch.length;j++){batch[j].memory=responses[j].memory;sim.enqueue(batch[j],responses[j].orders);calls++;}}

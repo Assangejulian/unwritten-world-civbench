@@ -1,6 +1,6 @@
 import {villageSupplies} from './encounters.mjs';
 import {heritageRouteGold} from './heritage.mjs';
-import {BUILDINGS,traditionIndex} from './rules.mjs';
+import {BUILDINGS,traditionIndex,nationalEffects} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {initializeTerritories,transferCityTerritory} from './territory.mjs';
 import {geopoliticalPressure,strategicBalance} from './geopolitics.mjs';
@@ -97,7 +97,7 @@ export function lendableResourceCatalogues(g,players){
  }
  return catalogues;
 }
-export function routeGold(g,p,route){const other=g.cities.find(c=>c.id===route.to);if(!other)return 0;return heritageRouteGold(g,p,route,(other.owner===p.id?0:5)+((p.leaderRulesVersion===2?traditionIndex(p)===3:p.id===3)?3:0)+(p.policies.includes('caravans')?3:0)+(p.techs.includes('steam')?2:0)+(p.civics.includes('globalization')?4:0));}
+export function routeGold(g,p,route){const other=g.cities.find(c=>c.id===route.to);if(!other)return 0;return heritageRouteGold(g,p,route,(other.owner===p.id?0:5)+((p.leaderRulesVersion===2?traditionIndex(p)===3:p.id===3)?3:0)+(nationalEffects(p,g.realtime?.time??g.turn*20).routeGold||0));}
 export function tradeIncome(g,p){return g.routes.filter(r=>r.owner===p.id&&g.cities.some(c=>c.id===r.from&&c.owner===p.id)).reduce((n,r)=>n+routeGold(g,p,r),0);}
 export function treatyGoldDelta(g,id,{includeIncoming=true}={}){let delta=0;for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&(pact.from===id||includeIncoming&&pact.to===id)){const value=Math.round(tradeIncome(g,g.players[pact.from])*pact.tradeShare/10)/10;delta+=pact.to===id?value:-value;}return delta;}
 

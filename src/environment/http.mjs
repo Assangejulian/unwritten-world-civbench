@@ -11,7 +11,7 @@ import {cleanActions,projectSeat} from './projection.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BODY_LIMIT = 1024 * 1024;
-const SOURCE_FILES = ['heritage-data.mjs', 'age-data.mjs', 'governor-data.mjs',  'rules.mjs', 'river-network.mjs', 'nations.mjs', 'congress.mjs', 'victory-rules.mjs', 'leader-rework.mjs', 'unique-content.mjs', 'leader-badge.mjs'];
+const SOURCE_FILES = ['heritage-data.mjs', 'age-data.mjs', 'governor-data.mjs',  'rules.mjs', 'river-network.mjs', 'nations.mjs', 'congress.mjs', 'victory-rules.mjs', 'leader-rework.mjs', 'unique-content.mjs', 'leader-badge.mjs', 'epoch-data.mjs', 'epoch-content.mjs'];
 
 function fail(code, message, status = 400) {
   const error = new EnvironmentError(code, message, status);

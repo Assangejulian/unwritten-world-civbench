@@ -5,6 +5,7 @@ import {heritageEffects,heritageAura,heritageWarWearinessReduction} from './heri
 import {affiliationStatus} from './religion.mjs';
 import {UNITS,TECHS,CIVICS,RESOURCES,dist,isWater,canonicalTileKey,resourceRevealed} from './rules.mjs';
 import {BUILDINGS} from './rules.mjs';
+import {epochHooks} from './epoch-hooks.mjs';
 import {buildingOperational} from './unique-content.mjs';
 import {proposalAcceptance} from './ai.mjs';
 import {neighbors} from './world.mjs';
@@ -110,6 +111,7 @@ export function beginWar(g,p,other,emit,{defensive=false,kind='standard'}={}){
   if(!defensive){changeGrievances(g,other.id,p.id,35);for(const o of g.players)if(o.id!==p.id&&o.id!==other.id&&o.alive&&o.met.includes(p.id))changeGrievances(g,o.id,p.id,6);}
   g.routes=g.routes.filter(r=>{const a=g.cities.find(c=>c.id===r.from),b=g.cities.find(c=>c.id===r.to);return !a||!b||!((a.owner===p.id&&b.owner===other.id)||(a.owner===other.id&&b.owner===p.id));});
   for(const o of [p,other])o.planRevision=(o.planRevision||0)+1;
+  if(!defensive)epochHooks.fire?.(g,p.id,'warDeclared',{player:other.id});epochHooks.fire?.(g,other.id,'warReceived',{player:p.id});
   emit(g,'diplomacy',`${p.short} ${defensive?'决定援助受侵略国，向':'向'} ${other.short} ${kind==='colonial'?'宣布殖民战争':'宣战'}。`,null);return true;
 }
 function settlePeace(g,a,b,emit){
@@ -119,6 +121,7 @@ function settlePeace(g,a,b,emit){
   const campaign=campaignFor(g,a,b);if(campaign){campaign.status='closed';campaign.closedAt=timeOf(g);}for(const offer of g.diplomacy.proposals)if(offer.status==='pending'&&[a,b].includes(offer.from)&&[a,b].includes(offer.to))offer.status='expired';
   allowBorderExit(g,a,b);allowBorderExit(g,b,a);
   g.units=g.units.filter(u=>u.type!=='envoy'||!((u.owner===a&&u.envoy.target===b)||(u.owner===b&&u.envoy.target===a)));
+  epochHooks.fire?.(g,a,'peace',{player:b});epochHooks.fire?.(g,b,'peace',{player:a});
   const remaining=truceRemaining(g,a,b);emit(g,'diplomacy',`${g.players[a].short} 与 ${g.players[b].short} 达成和约，双方 ${Math.ceil(remaining/20)} 周期（${Math.ceil(remaining)} 游戏秒）内不得再次宣战或攻击。`,null);return true;
 }
 export function propose(g,p,to,kind,emit,details={}){

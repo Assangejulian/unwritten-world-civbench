@@ -80,7 +80,7 @@ export function killEffects(g,p,u,enemy){
  const scale=uniqueEnabled(p)?1+civilizationEra(p)*.5:1;
  // Keep the accepted Sea Dog reward prohibition, including leader-wide bounties.
  const goldEligible=p.leaderKey!=='elizabeth'||!uniqueEnabled(p)||s.domain==='sea'&&u.type!=='sea_dog';
- p.gold+=(goldEligible?effects.killGold||0:0)*scale;p.scienceBank=(p.scienceBank||0)+(effects.killScience||0)*scale;
+ p.gold+=(goldEligible?effects.killGold||0:0)*scale;p.scienceBank=(p.scienceBank||0)+(effects.killScience||0)*scale;if(effects.killCulture)p.cultureBank=(p.cultureBank||0)+effects.killCulture*(1+civilizationEra(p)*.5);
  if(s.homeKillGold&&g.map.tiles[u.tile].owner===p.id)p.gold+=Math.min(60,victim.strength||0);
  if(s.killStrengthGold&&!victim.civilian)p.gold+=victim.strength||0;
  if(s.nearbyKillHeal&&healEligible(g,p,u,{unitClass:'military'}))for(const friend of g.units)if(healEligible(g,p,friend,{unitClass:'military'})&&(UNITS[friend.type].domain||'land')==='land'&&distance(g,friend.tile,u.tile)<=1)friend.hp=Math.min(UNITS[friend.type].maxHp||100,friend.hp+s.nearbyKillHeal);

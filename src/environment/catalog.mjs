@@ -34,6 +34,7 @@ export const PLAYER_ACTIONS = [
   {type: 'excavate', fields: ['unit'], group: 'civilian', test: 'T12'},
   {type: 'establishPark', fields: ['unit', 'city'], group: 'civilian', test: 'T12'},
   {type: 'concert', fields: ['unit'], group: 'civilian', test: 'T12'},
+  {type: 'report', fields: ['unit', 'targetCity'], group: 'civilian', test: 'T12'},
   {type: 'religiousHeal', fields: ['unit', 'targetUnit'], group: 'religion', test: 'T12'},
   {type: 'produce', fields: ['city', 'item', 'tile', 'fortress'], group: 'city', test: 'T10'},
   {type: 'purchase', fields: ['city', 'item'], group: 'city', test: 'T10'},
@@ -92,6 +93,7 @@ export const PLAYER_ACTIONS = [
   {type: 'recruitSpy', fields: [], group: 'world', test: 'T12'},
   {type: 'spyMission', fields: ['spy', 'mission', 'city'], group: 'world', test: 'T12'},
   {type: 'recallSpy', fields: ['spy'], group: 'world', test: 'T12'},
+  {type: 'cyberOp', fields: ['op', 'player', 'city'], group: 'world', test: 'T12'},
   {type: 'voteCongress', fields: ['congress', 'topic', 'choice', 'extra', 'target'], group: 'congress', test: 'T12'},
   {type: 'ageBonus', fields: ['items'], group: 'congress', test: 'T12'},
   {type: 'setStrategy', fields: ['doctrine', 'strategy'], group: 'diplomacy', test: 'T12'}

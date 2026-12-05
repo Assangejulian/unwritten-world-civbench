@@ -56,4 +56,15 @@ export const CIVIC_PLATES={
 };
 CIVIC_PLATES.professional='<path d="M3 20h18M5 19V7l7-4 7 4v12M8 19v-7h8v7M8 8h8M12 12v7"/>'+H('<path d="M3 22h18M7 6l1 2M17 6l-1 2M10 14h4"/>');
 CIVIC_PLATES.socialmedia='<circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/><path d="M8 6h8M6 9l4 7M18 9l-4 7"/>'+H('<path d="M2 15l3-3M19 12l3 3M10 2h4"/>');
+// 纪元律典 (ruleset 3): information-age civics.
+Object.assign(CIVIC_PLATES,{
+ infosociety:'<path d="M4 5h16v10H4zM8 19h8M12 15v4"/>'+H('<path d="M7 8h6M7 10.5h10M7 13h4"/>'),
+ opensource:'<path d="M8.5 7L4 12l4.5 5M15.5 7l4.5 5-4.5 5M13.5 4.5l-3 15"/>',
+ digitalsovereignty:'<path d="M12 3l8 3.5V12c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6.5z"/><path d="M4.5 12h15M12 3.5v17"/>'+H('<path d="M7 8.5h2M15 15.5h2"/>'),
+ attention:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'+H('<circle cx="12" cy="12" r="1"/>'),
+ climateaccord:'<circle cx="12" cy="12" r="8.5"/><path d="M8 15c0-4 3-7 8-7-1 4-3.5 7-8 7zM8 15l3.5-3.5"/>',
+ algorithmic:'<path d="M5 4h6v5H5zM13 15h6v5h-6zM8 9v4h8v2"/><path d="M16 4l3 2.5L16 9"/>'+H('<path d="M6.5 6.5h3M14.5 17.5h3"/>'),
+ ubi:'<circle cx="12" cy="8" r="4.5"/><path d="M12 5.8v4.4M10.6 6.8h2.4a.9.9 0 0 1 0 1.8h-2"/><path d="M3 19c2-2.5 4.5-3.5 9-3.5s7 1 9 3.5"/>'+H('<path d="M6 21h12"/>'),
+ posthuman:'<circle cx="12" cy="6" r="3"/><path d="M12 9v7M7 12h10M9 21l3-5 3 5"/>'+H('<path d="M15.5 4.5l3-1.5M15.6 7.2l3 1M18.5 3v6"/>')
+});
 export const CIVIC_PLATE_SYMBOLS=Object.fromEntries(Object.entries(CIVIC_PLATES).map(([key,d])=>['v-'+key,d]));

@@ -3,35 +3,11 @@ import {HERITAGE_WONDERS,GREAT_PEOPLE} from './heritage-data.mjs';
 import {REWORKED_LEADERS,HISTORICAL_TRADITIONS} from './leader-rework.mjs';
 import {registerUniqueUnits,registerUniqueBuildings,baseItem,hasBuilding,UNIQUE_BUILDINGS,buildingOperational} from './unique-content.mjs';
 export const VERSION = 1;
-// Content capability ledger is shared by both research interfaces.
-export const RESEARCH_FEATURES={
- 't:futuretech':['首次完成获得 1 点外交胜利积分。','巨型战斗机甲解锁远程火炮：射程 3 格。','巨型战斗机甲解锁动力跳跃：跨越两格内障碍，消耗 2 移动力。'],
- 't:mining':['建造者可砍伐森林，向附近城市投入生产力。'],
- 't:bronze':['建造者可清理雨林。'],
- 't:sailing':['轻型陆军获得木船运输能力。'],
- 't:engineering':['过河不再额外消耗移动力。'],
- 't:celestial':['开放现有陆军深海运输。'],
- 't:apprenticeship':['矿山额外 +1 生产力。'],
- 't:printing':['改善外交能见度；文化改良设施开始产生旅游。'],
- 't:astronomy':['拥有学院的城市 +2 科技。'],
- 't:industrial':['拥有工业区的城市 +2 生产力。'],
- 't:electricity':['每座城市额外 +2 科技。'],
- 't:steam':['重型地面装备获得蒸汽运输能力。'],
- 't:computers':['全国科技产出 +20%；改善外交能见度。'],
- 't:telecommunications':['改善外交能见度。'],
- 't:flight':['有文化的改良设施产生旅游。'],
- 't:satellites':['完成实际卫星发射后，攻击无人机基础射程提升至 24。'],
- 'c:trade':['建立真实贸易路线；商人以路线系统管理。'],
- 'c:militarytradition':['解锁陆军侧翼与支援战斗加成，每类最多 +6。'],
- 'c:feudalism':['农场 +1 食物。'],
- 'c:civilservice':['可以提议双边同盟，须由对方同意。'],
- 'c:diplomacy':['开启战略间谍名册，获得 1 个间谍名额；派遣任务与反间谍。'],
- 'c:ideology':['间谍名额 +1。'],
- 'c:coldwar':['间谍名额 +1。'],
- 'c:media':['全国文化产出 +20%，旅游 +25%。'],
- 'c:futurecivic':['首次完成获得 1 点外交胜利积分。'],
- 'c:globalization':['每条贸易路线额外 +4 金币。']
-};
+import {NEW_UNITS,NEW_TECHS,TECH_REQUIRES,TECH_DESIGN,NEW_CIVICS,CIVIC_REQUIRES,CIVIC_DESIGN,POLICY_DESIGN,GOVERNMENT_DESIGN,NEW_BUILDINGS,TECH_EXTRA_TEXT,CIVIC_EXTRA_TEXT,RETIRED_POLICIES,describeSpec,describeBoost,EPOCH_RULES_VERSION} from './epoch-data.mjs';
+import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE} from './epoch-content.mjs';
+export {EPOCH_RULES_VERSION,RETIRED_POLICIES};
+// Content capability ledger is shared by both research interfaces (纪元律典: non-numeric unlock notes).
+export const RESEARCH_FEATURES=Object.fromEntries([...Object.entries(TECH_EXTRA_TEXT).map(([k,v])=>['t:'+k,v]),...Object.entries(CIVIC_EXTRA_TEXT).map(([k,v])=>['c:'+k,v])]);
 // Equipment strength remains decisive even for long-lived veteran units.
 export function veteranCombatBonus(unit){return Math.min(5,Math.max(0,Math.floor(unit.level||0)))*3;}
 // Shared by authoritative hits, public combat estimates and movement risk.
@@ -126,13 +102,30 @@ export const LEADERS = [
 export const DEFAULT_LEADER_KEYS=['sejong','alexander','taizong','mansa-musa','pericles','elizabeth','ashoka','peter'];
 const LEADERS_BY_KEY=new Map(LEADERS.map(l=>[l.key,l])),LEGACY_LEADERS_BY_KEY=new Map(LEGACY_LEADERS.map(l=>[l.key,l])),DEFAULT_LEADERS_BY_ID=DEFAULT_LEADER_KEYS.map(k=>LEADERS_BY_KEY.get(k)||LEADERS[0]);
 const reworkedLeaderCache=new Map();
-export function leaderFor(player){const original=LEADERS_BY_KEY.get(player.leaderKey)||LEGACY_LEADERS_BY_KEY.get(player.leaderKey)||DEFAULT_LEADERS_BY_ID[player.id]||LEADERS[0];if(player.leaderRulesVersion!==2||!REWORKED_LEADERS[original.key])return original;if(!reworkedLeaderCache.has(original.key)){const next=REWORKED_LEADERS[original.key];reworkedLeaderCache.set(original.key,{...original,...next,effects:next.active?.effects||{}});}return reworkedLeaderCache.get(original.key);}
+export function leaderFor(player){const original=LEADERS_BY_KEY.get(player.leaderKey)||LEGACY_LEADERS_BY_KEY.get(player.leaderKey)||DEFAULT_LEADERS_BY_ID[player.id]||LEADERS[0];if(player.leaderRulesVersion!==2||!REWORKED_LEADERS[original.key])return original;if(!reworkedLeaderCache.has(original.key)){const next=REWORKED_LEADERS[original.key];const signature=LEADER_SIGNATURES[original.key];reworkedLeaderCache.set(original.key,{...original,...next,effects:next.active?.effects||{},...(signature?{signature:{name:signature.name,spec:signature.e,description:describeSpec(signature.e,epochName).join('；')+'。'}}:{})});}return reworkedLeaderCache.get(original.key);}
 export function selectLeaderKeys(count,requested){
   if(requested!==undefined&&(!Array.isArray(requested)||requested.length!==count||requested.some(k=>!LEADERS.some(l=>l.key===k))||new Set(requested).size!==count))throw new Error('每个国家需要选择一位不同的历史领袖。');
   return requested?[...requested]:[...DEFAULT_LEADER_KEYS,...LEADERS.map(l=>l.key).filter(k=>!DEFAULT_LEADER_KEYS.includes(k))].slice(0,count);
 }
 export function leaderEffects(player,time){const leader=leaderFor(player),effects={...leader.passive?.effects};if((player.leaderAbility?.activeUntil||0)>time)for(const [key,n]of Object.entries(leader.effects))effects[key]=(effects[key]||0)+n;return effects;}
-export function nationalEffects(player,time){const effects={...NATIONAL_POLICIES[player.doctrine||'balanced']?.effects};for(const [k,n]of Object.entries(leaderEffects(player,time)))effects[k]=(effects[k]||0)+n;if(player.ageEffects)for(const [k,n]of Object.entries(player.ageEffects))effects[k]=(effects[k]||0)+n;return effects;}
+export function nationalEffects(player,time){const effects={...NATIONAL_POLICIES[player.doctrine||'balanced']?.effects};for(const [k,n]of Object.entries(leaderEffects(player,time)))effects[k]=(effects[k]||0)+n;if(player.ageEffects)for(const [k,n]of Object.entries(player.ageEffects))effects[k]=(effects[k]||0)+n;const epoch=epochPlayerSpecs(player,time).national;for(const k in epoch)effects[k]=(effects[k]||0)+epoch[k];return effects;}
+// 纪元律典: national effects and worked-tile rules that depend only on the player's own state (advances,
+// cards and combos, government and legacies, leader signature, active timed states) plus the persisted
+// wonder share (p.epochWonder, refreshed by src/epoch.mjs). Always current after direct state edits.
+const EPOCH_GP=new Map(NEW_GREAT_PEOPLE.filter(v=>v.epoch).map(v=>[v.key,v.epoch])),epochSpecCache=new WeakMap();
+export function epochPlayerSpecs(p,time=0){
+ const s=p?.epochState,buffs=time&&s?.buffs?s.buffs.filter(b=>b.until>time):[],techs=p?.techs||[],civics=p?.civics||[],policies=p?.policies||[];
+ const mpm=militaryPolicyMultiplier(p),sig=[techs.join(),civics.join(),policies.join(),p?.government,s?.legacies?.join(),buffs.map(b=>b.id).join(),p?.leaderKey,p?.leaderRulesVersion,p?.epochWonder?.sig,mpm].join('|');
+ const hit=p&&epochSpecCache.get(p);if(hit&&hit.sig===sig)return hit;
+ const national={},tiles=[],add=(spec,scale=1)=>{if(!spec)return;for(const k in spec.national||{})national[k]=Math.round(((national[k]||0)+spec.national[k]*scale)*1000)/1000;for(const t of spec.tiles||[])tiles.push(t);};
+ for(const k of techs)add(TECHS[k]?.epoch);for(const k of civics)add(CIVICS[k]?.epoch);
+ for(const k of policies){const c=POLICIES[k];if(!c)continue;const scale=c.type==='military'?mpm:1;add(c.epoch,scale);if(c.combo&&c.combo.with.every(w=>policies.includes(w)))add(c.combo.epoch,scale);}
+ add(GOVERNMENTS[p?.government]?.epoch);
+ for(const legacy of s?.legacies||[]){const [kind,id]=legacy.split(':');add(kind==='gov'?GOVERNMENTS[id]?.legacy?.epoch:kind==='gp'?EPOCH_GP.get(id):null);}
+ if(p?.leaderRulesVersion===2)add(LEADER_SIGNATURES[p.leaderKey]?.e);
+ for(const b of buffs)add(b.spec);if(p?.epochWonder)add(p.epochWonder);
+ const out={sig,national,tiles};if(p)epochSpecCache.set(p,out);return out;
+}
 export const TERRAINS = {
   ocean:{name:'深海',color:'#193e53',food:1,production:0,gold:0},
   coast:{name:'浅海',color:'#459f9f',food:1,production:0,gold:1},
@@ -290,55 +283,17 @@ export const CIVICS = {
   nearfuture:civic('近未来治理',345,8,['globalization','socialmedia'],'解锁数字民主与合成政体。'),
   futurecivic:{...civic('未来市政',400,8,['nearfuture','environmentalism','rapiddeployment'],'每座城市 +6 文化、+3 科技。'),effects:{culture:6,science:3}}
 };
-export const GOVERNMENTS = {
-  chiefdom:{name:'酋邦',slots:2,description:'两个政策槽位。'},
-  republic:{name:'古典共和',slots:3,civic:'state',culture:0.15,description:'文化 +15%，每城 +1 宜居度。'},
-  oligarchy:{name:'寡头政体',slots:3,civic:'state',combat:4,description:'军事单位战斗力 +4。'},
-  autocracy:{name:'独裁政体',slots:3,civic:'state',production:0.15,description:'生产力 +15%。'},
-  merchant:{name:'商人共和国',slots:4,civic:'exploration',gold:0.2,description:'金币 +20%，贸易容量 +2。'},
-  democracy:{name:'民主主义',slots:5,civic:'ideology',culture:0.25,gold:0.2,description:'文化 +25%，金币 +20%。'},
-  communism:{name:'共产主义',slots:5,civic:'ideology',science:0.15,production:0.25,description:'科技 +15%，生产力 +25%。'},
-  fascism:{name:'法西斯主义',slots:5,civic:'ideology',combat:8,description:'军事单位战斗力 +8。'},
-  monarchy:{name:'君主制',slots:4,civic:'monarchy',production:.2,description:'生产力 +20%。'},
-  theocracy:{name:'神权政体',slots:4,civic:'divine',faith:.3,description:'信仰 +30%。'},
-  digital:{name:'数字民主',slots:6,civic:'nearfuture',science:.2,culture:.35,description:'科技 +20%，文化 +35%。'},
-  synthetic:{name:'合成政体',slots:6,civic:'nearfuture',production:.35,gold:.2,description:'生产力 +35%，金币 +20%。'}
-};
-export const POLICIES = {
-  urban:{name:'城市规划',civic:'code',description:'每座城市 +2 生产力。'},
-  discipline:{name:'纪律',civic:'code',description:'对蛮族 +8 战斗力。'},
-  agriculture:{name:'农业',civic:'craftsmanship',description:'每座城市 +2 食物。'},
-  craftsmen:{name:'工匠',civic:'craftsmanship',description:'建造者生产 +50%。'},
-  caravans:{name:'商旅',civic:'trade',description:'每条贸易路线 +3 金币。'},
-  revelation:{name:'神谕',civic:'mysticism',description:'每座城市 +2 信仰。'},
-  colonization:{name:'殖民',civic:'empire',description:'开拓者生产 +50%。'},
-  conscription:{name:'征兵',civic:'state',description:'军事单位维护费减半。'},
-  natural:{name:'自然哲学',civic:'state',description:'学院相邻加成翻倍。'},
-  serfdom:{name:'农奴制',civic:'feudalism',description:'新建造者额外两次使用次数。'},
-  specialists:{name:'专家',civic:'civilservice',description:'每座区域 +1 科技与 +1 文化。'},
-  grandarmy:{name:'民族动员',civic:'nationalism',description:'军事单位生产 +35%。'},
-  capitalism:{name:'资本主义',civic:'economy',description:'金币 +25%。'},
-  heritage:{name:'文化遗产',civic:'humanism',description:'旅游 +40%。'},
-  rationalism:{name:'理性主义',civic:'ideology',description:'科技 +25%。'},
-  standingarmy:{name:'常备军',civic:'training',productionMilitary:.2,description:'军事单位生产 +20%。'},
-  publiceducation:{name:'公共教育',civic:'enlightenment',effects:{science:3},description:'每座城市 +3 科技。'},
-  publicworks:{name:'公共工程',civic:'engineeringcorps',effects:{production:3},description:'每座城市 +3 生产力。'},
-  broadcasts:{name:'公共广播',civic:'media',effects:{culture:3},description:'每座城市 +3 文化。'},
-  welfare:{name:'社会福利',civic:'suffrage',effects:{food:3},description:'每座城市 +3 食物。'},
-  internationaltrade:{name:'国际贸易',civic:'globalization',effects:{gold:5},description:'每座城市 +5 金币。'},
-  bastions:{name:'边境防卫',civic:'defensive',homeCombat:3,description:'军事单位在本国领土防御时 +3 战斗力。'},
-  logistics:{name:'军事后勤',civic:'mobilization',productionMilitary:.15,effects:{production:1},description:'军事生产 +15%，每城 +1 生产力。'},
-  embassies:{name:'使馆网络',civic:'trade',effects:{culture:1},description:'每座城市 +1 文化。外交槽政策。'},
-  diplomaticleague:{name:'外交联盟',civic:'state',congressVotes:1,description:'国际大会每项议题额外获得 1 票。'},
-  mediation:{name:'常设调停',civic:'diplomacy',effects:{faith:2,culture:1},description:'每座城市 +2 信仰、+1 文化。外交槽政策。'},
-  collectiveaction:{name:'集体行动',civic:'globalization',congressVotes:1,effects:{gold:1},description:'国际大会每项议题额外获得 1 票，每城 +1 金币。'},
-  publicresearch:{name:'学术自由',civic:'recordedhistory',effects:{science:2},description:'每座城市 +2 科技。通配政策。'}
-};
+// 纪元律典: every advance carries an evaluated effect spec and a data-driven eureka/inspiration. Flat legacy
+// per-city fields are removed so the engine has one source of truth.
+for(const [cat,extra,requires,design]of [[TECHS,NEW_TECHS,TECH_REQUIRES,TECH_DESIGN],[CIVICS,NEW_CIVICS,CIVIC_REQUIRES,CIVIC_DESIGN]]){
+ for(const [k,v]of Object.entries(extra))cat[k]={...v,description:''};
+ for(const [k,v]of Object.entries(requires))if(cat[k])cat[k].requires=[...v];
+ for(const [k,spec]of Object.entries(cat)){const d=design[k];delete spec.effects;delete spec.combat;delete spec.housing;if(!d)continue;spec.epoch=d.e;spec.boost=d.b;spec.note=d.d;}
+}
+export const GOVERNMENTS=Object.fromEntries(Object.entries(GOVERNMENT_DESIGN).map(([k,v])=>[k,{name:v.name,slots:v.s.reduce((a,b)=>a+b,0),...(v.civic?{civic:v.civic}:{}),epoch:v.e,legacy:v.legacy?{periods:v.legacy.p,name:v.legacy.name,epoch:v.legacy.e}:null,description:''}]));
+export const POLICIES=Object.fromEntries(Object.entries(POLICY_DESIGN).map(([k,v])=>[k,{name:v.name,civic:v.civic,type:v.type,epoch:v.e,...(v.combo?{combo:{with:v.combo.with,name:v.combo.name,epoch:v.combo.e}}:{}),...(v.note?{note:v.note}:{}),description:''}]));
 export const POLICY_TYPES={military:'军事',economic:'经济',diplomatic:'外交',wildcard:'通配'};
-const policyKinds={military:['discipline','conscription','grandarmy','standingarmy','bastions','logistics'],diplomatic:['embassies','diplomaticleague','mediation','collectiveaction'],wildcard:['publicresearch']};
-for(const [key,spec]of Object.entries(POLICIES))spec.type=Object.entries(policyKinds).find(([,keys])=>keys.includes(key))?.[0]||'economic';
-const governmentKinds={chiefdom:[1,1,0,0],republic:[0,2,0,1],oligarchy:[1,1,0,1],autocracy:[2,1,0,0],merchant:[1,2,1,0],monarchy:[2,1,0,1],theocracy:[1,2,0,1],democracy:[1,2,1,1],communism:[2,2,0,1],fascism:[3,1,0,1],digital:[1,2,1,2],synthetic:[2,2,0,2]};
-for(const [key,spec]of Object.entries(GOVERNMENTS))spec.slotTypes=Object.fromEntries(Object.keys(POLICY_TYPES).map((type,i)=>[type,governmentKinds[key][i]]));
+for(const [key,spec]of Object.entries(GOVERNMENTS))spec.slotTypes=Object.fromEntries(Object.keys(POLICY_TYPES).map((type,i)=>[type,GOVERNMENT_DESIGN[key].s[i]]));
 export function governmentSlots(game,player,government=player.government){const types=GOVERNMENTS[government]?.slotTypes;if(!types)return [];const slots=Object.entries(types).flatMap(([type,n])=>Array(n).fill(type));for(const [key,type]of [['forbidden','wildcard'],['alhambra','military'],['potala_palace','diplomatic'],['big_ben','economic']]){const w=game.wonders?.[key];if(w&&game.cities.some(c=>c.id===w.city&&c.owner===player.id)&&!game.map.tiles[w.tile]?.pillaged)slots.push(type);}return slots;}
 export function assignPolicyCards(game,player,items,government=player.government){const slots=governmentSlots(game,player,government),remaining=[...items],assigned=slots.map(type=>({type,card:null}));for(const slot of assigned.filter(s=>s.type!=='wildcard')){const i=remaining.findIndex(k=>POLICIES[k]?.type===slot.type);if(i>=0)slot.card=remaining.splice(i,1)[0];}for(const slot of assigned.filter(s=>s.type==='wildcard'))if(remaining.length)slot.card=remaining.shift();return {slots:assigned,remaining};}
 export const CITY_MAX_HP=200;
@@ -436,10 +391,11 @@ Object.assign(UNITS,{
   aircraftcarrier:{name:'航空母舰',cost:360,moves:4,strength:70,domain:'sea',tech:'combinedarms',resource:'oil',airCapacity:2,icon:'⚓',description:'联合作战解锁，可搭载两架飞机。与主力舰、护航舰、潜艇及舰载机在三格内组成战斗群：攻防 +20、射程 +2，重叠射程共享。'}
 });
 UNITS.missionary.religious=true;UNITS.missionary.conversion=100;
+for(const [k,v]of Object.entries(NEW_UNITS))UNITS[k]={...v};
 // Maintenance follows the model's equipment, not the owner's current era.
 registerUniqueUnits(UNITS);
-const equipmentCosts={aircraftcarrier:120,fighter:50,jetfighter:70,stealthfighter:100,bomber:65,stealthbomber:120,drone:6,antiair:30,sam:55,tank:50,modernarmor:80,mechanized:70,artillery:50,rocketartillery:65,galley:.72,frigate:15,destroyer:50,battleship:70,missilecruiser:100,assaultship:80,submarine:50,nuclearsubmarine:100,herbalist:0,surgeon:.96,fieldmedic:2.4,ambulance:30};
-for(const [type,spec]of Object.entries(UNITS)){const era=TECHS[spec.tech]?.era??CIVICS[spec.civic]?.era??0;spec.salary=!spec.civilian||spec.medical?[3.6,4.2,5,6,8,10,12,14,16][era]:0;spec.maintenance=spec.salary?Math.round((equipmentCosts[baseItem(type)]??[0,.6,1.2,1.92,3.12,4.8,6.72,8.88,10.8][era])*100)/100:0;}
+const equipmentCosts={autonomousinfantry:24,swarmdrone:7,aircraftcarrier:120,fighter:50,jetfighter:70,stealthfighter:100,bomber:65,stealthbomber:120,drone:6,antiair:30,sam:55,tank:50,modernarmor:80,mechanized:70,artillery:50,rocketartillery:65,galley:.72,frigate:15,destroyer:50,battleship:70,missilecruiser:100,assaultship:80,submarine:50,nuclearsubmarine:100,herbalist:0,surgeon:.96,fieldmedic:2.4,ambulance:30};
+for(const [type,spec]of Object.entries(UNITS)){const era=TECHS[spec.tech]?.era??CIVICS[spec.civic]?.era??0;spec.salary=spec.robotic?0:!spec.civilian||spec.medical?[3.6,4.2,5,6,8,10,12,14,16][era]:0;spec.maintenance=spec.salary||spec.robotic?Math.round((equipmentCosts[baseItem(type)]??[0,.6,1.2,1.92,3.12,4.8,6.72,8.88,10.8][era])*100)/100:0;}
 const heritageCommanderKeys=new Set(GREAT_PEOPLE.filter(p=>['general','admiral'].includes(p.classKey)).map(p=>p.key));
 export function militaryPolicyMultiplier(player){let m=0;const h=player?.heritageEffects;if(h)for(const k in h){const v=h[k].militaryPolicyEffectiveness||0;if(v>m)m=v;}return 1+m;}
 export function unitUpkeep(type,player={}){
@@ -456,7 +412,7 @@ export function unitUpkeep(type,player={}){
   }
  }
  const heritage=commander+other;leaderDiscount=1-(1-leaderDiscount)*(1-Math.min(.6,heritage));
- const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*(player.policies?.includes('conscription')?Math.max(0,1-.5*militaryPolicyMultiplier(player)):1)),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*100)/100;
+ const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*Math.max(0,1-Math.min(.75,nationalEffects(player,0).upkeepDiscount||0))),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*100)/100;
  return {salary,maintenance,total:Math.round((salary+maintenance)*100)/100};
 }
 const district=(name,cost,yields,requires,description) => ({name,cost,kind:'district',yields,...requires,description});
@@ -523,7 +479,7 @@ export const WONDERS = {
   eiffel:{name:'天穹铁塔',cost:230,kind:'wonder',tech:'industrial',yields:{culture:5,tourism:15},description:'+5 文化，+19 旅游。'},
   oxford:{name:'寰宇大学',cost:210,kind:'wonder',tech:'education',building:'university',yields:{science:12},description:'+12 科技，+4 旅游。'}
 };
-for(const w of HERITAGE_WONDERS)WONDERS[w.key]={...w,kind:'wonder',yields:w.recurringYields,description:w.passiveEffects.description,history:w.historicalBackground,water:w.placement.validTerrains.every(t=>['coast','ocean'].includes(t))};
+for(const w of HERITAGE_WONDERS)WONDERS[w.key]={...w,kind:'wonder',yields:w.recurringYields,description:w.passiveEffects.description,history:w.historicalBackground,water:w.placement.validTerrains.every(t=>['coast','ocean'].includes(t)),...(WONDER_DESIGN[w.key]?{epoch:WONDER_DESIGN[w.key]}:{})};
 UNITS.great_person={name:'伟人',cost:0,kind:'unit',civilian:true,heritage:true,moves:3,strength:0,domain:'land',description:'历史伟人；前往适宜的城市激活能力。'};
 UNITS.great_admiral={...UNITS.great_person,name:'大海军家',domain:'sea'};
 export const PROJECTS = {
@@ -537,6 +493,7 @@ export const PROJECTS = {
   colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'完成后赢得科技胜利。'}
 };
 export const RELIGIONS = {harvest:{name:'丰收信条',yield:'food',description:'主流信仰城市 +3 食物。'},wisdom:{name:'智慧信条',yield:'science',description:'主流信仰城市 +3 科技。'},art:{name:'艺术信条',yield:'culture',description:'主流信仰城市 +3 文化。'},industry:{name:'勤勉信条',yield:'production',description:'主流信仰城市 +3 生产力。'},sea:{name:'海洋信条',yield:'gold',description:'主流信仰城市 +3 金币。'},healing:{name:'仁爱信条',yield:'faith',description:'主流信仰城市 +3 信仰。'},ancestors:{name:'先祖信条',yield:'culture',description:'主流信仰城市 +3 文化。'},stars:{name:'群星信条',yield:'science',description:'主流信仰城市 +3 科技。'},harmony:{name:'和合信条',yield:'food',description:'主流信仰城市 +3 食物。'},craft:{name:'匠心信条',yield:'production',description:'主流信仰城市 +3 生产力。'}};
+for(const [k,v]of Object.entries(NEW_BUILDINGS))BUILDINGS[k]={...v};
 registerUniqueBuildings(BUILDINGS);
 export const PRODUCTION = {...UNITS,...BUILDINGS,...WONDERS,...PROJECTS};
 export const isWater = t => t && (t.terrain === 'ocean' || t.terrain === 'coast');
@@ -1528,8 +1485,9 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1}) {
   const resource=tile.pillaged?null:RESOURCES[tile.resource],imp=tile.pillaged?null:IMPROVEMENTS[tile.improvement];
   if(resource&&resourceRevealed(tile.resource,player))for(const k of YIELD_KEYS)y[k]+=resource[k]||0;
   if(imp){for(const k of YIELD_KEYS)y[k]+=imp[k]||0;y.tourism=improvementTourism(tile,player);}
-  if(!tile.pillaged&&tile.improvement==='farm'){if(civics.includes('feudalism'))y.food++;if(traditionIndex(player)===2)y.food++;}
-  if(!tile.pillaged&&tile.improvement==='mine'){if(techs.includes('apprenticeship'))y.production++;if(traditionIndex(player)===7)y.production++;}
+  if(!tile.pillaged&&tile.improvement==='farm'&&traditionIndex(player)===2)y.food++;
+  if(!tile.pillaged&&tile.improvement==='mine'&&traditionIndex(player)===7)y.production++;
+  for(const r of epochPlayerSpecs(player).tiles){if(r.imp&&(tile.pillaged||tile.improvement!==r.imp)||r.resource&&(tile.pillaged||tile.resource!==r.resource||!tile.improvement||!resourceRevealed(tile.resource,player))||r.feature&&tile.feature!==r.feature||r.terrain&&tile.terrain!==r.terrain||r.hill&&!tile.hill||r.river&&!tile.river)continue;for(const k in r.flat)y[k]=(y[k]||0)+r.flat[k];}
   if(player.leaderRulesVersion===2&&tile.terrain==='tundra'){const n=leaderFor(player).passive?.effects?.tundraBonus||0;y.production+=n;y.faith+=n;}
   const natural=NATURAL_WONDERS[tile.naturalWonder];
   if(natural&&!natural.workable)return Object.fromEntries(YIELD_KEYS.map(key=>[key,0]));
@@ -1540,7 +1498,7 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1}) {
 // A movement order has both an action-point budget and a model-specific cell limit.
 // Aircraft use their separate transfer radius rather than ordinary ground movement.
 export function movementStepLimit(type){return UNITS[type]?.domain==='air'?0:UNITS[type]?.moves||0;}
-export function unitMovement(unit,player,time=0,partner=null){const spec=UNITS[unit.type],effects=player?nationalEffects(player,time):{},land=(spec?.domain||'land')==='land',moves=(spec?.moves||0)+(unit.movementBonus||0)+(land&&!spec?.civilian?(effects.landMove||0)+(spec.class==='cavalry'?(effects.cavalryMove||0):0):0);return spec?.civilian&&partner&&UNITS[partner.type]?.escortMovement?Math.max(moves,unitMovement(partner,player,time)):moves;}
+export function unitMovement(unit,player,time=0,partner=null){const spec=UNITS[unit.type],effects=player?nationalEffects(player,time):{},land=(spec?.domain||'land')==='land',moves=(spec?.moves||0)+(unit.movementBonus||0)+(land&&!spec?.civilian?(effects.landMove||0)+(spec.class==='cavalry'?(effects.cavalryMove||0):0):0)+(spec?.domain==='sea'&&!spec.civilian?effects.navalMove||0:0);return spec?.civilian&&partner&&UNITS[partner.type]?.escortMovement?Math.max(moves,unitMovement(partner,player,time)):moves;}
 export function movementDuration(type,cost,moves=UNITS[type].moves){return Math.max(.4,Math.min(2.5,cost*2.1/moves));}
 export function cityGrowth(g,city,yields){
   const capacity=(14+city.population*8)*gamePace(g).factor;
@@ -1549,7 +1507,7 @@ export function cityGrowth(g,city,yields){
   return {capacity,multiplier,rate,turns:rate>0?Math.max(1,Math.ceil((capacity-food)/rate)):null,starvationTurns:rate<0&&city.population>1?Math.max(1,Math.ceil(food/-rate)):null};
 }
 export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}
-export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);if(pace.legacy)return spec.cost*(boosted?.65:1);const age=(g.turn-1)/pace.factor,expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=g.settings?.balanceVersion>=2?1+Math.min(7,Math.max(0,expected-age)/65)**1.5:1,slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*pace.factor*slow*ahead*(boosted?.65:1));}
+export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);const boostKeep=g.settings?.epochRules>=3?.72:.65;if(pace.legacy)return spec.cost*(boosted?boostKeep:1);const age=(g.turn-1)/pace.factor,expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=g.settings?.balanceVersion>=2?1+Math.min(7,Math.max(0,expected-age)/65)**1.5:1,slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*pace.factor*slow*ahead*(boosted?boostKeep:1));}
 export function productionCost(g,key){
   const spec=PRODUCTION[key];if(!spec)return 0;const pace=gamePace(g);if(pace.legacy)return spec.cost;
   const era=Math.max(0,TECHS[spec.tech]?.era||0,CIVICS[spec.civic]?.era||0),kind=spec.kind;
@@ -1591,14 +1549,21 @@ export const AGE_BONUSES={
 };
 
 // Derive reward text from authoritative catalogues instead of maintaining a second tree.
+export function epochName(k,kind){if(kind==='gov')return GOVERNMENTS[k]?.name||k;if(kind==='policy')return POLICIES[k]?.name||k;if(kind==='imp')return IMPROVEMENTS[k]?.name||k;if(kind==='res')return RESOURCES[k]?.name||k;return BUILDINGS[k]?.name||WONDERS[k]?.name||UNITS[k]?.name||TECHS[k]?.name||CIVICS[k]?.name||k;}
+export const describeEpoch=spec=>describeSpec(spec,epochName);
 export const RESEARCH_EFFECTS={};
 for(const [civic,cat]of [[false,TECHS],[true,CIVICS]])for(const [key,spec]of Object.entries(cat)){
- const prefix=(civic?'c:':'t:')+key,texts=[...(RESEARCH_FEATURES[prefix]||[])];
- for(const [yieldKey,value]of Object.entries(spec.effects||{}))texts.push('每座城市 '+(YIELD_LABELS[yieldKey]||yieldKey)+' +'+value+'。');
- if(spec.combat)texts.push('军事单位战斗力 +'+spec.combat+'。');if(spec.housing)texts.push('每座城市住房 +'+spec.housing+'。');
+ const prefix=(civic?'c:':'t:')+key,texts=[...(RESEARCH_FEATURES[prefix]||[]),...describeEpoch(spec.epoch).map(t=>t+'。')];
  if(civic&&GOVERNOR_TITLE_CIVICS.includes(key))texts.push('获得 1 个总督头衔，可招募或晋升总督。');
  texts.forEach((description,i)=>{RESEARCH_EFFECTS[prefix+':'+i]={name:description,description,icon:civic?'scales':'gear'};});
+ if(spec.boost)spec[civic?'inspiration':'eureka']=describeBoost(spec.boost,epochName);
+ const unlocked=[...Object.values(UNITS).filter(u=>u[civic?'civic':'tech']===key&&!u.unique&&!u.replaces),...Object.values(BUILDINGS).filter(b=>b[civic?'civic':'tech']===key&&!b.unique&&!b.replaces&&!b.leader),...Object.values(WONDERS).filter(w=>w[civic?'civic':'tech']===key)].map(x=>x.name);
+ spec.description=[spec.note?spec.note+(/[。？！]$/.test(spec.note)?'':'。'):'',unlocked.length?'解锁'+unlocked.slice(0,6).join('、')+(unlocked.length>6?'等':'')+'。':'',describeEpoch(spec.epoch).join('；')+(spec.epoch?'。':'')].join('');
 }
+for(const spec of Object.values(POLICIES))spec.description=describeEpoch(spec.epoch).join('；')+'。'+(spec.combo?`组合「${spec.combo.name}」（同时装备${spec.combo.with.map(k=>POLICIES[k]?.name||k).join('、')}）：${describeEpoch(spec.combo.epoch).join('；')}。`:'')+(spec.note?spec.note:'');
+for(const spec of Object.values(GOVERNMENTS))spec.description=describeEpoch(spec.epoch).join('；')+'。'+(spec.legacy?`传承「${spec.legacy.name}」：执政满 ${spec.legacy.periods} 周期后永久获得——${describeEpoch(spec.legacy.epoch).join('；')}。`:'');
+for(const w of Object.values(WONDERS))if(w.epoch)w.description=(w.description||'')+' 传奇：'+describeEpoch(w.epoch).join('；')+'。';
+for(const person of GREAT_PEOPLE)if(person.epoch&&!person.effectDescription){const p=person.recipeParams||{},parts=[];if(p.eurekaTechs?.length)parts.push('立即获得'+p.eurekaTechs.map(k=>'《'+(TECHS[k]?.name||k)+'》').join('、')+'尤里卡');if(p.instantScienceBurst)parts.push(p.instantScienceBurst+' 科技储备');if(p.instantCityProduction)parts.push('所在城市 '+p.instantCityProduction+' 生产力');if(p.instantGold)parts.push(p.instantGold+' 金币');if(p.works)parts.push('创作'+p.works.map(w=>w.title).join('、'));person.effectDescription=(parts.length?parts.join('；')+'。':'')+'永久传承：'+describeEpoch(person.epoch).join('；')+'。';}
 const researchRewardCache=new Map();
 export function researchUnlocks(key,civic=false){const cacheKey=(civic?'c:':'t:')+key;if(researchRewardCache.has(cacheKey))return researchRewardCache.get(cacheKey);const field=civic?'civic':'tech',out=[];
  for(const [kind,cat]of [['unit',UNITS],['building',BUILDINGS],['wonder',WONDERS],['project',PROJECTS]])for(const [id,s]of Object.entries(cat))if(s[field]===key&&!s.unique&&!s.replaces)out.push({k:kind,id,n:s.name,description:s.description});

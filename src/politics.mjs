@@ -1,4 +1,5 @@
 import {GOVERNMENTS,POLICIES,UNITS,unitUpkeep,governmentSlots,assignPolicyCards,civilizationEra,leaderFor,dist} from './rules.mjs';
+import {specUtility} from './epoch.mjs';
 
 export const POLITICAL_LIMITS={governmentPeriods:12,policyReviewPeriods:3};
 export function initializePolitics(g,p){
@@ -36,30 +37,19 @@ export function politicsContext(g,p,plan,yields){
   if(yields.gold<0||p.gold<40)weights.gold+=2;
   if(cities.reduce((n,c)=>n+c.population*2,0)>yields.food)weights.food+=2;
   const pending=key=>cities.filter(c=>c.production?.item===key).length;
-  return {cities,units,routes:g.routes.filter(r=>r.owner===p.id).length,war,barbarian,frontline,weights,yields,pending,goal:plan.goal};
+  return {g,p,cities,units,routes:g.routes.filter(r=>r.owner===p.id).length,war,barbarian,frontline,weights,yields,pending,goal:plan.goal};
 }
+// 纪元律典: card value is estimated from its evaluated effect spec in the current empire, plus situational
+// pressure and any combo whose partner cards are already slotted.
 export function policyUtility(key,ctx){
-  const spec=POLICIES[key],n=ctx.cities.length,w=ctx.weights;let value=3;
-  for(const [k,a]of Object.entries(spec.effects||{}))value+=a*(w[k]||1)*n;
-  let extra=0;
-  if(key==='urban')extra=2*w.production*n;
-  else if(key==='agriculture')extra=2*w.food*n;
-  else if(key==='revelation')extra=2*w.faith*n;
-  else if(key==='discipline')extra=ctx.barbarian?65:1;
-  else if(key==='bastions')extra=ctx.frontline?45:ctx.war?18:1;
-  else if(key==='conscription'){if(ctx._conscription===undefined){let sum=0;for(let i=0;i<ctx.units.length;i++)sum+=unitUpkeep(ctx.units[i].type).total*.5;ctx._conscription=sum;}extra=ctx._conscription*w.gold*6;}
-  else if(key==='colonization')extra=ctx.pending('settler')*22+(!ctx.war&&ctx.goal==='growth'?12:0);
-  else if(key==='craftsmen')extra=ctx.pending('builder')*22;
-  else if(key==='serfdom')extra=ctx.pending('builder')*26;
-  else if(key==='natural'){if(ctx._campuses===undefined){let c=0;for(let i=0;i<ctx.cities.length;i++){const ds=ctx.cities[i].districts;for(let j=0;j<ds.length;j++)if(ds[j].item==='campus')c++;}ctx._campuses=c;}extra=ctx._campuses*6*w.science;}
-  else if(key==='caravans')extra=w.gold*ctx.routes*3;
-  else if(key==='specialists'){if(ctx._districts===undefined){let d=0;for(let i=0;i<ctx.cities.length;i++)d+=ctx.cities[i].districts.length;ctx._districts=d;}extra=ctx._districts*(w.science+w.culture);}
-  else if(key==='capitalism')extra=Math.max(0,ctx.yields.gold)*.25*w.gold;
-  else if(key==='rationalism')extra=ctx.yields.science*.25*w.science;
-  else if(key==='heritage')extra=ctx.goal==='culture'?40:7;
-  value+=extra;if(spec.productionMilitary)value+=(ctx.war||ctx.barbarian?36:4)*spec.productionMilitary/.2;
-  if(key==='grandarmy')value+=ctx.war||ctx.barbarian?52:4;
-  if(spec.congressVotes)value+=ctx.war?15:10;return value;
+  const spec=POLICIES[key];if(!spec)return 0;ctx._specBase??=new Map();let value=ctx._specBase.get(key);
+  if(value===undefined){value=3+specUtility(ctx.g,ctx.p,spec.epoch,ctx.weights);if(spec.combo&&spec.combo.with.every(k=>ctx.p.policies.includes(k)))value+=specUtility(ctx.g,ctx.p,spec.combo.epoch,ctx.weights)*.8;ctx._specBase.set(key,value);}
+  if(spec.type==='military')value*=ctx.barbarian||ctx.frontline?1.35:ctx.war?1.2:.8;
+  const e=spec.epoch||{};if(ctx.barbarian&&e.national?.barbarianCombat)value+=e.national.barbarianCombat*10;
+  if((ctx.frontline||ctx.war)&&(e.unit||[]).some(r=>[].concat(r.when||[]).some(w=>w==='defend'||w==='home')))value+=ctx.frontline?32:14;
+  if(key==='conscription'){if(ctx._conscription===undefined){let sum=0;for(let i=0;i<ctx.units.length;i++)sum+=unitUpkeep(ctx.units[i].type).total*.5;ctx._conscription=sum;}value+=ctx._conscription*ctx.weights.gold*6;}
+  if(key==='colonization')value+=ctx.pending('settler')*22;if(key==='craftsmen'||key==='serfdom')value+=ctx.pending('builder')*22;
+  return value;
 }
 function bestCards(g,p,government,ctx,utilityCache){
   const utility=k=>{if(!utilityCache)return policyUtility(k,ctx);let v=utilityCache.get(k);if(v===undefined){v=policyUtility(k,ctx);utilityCache.set(k,v);}return v;};
@@ -67,9 +57,8 @@ function bestCards(g,p,government,ctx,utilityCache){
   for(const type of governmentSlots(g,p,government)){const card=available.find(k=>!used.has(k)&&(type==='wildcard'||POLICIES[k].type===type));if(card){used.add(card);items.push(card);}}return items;
 }
 function governmentUtility(g,p,key,ctx,items,utilityCache){
-  const spec=GOVERNMENTS[key],w=ctx.weights;let score=governmentSlots(g,p,key).length*18;
-  for(const k of ['science','culture','gold','faith','production'])score+=(spec[k]||0)*w[k]*70;
-  score+=(spec.combat||0)*(ctx.war?7:2);if(key==='republic')score+=ctx.cities.length*2;
+  const spec=GOVERNMENTS[key];let score=governmentSlots(g,p,key).length*18+specUtility(g,p,spec.epoch,ctx.weights)*1.2;
+  if(spec.legacy&&!p.epochState?.legacies?.includes('gov:'+key))score+=4;
   const utility=k=>utilityCache?.get(k)??policyUtility(k,ctx);
   return score+items.reduce((s,k)=>s+utility(k),0);
 }

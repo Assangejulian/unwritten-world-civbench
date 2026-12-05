@@ -1,4 +1,5 @@
 import {dist} from './rules.mjs';
+import {epochHooks} from './epoch-hooks.mjs';
 
 export function initializeTerritories(g){
   const cities=new Map(g.cities.map(c=>[c.id,c]));
@@ -27,7 +28,9 @@ export function transferCityTerritory(g,city,newOwner){
   delete city.capturePending;
   if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;}delete city.activity;city.attacked=false;
   for(const t of g.map.tiles)if(t.territoryCity===city.id||t.cityId===city.id||t.district?.city===city.id){t.owner=newOwner;t.territoryCity=city.id;if(t.fort)t.fort.owner=newOwner;}
-  for(const w of Object.values(g.wonders))if(w.city===city.id)w.owner=newOwner;
+  const wonderOwners=new Set();
+  for(const w of Object.values(g.wonders))if(w.city===city.id){wonderOwners.add(w.owner);w.owner=newOwner;}
+  if(wonderOwners.size){wonderOwners.add(newOwner);for(const owner of wonderOwners)epochHooks.refreshWonders?.(g,owner);}
   for(const p of g.players)for(const r of Object.values(p.governors?.roster||{}))if(r.city===city.id){r.city=null;r.establishedAt=0;}
   for(const u of g.units)if(u.airPatrolCity===city.id)delete u.airPatrolCity;
   for(const w of g.heritage?.works||[])if(w.transfer&&(w.transfer.city===city.id||w.city===city.id))delete w.transfer;

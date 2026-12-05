@@ -54,6 +54,7 @@ export const PAINTED_ACTIONS={idle:[0,1,2,3],move:[4,5,6,7,8,9,10,11],attack:[12
 for(const type of ['infantry','mechanized','modernarmor','rocketartillery','missilecruiser','assaultship','drone','apostle','inquisitor'])PAINTED_UNITS[type]={file:`world-systems/${type}.webp`,deathFile:`world-systems/${type}-death.webp`,baseSign:1,size:['infantry','apostle','inquisitor'].includes(type)?54:['missilecruiser','assaultship','drone'].includes(type)?76:70,normalize:null,grid:true,lazy:true,muzzle:type==='drone'?[.5,.75]:['infantry','mechanized','modernarmor'].includes(type)?[.86,.48]:null};
 // Both drone roles use the approved new airframe; the attack role retains its real bomb projectile.
 PAINTED_UNITS.drone={...PAINTED_UNITS.observationdrone,muzzle:[.5,.75],workFrames:[0,1,2,3,2,1,0,1]};
+PAINTED_UNITS.camelrider.size=70;PAINTED_UNITS.swarmdrone.size=70;
 // Target rendered map size at DEFAULT_ZOOM (unitScale = 1.29) without altering normalized 128x128 frame pixels or spec.size.
 const UNIT_SIZE_TARGETS={
   ...Object.fromEntries(['settler','builder','scout','warrior','spearman','swordsman','crossbow','musket','missionary','rifleman','slinger','pikeman','manatarms','envoy','archer','herbalist','surgeon','fieldmedic','infantry','apostle','inquisitor','skirmisher','ranger','specops','pikeandshot','militaryengineer','archaeologist','naturalist','rockband','guru','warriormonk','roman_legion','qin_crossbow','wuju_guard','hatamoto_samurai','praetorian_guard','persian_immortal','janissary','zulu_impi','warakaq'].map(t=>[t,{h:41.4}])),
@@ -71,7 +72,8 @@ const UNIT_SIZE_TARGETS={
   privateer:{w:74,maxH:64},sea_dog:{w:74},frigate:{w:76},ironclad:{w:78,maxH:66},ptolemaic_flagship:{w:80},
   submarine:{w:70},nuclearsubmarine:{w:78},
   destroyer:{w:78},missilecruiser:{w:86,maxH:68},assaultship:{w:88},battleship:{w:90},aircraftcarrier:{w:96},
-  giantdeathrobot:{h:72,maxW:78}
+  giantdeathrobot:{h:72,maxW:78},
+  camelrider:{h:50,maxW:64},journalist:{h:41.4,maxW:56},autonomousinfantry:{h:43},swarmdrone:{w:48,maxH:36}
 };
 // The selected archer releases at pose 16, after two full-draw poses.
 const attackTimes={archer:[0,.0625,.125,.1875,.375,.625,.75,.875],knight:[0,.08,.18,.30,.43,.54,.71,.87],tank:[0,.12,.26,.34,.46,.60,.73,.86],battleship:[0,.12,.26,.34,.43,.60,.75,.87]};

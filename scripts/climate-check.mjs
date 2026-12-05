@@ -33,6 +33,7 @@ function step(g, count=1) {for(let i=0;i<count;i++){g.turn++;C.settleClimate(g,{
 }
 {
   const {g,p,home}=fixture(); home.buildings.push('industrial','workshop','factory','coalplant');
+  p.civics=p.civics.filter(key=>key!=='climateaccord');
   assert.equal(C.climateCityEmissions(g,home).current,10);step(g);assert.equal(g.climate.accounts[p.id].current,10);
   home.buildings.push('oilplant');assert.equal(C.climateCityEmissions(g,home).current,7);
   home.buildings.push('powerplant');assert.equal(C.climateCityEmissions(g,home).current,2);
@@ -40,6 +41,12 @@ function step(g, count=1) {for(let i=0;i<count;i++){g.turn++;C.settleClimate(g,{
   assert.equal(POWER_PLANTS.at(-1),'solarplant');
   step(g);assert.equal(g.climate.totalEmissions,10.5);
   pass('Only the highest operational plant emits; nuclear and renewable replacements retain real accounting');
+}
+{
+  const {g,p,home}=fixture();home.buildings.push('industrial','workshop','factory','coalplant');
+  assert(p.civics.includes('climateaccord'));
+  assert.deepEqual([C.climateCityEmissions(g,home).sources.coal,C.climateCityEmissions(g,home).current],[4,6]);
+  step(g);assert.equal(g.climate.accounts[p.id].current,6);
 }
 {
   const normal=fixture(),fast=fixture();normal.home.buildings.push('factory','coalplant');fast.home.buildings.push('factory','coalplant');fast.g.settings.gameSpeed='blitz';

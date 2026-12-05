@@ -22,6 +22,8 @@ for(const type of ['great_person','great_admiral']){assert(UNITS[type].heritage)
 pass('All nine Great Person class sprites have verified source hashes and both heritage rigs retain six-direction facing');
 const prepared=Object.keys(UNIQUE_UNITS);for(const folder of ['air-warfare','naval-warfare','carrier']){const manifest=JSON.parse(await readFile(new URL('../web/assets/'+folder+'/manifest.json',import.meta.url),'utf8'));prepared.push(...manifest.newUnitTypes);for(const asset of manifest.records)assert.equal(createHash('sha256').update(await readFile(new URL('../'+asset.runtime,import.meta.url))).digest('hex'),asset.runtimeSha256);}
 const expansionArt=JSON.parse(await readFile(new URL('../art-source/unit-poses-20261019/manifest.json',import.meta.url),'utf8'));
+// 纪元律典 units keep their own reviewed source manifest.
+expansionArt.records.push(...JSON.parse(await readFile(new URL('../art-source/epoch-units-20261205/manifest.json',import.meta.url),'utf8')).records);
 const expansionTypes=Object.keys(UNIT_ETCHINGS).sort();
 assert.equal(expansionArt.version,2);
 assert.deepEqual(expansionArt.records.map(asset=>asset.key).sort(),expansionTypes,'Every expansion unit needs its own reviewed animation source record');

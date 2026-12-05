@@ -1,5 +1,5 @@
 import {heritageEffects} from './heritage.mjs';
-import {UNITS,TECHS,GOVERNMENTS,dist,isWater,productionCost,improvementFor,unitHasRanged,unitTransport} from './rules.mjs';
+import {UNITS,TECHS,GOVERNMENTS,nationalEffects,dist,isWater,productionCost,improvementFor,unitHasRanged,unitTransport} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {carrierFor} from './carrier-groups.mjs';
 import {neighbors,tilesInRange} from './world.mjs';
@@ -94,7 +94,7 @@ export function cityStatesTurn(g,ctx){
   s.hp=Math.min(200,s.hp+5);
   for(const id of s.wars){const target=g.units.find(u=>u.owner===id&&u.hp>0&&!UNITS[u.type]?.civilian&&UNITS[u.type]?.domain!=='air'&&!UNITS[u.type]?.submarine&&!(u.type==='envoy'&&u.envoy?.protected)&&unitDetected(g,u,cityStateOwner(s.id))&&dist(g.map.tiles[u.tile],g.map.tiles[s.tile],g.map)<=2&&!g.cities.some(c=>c.owner===u.owner&&c.tile===u.tile));if(target){const before={...target};target.hp=Math.max(0,target.hp-ctx.damage(g,30+Math.floor(g.turn/30),UNITS[target.type].strength));ctx.visual?.(g,'attack',{id:cityStateOwner(s.id),owner:cityStateOwner(s.id),tile:s.tile,type:'city'},{target:before});ctx.visual?.(g,'hurt',target,{damage:before.hp-target.hp});if(!target.hp)ctx.visual?.(g,'death',before);ctx.event(g,'battle',s.name+' 的城防攻击了 '+UNITS[target.type].name+'。',target.owner,target.tile);}}
  }
- for(const p of g.players)if(p.alive){const gain=2+(GOVERNMENTS[p.government]?.slotTypes?.diplomatic||0);p.influence=Math.min(1000,p.influence+gain);while(p.influence>=30&&p.envoys<100){p.influence-=30;p.envoys++;}if(!p.manual){const a=cityStateActions(g,p).filter(a=>a.hint.utility>0).sort((a,b)=>b.hint.utility-a.hint.utility)[0];if(a)try{applyCityStateAction(g,p,a,ctx);}catch{}}}
+ for(const p of g.players)if(p.alive){const gain=2+(GOVERNMENTS[p.government]?.slotTypes?.diplomatic||0)+(nationalEffects(p,time(g)).envoysPerPeriod||0);p.influence=Math.min(1000,p.influence+gain);while(p.influence>=30&&p.envoys<100){p.influence-=30;p.envoys++;}if(!p.manual){const a=cityStateActions(g,p).filter(a=>a.hint.utility>0).sort((a,b)=>b.hint.utility-a.hint.utility)[0];if(a)try{applyCityStateAction(g,p,a,ctx);}catch{}}}
  for(const u of g.units)if(u.levied&&((u.levied.until||0)<=time(g)||suzerain(g,g.cityStates.states.find(s=>s.id===u.levied.state))!==u.owner)){
   const s=g.cityStates.states.find(s=>s.id===u.levied.state);ctx.event(g,'diplomacy','征用期满或宗主地位变化，城邦部队返乡。',u.owner,u.tile);
   const spot=s?.capturedBy===null?s.territory.map(id=>g.map.tiles[id]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&(t.id===u.tile&&!g.units.some(v=>v!==u&&v.hp>0&&v.tile===t.id)||ctx.deploymentFree(g,t.id))):null;
