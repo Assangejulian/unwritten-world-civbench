@@ -315,9 +315,13 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (type == "produce" && h["kind"].str() == "wonder" && counts[item] > 0) { veto("duplicate_wonder"); continue; }
             if (a.contains("unit") && (assignedPatients.count(a["unit"].integer()) || orderedUnits.count(a["unit"].integer()))) { veto("unit_already_assigned"); continue; }
             if (type == "heal" && (assignedPatients.count(a["targetUnit"].integer()) || orderedUnits.count(a["targetUnit"].integer()))) { veto("patient_already_assigned"); continue; }
+            // A link needs both members idle and adjacent when it is applied; an earlier order in this
+            // response would move or spend the partner, so the link waits for the next observation.
+            if (type == "linkUnits" && (orderedUnits.count(a["targetUnit"].integer()) || positions[a["targetUnit"].integer()] != unitAt(a["targetUnit"].integer())["tile"].integer(-1) || positions[a["unit"].integer()] != unitAt(a["unit"].integer())["tile"].integer(-1))) { veto("link_partner_reserved"); continue; }
             if ((type == "upgrade" || type == "government" || type == "policies" || type == "purchase" || type == "buildFort" || type == "delegation" || type == "embassy" || type == "tradeDeal") && h["goldCost"].num() > goldBudget || type == "voteAid" && a["choice"].str() == "aid" && goldBudget < 30) { veto("gold_budget"); continue; }
             if (type == "recruitFaith" && (faithRecruitments > 0 || h["faithCost"].num() > faithBudget)) { veto("faith_budget"); continue; }
             if (type == "attack" && (peaceful.count(a["enemy"].integer(-1)) || a.contains("targetUnit") && allocatedDamage[a["targetUnit"].integer()] >= a["health"].num(100) * .9)) { veto("damage_or_peace"); continue; }
+            if (type == "cityAttack" && a.contains("targetUnit") && a.contains("health") && allocatedDamage[a["targetUnit"].integer()] >= a["health"].num(100) * .9) { veto("damage_reserved"); continue; }
             if (type == "attack" && a.contains("targetCity") && (reservedCaptures.count(a["targetCity"].integer()) && h["occupationEligible"].flag() || allocatedCityDamage[a["targetCity"].integer()] >= a["health"].num() && !h["occupationEligible"].flag())) { veto("city_damage_or_capture"); continue; }
             if (type == "move" && !h["captureCity"].isNull() && reservedCaptures.count(h["captureCity"].integer())) { veto("capture_reserved"); continue; }
             if (type == "produce" && a.contains("tile") && reservedDistricts.count(a["tile"].integer())) { veto("district_reserved"); continue; }
@@ -534,7 +538,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     if (h["oldWallMatch"].flag() && !h["wallMatch"].flag()) score -= 150;
                     if (h["danger"].flag() && unit["hp"].num() < 45) score -= 180;
                 }
-                else if (type == "fortify") { if (kind == "great_person" || kind == "great_admiral") score = -1000; else { const double health = unit["hp"].num() * 100 / std::max(1.0, unit["maxHp"].num(100)); score = health < 70 ? 100 + (100 - health) : -5; if (health < 30) score += 80; if (h["siegeStation"].flag() && health >= 70) score = 85; } }
+                else if (type == "fortify") { if (kind == "great_person" || kind == "great_admiral") score = -1000; else if (kind == "builder" && unit["hp"].num() >= unit["maxHp"].num(100) * .7) score = -60; else { const double health = unit["hp"].num() * 100 / std::max(1.0, unit["maxHp"].num(100)); score = health < 70 ? 100 + (100 - health) : -5; if (health < 30) score += 80; if (h["siegeStation"].flag() && health >= 70) score = 85; } }
                 else if (type == "move") {
                     score = h["exploration"].num() * 2.2 + (h["ruin"].flag() ? 60 : 0) + noise(turn, unit["id"].integer(), a["tile"].integer()) * 5;
                     if (kind == "settler") {
@@ -552,8 +556,12 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     else if (kind == "envoy") score = h["envoyDistance"].num(999) < 900 ? 600 - h["envoyDistance"].num() * 10 + h["envoyProgress"].num() * 40 : -100;
                     else if (kind == "builder") {
                         const double distance = h["improveDistance"].num(999), progress = h["improveProgress"].num();
-                        score = h["improvable"].flag() ? 130 : distance < 900 && progress > 0 ? 45 + progress * 40 - std::min(distance, 30.0) * .6 : -100;
-                        if (h.contains("improvementValue") && distance < 900 && progress > 0) score = std::max(score, 190 + improvementValue * .9 + std::min(3.0, progress) * 15 - std::min(distance, 30.0) * .6);
+                        // Task continuity: while a reachable project is assigned, only route progress earns credit.
+                        // A flat reward for any improvable destination made builders step toward a distant
+                        // project and straight back to an improvable neighbour every turn (CivBench #81).
+                        const bool tasked = distance < 900;
+                        score = tasked ? (progress > 0 ? 45 + progress * 40 - std::min(distance, 30.0) * .6 : -100) : h["improvable"].flag() ? 130 : -100;
+                        if (h.contains("improvementValue") && tasked && progress > 0) score = std::max(score, 190 + improvementValue * .9 + std::min(3.0, progress) * 15 - std::min(distance, 30.0) * .6);
                         score -= h["danger"].num() * 250 + h["rangedThreat"].num() * 100;
                     }
                     else if (kind == "great_person" || kind == "great_admiral") score = -1000;
@@ -772,7 +780,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (best.contains("unit")) orderedUnits.insert(best["unit"].integer());
             if (bestType == "trade") routeBudget--;
             if (bestType == "peace") peaceful.insert(best["player"].integer());
-            if (bestType == "attack" && best.contains("targetUnit")) allocatedDamage[best["targetUnit"].integer()] += bestDamage;
+            if ((bestType == "attack" || bestType == "cityAttack") && best.contains("targetUnit")) allocatedDamage[best["targetUnit"].integer()] += bestDamage;
+            // Both link members are reserved; any order for one member of a stacked formation spends the pair.
+            if (bestType == "linkUnits") orderedUnits.insert(best["targetUnit"].integer());
+            if (best.contains("unit") && bestType != "move" && bestType != "jump" && bestType != "rebase") { const int id = best["unit"].integer(), partner = unitAt(id)["linkedUnit"].integer(-1); if (partner >= 0 && positions.count(partner) && positions[partner] == positions[id]) orderedUnits.insert(partner); }
             if (bestType == "rebase") {
                 const int id = best["unit"].integer(); const auto& ru = unitAt(id);
                 if (!isRealtime) { if (!ru["carrierId"].isNull()) carrierUsed[ru["carrierId"].integer()]--; else airportUsed[positions[id]]--; }

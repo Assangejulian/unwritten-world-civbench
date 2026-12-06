@@ -8,20 +8,74 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = id => document.getElementById(id);
 const ART = '/assets/ui/annals/';
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
-// Ordered by age. The existing cover painting (pyramids, temples and a river city) is the classical plate.
+// Ordered by age, one plate per era. The cover painting (pyramids, temples and a river city) is the classical
+// plate. Painted ages use oil plates; later ages use the photographic medium of their time (albumen print,
+// silver gelatin, Kodachrome, early digicam, modern HDR), so the reel itself shows how the record of history
+// changed. `medium` keys the grain / stamp overlay styled in annals-r2.css. `cue` is the recorded transition sound
+// of that medium (chisel on stone, brush on canvas, flash powder, a heavy SLR with film advance, a crisp SLR, a digicam
+// with focus beeps, a phone shutter); `lead` is the cue's main transient in ms, so the shutter flash lands on it.
 const SLIDES = [
-  {src: ART + 'menu-ancient.webp', era: 0, name: '远古时代', latin: 'ANCIENT ERA', year: '公元前 4000 年', motto: 'THE FIRST FIRES'},
-  {src: '/assets/branding/cover.webp', era: 1, name: '古典时代', latin: 'CLASSICAL ERA', year: '公元前 500 年', motto: 'AN AGE OF EMPIRES', cover: true},
-  {src: ART + 'menu-medieval.webp', era: 2, name: '中古时代', latin: 'MEDIEVAL ERA', year: '公元 1100 年', motto: 'CASTLES AND CATHEDRALS'},
-  {src: ART + 'menu-discovery.webp', era: 3, name: '文艺复兴', latin: 'RENAISSANCE', year: '公元 1500 年', motto: 'THE AGE OF DISCOVERY'},
-  {src: ART + 'menu-industrial.webp', era: 4, name: '工业时代', latin: 'INDUSTRIAL ERA', year: '公元 1850 年', motto: 'STEAM AND IRON'},
-  {src: ART + 'menu-modern.webp', era: 5, name: '现代', latin: 'MODERN ERA', year: '公元 1945 年', motto: 'THE WORLD ON THE WING'},
-  {src: ART + 'menu-future.webp', era: 7, name: '信息时代', latin: 'INFORMATION ERA', year: '公元 2050 年', motto: 'MINDS OF LIGHT'}
+  {src: ART + 'menu-ancient.webp', era: 0, name: '远古时代', latin: 'ANCIENT ERA', year: '公元前 4000 年', motto: 'THE FIRST FIRES', medium: 'oil', cue: 'stone', lead: 180},
+  {src: '/assets/branding/cover.webp', era: 1, name: '古典时代', latin: 'CLASSICAL ERA', year: '公元前 500 年', motto: 'AN AGE OF EMPIRES', medium: 'oil', cover: true, cue: 'stone', lead: 180},
+  {src: ART + 'menu-medieval.webp', era: 2, name: '中古时代', latin: 'MEDIEVAL ERA', year: '公元 1100 年', motto: 'CASTLES AND CATHEDRALS', medium: 'oil', cue: 'brush', lead: 0},
+  {src: ART + 'menu-discovery.webp', era: 3, name: '文艺复兴', latin: 'RENAISSANCE', year: '公元 1500 年', motto: 'THE AGE OF DISCOVERY', medium: 'oil', cue: 'brush', lead: 0},
+  {src: ART + 'menu-photo-industrial.webp', era: 4, name: '工业时代', latin: 'INDUSTRIAL ERA', year: '公元 1880 年', motto: 'STEAM AND IRON', medium: 'albumen', cue: 'flash', lead: 180},
+  {src: ART + 'menu-photo-modern.webp', era: 5, name: '现代', latin: 'MODERN ERA', year: '公元 1942 年', motto: 'STEEL AND SKYLINES', medium: 'silver', cue: 'heavy', lead: 160},
+  {src: ART + 'menu-photo-atomic.webp', era: 6, name: '原子能时代', latin: 'ATOMIC ERA', year: '公元 1969 年', motto: 'THE SPACE RACE', medium: 'kodachrome', cue: 'slr', lead: 140},
+  {src: ART + 'menu-photo-information-v2.webp', era: 7, name: '信息时代', latin: 'INFORMATION ERA', year: '公元 2001 年', motto: 'THE WIRED WORLD', medium: 'digicam', stamp: "'01 6 18", cue: 'digicam', lead: 300},
+  {src: ART + 'menu-photo-future-v2.webp', era: 8, name: '未来时代', latin: 'FUTURE ERA', year: '公元 2080 年', motto: 'BEYOND THE CRADLE', medium: 'digital', cue: 'phone', lead: 20}
 ];
-const HOLD = 9000, DRAW = 1500, WIPE = 2300;
+const PHOTO = new Set(['albumen', 'silver', 'kodachrome', 'digicam', 'digital']);
+const HOLD = 9000, DRAW = 1500, WIPE = 2300, FLASH = 520, DEVELOP = 1500;
+
+// The reel opens on the age of the world behind "Continue" (the viewer's, a seated human's or the leading era).
+function startIndex(slides) {
+  const g = window.__civ?.game, s = window.__hexUiState, id = s?.view >= 0 ? s.view : -1;
+  const p = g?.players?.find(x => x.id === id && id >= 0) || g?.players?.find(x => x.manual && x.alive) || null;
+  const era = p ? Number(p.era) : g?.players?.length ? Math.max(...g.players.map(x => Number(x.era) || 0)) : NaN;
+  const i = Number.isFinite(era) ? slides.findIndex(x => x.era === Math.max(0, Math.min(8, era))) : -1;
+  return i >= 0 ? i : slides.findIndex(x => x.cover);
+}
+
+// Medium overlay above the plate: film grain, plate scratches, light leak and the orange digicam date stamp.
+function medium(menu, s) {
+  let el = menu.querySelector('.an-medium');
+  if (!el) {
+    el = document.createElement('div'); el.className = 'an-medium'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<i class="an-grain"></i><i class="an-scratch"></i><i class="an-leak"></i><b class="an-stamp"></b>';
+    menu.querySelector('.menu-vignette')?.before(el);
+  }
+  menu.dataset.medium = s.medium || 'oil';
+  el.querySelector('.an-stamp').textContent = s.stamp || '';
+}
+
+const audible = () => !!(window.desktopGame || navigator.userActivation?.hasBeenActive);
 
 function letters(text, cls) {
   return [...text].map((ch, i) => `<span class="${cls}" style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+}
+
+// Title entrance: the plate rises out of black, the crest turns in, the title letters un-blur one by one,
+// a gilt hairline draws outward and the menu items settle; a struck bronze chime accompanies it. The chime
+// only plays once audio may start (desktop shell, or after the first gesture) so it never unlocks audio early.
+function intro(menu) {
+  if (reduced.matches) return;
+  const h1 = menu.querySelector('.menu-content h1');
+  if (h1 && !h1.querySelector('.an-t')) {
+    const sub = h1.querySelector('span');
+    const text = [...h1.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+    // <b>, not <span>: older layers style every `h1 span` as the subtitle rule.
+    if (text) {[...h1.childNodes].filter(n => n.nodeType === 3).forEach(n => n.remove()); h1.insertAdjacentHTML('afterbegin', [...text].map((ch, i) => `<b class="an-t" style="--i:${i}">${ch}</b>`).join(''));}
+    if (sub) h1.append(sub);
+  }
+  menu.classList.remove('an-intro'); void menu.offsetWidth; menu.classList.add('an-intro');
+  clearTimeout(menu._introTimer); menu._introTimer = setTimeout(() => menu.classList.remove('an-intro'), 4200);
+  const chime = () => {if (!menu.hidden && !document.hidden) window.__civ?.audio?.feedback?.('intro');};
+  if (audible()) setTimeout(chime, 120);
+  else {
+    const shownAt = performance.now(), once = () => {removeEventListener('pointerdown', once, true); removeEventListener('keydown', once, true); if (performance.now() - shownAt < 12000) setTimeout(chime, 60);};
+    addEventListener('pointerdown', once, true); addEventListener('keydown', once, true);
+  }
 }
 
 function reel() {
@@ -29,7 +83,7 @@ function reel() {
   if (!menu || !box || box.dataset.ready) return;
   box.dataset.ready = '1';
   const slides = SLIDES.map(s => ({...s, el: null, ok: s.cover ? true : null}));
-  let index = slides.findIndex(s => s.cover), timer = 0, busy = false, alive = false;
+  let index = startIndex(slides), timer = 0, busy = false, alive = false;
   const pips = chron?.querySelector('.an-chron-pips');
   const caption = (s, animate) => {
     if (!chron) return;
@@ -42,6 +96,7 @@ function reel() {
       [...pips.children].forEach((li, i) => li.classList.toggle('on', i === slides.indexOf(s)));
     }
     if (animate) chron.classList.add('an-swap');
+    medium(menu, s);
   };
   const figure = s => {
     if (s.el) return s.el;
@@ -76,37 +131,43 @@ function reel() {
     f.classList.add('on'); f.classList.remove('in', 'out');
     caption(s, false);
   };
-  const advance = async () => {
+  const advance = async (jump) => {
     timer = 0;
     if (!alive || busy) return;
-    const target = nextIndex();
+    const target = Number.isInteger(jump) && slides[jump]?.ok !== false ? jump : nextIndex();
     if (target === index) return;
     busy = true;
     const ok = await load(slides[target]);
     if (!alive) {busy = false; return;}
     if (!ok) {busy = false; schedule(400); return;}
-    const from = slides[index], to = slides[target], line = sketch(to.era), sweep = document.createElement('i');
-    sweep.className = 'an-sweep'; sweep.setAttribute('aria-hidden', 'true');
+    // Painted ages ink an engraved line drawing first; photographic ages arrive with a shutter flash.
+    const from = slides[index], to = slides[target], photo = PHOTO.has(to.medium), line = photo ? null : sketch(to.era), sweep = document.createElement('i');
+    sweep.className = photo ? 'an-shutter' : 'an-sweep'; sweep.setAttribute('aria-hidden', 'true');
     menu.classList.add('an-turning');
-    requestAnimationFrame(() => line.classList.add('draw'));
-    await wait(DRAW);
-    if (!alive) {line.remove(); menu.classList.remove('an-turning'); busy = false; return;}
+    if (audible()) window.__civ?.audio?.cue?.(to.cue);
+    if (line) requestAnimationFrame(() => line.classList.add('draw'));
+    else {if (to.lead) await wait(to.lead); if (alive) menu.querySelector('.menu-vignette')?.before(sweep);}
+    await wait(photo ? FLASH : DRAW);
+    if (!alive) {line?.remove(); sweep.remove(); menu.classList.remove('an-turning'); busy = false; return;}
     const f = figure(to);
     f.classList.remove('out'); f.classList.add('on', 'in');
-    menu.querySelector('.menu-vignette')?.before(sweep);
+    f.classList.toggle('an-develop', photo);
+    if (!photo) menu.querySelector('.menu-vignette')?.before(sweep);
     caption(to, true);
-    await wait(WIPE);
+    await wait(photo ? DEVELOP : WIPE);
     from.el?.classList.remove('on', 'in'); from.el?.classList.add('out');
     f.classList.remove('in');
-    line.classList.add('fade'); sweep.remove();
-    setTimeout(() => line.remove(), 1400);
+    line?.classList.add('fade'); sweep.remove();
+    if (line) setTimeout(() => line.remove(), 1400);
     menu.classList.remove('an-turning');
     index = target; busy = false;
-    load(slides[nextIndex()]);
+    load(slides[nextIndex()]); prime();
     schedule(HOLD);
   };
+  // Decode the next transition cue ahead of time so it is not late against the flash.
+  const prime = () => {if (audible()) window.__civ?.audio?.prime?.(slides[nextIndex()].cue);};
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const schedule = ms => {clearTimeout(timer); timer = setTimeout(advance, ms);};
+  const schedule = (ms, jump) => {clearTimeout(timer); timer = setTimeout(() => advance(jump), ms);};
   let shown = !menu.hidden;
   // Leaving the title screen: the current painting dissolves into the world map instead of cutting away.
   const curtain = () => {
@@ -116,10 +177,12 @@ function reel() {
     veil.className = 'an-curtain'; veil.setAttribute('aria-hidden', 'true');
     veil.style.backgroundImage = `url("${img.src}")`;
     document.body.append(veil);
+    if (audible()) setTimeout(() => window.__civ?.audio?.feedback?.('curtain'), 90);
     setTimeout(() => veil.remove(), 1100);
   };
   const sync = () => {
     if (menu.hidden && shown) curtain();
+    if (!menu.hidden && !shown) intro(menu);
     shown = !menu.hidden;
     const visible = !menu.hidden && !document.hidden;
     if (reduced.matches) {
@@ -132,13 +195,23 @@ function reel() {
     if (visible && !alive) {
       alive = true;
       if (!slides[index].el?.classList.contains('on')) show();
-      load(slides[nextIndex()]);
+      load(slides[nextIndex()]); prime();
       schedule(HOLD);
     } else if (!visible && alive) {
       alive = false; clearTimeout(timer); timer = 0;
     }
   };
   show();
+  if (!menu.hidden) intro(menu);
+  // The world loads after the menu paints: once it is known, develop straight into its age.
+  let aligned = false;
+  const align = () => {
+    if (aligned || !window.__civ?.game) return;
+    aligned = true; window.removeEventListener('hex:rendered', align);
+    const target = startIndex(slides);
+    if (target !== index && !busy) {clearTimeout(timer); load(slides[target]).then(ok => {if (ok && alive && !busy) schedule(1400, target);});}
+  };
+  window.addEventListener('hex:rendered', align); setTimeout(align, 1500);
   new MutationObserver(sync).observe(menu, {attributes: true, attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', sync);
   reduced.addEventListener?.('change', sync);

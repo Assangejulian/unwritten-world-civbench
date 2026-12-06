@@ -2,7 +2,7 @@
 export function activeGovernor(g,p,key,promotion){const r=p.governors?.roster?.[key];return !!r&&r.city!==null&&r.establishedAt<=(g.realtime?.time??g.turn*20)&&(!promotion||r.promotions.includes(promotion))&&g.cities.some(c=>c.id===r.city&&c.owner===p.id);}
 // Original governors, inspired by civic administration rather than copied Civ characters.
 const promotion=(key,name,description,requires=[])=>({key,name,description,requires});
-const governor=(key,name,title,role,base,descriptions,cycles=5)=>({key,name,title,role,base,cycles,portrait:`/assets/governors/${key}-v1.webp`,promotions:descriptions.map(([name,text],i)=>promotion(['a','b','aa','bb','c'][i],name,text,i<2?[]:i===2?['a']:i===3?['b']:['aa','bb']))});
+const governor=(key,name,title,role,base,descriptions,cycles=5)=>({key,name,title,role,base,cycles,portrait:`/assets/governors/${key}-v2.webp`,promotions:descriptions.map(([name,text],i)=>promotion(['a','b','aa','bb','c'][i],name,text,i<2?[]:i===2?['a']:i===3?['b']:['aa','bb']))});
 export const GOVERNORS=[
  governor('gov_agrarian','沈青禾','司农使','农政','就职后：正在工作的农场、种植园各 +1 食物；人口增长保留 30% 粮耗。',[
  ['均水垦殖','工作中的河流地块 +1 食物、+1 金币；有水磨 +2 住房。'],['拓荒给券','本城开拓者不消耗人口，新城额外 +1 人口。'],['圩田深耕','工作中的草原／平原农场 +1 生产；本城建造者 +1 次数。'],['常平调粮','本城国内始发商路各 +2 食物，最多 +6；+2 住房。'],['丰亨豫大','本城 +4 住房、+2 宜居；人口 10／15／20 时工作中改良地块食物、生产、金币分别累计 +1，上限各 +3。']]),

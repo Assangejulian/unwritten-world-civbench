@@ -83,6 +83,8 @@ export function linkedPartner(g,u){if(u?.linkedUnit!==undefined){const index=occ
 export function clearBrokenLinks(g){for(const u of g.units)if(u.linkedUnit!==undefined&&!linkedPartner(g,u))delete u.linkedUnit;}
 export function movementAllowance(g,u){const partner=linkedPartner(g,u);return (u.greatPerson&&tileOf(g,u)?.road?4:unitMovement(u,g.players[u.owner],gameTime(g),partner?.tile===u.tile?partner:null))+heritageMovementBonus(g,u)+religionMovement(g,u);}
 function unlinkUnit(g,u){const partner=linkedPartner(g,u);if(partner){delete partner.linkedUnit;if(partner.activity?.action.type==='move'&&u.activity?.action.type==='move'&&partner.activity.from===u.activity.from&&partner.activity.to===u.activity.to){delete partner.activity;partner.cooldownUntil=Math.max(partner.cooldownUntil||0,gameTime(g)+.5);}}delete u.linkedUnit;}
+// Why two units cannot (or can no longer) form a link; '' when canLinkUnits holds.
+export function linkFailureReason(g,u,v){if(canLinkUnits(g,u,v))return '';if(!v||v.hp<=0)return '编队伙伴已不存在。';if(u.linkedUnit!==undefined||v.linkedUnit!==undefined)return '编队一方已在其他编队中，编队最多两人。';if(v.activity||v.acted||v.moves<=0)return `编队伙伴（#${v.id}）本回合已行动或移动力耗尽。`;if(u.activity||u.acted||u.moves<=0)return '发起单位本回合已行动或移动力耗尽。';if(distance(g,tileOf(g,u),tileOf(g,v))>1)return `编队伙伴（#${v.id}）已不在相邻地块。`;return '只能链接相邻空闲的己方陆军与支援单位，编队最多两人。';}
 export function canLinkUnits(g,u,v){return !!u&&!!v&&u.id!==v.id&&u.owner===v.owner&&u.hp>0&&v.hp>0&&u.linkedUnit===undefined&&v.linkedUnit===undefined&&!u.activity&&!v.activity&&!u.acted&&!v.acted&&u.moves>0&&v.moves>0&&!receivingTreatment(g,u)&&!receivingTreatment(g,v)&&![u,v].some(x=>['sea','air'].includes(UNITS[x.type].domain)||x.type==='envoy'||unitTransport(x,tileOf(g,x)))&&!!UNITS[u.type].civilian!==!!UNITS[v.type].civilian&&distance(g,tileOf(g,u),tileOf(g,v))<=1;}
 export function tileReserved(g,tile,except=[]){const index=occupancyFor(g);if(index){const list=index.reserved.get(tile);return !!list&&list.some(v=>!except.includes(v.id));}return g.units.some(v=>v.hp>0&&!except.includes(v.id)&&['move','rebase'].includes(v.activity?.action.type)&&v.activity.to===tile);}
 export function deploymentFree(g,tile){return !g.units.some(v=>v.hp>0&&v.tile===tile)&&!tileReserved(g,tile);}
@@ -959,7 +961,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
     if(has(p,'trade')&&ownRoutesCount<routeTradeCap&&!routesByFrom(g).get(c.id)?.length){
       for(const target of g.cities.filter(t=>t.id!==c.id&&(t.owner===p.id||p.met.includes(t.owner)&&!atWar(g,p.id,t.owner))&&(t.owner===p.id||p.knownCities?.[t.id])&&known.has(t.tile)&&distance(g,tileOf(g,t),tileOf(g,c))<=18))actions.push({type:'trade',city:c.id,targetCity:target.id,hint:{foreign:target.owner!==p.id}});
     }
-    if(c.walls>0&&!c.attacked)for(const u of g.units.filter(u=>canCityAttackUnit(g,p,c,u)))actions.push({type:'cityAttack',city:c.id,targetUnit:u.id});
+    if(c.walls>0&&!c.attacked)for(const u of g.units.filter(u=>canCityAttackUnit(g,p,c,u)))actions.push({type:'cityAttack',city:c.id,targetUnit:u.id,health:u.hp,hint:{expectedDamage:Math.round(combatDamage(35+p.techs.length+(governorHas(g,c,'gov_warlord')?5:0)+(governorHas(g,c,'gov_warlord','c')?5:0),unitStrength(g,u,true,c)))}});
   }
   const religiousUnitCount=units.filter(u=>UNITS[u.type].religious).length,convertedCityCount=own.filter(city=>city.religion===p.id).length,ownCityCount=own.length;
   for(const c of own){const work=c.production;if(work&&buildable(g,p,c,work.item)&&!UNITS[work.item]?.religious&&!UNITS[work.item]?.faithOnly&&(UNITS[work.item]?!!unitDeployment(g,p,c,work.item):BUILDINGS[work.item]?.kind==='building')&&p.gold>=purchaseCost(g,work.item,p,c))actions.push({type:'purchase',city:c.id,item:work.item,hint:{baseItem:baseItem(work.item),domain:UNITS[work.item]?.domain||'land',canCapture:occupationUnit(work.item),siege:!!UNITS[work.item]?.siege,unit:!!UNITS[work.item],civilian:!!UNITS[work.item]?.civilian,upkeep:productionUpkeep(g,p,work.item),goldCost:purchaseCost(g,work.item,p,c),remaining:Math.ceil(Math.max(0,orderCost(g,c)-work.progress)/Math.max(.01,productionRate(g,c))),defenseUrgency:defenses.get(c.id).urgency,military:!!UNITS[work.item]&&!UNITS[work.item].civilian}});const faithDeployReady=tilesInRange(g.map,tileOf(g,c),2).some(t=>t.owner===p.id&&!isWater(t)&&t.terrain!=='mountain'&&deploymentFree(g,t.id));if(faithDeployReady)for(const [item,spec]of Object.entries(UNITS))if(canRecruitReligious(g,p,item,c)&&p.faith>=religiousRecruitmentCost(g,p,item,c))actions.push({type:'recruitFaith',city:c.id,item,hint:{religionOwner:spec.religious?c.religion:p.id,faithOnly:!!spec.faithOnly,upkeep:productionUpkeep(g,p,item),defenseUrgency:defenses.get(c.id).urgency,faithCost:religiousRecruitmentCost(g,p,item,c),religiousUnits:religiousUnitCount,converted:convertedCityCount,cities:ownCityCount}});}
@@ -1108,10 +1110,13 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
   return actions.filter(action=>!submergedWorkers.has(action.unit)||!['repair','improve','chop'].includes(action.type));
 }
 
+export function moveFailureReason(g,p,u,tileId){return diagnoseMoveFailure(g,p,u,tileId);}
 function diagnoseMoveFailure(g,p,u,tileId){
   if(!Number.isInteger(tileId)||!g.map.tiles[tileId])return '目的地不可到达。目标地块无效。';
   if(!p.explored.includes(tileId))return '目的地不可到达。目标地块尚未探索。';
-  const to=g.map.tiles[tileId],from=tileOf(g,u),d=dist(from,to,g.map);
+  const to=g.map.tiles[tileId],from=tileOf(g,u),d=dist(from,to,g.map),partner=linkedPartner(g,u),occupant=g.units.find(x=>x.id!==u.id&&x.id!==partner?.id&&x.tile===to.id&&x.hp>0);
+  if(partner?.tile===u.tile&&(partner.activity||partner.acted||partner.moves<=0))return `目的地不可到达。编队伙伴（#${partner.id}）本回合已行动或移动力耗尽，编队无法移动。`;
+  if(d>1&&occupant&&!canCaptureCivilian(g,u,occupant))return occupant.owner===u.owner?`目的地不可到达。目标地块已有己方单位（#${occupant.id}）。`:`目的地不可到达。目标地块被其他单位（#${occupant.id}）占据。`;
   if(d>1){
     if(to.terrain==='mountain')return '目的地不可到达。目标为不可通行山脉。';
     if(!canEnterTerritory(g,u,to))return '目的地不可到达。未开放边境或无法进入该领地。';
@@ -1182,7 +1187,7 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     if(!nuclearReserved)p.nuclearStockpile=nuclearStock(p)-1;
     resolveNuclear(g,p,carrier,action.tile);if(u){u.moves=0;u.acted=true;}else c.attacked=true;carrier.attackUntil=gameTime(g)+20;return;
   }
-  if(type==='linkUnits'){checkUnit();const v=g.units.find(v=>v.id===action.targetUnit);if(!canLinkUnits(g,u,v))throw Error('只能链接相邻空闲的己方陆军与支援单位，编队最多两人。');u.linkedUnit=v.id;v.linkedUnit=u.id;return;}
+  if(type==='linkUnits'){checkUnit();const v=g.units.find(v=>v.id===action.targetUnit);if(!canLinkUnits(g,u,v))throw Error(v?linkFailureReason(g,u,v):'编队伙伴已不存在。');u.linkedUnit=v.id;v.linkedUnit=u.id;return;}
   if(type==='unlinkUnits'){checkUnit();const v=linkedPartner(g,u);if(!v||v.activity||v.tile===u.tile)throw Error('同格编队需要先分离移动。');delete u.linkedUnit;delete v.linkedUnit;return;}
   if(['buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort'].includes(type)){checkUnit();if(tileOf(g,u).naturalWonder)throw Error('自然奇观不能开发或破坏。');if(type==='repair'&&coastalWorkBlocked(g,tileOf(g,u)))throw Error('需要防洪屏障才能修复受淹地块。');applyFieldAction(g,p,u,type,event);refreshVisibility(g);return;}
   if(type==='setSpecialists'){setSpecialists(g,p,action);return;}

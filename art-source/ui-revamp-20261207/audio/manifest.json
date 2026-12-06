@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-07",
+  "encoding": "Ogg Vorbis q5, 44.1 kHz mono",
+  "records": [
+    {
+      "file": "sfx/menu-stone.ogg",
+      "use": "ancient / classical plates",
+      "source": {
+        "title": "S10-03 Chiseling; Striking chisel with wooden hammer.wav",
+        "author": "craigsmith",
+        "page": "https://freesound.org/s/675978/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/stone-mallet.mp3",
+        "sha256": "5bb3a79e8875b2b4cfa8319c44ba87cb97e79b344560469e52d55d9c12cc02f5"
+      },
+      "trim": {
+        "start": 3.45,
+        "duration": 1.75
+      },
+      "filter": "highpass=f=90,afade=t=in:d=0.01,afade=t=out:st=1.3:d=0.45",
+      "normalizedPeakDb": -3,
+      "sha256": "e1736040e818e0e554441aa09a295cc4d4649bfcf2401f6827885c1ac0238c8a",
+      "bytes": 20068
+    },
+    {
+      "file": "sfx/menu-brush.ogg",
+      "use": "medieval / renaissance paintings",
+      "source": {
+        "title": "Paint Brush 1",
+        "author": "BenDrain",
+        "page": "https://freesound.org/s/487810/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/brush-bendrain1.mp3",
+        "sha256": "21a105c7bc9eb6c3807b0c467842ded9c1f2a2cc853e0146db0d98fb6339c30c"
+      },
+      "trim": {
+        "start": 0.75,
+        "duration": 1.3
+      },
+      "filter": "highpass=f=260,afade=t=in:d=0.06,afade=t=out:st=0.9:d=0.4",
+      "normalizedPeakDb": -5,
+      "sha256": "57b9fa04e70579aaeb7fdf857537f81f495ce76423c45d6525f2a6d92ff61a8e",
+      "bytes": 17619
+    },
+    {
+      "file": "sfx/menu-flash.ogg",
+      "use": "industrial albumen print (flash powder + plate shutter)",
+      "source": {
+        "title": "Vintage Camera Flash Powder and Shutter",
+        "author": "Werra",
+        "page": "https://freesound.org/s/232130/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/cam-flashpowder.mp3",
+        "sha256": "57a823df17f37795a282eb3a3f9189edd2802c4e33b57b38ec24d2b834bb5023"
+      },
+      "trim": {
+        "start": 0.45,
+        "duration": 2
+      },
+      "filter": "afade=t=out:st=1.35:d=0.65",
+      "normalizedPeakDb": -4,
+      "sha256": "c3a79b3897def1164c8f499358477ef94f342d1f6475c255534e0c317550caa9",
+      "bytes": 21400
+    },
+    {
+      "file": "sfx/menu-heavy.ogg",
+      "use": "modern silver print (heavy SLR shutter + film advance)",
+      "source": {
+        "title": "Old Camera ZENIT.wav",
+        "author": "LemenusTheOriginal",
+        "page": "https://freesound.org/s/569223/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/cam-zenit.mp3",
+        "sha256": "5f4b217e7fa730fac5f7c8d703dd7396cb1583cd576003dfdb505624d3272cb9"
+      },
+      "trim": {
+        "start": 11.2,
+        "duration": 1.9
+      },
+      "filter": "highpass=f=60,afade=t=in:d=0.01,afade=t=out:st=1.6:d=0.3",
+      "normalizedPeakDb": -3,
+      "sha256": "eb5b46a9b80818da45e38101243bafc5852e7dd672f2a843c4f8c6330387b217",
+      "bytes": 23783
+    },
+    {
+      "file": "sfx/menu-slr.ogg",
+      "use": "atomic-age slide film (crisp SLR shutter)",
+      "source": {
+        "title": "Pentax MZ-7 Shutter",
+        "author": "AudioSea",
+        "page": "https://freesound.org/s/645335/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/cam-pentax.mp3",
+        "sha256": "85690af3975346f9a71de2202c8e5ffb1accbb799df0953ea0c210d766a5f5af"
+      },
+      "trim": {
+        "start": 0,
+        "duration": 0.57
+      },
+      "filter": "afade=t=out:st=0.45:d=0.12",
+      "normalizedPeakDb": -3,
+      "sha256": "b82772c15359f3b0770cc89a95af2bb4aac1dae55e319ab037970a736c656f74",
+      "bytes": 11217
+    },
+    {
+      "file": "sfx/menu-digicam.ogg",
+      "use": "information-age digicam (focus-confirm beeps + compact shutter)",
+      "source": {
+        "title": "Nikon D750 single shoot.wav",
+        "author": "hmilleo",
+        "page": "https://freesound.org/s/412543/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/cam-nikon.mp3",
+        "sha256": "260380fb2ed7cd8a8bcde56677aadc38afd7febfbeb63cbd974d42d9781d88ad"
+      },
+      "trim": {
+        "start": 0.18,
+        "duration": 0.36
+      },
+      "filter": "afade=t=out:st=0.55:d=0.1 + two synthesized 2.9 kHz beeps",
+      "normalizedPeakDb": -4,
+      "sha256": "0e031c432a35515342dfa6496c6abe1c45f044e8531a1bdb5b13cc7ef2214f3d",
+      "bytes": 8976
+    },
+    {
+      "file": "sfx/menu-phone.ogg",
+      "use": "future (phone shutter: two light clicks, pitched up and thinned)",
+      "source": {
+        "title": "Camera shutter in Sony A55",
+        "author": "matthiastidlund",
+        "page": "https://freesound.org/s/249750/",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "retrieved": "Openverse/Freesound HQ preview",
+        "file": "art-source/ui-revamp-20261207/audio/src/cam-a55.mp3",
+        "sha256": "44b8b0c1de0fbfd1d0709c7d1390015b1cf5211ee503ccb52743bff39a98ca64"
+      },
+      "trim": {
+        "start": 0,
+        "duration": 0.34
+      },
+      "filter": "asetrate=44100*1.22,aresample=44100,highpass=f=1100,treble=g=4:f=6000,afade=t=out:st=0.22:d=0.06",
+      "normalizedPeakDb": -5,
+      "sha256": "a2138a079ea782bae84e026c164788927923014e083042ae0e511c662fc2beac",
+      "bytes": 7210
+    }
+  ]
+}

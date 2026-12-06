@@ -1,10 +1,31 @@
 import {RealtimeSimulation,ECONOMY_PERIOD,developmentAIOrders} from './realtime.mjs';
 import {assignController,isDecisionSeat,isInactiveSeat} from './environment/controllers.mjs';
-import {applyAction,finishTurn,movementAllowance,linkedPartner,event,serialize,restore} from './engine.mjs';
+import {applyAction,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
 import {movementBlocked} from './movement-rules.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {unitRoute,advanceMoveOrder} from './player-planning.mjs';
+
+// One native response is chosen from one observation but applied order by order. An earlier order in
+// the same response can kill the target, occupy the landing tile or spend a formation partner. Such an
+// order is stale, not illegal: it is not submitted, the actor stays free and the next existing decision
+// pass re-plans it from a fresh observation. Only cheap live-state checks run here; the engine still
+// validates everything that is submitted.
+export function staleOrder(g,p,a){
+  if(!a||typeof a!=='object')return '';
+  const u=a.unit!==undefined?g.units.find(x=>x.id===a.unit&&x.owner===p.id):null;
+  if(a.unit!==undefined&&!u)return '单位已不存在。';
+  if(a.type==='attack'||a.type==='cityAttack'){
+    if(a.targetUnit!==undefined){const t=g.units.find(x=>x.id===a.targetUnit);if(!t||t.hp<=0)return `目标单位（#${a.targetUnit}）已被同批先前指令消灭。`;if(t.owner===p.id)return '目标单位已被本方俘获。';}
+    if(a.targetCity!==undefined){const c=g.cities.find(x=>x.id===a.targetCity);if(!c)return '目标城市已不存在。';if(c.owner===p.id)return '目标城市已被本方占领。';}
+    if(a.type==='cityAttack'&&g.cities.find(c=>c.id===a.city&&c.owner===p.id)?.attacked)return '该城市本回合已开火。';
+    if(u&&(u.acted||u.moves<=0))return '单位本回合已行动。';
+    return '';
+  }
+  if(a.type==='linkUnits'&&u){const v=g.units.find(x=>x.id===a.targetUnit);return v?linkFailureReason(g,u,v):'编队伙伴已不存在。';}
+  if(a.type==='move'&&u&&!a.detach&&!a.continueRoute&&!reachable(g,p,u,false,true).some(m=>m.tile===a.tile))return moveFailureReason(g,p,u,a.tile);
+  return '';
+}
 
 // Human games use discrete nation turns. Seconds remain an internal compatibility clock,
 // advanced exactly once per completed round, never by wall time or presentation playback.
@@ -17,6 +38,7 @@ export class GameSimulation extends RealtimeSimulation {
     this.preserveTurnMode=options.preserveTurnMode===true;
     this.nativeDeadlineMs=Math.max(1,options.nativeDeadlineMs??5000);
     this.observationIsolated=options.observationIsolated===true;
+    Object.assign(this.stats,{stale:0,reselected:0});
     if(saved)for(const old of saved){const u=game.units.find(u=>u.id===old.id);if(u)Object.assign(u,old);}
     if(game.settings.playMode==='turns'||game.players.some(p=>p.alive&&p.manual))this.enterTurns();
   }
@@ -121,10 +143,26 @@ export class GameSimulation extends RealtimeSimulation {
     }
     this.beginPlayer();return false;
   }
+  // Apply one decision pass. Returns whether another pass is worthwhile: something was accepted, or a
+  // stale actor can still act and should be re-planned. Submitted rejections are logged but never retried
+  // (a fresh observation would repeat them). An accepted order for an actor whose previous order went
+  // stale counts as reselected.
+  applyNativeBatch(p,orders,retry){
+    const g=this.game,failed=new Set();let accepted=0;
+    for(const action of orders){
+      const actor=action?.unit!==undefined?'u'+action.unit:action?.city!==undefined?'c'+action.city:null,stale=staleOrder(g,p,action);
+      if(stale){this.stats.stale++;if(actor)failed.add(actor);this.onRejected?.({stage:'stale',owner:p.id,type:action.type,...(Number.isInteger(action.unit)?{unit:action.unit}:{}),...(Number.isInteger(action.city)?{city:action.city}:{}),reason:stale,time:g.realtime.time});continue;}
+      try{this.command(p,action);accepted++;if(actor&&retry.has(actor))this.stats.reselected++;}
+      catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,...(Number.isInteger(action.unit)?{unit:action.unit}:{}),reason:error.message,time:g.realtime.time});}
+    }
+    retry.clear();for(const actor of failed)if(actor[0]==='c'||g.units.some(u=>'u'+u.id===actor&&!u.acted&&u.moves>0))retry.add(actor);
+    return accepted>0||retry.size>0;
+  }
   async runNativePlayer(p,canContinue=()=>true){
-    const g=this.game;
+    const g=this.game,retry=new Set();
     // A nation finishes its own bounded decision passes before the next nation is observed.
-    for(let pass=0;pass<3&&!g.winner&&canContinue();pass++){
+    // One extra pass (four at most) re-plans actors whose orders went stale in the final pass.
+    for(let pass=0;(pass<3||pass===3&&retry.size>0)&&!g.winner&&canContinue();pass++){
       if(!this.execute&&!this.replayNative)break;
       try{
         if(this.replayNative){
@@ -133,9 +171,7 @@ export class GameSimulation extends RealtimeSimulation {
           if(recorded.error)throw new Error(String(recorded.error));
           p.driver.calls++;p.driver.lastMs=0;p.driver.status='ready';p.driver.message='';
           p.memory=recorded.memory===undefined?null:recorded.memory;
-          let accepted=0;
-          for(const action of recorded.orders||[])try{this.command(p,action);accepted++;}catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,reason:error.message,time:g.realtime.time});}
-          if(!accepted)break;
+          if(!this.applyNativeBatch(p,recorded.orders||[],retry))break;
           continue;
         }
         let timeout,expired=false;
@@ -157,14 +193,10 @@ export class GameSimulation extends RealtimeSimulation {
           const memory=response.memory===undefined?null:JSON.parse(JSON.stringify(response.memory));
           this.onNative({seat:p.id,orders,memory,error:null});
           p.driver.calls++;p.driver.lastMs=response.ms;p.driver.status='ready';p.driver.message=response.stderr;p.memory=memory;
-          let accepted=0;
-          for(const action of orders)try{this.command(p,action);accepted++;}catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,reason:error.message,time:g.realtime.time});}
-          if(!accepted)break;
+          if(!this.applyNativeBatch(p,orders,retry))break;
         }else{
           p.driver.calls++;p.driver.lastMs=response.ms;p.driver.status='ready';p.driver.message=response.stderr;p.memory=response.memory;
-          let accepted=0;
-          for(const action of combined)try{this.command(p,action);accepted++;}catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,reason:error.message,time:g.realtime.time});}
-          if(!accepted)break;
+          if(!this.applyNativeBatch(p,combined,retry))break;
         }
       }catch(error){
         if(this.onNative&&!this.replayNative)this.onNative({seat:p.id,orders:[],memory:p.memory??null,error:String(error.message||error).slice(0,1500)});

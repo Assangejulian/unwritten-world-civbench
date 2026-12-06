@@ -1,6 +1,9 @@
 import {historicalNation} from '/nations.mjs';
 import {TRACKS,PLAYLISTS,SOUND_SETS} from './audio-catalogue.js';
 
+// Title-reel transition cues, one recording per medium (CC0, see assets/audio/CREDITS.md). Kept out of the generated
+// audio-catalogue.js so the catalogue scripts never drop them.
+const MENU_CUES=Object.freeze(Object.fromEntries([['stone',.72],['brush',.6],['flash',.62],['heavy',.66],['slr',.6],['digicam',.58],['phone',.55]].map(([k,volume])=>['menu-'+k,{files:['menu-'+k+'.ogg'],cooldown:1200,volume}])));
 export const AUDIO_LIMITS=Object.freeze({voices:6,pending:2,buffers:24,pcmBytes:8*1024*1024,eventsPerSnapshot:2});
 const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
 const shuffled=items=>{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;};
@@ -108,8 +111,8 @@ export class GameAudio {
       }catch{return null;}finally{this.pending.delete(file);}
     })();this.pending.set(file,task);return task;
   }
-  async play(kind,{gain=1,pan=0,valid=()=>true}={}){
-    const spec=SOUND_SETS[kind],now=performance.now();
+  async play(kind,{gain=1,pan=0,valid=()=>true,ui=false}={}){
+    const spec=SOUND_SETS[kind]||MENU_CUES[kind],now=performance.now();
     if(!spec||!this.unlocked||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects||!valid())return false;
     if(kind==='launch'&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=this.voices.values().next().value;if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
     if(this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices||now-(this.cooldowns.get(kind)||-Infinity)<spec.cooldown||this.pending.size>=AUDIO_LIMITS.pending){this.dropped++;return false;}
@@ -118,10 +121,15 @@ export class GameAudio {
     const buffer=await this.buffer(file);
     if(!buffer||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
     const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=.97+Math.random()*.06;volume.gain.value=this.preferences.effects*spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.context.destination);
-    this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();};source.start();this.played++;return true;
+    if(ui){const entry={sources:[source],nodes:[volume,panner],out:volume};this.uiVoices.add(entry);source.onended=()=>{this.uiVoices.delete(entry);source.disconnect();volume.disconnect();panner.disconnect();};}
+    else{this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();};}
+    source.start();this.played++;return true;
   }
+  // Title reel: play / pre-decode the medium cue of the next plate. Callers gate on a user gesture first.
+  async cue(name){const kind='menu-'+name;if(!MENU_CUES[kind]||this.hidden||this.preferences.muted||!this.preferences.effects)return false;await this.unlock();return this.play(kind,{gain:1,ui:true});}
+  prime(name){const spec=MENU_CUES['menu-'+name];if(spec&&this.context&&!this.preferences.muted&&this.preferences.effects)void this.buffer(spec.files[0]);}
   async feedback(kind='click'){
-    const requested=performance.now(),urgent=kind==='nuke'||kind==='era'||kind==='turn';if(this.hidden||this.preferences.muted||!this.preferences.effects||(!urgent&&requested-this.lastUiSound<75))return false;
+    const requested=performance.now(),urgent=kind==='nuke'||kind==='era'||kind==='turn'||kind==='intro';if(this.hidden||this.preferences.muted||!this.preferences.effects||(!urgent&&requested-this.lastUiSound<75))return false;
     if(!urgent)this.lastUiSound=requested;await this.unlock();
     if(performance.now()-requested>300||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
     // Cartographer's desk voice: parchment page, brass catch, cornet calls and a light field drum. No hover sounds; quiet by design.
@@ -140,12 +148,20 @@ export class GameAudio {
     const cornet=(freqs,at,peak,len)=>horn(freqs,at,peak,len);
     const rumble=(at,peak)=>voice(at,3.6,(out,nodes,sources)=>{const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();n.loop=true;f.type='lowpass';f.frequency.setValueAtTime(1400,at);f.frequency.exponentialRampToValueAtTime(70,at+3.2);env(g,at,peak,.02,3.3);n.connect(f);f.connect(g);g.connect(out);
       const o=c.createOscillator(),og=c.createGain();o.type='sine';o.frequency.setValueAtTime(64,at);o.frequency.exponentialRampToValueAtTime(28,at+2.6);env(og,at,peak*.9,.01,2.8);o.connect(og);og.connect(out);nodes.push(n,f,g,o,og);sources.push(n,o);});
+    // Title entry: a struck bronze chime (inharmonic partials, one voice) and a burst of plate-camera shutter noise.
+    const chime=(notes,at,peak)=>voice(at,3.2,(out,nodes,sources)=>{notes.forEach((freq,i)=>{const t=at+i*.11;for(const [ratio,share] of [[1,1],[2.76,.32],[5.4,.12]]){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=freq*ratio;env(g,t,peak*share,.004,2.6/ratio+.4);o.connect(g);g.connect(out);nodes.push(o,g);sources.push(o);}});});
+    const shutter=(at,peak)=>voice(at,.16,(out,nodes,sources)=>{for(const [dt,f0] of [[0,4200],[.07,2600]]){const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();f.type='bandpass';f.Q.value=2.2;f.frequency.value=f0;env(g,at+dt,peak,.001,.03);n.connect(f);f.connect(g);g.connect(out);nodes.push(n,f,g);sources.push(n);}});
+    // Leaving the title: a soft air swell as the plate dissolves into the map (band-passed noise falling in pitch).
+    const veil=(at,peak)=>voice(at,1.1,(out,nodes,sources)=>{const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();n.loop=true;f.type='bandpass';f.Q.value=.7;f.frequency.setValueAtTime(2600,at);f.frequency.exponentialRampToValueAtTime(260,at+1);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(peak,at+.28);g.gain.exponentialRampToValueAtTime(.0001,at+1.05);n.connect(f);f.connect(g);g.connect(out);nodes.push(n,f,g);sources.push(n);});
     let admitted=0;const count=ok=>{if(ok)admitted++;};
     if(kind==='confirm'){count(tap(1240,now,.035));count(cornet([523.25,783.99],now+.03,.018,.14));}
     else if(kind==='decline'||kind==='error'){count(cornet([233.08,277.18],now,.02,.18));count(drum(now,.07));}
     else if(kind==='select')count(tap(1480,now,.04));
     else if(kind==='turn'){count(drum(now,.12));count(drum(now+.16,.08));count(cornet([392,587.33],now+.3,.02,.42));}
     else if(kind==='nuke'){count(rumble(now,.3));count(drum(now,.2));count(drum(now+.4,.14));}
+    else if(kind==='intro'){count(rumble(now,.05));count(drum(now+.12,.09));count(chime([523.25,659.25,783.99,1046.5],now+.5,.03));count(cornet([261.63,392,523.25],now+.95,.014,1.1));}
+    else if(kind==='shutter')count(shutter(now,.05));
+    else if(kind==='curtain')count(veil(now,.045));
     else if(kind==='era'){count(cornet([261.63,392,523.25],now,.022,1.0));count(drum(now,.13));count(drum(now+.42,.1));}
     else count(page(now,.05));
     if(!admitted)return false;this.uiPlayed++;return true;

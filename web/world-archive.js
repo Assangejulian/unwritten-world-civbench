@@ -1,0 +1,180 @@
+// 诸国档案 (world archive): city-states as silk bookmarks hanging from a book's head band, envoy (spy) case files,
+// cyber status board, opinion tug bars, tourism postcards and specialist steppers. Presentation only: every
+// button still submits the same authoritative actions (sendCityEnvoy, levyCityState, war/peace/liberateCityState,
+// recruitSpy, spyMission, recallSpy, cyberOp, setSpecialists) through the caller's `act`.
+import {TECHS} from '/rules.mjs';
+import {uiIcon} from './national-agendas.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const time = g => g.realtime?.time ?? g.turn * 20;
+const periods = (g, at) => Math.max(0, Math.ceil((at - time(g)) / 20));
+const safeAct = async (fn, a, p) => {try {return await fn(a, p, {rethrow: true});} catch {return null;}};
+const action = (a, label, disabled = false, extra = '') => `<button type="button" class="ic-action" data-imperial-action="${esc(JSON.stringify(a))}" ${disabled ? 'disabled' : ''} ${extra}>${label}</button>`;
+const face = p => p ? `<img src="/assets/leaders/${esc(p.leaderKey)}-small.webp" alt="" loading="lazy">` : '';
+const tint = c => /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : '#8a97a8';
+
+const TABS = [['states', '城邦', 'citystate'], ['spies', '密使', 'spy'], ['cyber', '网络', 'network'], ['opinion', '舆论', 'horn'], ['tourism', '游观', 'compass'], ['citizens', '市民', 'people']];
+const CS_ICON = {science: 'science', culture: 'mask', religion: 'flame', trade: 'coin', industry: 'gear', military: 'swords'};
+const YIELD = {science: '科技', culture: '文化', faith: '信仰', gold: '金币', production: '生产力'};
+const DISTRICT = {campus: '学院区', theater: '剧院广场', holy: '圣地', commercial: '商业中心', industrial: '工业区', barracks: '军营'};
+const RANKS = ['初任', '熟练', '老练', '大师'];
+const SPY_STATE = {idle: ['待命', 'idle'], mission: ['执行中', 'mission'], captured: ['被俘', 'captured'], dead: ['失踪', 'dead']};
+const MISSION_ICON = {sources: 'ear', listening: 'ear', funds: 'coin', technology: 'science', sabotage: 'gear', unrest: 'horn', governor: 'crown', counterspy: 'shield'};
+const SPECIALIST = {campus: ['学者', 'science'], holy: ['教士', 'flame'], barracks: ['军官', 'swords'], harbor: ['船长', 'anchor'], commercial: ['商人', 'coin'], industrial: ['工程师', 'gear'], theater: ['艺人', 'mask']};
+const CYBER_ICON = {sigint: 'ear', datatheft: 'science', financial: 'coin', firewall: 'shield', disinformation: 'horn', gridstrike: 'active', c2jam: 'swords'};
+
+let tab = 'states', picked = null;
+
+function bind(root, p, {control, act, redraw}) {
+  root.querySelectorAll('[data-imperial-action]').forEach(button => button.onclick = async () => {
+    if (!control || button.disabled) return;
+    button.disabled = true;
+    try {await safeAct(act, JSON.parse(button.dataset.imperialAction), p.id);} finally {redraw?.();}
+  });
+}
+
+/* ------------------------------------------------ city-states ------------------------------------------------ */
+function knots(n) {
+  return [1, 2, 3, 4, 5, 6].map(i => `<i class="${i <= n ? 'on' : ''}${i === 1 || i === 3 || i === 6 ? ' tier' : ''}"></i>`).join('') + (n > 6 ? `<small>+${n - 6}</small>` : '');
+}
+function bookmark(g, p, s) {
+  const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = s.suzerain === p.id, lost = s.razed || s.capturedBy !== null;
+  const seal = war ? `<em class="ws-seal war" title="交战中">${uiIcon('swords')}</em>` : lord ? `<em class="ws-seal lord" title="本国为宗主">${uiIcon('crown')}</em>` : s.suzerain !== null && s.suzerain !== undefined ? `<em class="ws-seal other" title="宗主：${esc(g.players[s.suzerain]?.name || '')}" style="--lord:${tint(g.players[s.suzerain]?.color)}">${uiIcon('crown')}</em>` : '';
+  return `<button type="button" class="ws-mark${s.id === picked ? ' on' : ''}${war ? ' war' : ''}${lord ? ' mine' : ''}${lost ? ' lost' : ''}" data-cs-pick="${s.id}" style="--cst:${tint(type.color)}" aria-pressed="${s.id === picked}" title="${esc(s.name)} · ${esc(type.name || '')}城邦 · 我方使节 ${n}">
+<i class="ws-mark-emb">${uiIcon(CS_ICON[s.type] || 'citystate')}</i><b class="ws-mark-name${[...s.name].length > 3 ? ' long' : ''}">${esc(s.name)}</b><span class="ws-mark-knots" aria-label="我方使节 ${n}">${knots(n)}</span>${seal}</button>`;
+}
+function stateCard(g, p, s, {control, res}) {
+  const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = g.players[s.suzerain], mine = s.capturedBy === p.id, t = time(g);
+  const y = YIELD[type.yield] || '产出', d = DISTRICT[type.district] || '对应区域';
+  const ladder = [[1, `首都 +2 ${y}`], [3, `每座有${d}的城市 +2 ${y}`], [6, `有${d}的城市再 +2 ${y}`]].map(([k, text]) => `<li class="${n >= k ? 'hit' : ''}"><b>${k}</b><span>${text}</span></li>`).join('') + `<li class="${s.suzerain === p.id ? 'hit' : ''}"><b>${uiIcon('crown')}</b><span>宗主：首都 +3 ${y}</span></li>`;
+  const rivals = Object.entries(s.envoys || {}).map(([id, k]) => [g.players[id], k]).filter(([o, k]) => o && k > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const btn = (a, icon, label, disabled, tip) => action(a, uiIcon(icon) + `<span>${label}</span>`, disabled, `title="${esc(tip || label)}" aria-label="${esc(label)}"`);
+  const acts = s.razed ? '<p class="ws-note">已被摧毁</p>' : s.capturedBy !== null ? mine ? btn({type: 'liberateCityState', state: s.id}, 'liberate', '解放', !control) : '<p class="ws-note">已被占领</p>'
+    : btn({type: 'sendCityEnvoy', state: s.id}, 'envoy', '派遣使节', !control || war || !(res?.envoys > 0), war ? '交战中无法派遣使节' : !(res?.envoys > 0) ? '没有可用使节' : '派遣 1 名使节')
+    + btn({type: 'levyCityState', state: s.id}, 'levy', '征用军队', !control || s.suzerain !== p.id || s.levyUntil > t, s.suzerain !== p.id ? '成为宗主后才能征用军队' : s.levyUntil > t ? '征用冷却中' : '征用该城邦的军队')
+    + btn({type: war ? 'peaceCityState' : 'warCityState', state: s.id}, war ? 'peace' : 'war', war ? '议和' : '宣战', !control);
+  return `<article class="ws-cs-card${war ? ' war' : ''}" style="--cst:${tint(type.color)}" data-cs-card="${s.id}">
+<header><i class="ws-cs-emb">${uiIcon(CS_ICON[s.type] || 'citystate')}</i><div><h3><button type="button" data-world-focus="${s.tile}" title="在地图上定位">${esc(s.name)}${uiIcon('pin')}</button></h3><small>${esc(type.name || '')}城邦${war ? ' · <em class="ws-war">交战中</em>' : ''}</small></div></header>
+<div class="ws-cs-stats"><span title="人口">${uiIcon('people')}<b>${s.population || 1}</b></span><span title="领土">${uiIcon('hex')}<b>${s.territory?.length || 1}</b></span><span title="城防">${uiIcon('shield')}<b>${Math.ceil(s.hp)}</b><small>/200</small></span><span class="ws-lord" title="宗主">${uiIcon('crown')}<b>${esc(lord?.short || '无宗主')}</b></span></div>
+<section class="ws-cs-envoys"><h4>我方使节 <b>${n}</b><span class="ws-knots">${knots(n)}</span></h4><ol class="ws-ladder">${ladder}</ol>
+${rivals.length ? `<div class="ws-rivals" title="3 名以上且使节最多者成为宗主">${rivals.map(([o, k]) => `<span class="${o.id === s.suzerain ? 'lead' : ''}${o.id === p.id ? ' me' : ''}" style="--civ:${tint(o.color)}">${face(o)}<b>${k}</b><small>${esc(o.short || o.name)}</small></span>`).join('')}</div>` : '<p class="ws-note">尚无文明派驻使节</p>'}</section>
+<footer class="ws-cs-acts">${acts}</footer></article>`;
+}
+const RULES = `<ul class="ws-rules" aria-label="城邦规则">${[['envoy', '影响力每满 30 点获得 1 名使节'], ['signature', '派驻 1 / 3 / 6 名使节依次解锁加成'], ['crown', '3 名以上且使节最多者成为宗主'], ['levy', '宗主可付费征用城邦军队']].map(([icon, text]) => `<li>${uiIcon(icon)}<span>${text}</span></li>`).join('')}</ul>`;
+function statesPage(g, p, ctx) {
+  const states = g.cityStates?.states || [], res = g.cityStates?.reserves.find(v => v.player === p.id), inf = Math.floor(res?.influence || 0);
+  if (!states.some(s => s.id === picked)) picked = (states.find(s => s.suzerain === p.id) || states[0])?.id ?? null;
+  const head = `<header class="ws-strip"><span class="ws-res">${uiIcon('envoy')}<b>${res?.envoys ?? '—'}</b><small>可用使节</small></span><span class="ws-inf" title="影响力每满 30 点获得 1 名使节"><small>影响力</small><i class="ws-bar"><em style="width:${Math.min(100, inf / 30 * 100)}%"></em></i><b>${inf}<small> / 30</small></b></span><span class="ws-count">已结识 <b>${states.length}</b> 个城邦</span></header>`;
+  if (!states.length) return head + '<p class="ws-empty">尚未发现城邦</p>';
+  const pick = states.find(s => s.id === picked);
+  return head + `<div class="ws-cs"><div class="ws-shelf" role="group" aria-label="城邦书签"><div class="ws-marks">${states.map(s => bookmark(g, p, s)).join('')}</div>${RULES}</div><div class="ws-cs-slot">${stateCard(g, p, pick, {...ctx, res})}</div></div>`;
+}
+
+/* ------------------------------------------------ envoys (spies) ------------------------------------------------ */
+function cityName(g, id) {return g.cities.find(c => c.id === id)?.name || (g.rememberedCities || []).find(c => c.id === id)?.name || '未知城市';}
+function spiesPage(g, p, {control}) {
+  const agents = g.espionage?.agents.filter(s => s.owner === p.id) || [], missions = g.espionage?.missions || {}, reports = (g.espionage?.reports || []).filter(r => r.player === p.id);
+  const unlocked = p.civics?.includes('diplomacy');
+  const cities = [...g.cities.filter(c => c.owner === p.id), ...(g.rememberedCities || []).filter(c => c.owner !== p.id)].filter((v, i, a) => a.findIndex(c => c.id === v.id) === i);
+  const file = s => {
+    const [label, state] = SPY_STATE[s.status] || ['—', 'idle'], m = missions[s.mission], left = s.status === 'mission' ? periods(g, s.readyAt) : 0, total = m?.turns || 1;
+    const body = s.status === 'idle' ? `<div class="ws-dispatch"><label>${uiIcon('pin')}<select data-spy-city="${s.id}" ${!control ? 'disabled' : ''} aria-label="目标城市">${cities.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(g.players[c.owner]?.short)}</option>`).join('')}</select></label><label>${uiIcon('target')}<select data-spy-mission="${s.id}" ${!control ? 'disabled' : ''} aria-label="任务">${Object.entries(missions).map(([k, v]) => `<option value="${k}" ${k === 'counterspy' ? 'selected' : ''}>${v.name} · ${v.turns} 回合</option>`).join('')}</select></label><button type="button" data-spy-send="${s.id}" class="ic-action ws-go" ${!control ? 'disabled' : ''}>${uiIcon('envoy')}<span>调遣</span></button></div>`
+      : s.status === 'mission' ? `<p class="ws-op">${uiIcon(MISSION_ICON[s.mission] || 'target')}<b>${esc(m?.name || s.mission)}</b><span>${esc(cityName(g, s.city))}</span></p><div class="ws-timer"><i><em style="width:${Math.max(4, Math.min(100, (1 - left / total) * 100))}%"></em></i><small>剩余 ${left} 回合</small></div>${action({type: 'recallSpy', spy: s.id}, uiIcon('liberate') + '<span>召回</span>', !control, 'class="ic-action ws-recall"')}`
+        : s.status === 'captured' ? `<p class="ws-op">${uiIcon('lock')}<span>关押于 ${esc(g.players[s.captor]?.name || '他国')} · 可在外交交易中交换</span></p>` : '<p class="ws-op">在撤离中失踪</p>';
+    return `<article class="ws-file" data-state="${state}"><span class="ws-file-tab">No.${String(s.id).padStart(2, '0')}</span><figure class="ws-file-photo">${uiIcon('spy', 'ws-silhouette')}</figure><div class="ws-file-body"><h4>密使 ${s.id}<small>${RANKS[s.level] || ''}</small><span class="ws-rank" title="等级 ${s.level + 1} / 4">${[0, 1, 2, 3].map(i => `<i class="${i <= s.level ? 'on' : ''}"></i>`).join('')}</span></h4>${body}</div><i class="ws-stamp">${label}</i></article>`;
+  };
+  return `<header class="ws-strip"><span class="ws-res">${uiIcon('spy')}<b>${agents.filter(s => s.status !== 'dead').length}</b><small>名在册密使</small></span>${unlocked ? '' : '<span class="ws-hint">需要市政《外交部门》</span>'}<span class="ws-grow"></span>${action({type: 'recruitSpy'}, uiIcon('people') + '<span>招募 · 120 金币</span>', !control || !unlocked, 'class="ic-action ws-recruit"')}</header>
+<div class="ws-files">${agents.map(file).join('') || '<p class="ws-empty">情报部门尚无密使</p>'}</div>
+<details class="ws-log"${reports.length ? '' : ' hidden'}><summary>${uiIcon('policy')}密报 <b>${reports.length}</b></summary><ul>${reports.slice(0, 8).map(r => `<li class="${r.success ? 'ok' : 'bad'}"><time>第 ${r.turn} 回合</time><span>${esc(cityName(g, r.city))}</span><p>${esc(r.text)}</p></li>`).join('')}</ul></details>`;
+}
+
+/* ------------------------------------------------ cyber ------------------------------------------------ */
+function cyberPage(g, p, {control}) {
+  const cy = g.cyber || {}, me = cy.self || {power: 0, defense: 0, compute: 0, capacity: 0}, ops = cy.operations || {}, mine = (cy.ops || []).filter(o => o.owner === p.id), met = (p.met || []).map(id => g.players[id]).filter(o => o?.alive);
+  const known = id => [...g.cities.filter(c => c.owner === id), ...(g.rememberedCities || []).filter(c => c.owner === id)].filter((v, i, a) => a.findIndex(c => c.id === v.id) === i);
+  const stat = (icon, label, value, extra = '') => `<span class="ws-stat">${uiIcon(icon)}<b>${value}</b><small>${label}${extra}</small></span>`;
+  return `<header class="ws-strip ws-board">${stat('network', '算力', me.compute)}${stat('swords', '攻击力', me.power)}${stat('shield', '防御力', me.defense)}${stat('target', '行动名额', mine.length, ' / ' + me.capacity)}</header>
+${me.capacity ? '' : '<p class="ws-hint wide">研究《无线电》解锁信号截获；《计算机》之后开放数据窃取、金融攻击与主动防御。</p>'}
+<div class="ws-ops">${Object.entries(ops).map(([key, o]) => {const open = p.techs?.includes(o.tech), self = o.target === 'self';
+    return `<article data-cyber-op="${key}" class="ws-op-card${open ? '' : ' locked'}"><header>${uiIcon(open ? CYBER_ICON[key] || 'network' : 'lock')}<b>${esc(o.name)}</b><small>${o.periods} 回合</small>${open ? '' : `<em>需要《${esc(TECHS[o.tech]?.name || o.tech)}》</em>`}</header><p>${esc(o.description)}</p>${open ? `<div class="ws-op-go">${self ? '' : `<select data-cyber-player ${!control ? 'disabled' : ''} aria-label="目标文明">${met.map(o => `<option value="${o.id}">${esc(o.short || o.name)}</option>`).join('')}</select>${o.target === 'city' ? `<select data-cyber-city ${!control ? 'disabled' : ''} aria-label="目标城市">${met.flatMap(x => known(x.id).map(c => `<option value="${c.id}" data-owner="${x.id}">${esc(c.name)} · ${esc(x.short || '')}</option>`)).join('')}</select>` : ''}`}<button type="button" class="ic-action" data-cyber-send="${key}" ${!control || mine.length >= me.capacity ? 'disabled' : ''}>执行</button></div>` : ''}</article>`;}).join('')}</div>
+<div class="ws-split"><details class="ws-log" open><summary>${uiIcon('active')}进行中 <b>${mine.length}</b></summary><ul>${mine.map(o => `<li><span>${esc(ops[o.op]?.name || o.op)} → ${esc(g.players[o.target]?.short || '')}</span><time>剩余 ${periods(g, o.readyAt)} 回合</time></li>`).join('') || '<li class="none">暂无</li>'}</ul></details>
+<details class="ws-log"><summary>${uiIcon('policy')}网络简报 <b>${(cy.reports || []).length}</b></summary><ul>${(cy.reports || []).map(r => `<li class="${r.success ? 'ok' : 'bad'}"><time>第 ${r.turn} 回合</time><p>${esc(r.text)}</p></li>`).join('') || '<li class="none">暂无</li>'}</ul></details></div>`;
+}
+
+/* ------------------------------------------------ opinion ------------------------------------------------ */
+function opinionPage(g, p) {
+  const rows = (g.opinion || []).filter(o => o.owner === p.id), max = Math.max(1, ...rows.map(o => o.own + o.foreign));
+  return `<header class="ws-strip"><span class="ws-res">${uiIcon('horn')}<b>${rows.length}</b><small>座城市的舆论</small></span><span class="ws-hint">本地舆论来自人口、文化建筑、奇观与巨作；外国声浪盖过本国时，城市每回合流失忠诚。</span></header>
+<div class="ws-voices">${rows.map(o => {const foe = o.foreignOwner !== null && o.foreignOwner !== undefined ? g.players[o.foreignOwner] : null, total = Math.max(.001, o.own + o.foreign), losing = o.foreign > o.own;
+    return `<article class="${losing ? 'losing' : ''}" style="--own:${tint(p.color)};--foe:${tint(foe?.color || '#9aa3ae')}"><button type="button" data-world-focus="${g.cities.find(c => c.id === o.city)?.tile ?? ''}">${esc(o.name)}</button><span class="ws-local" title="本地舆论">${uiIcon('horn')}${o.local}</span><div class="ws-tug" title="本国 ${o.own} · 外国 ${o.foreign}" style="--w:${Math.max(18, total / max * 100)}%"><i class="own" style="flex:${o.own || 0.001}"><b>${o.own}</b></i><i class="foe" style="flex:${o.foreign || 0.001}">${o.foreign ? `<b>${o.foreign}</b>` : ''}</i></div><span class="ws-foe">${foe ? face(foe) + esc(foe.short || '') : '—'}</span><em class="ws-effect ${o.loyalty < 0 ? 'bad' : o.amenities ? 'good' : ''}">${o.amenities ? '宜居 +' + o.amenities : o.loyalty ? '忠诚 ' + o.loyalty + ' / 回合' : '平稳'}</em></article>`;}).join('') || '<p class="ws-empty">暂无城市舆论记录</p>'}</div>`;
+}
+
+/* ------------------------------------------------ tourism ------------------------------------------------ */
+function tourismPage(g, p) {
+  const rows = g.tourism || [], mine = rows.find(t => t.player === p.id), others = rows.filter(t => t.player !== p.id), byOrigin = mine?.byOrigin || {};
+  const ours = id => Math.floor(byOrigin[id] || 0), dominant = others.filter(t => ours(t.player) >= 1 && ours(t.player) > t.domestic).length;
+  return `<header class="ws-strip"><span class="ws-res">${uiIcon('people')}<b>${mine?.domestic ?? 0}</b><small>本土游客</small></span><span class="ws-res">${uiIcon('compass')}<b>${mine?.visiting ?? 0}</b><small>我方出境游客</small></span><span class="ws-res gold">${uiIcon('signature')}<b>${dominant}<small> / ${others.length}</small></b><small>文化主导</small></span><span class="ws-hint">我方游客多于对方本土游客时，即对其形成文化主导。</span></header>
+<div class="ws-cards">${others.map(t => {const o = g.players[t.player], n = ours(t.player), win = n >= 1 && n > t.domestic, share = Math.min(100, t.domestic ? n / (t.domestic + 1) * 100 : n ? 100 : 0);
+    return `<article class="ws-postcard${win ? ' won' : ''}" style="--civ:${tint(o?.color)}"><span class="ws-stampframe">${face(o)}</span><div class="ws-pc-body"><h4>${esc(o?.name || '')}</h4><div class="ws-pc-row"><span>${uiIcon('compass')}我方游客 <b>${n}</b></span><span>本土 <b>${t.domestic}</b></span></div><i class="ws-pc-bar"><em style="width:${share}%"></em></i><small>${win ? '已形成文化主导' : `还需 ${Math.max(1, t.domestic + 1 - n)} 名游客`}</small></div>${win ? '<i class="ws-postmark">文化主导</i>' : ''}</article>`;}).join('') || '<p class="ws-empty">尚未结识其他文明</p>'}</div>`;
+}
+
+/* ------------------------------------------------ citizens ------------------------------------------------ */
+function citizensPage(g, p, {control}) {
+  const cities = g.cities.filter(c => c.owner === p.id), withSlots = cities.filter(c => Object.keys(c.specialistSlots || {}).length), without = cities.filter(c => !Object.keys(c.specialistSlots || {}).length);
+  return `<header class="ws-strip"><span class="ws-res">${uiIcon('people')}<b>${withSlots.length}</b><small>座城市设有专家岗位</small></span><span class="ws-hint">专家来自学院区、圣地、商业中心等区域里的建筑；自动分配会与工作地块比较产出。</span></header>
+<div class="ws-citizens">${withSlots.map(c => `<article data-specialist-city="${c.id}"><header><button type="button" data-world-focus="${c.tile}">${esc(c.name)}</button><small>${uiIcon('people')}${c.population}</small><input type="hidden" data-specialist-mode value="${c.specialistMode === 'manual' ? 'manual' : 'auto'}"><span class="ws-seg" role="group" aria-label="分配方式"><button type="button" data-seg="auto" class="${c.specialistMode !== 'manual' ? 'on' : ''}" ${!control ? 'disabled' : ''}>自动</button><button type="button" data-seg="manual" class="${c.specialistMode === 'manual' ? 'on' : ''}" ${!control ? 'disabled' : ''}>指定</button></span></header>
+<div class="ws-slots">${Object.entries(c.specialistSlots).map(([key, n]) => `<label class="ws-slot"><i>${uiIcon(SPECIALIST[key]?.[1] || 'people')}</i><span>${esc(SPECIALIST[key]?.[0] || key)}</span><span class="ws-step"><button type="button" data-step="-1" ${!control ? 'disabled' : ''} aria-label="减少">−</button><input type="number" min="0" max="${n}" value="${c.specialistsAssigned?.[key] || 0}" data-specialist-key="${key}" ${!control ? 'disabled' : ''}><button type="button" data-step="1" ${!control ? 'disabled' : ''} aria-label="增加">+</button></span><small>/ ${n}</small></label>`).join('')}</div>
+<footer><button type="button" data-specialist-save class="ic-action" ${!control ? 'disabled' : ''}>应用</button></footer></article>`).join('') || '<p class="ws-empty">还没有城市设有专家岗位</p>'}</div>
+${without.length ? `<p class="ws-hint wide">尚无专家岗位：${without.map(c => `<button type="button" class="ws-chip" data-world-focus="${c.tile}">${esc(c.name)}</button>`).join('')}</p>` : ''}`;
+}
+
+/* ------------------------------------------------ page ------------------------------------------------ */
+export function mountWorldSystems(root, g, p, ctx) {
+  const {control, act, redraw, focus} = ctx;
+  if (!TABS.some(([k]) => k === tab)) tab = 'states';
+  const counts = {states: g.cityStates?.states.length || 0, spies: (g.espionage?.agents || []).filter(s => s.owner === p.id && s.status !== 'dead').length, opinion: (g.opinion || []).filter(o => o.owner === p.id && o.foreign > o.own).length, tourism: 0, cyber: (g.cyber?.ops || []).filter(o => o.owner === p.id).length, citizens: 0};
+  const page = {states: statesPage, spies: spiesPage, cyber: cyberPage, opinion: opinionPage, tourism: tourismPage, citizens: citizensPage}[tab](g, p, ctx);
+  root.innerHTML = `<section class="ic-world ws" data-tab="${tab}"><nav class="ic-tabs ws-index" aria-label="档案分类">${TABS.map(([k, v, icon]) => `<button type="button" data-world-tab="${k}" class="${tab === k ? 'selected' : ''}" aria-pressed="${tab === k}">${uiIcon(icon)}<span>${v}</span>${counts[k] ? `<small class="${k === 'opinion' ? 'alert' : ''}">${counts[k]}</small>` : ''}</button>`).join('')}</nav><div class="ws-page">${page}</div></section>`;
+  root.querySelectorAll('[data-world-tab]').forEach(b => b.onclick = () => {if (tab === b.dataset.worldTab) return; tab = b.dataset.worldTab; redraw();});
+  const wire = scope => {
+    scope.querySelectorAll('[data-world-focus]').forEach(b => b.onclick = () => {const t = b.dataset.worldFocus; if (t !== '') focus(+t);});
+    bind(scope, p, ctx);
+  };
+  // Pulling a bookmark only swaps the card beside the shelf; the page itself is not rebuilt.
+  root.querySelectorAll('[data-cs-pick]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.csPick; if (id === picked) return; picked = id;
+    root.querySelectorAll('[data-cs-pick]').forEach(x => {const on = +x.dataset.csPick === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on));});
+    const slot = root.querySelector('.ws-cs-slot'), s = g.cityStates.states.find(v => v.id === id);
+    if (slot && s) {slot.innerHTML = stateCard(g, p, s, {...ctx, res: g.cityStates.reserves.find(v => v.player === p.id)}); wire(slot);}
+  });
+  root.querySelectorAll('[data-cyber-send]').forEach(btn => btn.onclick = async () => {
+    if (!control) return;
+    const card = btn.closest('[data-cyber-op]'), op = btn.dataset.cyberSend, player = card.querySelector('[data-cyber-player]'), city = card.querySelector('[data-cyber-city]'), a = {type: 'cyberOp', op, player: player ? +player.value : p.id};
+    if (city && city.value) {a.city = +city.value; a.player = +city.selectedOptions[0].dataset.owner;}
+    await safeAct(act, a, p.id); redraw();
+  });
+  root.querySelectorAll('[data-spy-city]').forEach(select => {
+    const missions = root.querySelector(`[data-spy-mission="${select.dataset.spyCity}"]`), update = () => {
+      const own = g.cities.some(c => c.id === +select.value && c.owner === p.id), previous = missions.value;
+      missions.innerHTML = Object.entries(g.espionage.missions).filter(([k]) => own ? k === 'counterspy' : k !== 'counterspy').map(([key, v]) => `<option value="${key}">${v.name} · ${v.turns} 回合</option>`).join('');
+      if ([...missions.options].some(o => o.value === previous)) missions.value = previous;
+    };
+    select.addEventListener('change', update); update();
+  });
+  root.querySelectorAll('[data-spy-send]').forEach(b => b.onclick = async () => {
+    if (!control) return;
+    const id = +b.dataset.spySend;
+    await safeAct(act, {type: 'spyMission', spy: id, city: +root.querySelector(`[data-spy-city="${id}"]`).value, mission: root.querySelector(`[data-spy-mission="${id}"]`).value}, p.id); redraw();
+  });
+  root.querySelectorAll('[data-specialist-city]').forEach(section => {
+    const mode = section.querySelector('[data-specialist-mode]');
+    section.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {mode.value = b.dataset.seg; section.querySelectorAll('[data-seg]').forEach(x => x.classList.toggle('on', x === b));});
+    section.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {const input = b.parentElement.querySelector('input'); input.value = Math.max(0, Math.min(+input.max, (+input.value || 0) + +b.dataset.step)); mode.value = 'manual'; section.querySelectorAll('[data-seg]').forEach(x => x.classList.toggle('on', x.dataset.seg === 'manual'));});
+    section.querySelector('[data-specialist-save]').onclick = async () => {
+      if (!control) return;
+      const assignments = Object.fromEntries([...section.querySelectorAll('[data-specialist-key]')].map(i => [i.dataset.specialistKey, +i.value]));
+      await safeAct(act, {type: 'setSpecialists', city: +section.dataset.specialistCity, mode: mode.value, assignments}, p.id); redraw();
+    };
+  });
+  wire(root);
+}

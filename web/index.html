@@ -27,6 +27,8 @@
   <link rel="stylesheet" href="/ui-b/command-hud.css" id="command-hud-css">
   <link rel="stylesheet" href="/ui-b/epic.css" id="epic-css">
   <link rel="stylesheet" href="/ui-b/annals.css" id="annals-css">
+  <link rel="stylesheet" href="/ui-b/annals-r2.css" id="annals-r2-css">
+  <link rel="stylesheet" href="/ui-b/annals-r3.css" id="annals-r3-css">
   <script type="module" src="/materials.js"></script>
 </head>
 <body>
@@ -73,7 +75,7 @@
       <div class="an-reel" aria-hidden="true"></div>
       <i class="menu-vignette" aria-hidden="true"></i>
       <div class="menu-content"><div class="menu-crest"><img class="menu-emblem" src="/assets/branding/game-icon.png" width="80" height="80" alt=""></div><span class="menu-kicker">HEX · CIVILIZATIONS</span><h1>诸文明<span>六角纪元</span></h1><p class="menu-intro">在这片世界，写下你的文明。</p>
-        <nav class="menu-actions" aria-label="主菜单选项"><button id="menu-continue"><svg class="mi" aria-hidden="true"><use href="#i-m-continue"/></svg><span class="ml">继续游戏</span> <span id="menu-turn"></span></button><button id="menu-new"><svg class="mi" aria-hidden="true"><use href="#i-m-compass"/></svg><span class="ml">开始新游戏</span></button><button id="menu-load"><svg class="mi" aria-hidden="true"><use href="#i-m-scroll"/></svg><span class="ml">加载存档</span></button><button id="menu-save"><svg class="mi" aria-hidden="true"><use href="#i-m-seal"/></svg><span class="ml">保存当前游戏</span></button><button id="menu-leaders"><svg class="mi" aria-hidden="true"><use href="#i-crown"/></svg><span class="ml">领袖与国家战略</span></button><button id="menu-audio"><svg class="mi" aria-hidden="true"><use href="#i-m-lyre"/></svg><span class="ml">音乐与声音</span></button></nav><p id="menu-loading" class="menu-loading" role="status" hidden>正在载入山河与军队…</p>
+        <nav class="menu-actions" aria-label="主菜单选项"><button id="menu-continue"><svg class="mi" aria-hidden="true"><use href="#i-m-continue"/></svg><span class="ml">继续游戏</span> <span id="menu-turn"></span></button><button id="menu-new"><svg class="mi" aria-hidden="true"><use href="#i-m-compass"/></svg><span class="ml">开始新游戏</span></button><button id="menu-load"><svg class="mi" aria-hidden="true"><use href="#i-m-scroll"/></svg><span class="ml">加载存档</span></button><button id="menu-save"><svg class="mi" aria-hidden="true"><use href="#i-m-seal"/></svg><span class="ml">保存当前游戏</span></button><button id="menu-leaders"><svg class="mi" aria-hidden="true"><use href="#i-crown"/></svg><span class="ml">领袖与议题</span></button><button id="menu-audio"><svg class="mi" aria-hidden="true"><use href="#i-m-lyre"/></svg><span class="ml">音乐与声音</span></button></nav><p id="menu-loading" class="menu-loading" role="status" hidden>正在载入山河与军队…</p>
         <p id="menu-world" class="menu-world"></p><small class="menu-footnote">I–XVI CIVITATES · 1–16 个文明 · 离线世界</small>
       </div>
       <aside class="an-chron" aria-hidden="true"><small class="an-chron-k"></small><strong class="an-chron-t"></strong><span class="an-chron-s"></span><ol class="an-chron-pips"></ol></aside>
@@ -86,7 +88,7 @@
       <div id="empire-yields" class="empire-yields"></div>
       <nav aria-label="游戏菜单"><button data-modal="governors" title="招募、晋升与指派总督"><svg><use href="#i-crown"/></svg><span>总督</span></button><button data-modal="worldsystems" title="城邦、间谍、游客与专家"><svg><use href="#i-world"/></svg><span>诸国</span></button>
         <button data-modal="religion" title="万神殿、宗教信条与教派"><svg><use href="#i-faith"/></svg><span>宗教</span></button><button data-modal="greatpeople" hidden><span>伟人名录</span></button><button data-modal="wonders" hidden><span>世界奇观</span></button>
-        <button data-modal="leaders" title="领袖技能、国策与国家战略"><svg><use href="#i-crown"/></svg><span>领袖</span></button><button data-modal="tech" title="科技树"><svg><use href="#i-science"/></svg><span>科技</span></button>
+        <button data-modal="leaders" title="领袖技能与国家议题"><svg><use href="#i-crown"/></svg><span>领袖</span></button><button data-modal="tech" title="科技树"><svg><use href="#i-science"/></svg><span>科技</span></button>
         <button data-modal="civic" title="市政与政策"><svg><use href="#i-culture"/></svg><span>市政</span></button>
         <button data-modal="climate" title="气候与自然灾害"><svg><use href="#i-world"/></svg><span>气候</span></button>
         <button data-modal="congress" title="国际大会与有效决议"><svg><use href="#i-world"/></svg><span>大会</span></button><button data-modal="diplomacy" title="外交与胜利"><svg><use href="#i-diplomacy"/></svg><span>外交</span></button>

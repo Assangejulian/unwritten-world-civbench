@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-07",
+  "tool": "Codex CLI built-in image generation (gen-one.sh, one codex exec per prompt, --dangerously-bypass-approvals-and-sandbox, notify disabled per process)",
+  "images": [
+    {
+      "name": "menu-photo-future-a",
+      "prompt": "Landscape 3:2 wide, ultra-clean computational photograph that looks like it was taken with a flagship smartphone in night mode: the view from inside a pressurised glass observation dome on Mars at blue-hour dusk. In the lower third, a young settlement of terraced habitat modules and glowing amber greenhouses spreads across rust-red dunes, thin rover tracks lead toward a distant slender launch tower where a rocket stands venting white vapour. Above, a deep indigo sky with the cold blue Martian sunset glow along the horizon, one tiny bright blue dot (Earth) and a faint small moon high in the sky. In the left foreground the curved frame of the dome window and the dark rim-lit silhouette of a single person in a light pressure suit looking out. The upper centre of the frame is a large calm dark sky with no objects. Hyper-real, quiet, awe and hope, crisp detail, low noise, HDR, subtle lens flare from the greenhouse lights. Generic hardware, no flags, no brands. No text, no letters, no numbers, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a render, not a UI screenshot.",
+      "raw": "art-source/ui-revamp-20261207/raw/menu-photo-future-a.png",
+      "rawSha256": "da593dc40daa98264a8b311153b4576fdc860d5c79c5ac4cd8320ac8b4c759ef",
+      "runtime": "web/assets/ui/annals/menu-photo-future-v2.webp",
+      "runtimeSha256": "ae9fccac4ecfa6ba17a926b58d839fe2b8d92e4bc9f0e8be9e057bf38c285d4a",
+      "used": true
+    },
+    {
+      "name": "menu-photo-future-b",
+      "prompt": "Landscape 3:2 wide, ultra-clean computational photograph that looks like it was taken with a flagship smartphone against a window: the view from the observation deck of an orbital station at the top of a space elevator, about 400 km above Earth at night. The lower half of the frame is the curve of the night side of Earth, continents traced by glowing golden city lights and a thin blue line of atmosphere on the limb, with a soft green aurora; a single thin space-elevator tether rises from the planet into the centre of the frame and catches the sunlight. In the foreground at the bottom edge, the softly lit deck railing and the reflection of a person raising a phone in the glass, very subtle. The upper half is deep black space with a few stars and a large calm empty area in the upper centre. Hyper-real, crisp, low noise, HDR, quiet and hopeful. Generic hardware, no brands, no flags. No text, no letters, no numbers, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a render, not a UI screenshot.",
+      "raw": "art-source/ui-revamp-20261207/raw/menu-photo-future-b.png",
+      "rawSha256": "7fb57be991bab59efc292a2c5ca45f8b051cf3cb37b1ddfc389ab2b15ff3cad9",
+      "runtime": null,
+      "runtimeSha256": null,
+      "used": false
+    },
+    {
+      "name": "menu-photo-information-a",
+      "prompt": "Landscape 3:2 wide photo that looks exactly like it was taken in 2001 with an early consumer digital camera (around 1.3 megapixel, upscaled), on-camera flash: the inside of a crowded late-night internet cafe in an Asian city. Rows of bulky beige CRT monitors glow blue and green in the foreground and middle ground, young people with big headphones seen from behind and from the side playing games and chatting, cigarette haze in the air, a desk with a silver flip phone, a CD wallet and a can of soda. Beyond the large front window, a rainy night street with blurred colourful neon light boxes (abstract colour blocks only, nothing legible) and taxi light trails. Visible JPEG compression blocks, colour noise in the shadows, oversaturated colours, flash reflection on the window glass, slight purple fringing, slightly tilted horizon, low dynamic range, candid amateur snapshot. Faces small or turned away, nobody looks at the camera. No text, no letters, no numbers, no legible screens, no logos, no watermark, no border, no frame, no caption, no date stamp, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+      "raw": "art-source/ui-revamp-20261207/raw/menu-photo-information-a.png",
+      "rawSha256": "c7fac7f652f2e2f5e8798173dee257a21774de084e8335e571df056e3163f964",
+      "runtime": null,
+      "runtimeSha256": null,
+      "used": false
+    },
+    {
+      "name": "menu-photo-information-b",
+      "prompt": "Landscape 3:2 wide photo that looks exactly like it was taken in 2000 with an early consumer digital camera (around 1.3 megapixel, upscaled): the view from a pedestrian footbridge over a wide avenue in an Asian megacity at dusk. Office towers with lit windows, one huge glowing video billboard showing abstract colourful shapes, rows of neon light boxes (abstract colour blocks only, nothing legible), traffic below with red and white light trails, a crowd crossing at the zebra crossing seen from above. In the lower left foreground the bridge railing and a hand holding up a small silver flip phone. Purple dusk sky, overexposed highlights, visible JPEG compression blocks, colour noise in the shadows, oversaturated colours, slight purple fringing, slightly tilted horizon, low dynamic range, candid amateur snapshot of the early internet age. Faces tiny, nobody looks at the camera. No text, no letters, no numbers, no logos, no watermark, no border, no frame, no caption, no date stamp, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+      "raw": "art-source/ui-revamp-20261207/raw/menu-photo-information-b.png",
+      "rawSha256": "a3dbfda9425a77d67c38486cdd65c206b7a1c97359d4129160a641894bda50ac",
+      "runtime": "web/assets/ui/annals/menu-photo-information-v2.webp",
+      "runtimeSha256": "048341fb0cff6f821cfc6ece6343ede5903e9be400571288d4d94fe902c210aa",
+      "used": true
+    }
+  ]
+}

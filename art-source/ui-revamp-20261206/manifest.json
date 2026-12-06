@@ -1,0 +1,106 @@
+[
+ {
+  "key": "gov-agrarian",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Shen Qinghe, East Asian woman agricultural minister age 35, jade green practical robe with sleeves tied back, straw hat hanging on her back, crouching low on a flooded rice terrace with one knee down, pressing a rice seedling into the water with one hand and lifting her face to look up toward the viewer with a warm determined smile, mud on her hems, low camera angle. Misty green dawn, terraced fields stepping down into a valley, wooden water wheel. Dominant palette fresh greens and soft morning gold. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-agrarian.png",
+  "sha256": "25a98ebc375819590c6b2f55d191e7540909559308642b4c57dc69bf23db6b23",
+  "runtime": "web/assets/governors/gov_agrarian-v2.webp"
+ },
+ {
+  "key": "gov-curator",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Jean de Louvre, French court curator age 42, chestnut curls, neat moustache, plum velvet coat with lace cuffs, caught mid-turn in a skylit sculpture gallery, holding a gilded framed landscape painting up toward the light with both hands at arm's length and squinting at it critically with one raised eyebrow, marble statues and red damask walls behind, a ladder and dust sheets. Theatrical, slightly humorous energy, three-quarter figure. Dominant palette plum, crimson and cream marble. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-curator.png",
+  "sha256": "66ccc8487f7b2a5f1960b6879da9dfe70ad8e731f67a12b28a5bbee90566e038",
+  "runtime": "web/assets/governors/gov_curator-v2.webp"
+ },
+ {
+  "key": "gov-diplomat",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Cuetlauac, Indigenous Mesoamerican envoy age 44, jade ear spools, finely woven geometric cotton mantle, restrained green feather headband, standing at the top of wide stone steps in a carved council courtyard, both arms open in a welcoming diplomatic gesture with a jade treaty tablet in one hand, smiling and speaking toward unseen guests, attendants holding feather fans and gifts behind him, flowering trees and a distant volcano under a clear sky. Open, generous full-figure pose. Dominant palette jade green, teal and warm limestone. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-diplomat.png",
+  "sha256": "6bff64f957b657ee6260819d4a1079504d233bc7921da5d3fae3a2de2d27e384",
+  "runtime": "web/assets/governors/gov_diplomat-v2.webp"
+ },
+ {
+  "key": "gov-educator",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Anahita Rao, South Asian scholar governor age 38, peacock blue and ivory sari, silver astronomical hair pin, seated cross-legged on a carpet in a quiet observatory library at night, absorbed in study, gently turning a brass armillary sphere with one hand while a large open manuscript of star charts rests on her knee, looking down at it, soft candlelight on her face, tall shelves and a round window with stars and a crescent moon. Intimate seated composition, calm. Dominant palette midnight indigo with warm amber candlelight. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-educator.png",
+  "sha256": "3355b438cbb9a207bdda3196f1b2f9673b112bf2d0849b82335ecabc9fed2405",
+  "runtime": "web/assets/governors/gov_educator-v2.webp"
+ },
+ {
+  "key": "gov-engineer",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Marco Varo, Mediterranean master builder age 48, greying beard, rolled-up linen sleeves, leather apron and tool belt, leaning forward over a large drafting table seen from the side, pointing hard at an aqueduct plan with brass dividers while shouting an instruction over his shoulder, a timber treadwheel crane and scaffolding around half-built stone arches behind him, dust in the sunbeams. Dynamic diagonal composition, three-quarter figure in profile. Dominant palette dusty ochre, terracotta and warm stone. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-engineer.png",
+  "sha256": "eb080560edb88f5a2e814f7030e9d9004d2b02c2cdb40ca904f92f58c63553e0",
+  "runtime": "web/assets/governors/gov_engineer-v2.webp"
+ },
+ {
+  "key": "gov-merchant",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Amina Kanem, West African merchant governor age 40, deep brown skin, indigo head wrap with gold thread, flowing red and ochre robes catching the sea wind, striding confidently along a busy harbour quay mid-step, a ledger tucked under one arm while her other arm sweeps out toward a merchant ship being unloaded, glancing back over her shoulder at the viewer. Porters with bales and amphorae, gulls, bright noon light on the water. Dominant palette sea blue, turquoise and saffron. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-merchant.png",
+  "sha256": "2ead21da1ecbb3997f88bb52272dc6e14c05f2c93c0fe3c2aad412215e5b6f4f",
+  "runtime": "web/assets/governors/gov_merchant-v2.webp"
+ },
+ {
+  "key": "gov-theologian",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Zara Tekle, Ethiopian religious governor age 36, brown skin, layered white linen robe with fine woven border and a turquoise clasp, walking out of a rock-hewn church carved into red stone, carrying a lit processional candle and an old illuminated manuscript against her chest, eyes lowered in serene reflection, pilgrims in white shawls blurred behind her, early morning light and drifting incense smoke. Gentle walking pose seen from a slight low angle. Dominant palette white, rose-red stone and soft turquoise. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-theologian.png",
+  "sha256": "c5e480b594edf42ab6c5ab4a8d84ec68e1a35cb820693a49cd80be281c488113",
+  "runtime": "web/assets/governors/gov_theologian-v2.webp"
+ },
+ {
+  "key": "gov-warlord",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Batur Altan, Central Asian fortress commander age 45, weathered face with a healed scar, iron lamellar armour and a fur-collared dark cloak whipping in a strong wind, standing on a stone rampart seen in strong profile, one gauntleted hand raised to signal troops below, a long war banner snapping behind him (plain cloth, no symbols), storm clouds and a far mountain pass at dusk, sparks from a beacon fire. Heroic low angle. Dominant palette steel grey, storm blue and ember orange. Museum-quality hand-painted oil illustration for a premium Civilization-like strategy game governor card, refined natural face anatomy, individual personality, painterly realism with visible brushwork, historically inspired and culturally respectful, original character. Tall portrait 2:3 composition, full figure or three-quarter figure with clear headroom, face in the upper third, the bottom quarter of the image calm and darker so a name label can sit there. No text, no labels, no border, no frame, no split panels, no collage, no modern logos. Standalone painting, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/gov-warlord.png",
+  "sha256": "0b7f3acc54f556eac11114859c3b1db86d7888d0ed95d92d6c917eb4463533cc",
+  "runtime": "web/assets/governors/gov_warlord-v2.webp"
+ },
+ {
+  "key": "menu-photo-atomic",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Landscape 3:2 wide authentic 1960s Kodachrome slide photograph, faded warm colour film: families and onlookers in 1960s clothing standing on a sunny coastal causeway beside parked tail-fin cars, watching a large white rocket lift off in the far distance with a long bright exhaust plume and billowing cloud, palm trees, transistor radio, a jet contrail in the deep cyan sky. Slightly shifted colours (warm reds, teal skies, creamy highlights), soft focus at the edges, fine film grain, small dust specks, gentle light leak at one corner. Nostalgic space-race era documentary snapshot, generic rocket with no markings. No text, no letters, no numbers, no signage lettering, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/menu-photo-atomic.png",
+  "sha256": "deb8f2cb457731d646062d4d7a9d0fde825da367f996347cecf36e8fa2bdc93f",
+  "runtime": "web/assets/ui/annals/menu-photo-atomic.webp"
+ },
+ {
+  "key": "menu-photo-future",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Landscape 3:2 wide ultra-sharp contemporary high-dynamic-range photograph, shot on a modern full-frame mirrorless camera with a wide prime lens at golden hour: a calm near-future city plaza with tall timber-and-glass towers covered in vertical gardens, a sleek maglev train gliding on an elevated guideway, small delivery drones in the sky, solar glass canopies, wind turbines on the far ridge, people walking and cycling, a reflecting pool. Clean natural colours, perfect clarity, shallow depth of field on foreground leaves, cinematic realism, optimistic and believable, architectural photography quality. Generic architecture, no brands. No text, no letters, no numbers, no signage lettering, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/menu-photo-future.png",
+  "sha256": "02899f4f6b0352276e9f42f5f231e6ee184bbc1dcc5030cf97cface367170cb4",
+  "runtime": "web/assets/ui/annals/menu-photo-future.webp"
+ },
+ {
+  "key": "menu-photo-industrial",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Landscape 3:2 wide authentic 1880s albumen print photograph, sepia-toned wet-plate collodion look. A Victorian industrial river city at dawn seen from a stone railway viaduct: a black steam locomotive with billowing white steam crossing the viaduct, rows of brick factory chimneys pouring smoke, iron bridge, barges on the river, tiny workers in caps on the embankment. Long-exposure softness on moving steam, deep warm brown shadows, cream highlights, gentle silver mirroring and vignetting at the corners, faint plate scratches and dust specks, slight uneven chemical edge. Historically convincing 19th century documentary photograph, cinematic composition with strong depth and leading lines toward the horizon. No text, no letters, no numbers, no signage lettering, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/menu-photo-industrial.png",
+  "sha256": "395d45fff1c9554221c5f27472136c49334d2dd86302fd0fbd8d4bcaf3aa3d1d",
+  "runtime": "web/assets/ui/annals/menu-photo-industrial.webp"
+ },
+ {
+  "key": "menu-photo-information",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Landscape 3:2 wide photo that looks exactly like it was taken in 1999-2002 with an early consumer digital camera (around 1 megapixel, upscaled): a crowded Asian megacity shopping street at dusk, huge glowing video screens and colourful neon light boxes (abstract shapes and blurry colour blocks only, nothing legible), young people with flip phones and baggy clothes, a bus and taxis with light trails, an internet cafe window with bulky beige CRT monitors. Visible JPEG compression blocks, colour noise in the shadows, oversaturated colours, blown-out highlights, slight purple fringing, harsh on-camera flash on the nearest people, slightly tilted horizon, low dynamic range. Candid amateur snapshot aesthetic of the early internet age. No text, no letters, no numbers, no signage lettering, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/menu-photo-information.png",
+  "sha256": "b7b89e0352166716d5144e543f50224817691b064da20b931d663aa23f687561",
+  "runtime": "web/assets/ui/annals/menu-photo-information.webp"
+ },
+ {
+  "key": "menu-photo-modern",
+  "generator": "Codex CLI built-in image tool (2026-12-06)",
+  "prompt": "Landscape 3:2 wide authentic 1940s black-and-white street photograph of Manhattan, shot looking straight up from the sidewalk (dramatic worm's-eye view): towering Art Deco skyscrapers converge toward a bright sky, stepped setbacks and an ornate steel spire, iron fire escapes and water towers, steam rising from a street vent at the bottom edge, silhouettes of pedestrians in fedoras and long coats at the lower corners. Silver gelatin print, deep blacks, rich mid-greys, visible film grain, slight lens vignetting, crisp 35mm Leica documentary style like classic mid-century street photography. Generic buildings, not a specific landmark. No text, no letters, no numbers, no signage lettering, no logos, no watermark, no border, no frame, no caption, no split panels, no collage. Single continuous photograph, not a UI screenshot.",
+  "source": "art-source/ui-revamp-20261206/raw/menu-photo-modern.png",
+  "sha256": "6b6545aedfee455cd4e01b8af2e1143bb1a770cebd2bd790d90d27f07dffa1aa",
+  "runtime": "web/assets/ui/annals/menu-photo-modern.webp"
+ }
+]

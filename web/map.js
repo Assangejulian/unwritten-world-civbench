@@ -162,7 +162,7 @@ export class MapRenderer{
   world(x,y){return {x:(x-this.width/2)/this.zoom+this.cam.x,y:(y-this.height/2)/(this.zoom*SY)+this.cam.y};}
   hitCityLabel(x,y,part=null){
     const box=this.canvas.getBoundingClientRect(),hits=this.labelBlocks||[];x-=box.left;y-=box.top;
-    for(let i=hits.length-1;i>=0;i--){const hit=hits[i];if(part==='growth'&&(!hit.growth||x<hit.x+2||x>hit.x+32||y<hit.y+35||y>hit.y+47))continue;if(hit.city!==undefined&&x>=hit.x&&x<=hit.x+hit.width&&y>=hit.y&&y<=hit.y+hit.height&&(this.cityIndex?.get(hit.tile)?.id===hit.city||this.rememberedCityIndex?.get(hit.tile)?.id===hit.city))return this.game.map.tiles[hit.tile];}
+    for(let i=hits.length-1;i>=0;i--){const hit=hits[i];if(part==='growth'&&(!hit.growth||x<hit.x+2||x>hit.x+32||y<hit.y+2||y>hit.y+47))continue;if(hit.city!==undefined&&x>=hit.x&&x<=hit.x+hit.width&&y>=hit.y&&y<=hit.y+hit.height&&(this.cityIndex?.get(hit.tile)?.id===hit.city||this.rememberedCityIndex?.get(hit.tile)?.id===hit.city))return this.game.map.tiles[hit.tile];}
     return null;
   }
   pick(x,y){if(!this.game)return null;const w=this.world(x,y),r=(w.y-90)/(R*1.5),q=(w.x-75)/(R*SQ)-r/2;let cx=q,cz=r,cy=-cx-cz;let rx=Math.round(cx),ry=Math.round(cy),rz=Math.round(cz);const dx=Math.abs(rx-cx),dy=Math.abs(ry-cy),dz=Math.abs(rz-cz);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dy>dz)ry=-rx-rz;else rz=-rx-ry;const col=rx+Math.floor(rz/2);return col<0||col>=this.game.map.width||rz<0||rz>=this.game.map.height?null:this.index?.get(`${rx},${rz}`)||null;}
