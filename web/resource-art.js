@@ -2,7 +2,7 @@ import * as THREE from './vendor/three/three.module.js';
 import {isWater} from '/rules.mjs';
 import {billboardDepthLift} from './facility-art.js';
 
-export const RESOURCE_FRAMES=['wheat','cattle','deer','fish','stone','iron','horses','gold','gems','spices','silk','oil','uranium'];
+export const RESOURCE_FRAMES=['wheat','cattle','deer','fish','stone','iron','horses','gold','gems','spices','silk','oil','uranium','niter','coal','aluminum'];
 export function resourceSceneryVisible(tile){return !!tile.resource&&!tile.hidden&&tile.cityId==null&&!tile.district&&!tile.fort&&!tile.improvement&&(tile.resource!=='fish'||isWater(tile));}
 
 // Preserve disconnected animals and plants within each atlas cell.

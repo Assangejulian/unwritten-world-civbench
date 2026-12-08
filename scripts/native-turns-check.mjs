@@ -1,9 +1,53 @@
 import assert from 'node:assert/strict';
-import {createGame,serialize,restore,observation as projectObservation} from '../src/engine.mjs';
+import {addUnit,applyAction,attackTargets,createGame,refreshVisibility,serialize,restore,observation as projectObservation} from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
+import {field} from './imperial-fixture.mjs';
 const setup=(opts={})=>createGame({players:3,size:'small',seed:'NATIVE-TURN-CHECK',barbarians:false,playMode:'turns',nativeTurns:true,autosaveEnabled:false,...opts});
 const noop=()=>({orders:[],memory:null,ms:0,stderr:''});
+
+{
+ const {g,p,q,tile,other}=field();
+ p.techs=['archery'];
+ const archer=addUnit(g,p.id,'archer',tile(6,5).id),second=addUnit(g,p.id,'archer',tile(7,6).id);
+ const defender=addUnit(g,q.id,'warrior',tile(7,5).id);
+ const strike={type:'attack',unit:archer.id,targetUnit:defender.id};
+ refreshVisibility(g);
+ assert.throws(()=>applyAction(g,p,strike),{code:'attack.peace'});
+ p.relations[q.id].status=q.relations[p.id].status='war';
+ assert(attackTargets(g,p,archer).some(target=>target.targetUnit===defender.id));
+ defender.tile=tile(10,5).id;p.visible=[...new Set([...p.visible,defender.tile])];
+ assert.throws(()=>applyAction(g,p,strike),{code:'attack.range'});
+ p.visible=p.visible.filter(id=>id!==defender.tile);
+ assert.throws(()=>applyAction(g,p,strike),{code:'attack.hidden'});
+ assert.throws(()=>applyAction(g,p,{...strike,targetUnit:99999}),{code:'attack.hidden'});
+ defender.tile=tile(7,5).id;refreshVisibility(g);
+ applyAction(g,p,strike);
+ assert(defender.hp<100&&defender.hp>0);
+ applyAction(g,p,{...strike,unit:second.id});
+ assert(second.acted);
+
+ const siege=addUnit(g,p.id,'archer',tile(27,3).id);
+ other.hp=other.walls=0;refreshVisibility(g);
+ assert.throws(()=>applyAction(g,p,{type:'attack',unit:siege.id,targetCity:other.id}),{code:'attack.breached'});
+ console.log('PASS attack rejection reasons, hidden target parity and legal focus fire');
+}
+
+{
+ const {g,p,q}=field();
+ assignController(q,'native');
+ p.relations[q.id].friendUntil=q.relations[p.id].friendUntil=600;
+ const rejections=[],sim=new GameSimulation(g,{onRejected:entry=>rejections.push(entry)});
+ q.attitudes={...q.attitudes,[p.id]:{...q.attitudes?.[p.id],opinion:80}};
+ const open={type:'openBorders',player:q.id};
+ sim.applyNativeBatch(p,[{type:'typedAlliance',player:q.id,allianceType:'military'},open],new Set());
+ assert.equal(p.relations[q.id].status,'alliance');
+ assert.equal(p.relations[q.id].openBorders,true);
+ assert.equal(sim.stats.rejected,0);
+ assert.deepEqual(rejections.map(entry=>[entry.stage,entry.code]),[['stale','diplomacy.alreadyOpen']]);
+ sim.dispose();
+ console.log('PASS an accepted alliance makes a subsequent same-batch border request redundant');
+}
 const observation=async(g,p)=>({player:{id:p.id,faith:0,beliefs:{}},legalActions:[],units:[],cities:[],greatPeople:{candidates:[]}});
 const calls=[];
 const g=setup(),s=new GameSimulation(g,{prepareObservation:observation,execute:async p=>{calls.push(p.id);return noop();}});

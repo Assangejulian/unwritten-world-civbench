@@ -110,6 +110,7 @@
     "check:military-pay": "node scripts/military-pay-check.mjs",
     "check:military-pay-ui": "node scripts/military-pay-ui-check.cjs",
     "check:strategic-resources": "node scripts/strategic-resource-check.mjs",
+    "check:strategic-stock": "node scripts/strategic-stock-check.mjs",
     "check:carrier": "node scripts/carrier-check.mjs",
     "check:carrier-ui": "node scripts/carrier-ui-check.cjs",
     "check:observation-worker": "node scripts/observation-worker-check.mjs",

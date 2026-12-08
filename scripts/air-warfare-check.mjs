@@ -8,7 +8,8 @@ import {RealtimeSimulation,migrateRealtime} from '../src/realtime.mjs';
 import {NativeDriverPool} from '../src/driver-pool.mjs';
 
 export function battlefield(){
-  const g=E.createGame({players:3,size:'small',seed:'AIR-WARFARE-216',barbarians:false,naturalWondersEnabled:false});g.units=[];
+  // Legacy supply gate: these fixtures test air, naval and payroll rules; stockpiles have strategic-stock-check.
+  const g=E.createGame({players:3,size:'small',seed:'AIR-WARFARE-216',barbarians:false,naturalWondersEnabled:false,strategicStock:false});g.units=[];
   for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
   const tile=(x,y)=>g.map.tiles[y*g.map.width+x];
   for(const p of g.players)Object.assign(p,{manual:true,gold:10000,met:g.players.filter(q=>q!==p).map(q=>q.id),techs:Object.keys(R.TECHS),civics:['empire','training','civilservice'],strategy:'science',spaceStage:0,spaceLaunchDone:false});

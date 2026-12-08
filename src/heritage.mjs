@@ -1,3 +1,4 @@
+import {suzerainNationalEffects} from './city-states.mjs';
 import {cityHasNaturalWonder,naturalTileProjection} from './natural-wonders.mjs';
 import {awardDiplomaticPoints} from './victory-rules.mjs';
 import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,independentReligions,religionCapacity} from './religion.mjs';
@@ -53,7 +54,7 @@ export function greatPersonRate(g,p,classKey){
  const pointField='great'+classKey[0].toUpperCase()+classKey.slice(1)+'Points';
  for(const wonder of HERITAGE_WONDERS)if(!cls.pointSources.some(source=>source.type==='wonder'&&source.key===wonder.key)&&operationalWonder(g,wonder.key,p.id))n+=wonder.passiveEffects?.[pointField]||0;
  const national=nationalEffects(p,time(g));n+=national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0;
- return n*(1+(national.gpRate||0));
+ return n*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
 }
 export function greatPersonCandidate(g,classKey){
  const era=Math.max(0,...g.players.filter(p=>p.alive).map(civilizationEra));
@@ -74,8 +75,20 @@ export function workSlots(g,c){
  return result;
 }
 function vacantSlot(g,c,type){return workSlots(g,c).find(s=>s.active&&(s.type===type||s.type==='wildcard'||s.type==='religious'&&['art','relic'].includes(type))&&!g.heritage.works.some(w=>w.slot===s.id||w.transfer?.slot===s.id));}
+export function cityMuseumThemed(g,c){
+ const activeSlots=new Set(workSlots(g,c).filter(s=>s.active).map(s=>s.id));
+ const works=(g.heritage?.works||[]).filter(w=>w.city===c.id&&!w.transfer&&activeSlots.has(w.slot));
+ const byType=new Map();
+ for(const w of works){const arr=byType.get(w.type)||[];arr.push(w);byType.set(w.type,arr);}
+ for(const list of byType.values()){
+  if(list.length>=2&&new Set(list.map(w=>w.creator||w.title)).size>=2)return true;
+ }
+ return false;
+}
 export function greatWorkYields(g,c){
- const y={};for(const slot of workSlots(g,c).filter(s=>s.active))for(const w of g.heritage?.works||[])if(w.slot===slot.id&&!w.transfer)for(const k of ['culture','faith','tourism'])y[k]=(y[k]||0)+(w[k]||0)*(k==='tourism'&&g.players[c.owner].techs.includes('radio')?2:1);return y;
+ const y={},themed=cityMuseumThemed(g,c),mult=themed?2:1;
+ for(const slot of workSlots(g,c).filter(s=>s.active))for(const w of g.heritage?.works||[])if(w.slot===slot.id&&!w.transfer)for(const k of ['culture','faith','tourism'])y[k]=(y[k]||0)+(w[k]||0)*(k==='tourism'&&g.players[c.owner].techs.includes('radio')?2:1)*(k==='faith'?1:mult);
+ return y;
 }
 export function heritageView(g,p,includeCatalogue=false){
  const candidates=GREAT_PERSON_CLASSES.map(c=>{const candidate=greatPersonCandidate(g,c.key);return {classKey:c.key,key:candidate?.key,...(candidate?recruitmentTerms(g,p,candidate.key):{}),rate:greatPersonRate(g,p,c.key),points:p.greatPeople.points[c.key]||0};});

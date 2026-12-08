@@ -7,7 +7,11 @@ export const CONGRESS_TOPICS={
   science:{name:'国际科研协作',description:'所有国家科技 +15%，生产力 -5%，持续 20 个经济周期。',effects:{science:.15,production:-.05}},
   trade:{name:'全球贸易协定',description:'所有国家城市金币产出 +15%，持续 20 个经济周期。不会取消战争或强制开放边界。',effects:{gold:.15}},
   heritage:{name:'世界文化交流',description:'所有国家文化 +15%、旅游 +10%，持续 20 个经济周期。',effects:{culture:.15,tourism:.1}},
-  relief:{name:'民生重建计划',description:'所有国家食物 +15%，军事单位生产 -10%，持续 20 个经济周期。',effects:{food:.15,militaryProduction:-.1}}
+  relief:{name:'民生重建计划',description:'所有国家食物 +15%，军事单位生产 -10%，持续 20 个经济周期。',effects:{food:.15,militaryProduction:-.1}},
+  mercenaries:{name:'雇佣兵法案',description:'所有国家单位金币购买费用降低 30%，持续 20 个经济周期。',effects:{unitPurchaseDiscount:.3}},
+  urbanization:{name:'城市建设法案',description:'所有国家区域生产 +25%，持续 20 个经济周期。',effects:{districtProduction:.25}},
+  disarmament:{name:'核裁军协议',description:'原子弹与发射井造价提高 50%，科研 +5%，持续 20 个经济周期。',effects:{nuclearCostPenalty:.5,science:.05}},
+  luxury_ban:{name:'节俭与工业动员令',description:'所有国家生产力 +10%、金币 +10%、食物 -5%，持续 20 个经济周期。',effects:{production:.1,gold:.1,food:-.05}}
 };
 export const extraVoteCost=n=>5*n*(n+1);
 const ballot=v=>typeof v==='string'?{choice:v,extra:0,cost:0}:v;
@@ -19,11 +23,13 @@ export function initializeCongress(g){
 export function congressEffects(g){const effects={};for(const r of g.congress?.resolutions||[])if(r.expires>g.turn)for(const [key,n]of Object.entries(CONGRESS_TOPICS[r.topic]?.effects||{}))effects[key]=(effects[key]||0)+n;return effects;}
 export function diplomaticFavorIncome(g,p,suzerain=()=>null){
  const time=g.realtime?.time??g.turn*20;
- const tiers={chiefdom:0,republic:1,oligarchy:1,autocracy:1,merchant:2,monarchy:2,theocracy:2,democracy:3,communism:3,fascism:3,digital:4,synthetic:4};
+ const tiers={chiefdom:0,republic:1,oligarchy:1,autocracy:1,merchant:2,monarchy:2,theocracy:2,democracy:3,communism:3,fascism:3,digital:4,synthetic:4,technocracy:4};
  const government=tiers[p.government]||0,cityStates=(g.cityStates?.states||[]).filter(s=>suzerain(g,s)===p.id).length;
  const alliances=Object.entries(p.relations).filter(([id,r])=>g.players[id]?.alive&&r.status==='alliance'&&r.allianceUntil>time).reduce((n,[,r])=>n+Math.min(3,1+Math.floor((r.alliancePoints||0)/30)),0);
  const occupiedCapitals=g.players.filter(o=>o.id!==p.id&&(o.originalCapital??o.capital)!==null&&g.cities.find(c=>c.id===(o.originalCapital??o.capital))?.owner===p.id).length,occupation=occupiedCapitals?-5*occupiedCapitals:0;
- return {government,cityStates,alliances,occupation,total:government+cityStates+alliances+occupation};
+ const dqCity=g.cities.find(c=>c.owner===p.id&&c.districts?.some(d=>d.item==='diplomatic_quarter'&&!g.map.tiles[d.tile]?.pillaged));
+ const diplomaticDistrict=dqCity?(1+(dqCity.buildings?.includes('consulate')?1:0)+(dqCity.buildings?.includes('chancery')?1:0)):0;
+ return {government,cityStates,alliances,occupation,...(diplomaticDistrict?{diplomaticDistrict}:{}),total:government+cityStates+alliances+occupation+diplomaticDistrict};
 }
 export function settleDiplomaticFavor(g,suzerain){for(const p of g.players)if(p.alive)p.diplomaticFavor=Math.min(1e7,Math.max(0,(p.diplomaticFavor||0)+diplomaticFavorIncome(g,p,suzerain).total));}
 function votePreference(g,p,topic){
@@ -33,6 +39,10 @@ function votePreference(g,p,topic){
  if(topic==='trade')score+=p.gold<100?5:1,score+=['gold','commerce','economy','diplomacy'].includes(goal)?5:0,score+=(bonuses.gold||0)*5;
  if(topic==='heritage')score+=['culture','diplomacy'].includes(goal)?6:0,score+=(bonuses.culture||0)*5;
  if(topic==='relief')score+=cities.some(c=>c.food<5)||wounded>units.length*.35?5:0,score-=wars&&wounded<units.length*.25?6:0;
+ if(topic==='mercenaries')score+=wars||p.gold>400?5:-1;
+ if(topic==='urbanization')score+=cities.length>=3?5:2;
+ if(topic==='disarmament')score+=p.nuclearStockpile>0?-6:4;
+ if(topic==='luxury_ban')score+=wars||goal==='industry'?4:-1;
  return score>0?'support':score<0?'oppose':'abstain';
 }
 function recommend(g,p,c,a,budget){

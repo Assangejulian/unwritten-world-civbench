@@ -4,6 +4,7 @@ import {lendableSupply,lendableResourceCatalogues,cessionTiles} from './peace-te
 import {transferCityTerritory} from './territory.mjs';
 import {workSlots} from './heritage.mjs';
 import {strategicBalance} from './geopolitics.mjs';
+import {stockRules,stockPressure,stockCap,stockOf} from './strategic-stock.mjs';
 
 export const ALLIANCES={military:{name:'军事同盟',icon:'⚔',description:'共同敌人面前 +5 战力；互相开放边界与防御协约。'},research:{name:'科研同盟',icon:'⚗',description:'双方商路每条 +2 科技；升级后各首都额外 +2/+4 科技。'},culture:{name:'文化同盟',icon:'♬',description:'双方商路每条 +2 文化；升级后各首都额外 +2/+4 旅游。'},economic:{name:'贸易同盟',icon:'⚖',description:'双方商路每条 +4 金币；升级后各首都额外 +3/+6 金币。'},religious:{name:'宗教同盟',icon:'☼',description:'双方商路每条 +2 信仰；升级后各首都额外 +2/+4 信仰。'}};
 export const COURT_RULES={duration:600,proposal:100,cooldown:120,denounce:600,formalWait:100,delegationCost:25,embassyCost:50};
@@ -76,7 +77,14 @@ export const denounced=(g,a,b)=>(relation(g,a,b)?.denouncedUntil||0)>now(g);
 export const allianceLevel=r=>1+Math.min(2,Math.floor((r.alliancePoints||0)/30));
 function allianceAvailable(g,a,b,key){return !!ALLIANCES[key]&&isFriend(g,a.id,b.id)&&[a,b].every((p)=>p.civics.includes('civilservice')&&Object.values(p.relations).filter(r=>r.status==='alliance').length<5&&!Object.entries(p.relations).some(([id,r])=>+id!==(p.id===a.id?b.id:a.id)&&r.status==='alliance'&&r.allianceType===key));}
 function permitted(g,a,b,kind,type){if(!a?.alive||!b?.alive||a.id===b.id||!a.met.includes(b.id)||a.relations[b.id]?.status==='war')return false;const r=a.relations[b.id];if(['friendship','typedAlliance','delegation','embassy'].includes(kind)&&(denounced(g,a.id,b.id)||denounced(g,b.id,a.id)))return false;if(kind==='friendship')return r.status==='peace'&&!isFriend(g,a.id,b.id);if(kind==='typedAlliance')return r.status==='peace'&&allianceAvailable(g,a,b,type);if(kind==='delegation')return !r.delegation&&!r.embassy&&a.gold>=25;if(kind==='embassy')return !r.embassy&&a.civics.includes('diplomacy')&&a.gold>=50;return true;}
-function assetValue(g,p,b){return b.gold+b.faith*.65+b.goldPerTurn*20+b.cities.reduce((n,id)=>n+250+(p.knownCities?.[id]?.population||occupied(g,id)?.owner===p.id&&occupied(g,id)?.population||1)*35,0)+b.works.length*180+b.prisoners.length*100+b.resources.reduce((n,r)=>n+r.amount*(courtLendable(g,p.id,r.key)?22:65),0)+(b.openBorders?15:0);}
+function assetValue(g,p,b){
+ const pressure=stockRules(g)&&b.resources.length?stockPressure(g,p,{}):null;
+ const resVal=r=>{
+  if(pressure&&RESOURCES[r.key]?.category==='strategic')return r.amount*Math.round(18+Math.min(55,(pressure[r.key]||0)*.6));
+  return r.amount*(courtLendable(g,p.id,r.key)?22:65);
+ };
+ return b.gold+b.faith*.65+b.goldPerTurn*20+b.cities.reduce((n,id)=>n+250+(p.knownCities?.[id]?.population||occupied(g,id)?.owner===p.id&&occupied(g,id)?.population||1)*35,0)+b.works.length*180+b.prisoners.length*100+b.resources.reduce((n,r)=>n+resVal(r),0)+(b.openBorders?15:0);
+}
 export function courtAssessment(g,p,o){const r=p.relations[o.from],tension=(r.grievances||0)+(r.borderPressure||0)+(r.militaryPressure||0),op=p.attitudes?.[o.from]?.opinion??30-tension;if(!permitted(g,g.players[o.from],p,o.kind,o.allianceType))return {accept:false,utility:-1000};
  if(['tradeDeal','demand'].includes(o.kind)){try{validateDeal(g,o);}catch{return {accept:false,utility:-1000};}const received=assetValue(g,p,o.deal.give),given=assetValue(g,p,o.deal.receive);if(o.kind==='demand'){const power=strategicBalance(g,p,g.players[o.from]);const threatened=power.powerRatio<.65&&g.units.some(u=>u.owner===o.from&&p.visible.includes(u.tile)&&UNITS[u.type]?.strength>0);return {accept:threatened&&given<=Math.max(20,p.gold*.1)&&!o.deal.receive.cities.length&&!o.deal.receive.works.length,utility:threatened?5:-100};}return {accept:received>=given*(tension>60?1.25:1.05),utility:received-given};}
  const threshold={friendship:15,typedAlliance:28,delegation:-25,embassy:-10}[o.kind]??0;return {accept:op>=threshold&&tension<90,utility:op-threshold};
@@ -89,7 +97,15 @@ export function courtActions(g,p){const out=[];for(const id of p.met){const b=g.
  if(ready&&!pending)for(const kind of ['friendship','delegation','embassy'])if(permitted(g,p,b,kind))out.push({type:kind,player:id,hint:{utility:courtAssessment(g,b,{from:p.id,to:id,kind}).accept?(kind==='friendship'?70:35):-100}});
  if(ready&&!pending)for(const key of Object.keys(ALLIANCES))if(permitted(g,p,b,'typedAlliance',key))out.push({type:'typedAlliance',player:id,allianceType:key,hint:{utility:(key==={science:'research',culture:'culture',faith:'religious',religion:'religious',commerce:'economic',economy:'economic',domination:'military'}[p.strategy]?95:60)}});
  if(ready&&!denounced(g,p.id,id)&&!isFriend(g,p.id,id)&&r.status==='peace')out.push({type:'denounce',player:id,hint:{utility:(r.grievances||0)>=65?45:-100}});
- if(ready&&!pending){const surplus=Object.keys(RESOURCES).find(k=>courtLendable(g,p.id,k)>1&&courtLendable(g,id,k)===0),want=Object.keys(RESOURCES).find(k=>courtLendable(g,id,k)>1&&courtLendable(g,p.id,k)===0);if(surplus&&want){const deal=normalizeDeal({give:{resources:[{key:surplus,amount:1}]},receive:{resources:[{key:want,amount:1}]}});out.push({type:'tradeDeal',player:id,deal,hint:{utility:50}});}if((r.grievances||0)>70&&strategicBalance(g,p,b).powerRatio>1.8)out.push({type:'demand',player:id,deal:normalizeDeal({receive:{gold:20}}),hint:{utility:22}});}
+ if(ready&&!pending){
+  const cap=stockRules(g)?stockCap(g,p):0,myPressure=stockRules(g)?stockPressure(g,p,{}):null;
+  const spare=k=>courtLendable(g,p.id,k)>1||stockRules(g)&&RESOURCES[k]?.category==='strategic'&&courtLendable(g,p.id,k)>0&&stockOf(p,k)>=cap*.85;
+  const needs=k=>courtLendable(g,p.id,k)===0||stockRules(g)&&RESOURCES[k]?.category==='strategic'&&(myPressure?.[k]||0)>=25;
+  const surplus=Object.keys(RESOURCES).find(k=>spare(k)&&(courtLendable(g,id,k)===0||stockRules(g)&&RESOURCES[k]?.category==='strategic'));
+  const want=Object.keys(RESOURCES).find(k=>k!==surplus&&courtLendable(g,id,k)>1&&needs(k));
+  if(surplus&&want){const deal=normalizeDeal({give:{resources:[{key:surplus,amount:1}]},receive:{resources:[{key:want,amount:1}]}});out.push({type:'tradeDeal',player:id,deal,hint:{utility:50}});}
+  if((r.grievances||0)>70&&strategicBalance(g,p,b).powerRatio>1.8)out.push({type:'demand',player:id,deal:normalizeDeal({receive:{gold:20}}),hint:{utility:22}});
+ }
  }return out;}
 export function applyCourtAction(g,p,a,{emit,beginWar,allowBorderExit}){
  if(!['friendship','delegation','embassy','typedAlliance','tradeDeal','demand','denounce','formalWar','surpriseWar','acceptCourt','rejectCourt'].includes(a.type))return false;initializeCourt(g);

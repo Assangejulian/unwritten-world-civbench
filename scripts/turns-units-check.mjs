@@ -14,7 +14,7 @@ import {executeBatch} from '../src/batch-intent.mjs';
 import {executionStatus} from '../src/execution-status.mjs';
 const out='output/turns-units-20261019';fs.mkdirSync(out,{recursive:true});
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
-const saveBaseline=fs.readdirSync('saves').filter(f=>f.endsWith('.json')).map(file=>({file,sha256:crypto.createHash('sha256').update(fs.readFileSync('saves/'+file)).digest('hex')}));
+const saveBaseline=(fs.existsSync('saves')?fs.readdirSync('saves'):[]).filter(f=>f.endsWith('.json')).map(file=>({file,sha256:crypto.createHash('sha256').update(fs.readFileSync('saves/'+file)).digest('hex')}));
 const fixture=()=>{const f=field();f.q.manual=f.z.manual=false;return f;};
 await check('Human thinking and presentation ticks never advance time, economy or AI',async()=>{
  const {g,p}=fixture();let calls=0;const s=new GameSimulation(g,{execute:async()=>{calls++;return {orders:[]};}}),before=E.serialize(g);
@@ -100,6 +100,6 @@ await check('Hotseat relinquish control resumes stalled turn to next human seat'
  assert(!s.stalled);assert.equal(s.activePlayer,q.id);assert.equal(s.phase,'human');s.dispose();
 });
 await check('All production saves remain byte-identical',()=>{
- const base={saves:saveBaseline};assert.equal(fs.readdirSync('saves').filter(f=>f.endsWith('.json')).length,base.saves.length);for(const row of base.saves)assert.equal(crypto.createHash('sha256').update(fs.readFileSync('saves/'+row.file)).digest('hex'),row.sha256,row.file);
+ const base={saves:saveBaseline};assert.equal((fs.existsSync('saves')?fs.readdirSync('saves'):[]).filter(f=>f.endsWith('.json')).length,base.saves.length);for(const row of base.saves)assert.equal(crypto.createHash('sha256').update(fs.readFileSync('saves/'+row.file)).digest('hex'),row.sha256,row.file);
 });
 fs.writeFileSync(out+'/engine-checks.json',JSON.stringify({passed:true,checks:checks.length,names:checks},null,2));console.log(JSON.stringify({passed:true,checks:checks.length}));

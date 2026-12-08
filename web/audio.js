@@ -169,7 +169,7 @@ export class GameAudio {
   stopVoices({ui=true}={}){for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
   playlist(){
     if(!this.desired)return [];
-    const ids=this.desired.menu?['lake-aria','angevin','temple-of-the-manes']:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));
+    const ids=this.desired.menu?['lake-aria','angevin','a-kind-of-hope']:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));
     return [...new Set(ids)].map(id=>TRACKS.find(t=>t.key===id)).filter(t=>t&&!this.failed.has(t.key));
   }
   nationTracks(p){

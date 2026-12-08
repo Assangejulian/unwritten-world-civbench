@@ -13,6 +13,7 @@ function sheetVisibilityMatches(cache,tiles){
 }
 function noise(x,y){const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);return mix(mix(hash(ix,iy),hash(ix+1,iy),u),mix(hash(ix,iy+1),hash(ix+1,iy+1),u),v);}
 export function paintChartPaper(c,w,h){
+ if(!(w>0&&h>0))return;
  c.save();const image=c.createImageData(w,h),d=image.data;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,grain=(hash(x,y)-.5)*9,cloud=(noise(x/120,y/120)-.5)*20+(noise(x/31,y/31)-.5)*8,edge=Math.pow(Math.hypot((x-w/2)/w,(y-h/2)/h),2)*13;d[i]=218+cloud+grain-edge;d[i+1]=201+cloud+grain-edge;d[i+2]=161+cloud+grain-edge;d[i+3]=255;}c.putImageData(image,0,0);
  // Sparse navigation lines and paper folds, rather than a square screen grid.
@@ -22,7 +23,7 @@ export function paintChartPaper(c,w,h){
  c.translate(cx,cy);c.strokeStyle='#69582f38';c.fillStyle='#69582f25';c.beginPath();c.arc(0,0,47,0,Math.PI*2);c.stroke();
  for(let i=0;i<8;i++){const a=i*Math.PI/4,r=i%2?30:59;c.beginPath();c.moveTo(Math.cos(a)*r,Math.sin(a)*r);c.lineTo(Math.cos(a+.35)*10,Math.sin(a+.35)*10);c.lineTo(0,0);c.closePath();c.fill();c.stroke();}c.restore();
 }
-const SCALE=.5,SY=.6,SHEET_PAD=.5,MAX_SHEET=2200;
+const SCALE=.5,SY=.6,SHEET_PAD=.65,MAX_SHEET=2200;
 function sheetSize(viewW,viewH){
  let padX=Math.ceil(viewW*SHEET_PAD),padY=Math.ceil(viewH*SHEET_PAD),sheetW=viewW+padX*2,sheetH=viewH+padY*2;
  if(sheetW>MAX_SHEET){padX=Math.max(8,Math.floor((MAX_SHEET-viewW)/2));sheetW=viewW+padX*2;}

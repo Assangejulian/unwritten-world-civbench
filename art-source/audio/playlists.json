@@ -1,17 +1,284 @@
 {
-  "china": {"soft":["eastern-thought","forgotten-shrine","asianoriental2"],"majestic":["forgotten-shrine","eastern-thought","city-leviathan"],"heroic":["asian-drums","samurai","city-leviathan"]},
-  "korea": {"soft":["forgotten-shrine","eastern-thought","asianoriental2"],"majestic":["forgotten-shrine","rachels-weave","eastern-thought"],"heroic":["asian-drums","forgotten-shrine","city-leviathan"]},
-  "japan": {"soft":["ishikari-lore","forgotten-shrine","asianoriental1"],"majestic":["forgotten-shrine","asianoriental1","eastern-thought"],"heroic":["samurai","asian-drums","city-leviathan"]},
-  "classical": {"soft":["temple-of-the-manes","rachels-weave","moon-cave"],"majestic":["city-leviathan","rachels-weave","temple-of-the-manes"],"heroic":["city-leviathan","skypole-gorge","angevin-b"]},
-  "persia": {"soft":["desert-city","sultan","sun-cave-village"],"majestic":["sultan","ibn-al-noor","city-leviathan"],"heroic":["ibn-al-noor","city-leviathan","sultan"]},
-  "egypt": {"soft":["desert-city","sun-cave-village","temple-of-the-manes"],"majestic":["moon-cave","sultan","city-leviathan"],"heroic":["ibn-al-noor","city-leviathan","qetzyl"]},
-  "india": {"soft":["dhaka","sun-cave-village","lake-aria"],"majestic":["dhaka","sun-cave-village","city-leviathan"],"heroic":["sultan","city-leviathan","shaman"]},
-  "arabia": {"soft":["desert-city","sultan","sun-cave-village"],"majestic":["sultan","ibn-al-noor","moon-cave"],"heroic":["ibn-al-noor","sultan","city-leviathan"]},
-  "ottoman": {"soft":["sultan","desert-city","rachels-weave"],"majestic":["ibn-al-noor","sultan","city-leviathan"],"heroic":["ibn-al-noor","city-leviathan","sultan"]},
-  "steppe": {"soft":["tribe","skypole-gorge","asianoriental1"],"majestic":["shaman","skypole-gorge","eastern-thought"],"heroic":["asian-drums","shaman","city-leviathan"]},
-  "mali": {"soft":["accralate","tribe","sun-cave-village"],"majestic":["shaman","accralate","sun-cave-village"],"heroic":["shaman","accralate","city-leviathan"]},
-  "zulu": {"soft":["tribe","accralate","lake-aria"],"majestic":["shaman","accralate","skypole-gorge"],"heroic":["shaman","city-leviathan","accralate"]},
-  "england": {"soft":["angevin","rachels-weave","the-britons"],"majestic":["rachels-weave","the-britons","angevin-b"],"heroic":["angevin-b","city-leviathan","skypole-gorge"]},
-  "russia": {"soft":["moon-cave","skypole-gorge","lake-aria"],"majestic":["moon-cave","city-leviathan","skypole-gorge"],"heroic":["city-leviathan","skypole-gorge","angevin-b"]},
-  "andes": {"soft":["tribe","sun-cave-village","qetzyl"],"majestic":["qetzyl","shaman","skypole-gorge"],"heroic":["shaman","city-leviathan","qetzyl"]}
+  "china": {
+    "soft": [
+      "taohua",
+      "guzheng-city",
+      "ishikari-lore",
+      "shenyang"
+    ],
+    "majestic": [
+      "shenxian",
+      "shenyang",
+      "taohua",
+      "amenoshita3"
+    ],
+    "heroic": [
+      "wuxia3",
+      "shenxian",
+      "amenoshita3"
+    ]
+  },
+  "korea": {
+    "soft": [
+      "ishikari-lore",
+      "taohua",
+      "shizima4",
+      "ripples"
+    ],
+    "majestic": [
+      "shenxian",
+      "amenoshita3",
+      "shenyang"
+    ],
+    "heroic": [
+      "wuxia3",
+      "amenoshita3",
+      "shenxian"
+    ]
+  },
+  "japan": {
+    "soft": [
+      "ishikari-lore",
+      "shizima4",
+      "ripples",
+      "taohua"
+    ],
+    "majestic": [
+      "amenoshita3",
+      "shizima4",
+      "shenxian"
+    ],
+    "heroic": [
+      "amenoshita3",
+      "wuxia3",
+      "shenxian"
+    ]
+  },
+  "classical": {
+    "soft": [
+      "angevin",
+      "morning",
+      "suonatore-di-liuto",
+      "ascending-the-vale",
+      "teller-of-the-tales",
+      "a-kind-of-hope"
+    ],
+    "majestic": [
+      "elysium",
+      "the-great-sea",
+      "path-through-the-mountains",
+      "ascending-the-vale",
+      "angevin"
+    ],
+    "heroic": [
+      "ride-the-wind",
+      "elysium",
+      "path-through-the-mountains",
+      "angevin-b"
+    ]
+  },
+  "persia": {
+    "soft": [
+      "desert-city",
+      "ibn-al-noor",
+      "hidden-wonders"
+    ],
+    "majestic": [
+      "ibn-al-noor",
+      "tabuk",
+      "hidden-wonders",
+      "desert-city"
+    ],
+    "heroic": [
+      "tabuk",
+      "ibn-al-noor",
+      "ride-the-wind"
+    ]
+  },
+  "egypt": {
+    "soft": [
+      "desert-city",
+      "ibn-al-noor",
+      "hidden-wonders"
+    ],
+    "majestic": [
+      "tabuk",
+      "desert-city",
+      "ibn-al-noor",
+      "elysium"
+    ],
+    "heroic": [
+      "tabuk",
+      "ibn-al-noor",
+      "ride-the-wind"
+    ]
+  },
+  "india": {
+    "soft": [
+      "lake-aria",
+      "hidden-wonders",
+      "morning",
+      "vadodora"
+    ],
+    "majestic": [
+      "hidden-wonders",
+      "vadodora",
+      "lake-aria"
+    ],
+    "heroic": [
+      "vadodora",
+      "tabuk",
+      "ride-the-wind"
+    ]
+  },
+  "arabia": {
+    "soft": [
+      "desert-city",
+      "ibn-al-noor",
+      "teller-of-the-tales",
+      "hidden-wonders"
+    ],
+    "majestic": [
+      "ibn-al-noor",
+      "tabuk",
+      "desert-city"
+    ],
+    "heroic": [
+      "tabuk",
+      "ibn-al-noor",
+      "ride-the-wind"
+    ]
+  },
+  "ottoman": {
+    "soft": [
+      "desert-city",
+      "ibn-al-noor",
+      "suonatore-di-liuto",
+      "teller-of-the-tales"
+    ],
+    "majestic": [
+      "ibn-al-noor",
+      "tabuk",
+      "desert-city",
+      "volga-boatmen"
+    ],
+    "heroic": [
+      "tabuk",
+      "ibn-al-noor",
+      "ride-the-wind"
+    ]
+  },
+  "steppe": {
+    "soft": [
+      "the-sky-of-our-ancestors",
+      "lost-place6",
+      "ishikari-lore"
+    ],
+    "majestic": [
+      "path-through-the-mountains",
+      "the-sky-of-our-ancestors",
+      "lost-place6"
+    ],
+    "heroic": [
+      "wuxia3",
+      "ride-the-wind",
+      "path-through-the-mountains"
+    ]
+  },
+  "mali": {
+    "soft": [
+      "bumba-crossing",
+      "allada",
+      "digya"
+    ],
+    "majestic": [
+      "bumba-crossing",
+      "digya",
+      "allada",
+      "the-great-sea"
+    ],
+    "heroic": [
+      "allada",
+      "digya",
+      "ride-the-wind"
+    ]
+  },
+  "zulu": {
+    "soft": [
+      "bumba-crossing",
+      "the-sky-of-our-ancestors",
+      "allada"
+    ],
+    "majestic": [
+      "bumba-crossing",
+      "digya",
+      "the-sky-of-our-ancestors"
+    ],
+    "heroic": [
+      "digya",
+      "allada",
+      "ride-the-wind"
+    ]
+  },
+  "england": {
+    "soft": [
+      "angevin",
+      "skye-cuillin",
+      "errigal",
+      "morning",
+      "ascending-the-vale"
+    ],
+    "majestic": [
+      "the-great-sea",
+      "skye-cuillin",
+      "angevin-b",
+      "a-kind-of-hope",
+      "elysium"
+    ],
+    "heroic": [
+      "the-britons",
+      "angevin-b",
+      "ride-the-wind",
+      "the-great-sea"
+    ]
+  },
+  "russia": {
+    "soft": [
+      "a-kind-of-hope",
+      "lost-place6",
+      "ascending-the-vale",
+      "morning"
+    ],
+    "majestic": [
+      "the-great-sea",
+      "elysium",
+      "a-kind-of-hope",
+      "volga-boatmen"
+    ],
+    "heroic": [
+      "volga-boatmen",
+      "ride-the-wind",
+      "path-through-the-mountains",
+      "elysium"
+    ]
+  },
+  "andes": {
+    "soft": [
+      "the-sky-of-our-ancestors",
+      "morning",
+      "ascending-the-vale",
+      "lake-aria"
+    ],
+    "majestic": [
+      "path-through-the-mountains",
+      "the-sky-of-our-ancestors",
+      "the-great-sea",
+      "a-kind-of-hope"
+    ],
+    "heroic": [
+      "path-through-the-mountains",
+      "ride-the-wind",
+      "elysium"
+    ]
+  }
 }

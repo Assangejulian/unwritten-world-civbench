@@ -156,7 +156,8 @@ export class MapRenderer{
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){this.dirty=true;this.lastFrame=0;}});
     this.tick=timestamp=>{if(this.menuOpen||document.hidden||document.documentElement.classList.contains('b4-codex-open')){this.lastFrame=timestamp;this.renderTime=null;}else{const next=frameDeadline(this.lastFrame,timestamp);if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();}}requestAnimationFrame(this.tick);};requestAnimationFrame(this.tick);
   }
-  resize(){const dpr=Math.min(devicePixelRatio||1,2),rect=this.canvas.getBoundingClientRect();this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this.dirty=true;}
+  get isDragging(){return this.pointers.size>0||this.keys.size>0;}
+  resize(){const dpr=Math.min(devicePixelRatio||1,2),rect=this.canvas.getBoundingClientRect();this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this._insets=null;this.dirty=true;}
   position(t){return {x:R*SQ*(t.q+t.r/2)+75,y:R*1.5*t.r+90};}
   screen(t){const w=this.position(t);return {x:(w.x-this.cam.x)*this.zoom+this.width/2,y:(w.y-this.cam.y)*this.zoom*SY+this.height/2};}
   world(x,y){return {x:(x-this.width/2)/this.zoom+this.cam.x,y:(y-this.height/2)/(this.zoom*SY)+this.cam.y};}
@@ -245,7 +246,7 @@ export class MapRenderer{
   get chartInsets(){
     const now=performance.now(),ui=document.documentElement.dataset.ui||'';
     const key=ui+':'+this.width+':'+this.height;
-    if(this._insets&&this._insets.key===key&&now-this._insets.at<350)return this._insets.value;
+    if(this._insets&&this._insets.key===key&&(this.isDragging||now-this._insets.at<1000))return this._insets.value;
     const rect=this.canvas.getBoundingClientRect(),top=document.querySelector(ui==='b'?'#b-hud':'.topbar')?.getBoundingClientRect(),bottom=document.querySelector('.turnbar')?.getBoundingClientRect();
     const value={top:top?.height?Math.max(0,top.bottom-rect.top):0,bottom:bottom?.height?Math.max(0,rect.bottom-bottom.top):0};
     this._insets={key,at:now,value};return value;
@@ -434,7 +435,9 @@ export class MapRenderer{
     c.restore();
   }
   drawMinimap(){
-    const key=[this.minimapRevision,this.cityMemoryKey,this.cam.x,this.cam.y,this.zoom,this.width,this.height].join(':');if(key===this.miniDrawKey)return;this.miniDrawKey=key;
+    const key=[this.minimapRevision,this.cityMemoryKey,this.cam.x,this.cam.y,this.zoom,this.width,this.height].join(':');if(key===this.miniDrawKey)return;
+    const now=performance.now();if(this.isDragging&&now-(this._miniDrawAt||0)<66)return;
+    this._miniDrawAt=now;this.miniDrawKey=key;
     const c=this.mc,scale=this.miniScale;c.drawImage(this.miniBase,0,0);c.save();c.translate(this.miniOffset.x,this.miniOffset.y);c.scale(scale,scale*SY);for(const city of this.game.rememberedCities||[]){const p=this.position(this.game.map.tiles[city.tile]);c.beginPath();c.arc(chartX(p.x,this.chartBounds),p.y,(city.isCapital?2.5:1.8)/scale,0,Math.PI*2);c.strokeStyle=this.game.players[city.owner]?.color||'#c5bc93';c.lineWidth=1/scale;c.stroke();}c.strokeStyle='#f2e3b7';c.lineWidth=1/scale;c.fillStyle='#f2e3b718';const x=this.cam.x-this.width/(2*this.zoom),y=this.cam.y-this.height/(2*this.zoom*SY),w=this.width/this.zoom,h=this.height/(this.zoom*SY);c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);c.restore();
   }
 }

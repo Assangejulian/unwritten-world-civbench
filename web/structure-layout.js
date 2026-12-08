@@ -2,7 +2,7 @@
 const NEIGHBORS=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const EXTRACTIVE=new Set(['mine','quarry','well']);
 const BROAD_WONDERS=new Set(['colosseum','knossos_palace','weiyang_palace','great_zimbabwe']);
-const BROAD_DISTRICTS=new Set(['ikanda','basilikoi_paides','mongol_ordu','tenshu_keep']);
+const BROAD_DISTRICTS=new Set(['ikanda','basilikoi_paides','mongol_ordu','tenshu_keep','govplaza','diplomatic_quarter']);
 
 function solidStructure(tile){
   return !!tile&&!tile.hidden&&(tile.cityId!=null||!!tile.district||tile.construction?.kind==='wonder'||!!tile.fort||!!tile.camp||EXTRACTIVE.has(tile.improvement));

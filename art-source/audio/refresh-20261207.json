@@ -1,0 +1,801 @@
+{
+  "date": "2026-12-07",
+  "keptKeys": [
+    "ishikari-lore",
+    "desert-city",
+    "ibn-al-noor",
+    "angevin",
+    "angevin-b",
+    "the-britons",
+    "lake-aria"
+  ],
+  "removedKeys": [
+    "accralate",
+    "ancient-rite",
+    "anglozulu",
+    "arirang",
+    "asian-drums",
+    "asianoriental1",
+    "asianoriental2",
+    "city-leviathan",
+    "dhaka",
+    "eastern-thought",
+    "eastminster",
+    "forgotten-shrine",
+    "heroic-age",
+    "intrepid",
+    "kalinka",
+    "moon-cave",
+    "qetzyl",
+    "rachels-weave",
+    "samurai",
+    "shaman",
+    "skypole-gorge",
+    "sultan",
+    "sun-cave-village",
+    "temple-of-the-manes",
+    "tribe"
+  ],
+  "playlists": {
+    "china": {
+      "soft": [
+        "taohua",
+        "guzheng-city",
+        "ishikari-lore",
+        "shenyang"
+      ],
+      "majestic": [
+        "shenxian",
+        "shenyang",
+        "taohua",
+        "amenoshita3"
+      ],
+      "heroic": [
+        "wuxia3",
+        "shenxian",
+        "amenoshita3"
+      ]
+    },
+    "korea": {
+      "soft": [
+        "ishikari-lore",
+        "taohua",
+        "shizima4",
+        "ripples"
+      ],
+      "majestic": [
+        "shenxian",
+        "amenoshita3",
+        "shenyang"
+      ],
+      "heroic": [
+        "wuxia3",
+        "amenoshita3",
+        "shenxian"
+      ]
+    },
+    "japan": {
+      "soft": [
+        "ishikari-lore",
+        "shizima4",
+        "ripples",
+        "taohua"
+      ],
+      "majestic": [
+        "amenoshita3",
+        "shizima4",
+        "shenxian"
+      ],
+      "heroic": [
+        "amenoshita3",
+        "wuxia3",
+        "shenxian"
+      ]
+    },
+    "classical": {
+      "soft": [
+        "angevin",
+        "morning",
+        "suonatore-di-liuto",
+        "ascending-the-vale",
+        "teller-of-the-tales",
+        "a-kind-of-hope"
+      ],
+      "majestic": [
+        "elysium",
+        "the-great-sea",
+        "path-through-the-mountains",
+        "ascending-the-vale",
+        "angevin"
+      ],
+      "heroic": [
+        "ride-the-wind",
+        "elysium",
+        "path-through-the-mountains",
+        "angevin-b"
+      ]
+    },
+    "persia": {
+      "soft": [
+        "desert-city",
+        "ibn-al-noor",
+        "hidden-wonders"
+      ],
+      "majestic": [
+        "ibn-al-noor",
+        "tabuk",
+        "hidden-wonders",
+        "desert-city"
+      ],
+      "heroic": [
+        "tabuk",
+        "ibn-al-noor",
+        "ride-the-wind"
+      ]
+    },
+    "egypt": {
+      "soft": [
+        "desert-city",
+        "ibn-al-noor",
+        "hidden-wonders"
+      ],
+      "majestic": [
+        "tabuk",
+        "desert-city",
+        "ibn-al-noor",
+        "elysium"
+      ],
+      "heroic": [
+        "tabuk",
+        "ibn-al-noor",
+        "ride-the-wind"
+      ]
+    },
+    "india": {
+      "soft": [
+        "lake-aria",
+        "hidden-wonders",
+        "morning",
+        "vadodora"
+      ],
+      "majestic": [
+        "hidden-wonders",
+        "vadodora",
+        "lake-aria"
+      ],
+      "heroic": [
+        "vadodora",
+        "tabuk",
+        "ride-the-wind"
+      ]
+    },
+    "arabia": {
+      "soft": [
+        "desert-city",
+        "ibn-al-noor",
+        "teller-of-the-tales",
+        "hidden-wonders"
+      ],
+      "majestic": [
+        "ibn-al-noor",
+        "tabuk",
+        "desert-city"
+      ],
+      "heroic": [
+        "tabuk",
+        "ibn-al-noor",
+        "ride-the-wind"
+      ]
+    },
+    "ottoman": {
+      "soft": [
+        "desert-city",
+        "ibn-al-noor",
+        "suonatore-di-liuto",
+        "teller-of-the-tales"
+      ],
+      "majestic": [
+        "ibn-al-noor",
+        "tabuk",
+        "desert-city",
+        "volga-boatmen"
+      ],
+      "heroic": [
+        "tabuk",
+        "ibn-al-noor",
+        "ride-the-wind"
+      ]
+    },
+    "steppe": {
+      "soft": [
+        "the-sky-of-our-ancestors",
+        "lost-place6",
+        "ishikari-lore"
+      ],
+      "majestic": [
+        "path-through-the-mountains",
+        "the-sky-of-our-ancestors",
+        "lost-place6"
+      ],
+      "heroic": [
+        "wuxia3",
+        "ride-the-wind",
+        "path-through-the-mountains"
+      ]
+    },
+    "mali": {
+      "soft": [
+        "bumba-crossing",
+        "allada",
+        "digya"
+      ],
+      "majestic": [
+        "bumba-crossing",
+        "digya",
+        "allada",
+        "the-great-sea"
+      ],
+      "heroic": [
+        "allada",
+        "digya",
+        "ride-the-wind"
+      ]
+    },
+    "zulu": {
+      "soft": [
+        "bumba-crossing",
+        "the-sky-of-our-ancestors",
+        "allada"
+      ],
+      "majestic": [
+        "bumba-crossing",
+        "digya",
+        "the-sky-of-our-ancestors"
+      ],
+      "heroic": [
+        "digya",
+        "allada",
+        "ride-the-wind"
+      ]
+    },
+    "england": {
+      "soft": [
+        "angevin",
+        "skye-cuillin",
+        "errigal",
+        "morning",
+        "ascending-the-vale"
+      ],
+      "majestic": [
+        "the-great-sea",
+        "skye-cuillin",
+        "angevin-b",
+        "a-kind-of-hope",
+        "elysium"
+      ],
+      "heroic": [
+        "the-britons",
+        "angevin-b",
+        "ride-the-wind",
+        "the-great-sea"
+      ]
+    },
+    "russia": {
+      "soft": [
+        "a-kind-of-hope",
+        "lost-place6",
+        "ascending-the-vale",
+        "morning"
+      ],
+      "majestic": [
+        "the-great-sea",
+        "elysium",
+        "a-kind-of-hope",
+        "volga-boatmen"
+      ],
+      "heroic": [
+        "volga-boatmen",
+        "ride-the-wind",
+        "path-through-the-mountains",
+        "elysium"
+      ]
+    },
+    "andes": {
+      "soft": [
+        "the-sky-of-our-ancestors",
+        "morning",
+        "ascending-the-vale",
+        "lake-aria"
+      ],
+      "majestic": [
+        "path-through-the-mountains",
+        "the-sky-of-our-ancestors",
+        "the-great-sea",
+        "a-kind-of-hope"
+      ],
+      "heroic": [
+        "path-through-the-mountains",
+        "ride-the-wind",
+        "elysium"
+      ]
+    }
+  },
+  "records": [
+    {
+      "key": "taohua",
+      "title": "Taohua",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Taohua.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/taohua.ogg",
+      "original": "art-source/audio/taohua.mp3",
+      "originalSha256": "f906333bc846fad4853f55a1969156355cdec9ba9e8a6e5615fc2a9fa916c0a6",
+      "sha256": "ec51e65fa6dcb87ddfec3c63afb85e30daf78f94925d41bb3a23903d589a2cf7",
+      "bytes": 2082160,
+      "duration": 172.2
+    },
+    {
+      "key": "shenxian",
+      "title": "Shenxian",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Shenxian.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/shenxian.ogg",
+      "original": "art-source/audio/shenxian.mp3",
+      "originalSha256": "11a21ed30a8d3ad75aa8ba5162dc567dcdf204497e596fcb58e35623515e8d82",
+      "sha256": "f1b6ab156cbb33f1d049e4357096aa589e46bbc5d4c141bd4349b02426b35895",
+      "bytes": 3329193,
+      "duration": 291.6
+    },
+    {
+      "key": "wuxia3",
+      "title": "Wuxia 3",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Wuxia3.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/wuxia3.ogg",
+      "original": "art-source/audio/wuxia3.mp3",
+      "originalSha256": "762f8bffea47a924d08903f94f74ada60c655815bc3cf3067afa0bb8199ce96a",
+      "sha256": "3306b89d70ef1ec80e53602fb1b483a36cf0d2975972611de3a25e0dace330d0",
+      "bytes": 2208579,
+      "duration": 188.9
+    },
+    {
+      "key": "shizima4",
+      "title": "Shizima 4",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Shizima4.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/shizima4.ogg",
+      "original": "art-source/audio/shizima4.mp3",
+      "originalSha256": "084400dbf29baff07975c6ca31205d31dc6d2bc54a51514431c50ef441414b6e",
+      "sha256": "69a90b4720a31e1e929fd5df4c4ae631e8f04bae254d6dbd0e4cb34ec8bf08bd",
+      "bytes": 3057817,
+      "duration": 269.4
+    },
+    {
+      "key": "amenoshita3",
+      "title": "Amenoshita 3",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Amenoshita3.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/amenoshita3.ogg",
+      "original": "art-source/audio/amenoshita3.mp3",
+      "originalSha256": "0e56f6867f396ae7239c9d357df555d3b7f05fc8e668233d855700ebdc62cc61",
+      "sha256": "a0f22862d98f9bceab4828f18dfd57c3473d86bb060185aba50eabb490d4bb42",
+      "bytes": 3025181,
+      "duration": 246
+    },
+    {
+      "key": "elysium",
+      "title": "Elysium",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Elysium.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/elysium.ogg",
+      "original": "art-source/audio/elysium.mp3",
+      "originalSha256": "92f78d0947f3bd3bc9df90b87d58fe1704c0627c79dd4be3ac241d70d8baecd6",
+      "sha256": "14ecd6db76e15f8cc632233eb31e6edea09250696fde3046668e921a7d1778ae",
+      "bytes": 3349387,
+      "duration": 285.3
+    },
+    {
+      "key": "lost-place6",
+      "title": "Lost Place 6",
+      "artist": "PeriTune",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://peritune.com/freematerial_list/",
+      "url": "https://peritune.com/music/PerituneMaterial_Lost_place6.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/lost-place6.ogg",
+      "original": "art-source/audio/lost-place6.mp3",
+      "originalSha256": "09143bc2f65003cb16c4bf80028aa8aa3820c612e29e7b5346acdb827def65ea",
+      "sha256": "489914685fdbb077189fe8fe9d85103179970e4fabf76c079282b358761e9eee",
+      "bytes": 2469044,
+      "duration": 204.6
+    },
+    {
+      "key": "a-kind-of-hope",
+      "title": "A Kind of Hope",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://www.scottbuckley.com.au/library/a-kind-of-hope/",
+      "url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2022/10/AKindOfHope.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/a-kind-of-hope.ogg",
+      "original": "art-source/audio/a-kind-of-hope.mp3",
+      "originalSha256": "d0dc554c0db9ea208b4f59e4f0c1b4446aa7ef622c7bfeffca278130a46c51f1",
+      "sha256": "32a3a98387834e2487d2550a1df928a24725dbde063eb48ffdc0645a18cb0621",
+      "bytes": 3631223,
+      "duration": 342.7
+    },
+    {
+      "key": "path-through-the-mountains",
+      "title": "Path Through the Mountains",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://www.scottbuckley.com.au/library/path-through-the-mountains/",
+      "url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2022/10/PathThroughTheMountains.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/path-through-the-mountains.ogg",
+      "original": "art-source/audio/path-through-the-mountains.mp3",
+      "originalSha256": "9ecf09fa119a52050961dd1fa2714934583b06356be164d4d2686387d7dd0096",
+      "sha256": "00f7ff169ce96194b11cb3d21c75b77ee1c5392facfd77b13de66a4198cfa621",
+      "bytes": 3495408,
+      "duration": 321
+    },
+    {
+      "key": "the-great-sea",
+      "title": "The Great Sea",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://www.scottbuckley.com.au/library/the-great-sea/",
+      "url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2024/01/TheGreatSea.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/the-great-sea.ogg",
+      "original": "art-source/audio/the-great-sea.mp3",
+      "originalSha256": "f2c2d69a0c89656e676c0fac3da23a201237951c8be7e77dcaa1705dca5b9cf8",
+      "sha256": "b1c5df6bc4b4debc3874421faed5140a2212b7cdc11e3e1df9f97fd0c96e7bc7",
+      "bytes": 3112156,
+      "duration": 282
+    },
+    {
+      "key": "ride-the-wind",
+      "title": "Ride the Wind",
+      "artist": "Scott Buckley",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://www.scottbuckley.com.au/library/ride-the-wind/",
+      "url": "https://www.scottbuckley.com.au/library/wp-content/uploads/2025/01/RideTheWind.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/ride-the-wind.ogg",
+      "original": "art-source/audio/ride-the-wind.mp3",
+      "originalSha256": "0adeacb87531510d91ab2b88b92ea6625e27d7346de1dc0011a8d9b3bd41388e",
+      "sha256": "40093d7299a4f5863d94cc506ce2b37a0078f602e93d1c13791226a13462d3b9",
+      "bytes": 2984797,
+      "duration": 269.7
+    },
+    {
+      "key": "guzheng-city",
+      "title": "Guzheng City",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100001",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Guzheng%20City.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/guzheng-city.ogg",
+      "original": "art-source/audio/guzheng-city.mp3",
+      "originalSha256": "7d117a43cad22ff05b32340f2bd331368c48342f503eab85b1e5c403043d4be6",
+      "sha256": "22c69b6a07e652de71bc70bb88643e1cbd0c054fc1bb236f459e52e761a03c5e",
+      "bytes": 1187360,
+      "duration": 114.1
+    },
+    {
+      "key": "shenyang",
+      "title": "Shenyang",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600066",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Shenyang.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/shenyang.ogg",
+      "original": "art-source/audio/shenyang.mp3",
+      "originalSha256": "1cf2e0f57f820d82e9066ba4dca076735aedd512bc1909fdaa2e0065bd866786",
+      "sha256": "0fcfe6aa67de53bdaf61ac2b5e054366ff0daf9671daffc258f4e910c41dbe3e",
+      "bytes": 1698469,
+      "duration": 151.5
+    },
+    {
+      "key": "ripples",
+      "title": "Ripples",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100691",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ripples.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/ripples.ogg",
+      "original": "art-source/audio/ripples.mp3",
+      "originalSha256": "a2a2c0df863955d4ae4801aae7cf51c716e255aadfd7e87419228c5c5182c87c",
+      "sha256": "4ebe1adfba117ac8491a50e6ef01f579369fcae151d83c4c18dd824785453fcb",
+      "bytes": 2086028,
+      "duration": 205.5
+    },
+    {
+      "key": "hidden-wonders",
+      "title": "Hidden Wonders",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700006",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hidden%20Wonders.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/hidden-wonders.ogg",
+      "original": "art-source/audio/hidden-wonders.mp3",
+      "originalSha256": "e70bdc46c8e72dc48cf88debb8a4b2b219824f2bc0314246790a1ad08d85879f",
+      "sha256": "7759c088ce9108ce2df1e5f8b3bbec3166079f1013f39fd402f8e2d1aa7e1bb8",
+      "bytes": 2183201,
+      "duration": 179.7
+    },
+    {
+      "key": "vadodora",
+      "title": "Vadodora",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400049",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Vadodora.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/vadodora.ogg",
+      "original": "art-source/audio/vadodora.mp3",
+      "originalSha256": "aee42f93c2d0114f1df63c9af1cce605e548dbab1081e4de7ae3d68e7b70971d",
+      "sha256": "3cce42216a4603f05d538235abbf58faec81b2a933daf22a9d31bdd92ab79333",
+      "bytes": 2744756,
+      "duration": 222.8
+    },
+    {
+      "key": "tabuk",
+      "title": "Tabuk",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100818",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Tabuk.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/tabuk.ogg",
+      "original": "art-source/audio/tabuk.mp3",
+      "originalSha256": "4e54edb6b0f7ee6ff9469f289c8902e8b96ed04dbb809b97c79a7fbca8a7d47c",
+      "sha256": "714333ff4cfc60af0967c107e783708b79a6108ad20f4967ef1155a9da03d098",
+      "bytes": 1896717,
+      "duration": 158.6
+    },
+    {
+      "key": "bumba-crossing",
+      "title": "Bumba Crossing",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500031",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Bumba%20Crossing.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/bumba-crossing.ogg",
+      "original": "art-source/audio/bumba-crossing.mp3",
+      "originalSha256": "0f8cf4b24440c3d162b03f727eb5c895e29a8815e4321545d7b9f10c4ac3d3e8",
+      "sha256": "f7de707503caa38c51aebabae0383cf8272c937f8799541fab13e3d29a7bcdf7",
+      "bytes": 3161772,
+      "duration": 277
+    },
+    {
+      "key": "allada",
+      "title": "Allada",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500001",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Allada.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/allada.ogg",
+      "original": "art-source/audio/allada.mp3",
+      "originalSha256": "5afef97467ef2738016d1b604a3797165c8c076f90b86c379cae0b05c8a9ac1a",
+      "sha256": "bb987aa87c0da1dd2156eb63054722aa9703625b4ef1a7978cdc47c7e59f8a17",
+      "bytes": 2826247,
+      "duration": 223.5
+    },
+    {
+      "key": "digya",
+      "title": "Digya",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200080",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Digya.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/digya.ogg",
+      "original": "art-source/audio/digya.mp3",
+      "originalSha256": "9052db0b89c752a2b25a8e8bfdcb680d31dfad98805c5d7782799a193008fee7",
+      "sha256": "fd20e1ad3500a5c68d4c7909f1e9182a2391abeb7b5c3a1f08612474b962f9d4",
+      "bytes": 2026112,
+      "duration": 166.7
+    },
+    {
+      "key": "skye-cuillin",
+      "title": "Skye Cuillin",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Skye%20Cuillin.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/skye-cuillin.ogg",
+      "original": "art-source/audio/skye-cuillin.mp3",
+      "originalSha256": "9edd236cfe08d0a339f2e6e096689d2940ae633a05855dd106cc2eba295dd367",
+      "sha256": "eca4c17767b0c97e2667fdfd6c10e4fed3a2f50d7937818048b9e8a21a9acf72",
+      "bytes": 1970544,
+      "duration": 193.5
+    },
+    {
+      "key": "morning",
+      "title": "Morning",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300003",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Morning.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/morning.ogg",
+      "original": "art-source/audio/morning.mp3",
+      "originalSha256": "25a18be2e8b47ee75c336d9e27ac709bf71f0409806d696ab49ea2bddc113d80",
+      "sha256": "908d31faf2a5d9ff7b0ba13d1e8c1a99653582a965fd91dad919fea0e69c646d",
+      "bytes": 1557387,
+      "duration": 153.4
+    },
+    {
+      "key": "suonatore-di-liuto",
+      "title": "Suonatore di Liuto",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400023",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Suonatore%20di%20Liuto.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/suonatore-di-liuto.ogg",
+      "original": "art-source/audio/suonatore-di-liuto.mp3",
+      "originalSha256": "4818a52a5605300abed84bae967fb8e25af7eabd6f5b3c56cc7e1cfebfa96b44",
+      "sha256": "c07ed2653f10795e49161294247b0cee3a046d506169f6ee83a2060c0df3dbc8",
+      "bytes": 1596230,
+      "duration": 144.5
+    },
+    {
+      "key": "errigal",
+      "title": "Errigal",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100239",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Errigal.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/errigal.ogg",
+      "original": "art-source/audio/errigal.mp3",
+      "originalSha256": "cb5add4ac79e6b1acc4ca8747abffe176121f0d1655d2321ade5524b54961678",
+      "sha256": "0cb22ea5dff5d7e83fdb6a9354d936d0adf7119459927f9b690638db121109a7",
+      "bytes": 1548590,
+      "duration": 134.3
+    },
+    {
+      "key": "teller-of-the-tales",
+      "title": "Teller of the Tales",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400020",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Teller%20of%20the%20Tales.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/teller-of-the-tales.ogg",
+      "original": "art-source/audio/teller-of-the-tales.mp3",
+      "originalSha256": "320b37a09fc37ec5962c975563541bee9bcbf1208b0181789248780286f4c1d4",
+      "sha256": "7f4ce2a675f2d534460824261e289be67d8fe8481c1d39e004a9f5ba80fa9180",
+      "bytes": 2093566,
+      "duration": 212.4
+    },
+    {
+      "key": "ascending-the-vale",
+      "title": "Ascending the Vale",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600064",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ascending%20the%20Vale.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/ascending-the-vale.ogg",
+      "original": "art-source/audio/ascending-the-vale.mp3",
+      "originalSha256": "a0ab3aae9a942d797c381df8d914dfef453e7e455c1c6333d1916d59ba005353",
+      "sha256": "1ae078a4a1affe914fff48a3df23beae8f94a7fec8094abc46c30a0f4c5d3381",
+      "bytes": 2746269,
+      "duration": 247.7
+    },
+    {
+      "key": "the-sky-of-our-ancestors",
+      "title": "The Sky of our Ancestors",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700056",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Sky%20of%20our%20Ancestors.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/the-sky-of-our-ancestors.ogg",
+      "original": "art-source/audio/the-sky-of-our-ancestors.mp3",
+      "originalSha256": "cd75f56b542c917216a10f2c3f7cbd2360202a0ea777328b616237b7efdb9248",
+      "sha256": "bef3062838d62188132b41868e5ed2aeab2d761dea196d638b724942735dbb30",
+      "bytes": 4799752,
+      "duration": 431.2
+    },
+    {
+      "key": "volga-boatmen",
+      "title": "Song of the Volga Boatmen",
+      "artist": "Kevin MacLeod",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100688",
+      "url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Song%20of%20the%20Volga%20Boatmen.mp3",
+      "extension": ".mp3",
+      "kind": "music",
+      "file": "music/volga-boatmen.ogg",
+      "original": "art-source/audio/volga-boatmen.mp3",
+      "originalSha256": "d7dcf91e7b007a70f89518e4322fe094f8c04666d67911f64d787dfb58af131f",
+      "sha256": "98db1fb2b1c8605785ba68c6b4d05dd8d80139e3981e239a5303fc226ba3d756",
+      "bytes": 621805,
+      "duration": 61.4
+    }
+  ]
+}

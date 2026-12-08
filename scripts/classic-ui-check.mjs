@@ -20,7 +20,7 @@ const candidate=process.env.UI_CHECK_CANDIDATE?path.resolve(process.env.UI_CHECK
 const candidateFiles=candidate?new Set(JSON.parse(await readFile(path.join(candidate,'UI_CHANGED_FILES.json'),'utf8')).files.map(file=>file.path)):null;
 const out=path.join(base,baseline?'baseline':'after'),checks=[],errors=[],metrics=[];
 await mkdir(out,{recursive:true});
-async function saveHashes(){const result={};for(const name of await readdir('saves'))if(name.endsWith('.json'))result[name]=createHash('sha256').update(await readFile(path.join('saves',name))).digest('hex');return result;}
+async function saveHashes(){const result={};for(const name of await readdir('saves').catch(()=>[]))if(name.endsWith('.json'))result[name]=createHash('sha256').update(await readFile(path.join('saves',name))).digest('hex');return result;}
 const beforeSaves=await saveHashes();
 function check(name,passed,details){checks.push({name,passed,details});console.log((passed?'PASS ':'FAIL ')+name);}
 async function screenshot(page,name){await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(image=>{const r=image.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}).map(image=>image.decode().catch(()=>{})));});await page.screenshot({path:path.join(out,name+'.png')});}

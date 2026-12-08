@@ -66,7 +66,7 @@ export async function compileDriver(file,force=false){
     const args=[...tool.prefix,'-std=c++17','-O2','-g0','-DNDEBUG','-I',path.join(ROOT,'sdk'),path.join(playerDir,file),'-o',temporary];
     const metadata=binary+'.json',pending=metadata+'.pending';
     try{
-      const result=await runProcess(tool.executable,args,{timeout:180000,maxOutput:256*1024,env:{ZIG_LOCAL_CACHE_DIR:path.join(ROOT,'tools','cache'),ZIG_GLOBAL_CACHE_DIR:path.join(ROOT,'tools','global-cache')}});
+      const result=await runProcess(tool.executable,args,{timeout:300000,maxOutput:256*1024,env:{ZIG_LOCAL_CACHE_DIR:path.join(ROOT,'tools','cache'),ZIG_GLOBAL_CACHE_DIR:path.join(ROOT,'tools','global-cache')}});
       if(result.code!==0)throw new Error(result.stderr||result.stdout||`Compiler exited with ${result.code}`);
       const builtHash=await fingerprint(file);if(builtHash!==info.hash)throw new Error('编译过程中源码发生变化，请重新编译。');
       let published;
@@ -89,6 +89,8 @@ export async function compileDriver(file,force=false){
 export async function buildPlayers(){
   const results=new Array(CIVS.length);let next=0;
   const worker=async()=>{while(next<CIVS.length){const i=next++,civ=CIVS[i];process.stdout.write(`Compiling ${civ.file} ... `);const result=await compileDriver(civ.file);results[i]=result;process.stdout.write(`ready ${civ.file}${result.ms?` (${result.ms}ms)`:''}\n`);}};
+  // Warm the shared Zig cache with one compile before going parallel (a cold cache is slow on fresh checkouts).
+  if(CIVS.length){const civ=CIVS[next++];process.stdout.write(`Compiling ${civ.file} ... `);results[0]=await compileDriver(civ.file);process.stdout.write(`ready ${civ.file}${results[0].ms?` (${results[0].ms}ms)`:''}\n`);}
   await Promise.all(Array.from({length:Math.min(4,CIVS.length)},worker));
   return results;
 }

@@ -51,21 +51,25 @@ function depositSupply(g,t,citiesById,cityBonus){
  if(cityBonus){let bonus=cityBonus.get(cid);if(bonus===undefined){bonus=0;for(const k of city.buildings)if(operationalBuilding(g,city,k)){const s=BUILDINGS[k]?.strategicSupply||0;if(s>bonus)bonus=s;}cityBonus.set(cid,bonus);}return 1+bonus;}
  let bonus=0;for(const k of city.buildings)if(operationalBuilding(g,city,k)){const s=BUILDINGS[k]?.strategicSupply||0;if(s>bonus)bonus=s;}return 1+bonus;
 }
-export function effectiveSupplies(g,excludeTiles=new Set()){
+// trace {player,rows} or {byPlayer} records every copy that reaches or leaves a player (presentation ledger only).
+export function effectiveSupplies(g,excludeTiles=new Set(),trace=null){
  const raw=g.players.map(()=>({})),citiesById=new Map(g.cities.map(c=>[c.id,c])),cityBonus=new Map();
  const techSets=g.players.map(p=>p.techs?.length?new Set(p.techs):null),civicSets=g.players.map(p=>p.civics?.length?new Set(p.civics):null);
  const excludeSize=excludeTiles?.size||0;
+ const traceRows=trace?.byPlayer?(id=>trace.byPlayer[id]):trace?(id=>id===trace.player?trace.rows:null):null;
  for(const t of g.map.tiles){
   if(!t.resource||t.pillaged||!t.improvement)continue;
   const r=RESOURCES[t.resource];if(!r||t.improvement!==r.improvement)continue;
   const p=g.players[t.owner];if(!p||(excludeSize&&excludeTiles.has(t.id)))continue;
   if(r.tech&&!(techSets[p.id]?.has(r.tech)||civicSets[p.id]?.has(r.tech)))continue;
-  raw[p.id][t.resource]=(raw[p.id][t.resource]||0)+depositSupply(g,t,citiesById,cityBonus);
+  const n=depositSupply(g,t,citiesById,cityBonus);raw[p.id][t.resource]=(raw[p.id][t.resource]||0)+n;
+  if(traceRows){const rows=traceRows(p.id);if(rows){const row=rows.find(r=>r.kind==='deposit'&&r.key===t.resource&&r.city===t.territoryCity);if(row){row.n+=n;row.tiles++;}else rows.push({kind:'deposit',key:t.resource,city:t.territoryCity??null,name:citiesById.get(t.territoryCity)?.name||null,n,tiles:1});}}
  }
+ const traced=(pid,kind,key,other,n)=>{if(!traceRows||!(n>0))return;const rows=traceRows(pid);if(rows)rows.push({kind,key,other,n:kind==='export'?-n:n});};
  const remaining=raw.map(r=>({...r})),result=raw.map(r=>({...r}));
- for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&pact.resource){const n=Math.min(pact.resourceAmount,remaining[pact.from][pact.resource]||0);remaining[pact.from][pact.resource]=(remaining[pact.from][pact.resource]||0)-n;result[pact.from][pact.resource]=(result[pact.from][pact.resource]||0)-n;result[pact.to][pact.resource]=(result[pact.to][pact.resource]||0)+n;}
- for(const pact of g.court?.deals||[])if(pact.status==='active'&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war')for(const r of pact.resources){const n=Math.min(r.amount,remaining[pact.from][r.key]||0);remaining[pact.from][r.key]=(remaining[pact.from][r.key]||0)-n;result[pact.from][r.key]=(result[pact.from][r.key]||0)-n;result[pact.to][r.key]=(result[pact.to][r.key]||0)+n;}
- for(const p of g.players)for(const [key,n]of Object.entries(villageSupplies(p)))result[p.id][key]=(result[p.id][key]||0)+n;
+ for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&pact.resource){const n=Math.min(pact.resourceAmount,remaining[pact.from][pact.resource]||0);remaining[pact.from][pact.resource]=(remaining[pact.from][pact.resource]||0)-n;result[pact.from][pact.resource]=(result[pact.from][pact.resource]||0)-n;result[pact.to][pact.resource]=(result[pact.to][pact.resource]||0)+n;traced(pact.from,'export',pact.resource,pact.to,n);traced(pact.to,'import',pact.resource,pact.from,n);}
+ for(const pact of g.court?.deals||[])if(pact.status==='active'&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war')for(const r of pact.resources){const n=Math.min(r.amount,remaining[pact.from][r.key]||0);remaining[pact.from][r.key]=(remaining[pact.from][r.key]||0)-n;result[pact.from][r.key]=(result[pact.from][r.key]||0)-n;result[pact.to][r.key]=(result[pact.to][r.key]||0)+n;traced(pact.from,'export',r.key,pact.to,n);traced(pact.to,'import',r.key,pact.from,n);}
+ for(const p of g.players)for(const [key,n]of Object.entries(villageSupplies(p))){result[p.id][key]=(result[p.id][key]||0)+n;traced(p.id,'village',key,null,n);}
  return result.map(r=>Object.fromEntries(Object.entries(r).filter(([,n])=>n>0)));
 }
 function lendableFromTiles(g,payer,resource,tiles,excluded){

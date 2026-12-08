@@ -33,13 +33,14 @@ export const HUMAN_PREVIEW_KEYS = new Set([
   'blocked', 'message', 'domain', 'military', 'fortressBonus', 'baseItem', 'type', 'item', 'targetUnit', 'targetCity',
   'hazardDamage', 'category', 'player', 'enemy', 'zoc', 'terrain', 'feature', 'hill', 'defense',
   'attackModifiers', 'defenseModifiers', 'expectedDamage', 'retaliation', 'ranged', 'cityDamageMultiplier',
-  'wallMultiplier', 'wallTier', 'walls', 'cityHp', 'occupationEligible', 'captureNow', 'key', 'value'
+  'wallMultiplier', 'wallTier', 'walls', 'cityHp', 'occupationEligible', 'captureNow', 'key', 'value',
+  'stockResource', 'stockCost', 'stockAvailable', 'stockHeld'
 ]);
 
 const PRIVATE_PLAYER_KEYS = [
   'gold', 'faith', 'techs', 'civics', 'research', 'civic', 'researchProgress', 'civicProgress', 'strategy', 'doctrine',
   'memory', 'beliefs', 'pantheon', 'religion', 'government', 'policies', 'focus', 'scienceTotal', 'cultureTotal',
-  'tourism', 'nuclearStockpile', 'envoys', 'planRevision', 'plan'
+  'tourism', 'nuclearStockpile', 'envoys', 'planRevision', 'plan', 'strategicStock'
 ];
 
 function strip(value, inHint = false) {
@@ -186,11 +187,17 @@ export function cleanActions(game, player, options={}) {
   const actions = legalActions(game, player, options).filter(action => action.type !== 'voteCongress');
   actions.push(...congressPlayerActions(game, player));
   // Standby is handled by the turn controller, outside the native engine shortlist.
+  const sleepListed = new Set();
   for (const action of actions.filter(action => action.type === 'fortify')) {
     const unit = game.units.find(unit => unit.id === action.unit && unit.owner === player.id);
     if (unit && !UNITS[unit.type].civilian && !unit.moveOrder && unit.stance !== 'alert') actions.push({type: 'alert', unit: unit.id, hint: {name: '警戒待命', description: '持续待命；发现附近可见敌军时唤醒。'}});
   }
-  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.hp > 0 && unit.stance === 'alert')) actions.push({type: 'wake', unit: unit.id, hint: {name: '解除警戒'}});
+  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.hp > 0 && !unit.acted && unit.moves > 0 && !unit.activity && !unit.moveOrder && unit.stance !== 'sleep')) {
+    if (sleepListed.has(unit.id)) continue;
+    sleepListed.add(unit.id);
+    actions.push({type: 'sleep', unit: unit.id, hint: {name: '休眠待命', description: '跳过本回合及后续待办直到手动唤醒。'}});
+  }
+  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.hp > 0 && (unit.stance === 'alert' || unit.stance === 'sleep'))) actions.push({type: 'wake', unit: unit.id, hint: {name: unit.stance === 'sleep' ? '唤醒单位' : '解除警戒'}});
   const productionKeys = new Set(actions.filter(action => action.type === 'produce').map(action => `${action.city}:${action.item}:${action.tile ?? ''}`));
   // Native queue-switch heuristics are not the player's legal production menu.
   // Supplement from the same authoritative options shown in the city workshop.
@@ -198,7 +205,7 @@ export function cleanActions(game, player, options={}) {
     const key = `${city.id}:${row.item}:${row.tile ?? ''}`;
     if (productionKeys.has(key)) continue;
     productionKeys.add(key);
-    actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), hint:{cost:row.cost, turns:row.turns}});
+    actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), hint:{cost:row.cost, turns:row.turns, ...(row.stockCost ? {stockCost: row.stockCost, stockResource: PRODUCTION[row.item]?.resource} : {})}});
   }
   return strip(actions).map(action => {
     const {hint, ...command} = action;

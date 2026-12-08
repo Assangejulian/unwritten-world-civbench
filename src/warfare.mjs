@@ -11,6 +11,7 @@ import {proposalAcceptance} from './ai.mjs';
 import {neighbors} from './world.mjs';
 import {geopoliticalContext,geopoliticalPressure,technologyEra,strategicBalance} from './geopolitics.mjs';
 import {committedMilitaryUpkeep} from './military-economy.mjs';
+import {stockRules,stockPressure} from './strategic-stock.mjs';
 import {PEACE_RULES,normalizeTerms,initializePeaceRecords,campaignFor,startCampaign,envoyBudget,lendableSupply,recommendedTerms,recommendedAidTerms,validateTerms,peaceAssessment,fulfillTerms,expirePacts,negotiationOptions,effectiveSupplies,jointWarPassage} from './peace-terms.mjs';
 
 export const WAR_RULES={minimumWarSeconds:160,trucePeriods:20,truceSeconds:400,allianceBreakSeconds:80,envoyCooldown:PEACE_RULES.envoyCooldown,envoyLimit:PEACE_RULES.envoyLimit,proposalSeconds:80,agendaSeconds:60};
@@ -110,6 +111,7 @@ export function beginWar(g,p,other,emit,{defensive=false,kind='standard'}={}){
   for(const r of [a,b])r.warKind=kind;
   if(!defensive){changeGrievances(g,other.id,p.id,35);for(const o of g.players)if(o.id!==p.id&&o.id!==other.id&&o.alive&&o.met.includes(p.id))changeGrievances(g,o.id,p.id,6);}
   g.routes=g.routes.filter(r=>{const a=g.cities.find(c=>c.id===r.from),b=g.cities.find(c=>c.id===r.to);return !a||!b||!((a.owner===p.id&&b.owner===other.id)||(a.owner===other.id&&b.owner===p.id));});
+  for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null)continue;const lord=suzerain(g,s);if(lord===p.id&&!s.wars.includes(other.id))s.wars.push(other.id);else if(lord===other.id&&!s.wars.includes(p.id))s.wars.push(p.id);}
   for(const o of [p,other])o.planRevision=(o.planRevision||0)+1;
   if(!defensive)epochHooks.fire?.(g,p.id,'warDeclared',{player:other.id});epochHooks.fire?.(g,other.id,'warReceived',{player:p.id});
   emit(g,'diplomacy',`${p.short} ${defensive?'决定援助受侵略国，向':'向'} ${other.short} ${kind==='colonial'?'宣布殖民战争':'宣战'}。`,null);return true;
@@ -118,6 +120,7 @@ function settlePeace(g,a,b,emit){
   if(peaceRemaining(g,a,b)>0||!war(g,a,b))return false;
   for(const [x,y]of [[a,b],[b,a]]){const p=g.players[x],r=p.relations[y];if(r.lastInvasionAt!==undefined&&r.lastInvasionAt>=(r.warStartedAt||0))p.defensePreparationUntil=Math.max(p.defensePreparationUntil||0,timeOf(g)+400);}
   for(const [x,y]of [[a,b],[b,a]]){const r=g.players[x].relations[y];Object.assign(r,{status:'peace',since:g.turn,openBorders:false,truceUntil:Math.max(r.truceUntil||0,timeOf(g)+WAR_RULES.truceSeconds)});r.grievances=Math.max(0,r.grievances-10);g.players[x].planRevision++;}
+  for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null)continue;const lord=suzerain(g,s);if(lord===a)s.wars=s.wars.filter(id=>id!==b);else if(lord===b)s.wars=s.wars.filter(id=>id!==a);}
   const campaign=campaignFor(g,a,b);if(campaign){campaign.status='closed';campaign.closedAt=timeOf(g);}for(const offer of g.diplomacy.proposals)if(offer.status==='pending'&&[a,b].includes(offer.from)&&[a,b].includes(offer.to))offer.status='expired';
   allowBorderExit(g,a,b);allowBorderExit(g,b,a);
   g.units=g.units.filter(u=>u.type!=='envoy'||!((u.owner===a&&u.envoy.target===b)||(u.owner===b&&u.envoy.target===a)));
@@ -170,7 +173,9 @@ export function jointWarAssessment(g,p,offer,finance){
  const bill=finance?.projectedUpkeep??committedMilitaryUpkeep(g,p),cash=p.gold+terms.gold,reserve=Math.max(40,bill*3+(p.militaryArrears||0)),deficit=finance?Math.max(0,bill-finance.grossGold):bill*.5;
  if(own.length<3||ready<.55||wars>=2||(p.warWeariness||0)>=48||coalition<.8||distance>40)return reject('兵力、战线距离或国内战争压力不足以承担新的战争。');
  if((p.militaryArrears||0)>.01||cash<reserve+deficit*4)return reject('补偿仍不足以维持本国军费与作战储备。');
- const supplies=effectiveSupplies(g)[p.id],resourceValue=terms.resourceAmount*(supplies[terms.resource]?10:RESOURCES[terms.resource]?.category==='strategic'?24:RESOURCES[terms.resource]?.category==='luxury'?22:14)*terms.durationTurns/20;
+ const supplies=effectiveSupplies(g)[p.id],pressure=stockRules(g)?stockPressure(g,p,supplies):null;
+ const stratVal=RESOURCES[terms.resource]?.category==='strategic'&&pressure?Math.round(12+Math.min(28,(pressure[terms.resource]||0)*.32)):supplies[terms.resource]?10:RESOURCES[terms.resource]?.category==='strategic'?24:RESOURCES[terms.resource]?.category==='luxury'?22:14;
+ const resourceValue=terms.resourceAmount*stratVal*terms.durationTurns/20;
  const cityValue=terms.cities.length*55,tradeValue=terms.tradeShare*.7,compensation=Math.min(150,35*Math.log1p(terms.gold/Math.max(40,bill*3))+resourceValue+cityValue+tradeValue);
  const score=10+(p.relations[sender.id]?.status==='alliance'?28:0)+Math.min(32,(p.relations[enemy.id]?.grievances||0)*.35)+clamp(Math.log2(coalition)*28,-20,40)+compensation-Math.min(30,distance*.6)-(p.warWeariness||0)*1.2-wars*24-(p.strategy==='science'?12:0);
  return {accept:score>=30,score:Math.round(score),compensation:Math.round(compensation),powerRatio:Number(coalition.toFixed(2)),distance,reason:score>=30?'补偿、共同敌人和可见战力足以承担联合战争。':'补偿不足以弥补新战线与军费风险。'};
@@ -228,18 +233,38 @@ export function fortressStatus(g,p){const destroyed=p.fortsDestroyed||0;return {
 export function fortConstructionSeconds(g,p,u){const tile=g.map.tiles[u.tile],city=g.cities.find(c=>c.id===tile.territoryCity&&c.owner===p.id),multiplier=u.type==='builder'&&city?Math.min(1,...city.buildings.filter(k=>buildingOperational(g,city,k,BUILDINGS)).map(k=>BUILDINGS[k]?.fortConstructionMultiplier||1)):1;return fortressStatus(g,p).seconds*multiplier;}
 export function canBuildFort(g,p,u,t){if(u.type!=='builder'&&!UNITS[u.type]?.engineer||u.charges<=0||!p.techs.includes('masonry')||t.owner!==p.id||isWater(t)||t.terrain==='mountain'||t.cityId!==null||t.district||t.improvement||t.fort||t.naturalWonder)return false;const status=fortressStatus(g,p);return status.used<status.limit&&p.gold>=status.goldCost;}
 export function fortressZone(g,t,owner){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const row=t.row+dy,col=g.map.wrapX?(t.col+dx+g.map.width)%g.map.width:t.col+dx;if(row<0||row>=g.map.height||col<0||col>=g.map.width)continue;const f=g.map.tiles[row*g.map.width+col];if(f?.fort?.owner===owner&&f.fort.hp>0)return true;}return false;}
-export function roadMultiplier(g,p,u,from,to){if(!from.road||!to.road||from.roadPillaged||to.roadPillaged)return 1;return fortressZone(g,to,p?.id??u.owner)?.35:.6;}
+export function roadMultiplier(g,p,u,from,to){if(from.railroad&&to.railroad&&!from.roadPillaged&&!to.roadPillaged)return .25;if(!from.road||!to.road||from.roadPillaged||to.roadPillaged)return 1;return fortressZone(g,to,p?.id??u.owner)?.35:.6;}
 export function fieldActions(g,p,u){if(UNITS[u.type].domain==='air'||g.map.tiles[u.tile].naturalWonder)return [];const t=g.map.tiles[u.tile],actions=[];if((u.type==='builder'||UNITS[u.type]?.engineer)&&u.charges>0&&t.owner===p.id){if(t.pillaged||t.roadPillaged||t.fort&&t.fort.hp<160)actions.push({type:'repair',unit:u.id,hint:{utility:230}});if(canBuildFort(g,p,u,t))actions.push({type:'buildFort',unit:u.id,hint:{...fortressStatus(g,p),seconds:fortConstructionSeconds(g,p,u),resource:!!t.resource,frontier:neighbors(g.map,t).some(n=>n.owner>=0&&n.owner!==p.id&&p.relations[n.owner]?.status!=='alliance'),danger:Object.values(p.relations).some(r=>r.status==='war')}});if(!isWater(t)&&!t.road)actions.push({type:'buildRoad',unit:u.id,hint:{utility:80}});}
+  if(UNITS[u.type]?.engineer&&!isWater(t)&&(t.owner===p.id||t.owner===null)){
+    if(p.techs.includes('steam')&&!t.railroad&&t.terrain!=='mountain'&&(stockRules(g)?(p.strategicStock?.coal||0)>=1:p.gold>=15))actions.push({type:'buildRailroad',unit:u.id,hint:{utility:95}});
+    if(u.charges>0&&p.techs.includes('steel')&&p.gold>=35&&neighbors(g.map,t).some(n=>n.terrain==='mountain'&&!n.tunnel&&(n.owner===p.id||n.owner===null)))actions.push({type:'buildTunnel',unit:u.id,hint:{utility:85,goldCost:35}});
+  }
   if(!UNITS[u.type].civilian&&UNITS[u.type].strength>0&&(!isWater(t)||UNITS[u.type].domain==='sea')&&t.owner>=0&&t.owner!==p.id&&war(g,p.id,t.owner)){if(t.district?.kind!=='wonder'&&(t.improvement||t.district)&&!t.pillaged)actions.push({type:'pillage',unit:u.id,hint:{utility:145,resource:!!(t.resource&&resourceRevealed(t.resource,p))}});if(t.road&&!t.roadPillaged)actions.push({type:'destroyRoad',unit:u.id,hint:{utility:130}});if(t.fort?.hp>0)actions.push({type:'destroyFort',unit:u.id,hint:{utility:160}});}return actions;
 }
 export function applyFieldAction(g,p,u,type,emit){const t=g.map.tiles[u.tile];if(!fieldActions(g,p,u).some(a=>a.type===type))throw new Error('此地块不满足建造、掠夺或修复条件。');
   if(type==='buildFort'){const s=fortressStatus(g,p);p.gold-=s.goldCost;t.fort={owner:p.id,hp:160,style:p.leaderKey};delete t.fortRuin;u.charges--;}
   if(type==='buildRoad'){t.road=true;t.roadPillaged=false;u.charges--;}
+  if(type==='buildRailroad'){if(stockRules(g))p.strategicStock.coal=Math.max(0,(p.strategicStock?.coal||0)-1);else p.gold-=15;t.road=true;t.railroad=true;t.roadPillaged=false;}
+  if(type==='buildTunnel'){const m=neighbors(g.map,t).find(n=>n.terrain==='mountain'&&!n.tunnel&&(n.owner===p.id||n.owner===null));if(!m)throw Error('周围没有可开凿隧道的山脉。');p.gold-=35;m.tunnel=true;m.road=true;u.charges--;}
   if(type==='repair'){t.pillaged=false;t.roadPillaged=false;if(t.fort)t.fort.hp=160;u.charges--;}
-  if(type==='pillage'){t.pillaged=true;p.gold+=(t.resource&&resourceRevealed(t.resource,p)?35:20)*(1+(heritageEffects(g,p).pillageYieldMultiplier||0)+(heritageEffects(g,u).pillageYieldMultiplier||0));if(isWater(t)||neighbors(g.map,t).some(isWater))p.gold+=(heritageEffects(g,p).coastalRaidGold||0)+(heritageEffects(g,u).coastalRaidGold||0);u.hp=Math.min(100,u.hp+10);changeGrievances(g,t.owner,p.id,5);}
+  let lootNote='';
+  if(type==='pillage'){
+    t.pillaged=true;
+    const era=Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0)),mult=1+(heritageEffects(g,p).pillageYieldMultiplier||0)+(heritageEffects(g,u).pillageYieldMultiplier||0)+(u.veteranTraits?.includes('depredation')?.4:0);
+    const amount=Math.round((t.resource&&resourceRevealed(t.resource,p)?35:22)*(1+era*.18)*mult);
+    const district=t.district?.item,imp=t.improvement;
+    let heal=10;
+    if(district==='campus'){p.scienceBank=(p.scienceBank||0)+amount;lootNote=`，劫获 ${amount} 科技`;}
+    else if(district==='theater'){p.cultureBank=(p.cultureBank||0)+amount;lootNote=`，劫获 ${amount} 文化`;}
+    else if(district==='holy'){p.faith=(p.faith||0)+amount;lootNote=`，劫获 ${amount} 信仰`;}
+    else if(!district&&['farm','plantation','pasture','fishery'].includes(imp)){heal=35;const bonusGold=Math.round(amount*.4);p.gold+=bonusGold;lootNote=`，恢复 ${heal} 生命并获得 ${bonusGold} 金币`;}
+    else{p.gold+=amount;lootNote=`，劫获 ${amount} 金币`;}
+    if(isWater(t)||neighbors(g.map,t).some(isWater))p.gold+=(heritageEffects(g,p).coastalRaidGold||0)+(heritageEffects(g,u).coastalRaidGold||0);
+    u.hp=Math.min(UNITS[u.type]?.maxHp||100,u.hp+heal);changeGrievances(g,t.owner,p.id,5);
+  }
   if(type==='destroyRoad')t.roadPillaged=true;
   if(type==='destroyFort'){const owner=t.fort.owner;t.fort.hp=0;g.players[owner].fortsDestroyed=Math.min(40,(g.players[owner].fortsDestroyed||0)+1);t.fortRuin={owner,style:t.fort.style};delete t.fort;p.gold+=25;}
-  if(type==='pillage'&&UNITS[u.type].class==='cavalry'&&heritageAura(g,u).cavalryPillageFreeMove){u.acted=false;}else {u.moves=0;u.acted=true;}if(u.charges===0&&(u.type==='builder'||u.type==='militaryengineer'))g.units=g.units.filter(x=>x.id!==u.id);emit(g,'build',`${p.short} 完成${{buildFort:'堡垒建造',buildRoad:'道路铺设',repair:'设施修复',pillage:'物资掠夺',destroyRoad:'道路破坏',destroyFort:'堡垒摧毁'}[type]}。`,p.id,t.id);
+  if(type==='pillage'&&(UNITS[u.type].class==='cavalry'&&heritageAura(g,u).cavalryPillageFreeMove||u.veteranTraits?.includes('depredation'))){u.moves=Math.max(0,u.moves-1);u.acted=u.moves<=0;}else {u.moves=0;u.acted=true;}if(u.charges===0&&(u.type==='builder'||u.type==='militaryengineer'))g.units=g.units.filter(x=>x.id!==u.id);emit(g,'build',`${p.short} 完成${{buildFort:'堡垒建造',buildRoad:'道路铺设',buildRailroad:'铁路铺设',buildTunnel:'穿山隧道开凿',repair:'设施修复',pillage:'物资掠夺',destroyRoad:'道路破坏',destroyFort:'堡垒摧毁'}[type]}${lootNote}。`,p.id,t.id);
 }
 export function maintainFortresses(g,amount=1){let changed=false;for(const u of g.units){if(u.hp>=100||u.activity||UNITS[u.type].civilian||UNITS[u.type].domain==='air'||isWater(g.map.tiles[u.tile])||!fortressZone(g,g.map.tiles[u.tile],u.owner))continue;u.hp=Math.min(100,u.hp+amount);changed=true;}return changed;}
 export function connectRoad(g,start,end,owner){const previous=new Map([[start,null]]),queue=[start],unit={owner,tile:start};for(let head=0;head<queue.length&&head<700;head++){const id=queue[head];if(id===end)break;for(const t of neighbors(g.map,g.map.tiles[id]))if(!previous.has(t.id)&&!isWater(t)&&t.terrain!=='mountain'&&!t.naturalWonder&&canEnterTerritory(g,unit,t)){previous.set(t.id,id);queue.push(t.id);}}if(!previous.has(end))return;for(let id=end;id!==null;id=previous.get(id))g.map.tiles[id].road=true;}

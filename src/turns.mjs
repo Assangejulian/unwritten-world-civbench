@@ -1,9 +1,10 @@
 import {RealtimeSimulation,ECONOMY_PERIOD,developmentAIOrders} from './realtime.mjs';
 import {assignController,isDecisionSeat,isInactiveSeat} from './environment/controllers.mjs';
-import {applyAction,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
+import {applyAction,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
 import {movementBlocked} from './movement-rules.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
+import {stockShortfall} from './strategic-stock.mjs';
 import {unitRoute,advanceMoveOrder} from './player-planning.mjs';
 
 // One native response is chosen from one observation but applied order by order. An earlier order in
@@ -22,6 +23,8 @@ export function staleOrder(g,p,a){
     if(u&&(u.acted||u.moves<=0))return '单位本回合已行动。';
     return '';
   }
+  // Strategic stock committed or spent by an earlier order of the same response.
+  if(['produce','purchase','upgrade'].includes(a.type)&&typeof a.item==='string'){const c=a.city!==undefined?g.cities.find(x=>x.id===a.city&&x.owner===p.id):null;if(a.type!=='upgrade'&&!c)return '';const short=stockShortfall(g,p,a.item,a.type==='produce'?c:null);if(short)return short;}
   if(a.type==='linkUnits'&&u){const v=g.units.find(x=>x.id===a.targetUnit);return v?linkFailureReason(g,u,v):'编队伙伴已不存在。';}
   if(a.type==='move'&&u&&!a.detach&&!a.continueRoute&&!reachable(g,p,u,false,true).some(m=>m.tile===a.tile))return moveFailureReason(g,p,u,a.tile);
   return '';
@@ -80,6 +83,7 @@ export class GameSimulation extends RealtimeSimulation {
   beginPlayer(){
     const g=this.game;
     for(const u of g.units.filter(u=>u.owner===this.activePlayer)){if(u.zocUntil!==undefined&&u.zocUntil<=g.realtime.time)delete u.zocUntil;u.moves=movementAllowance(g,u);u.acted=(u.cooldownUntil||0)>g.realtime.time||!!UNITS[u.type].civilian&&movementBlocked(g,u);}
+    for(const u of g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='sleep')){u.acted=true;u.moves=0;}
     const alerts=g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='alert');
     if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&(e.owner<0||ap.relations[e.owner]?.status==='war')&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else{u.acted=true;u.moves=0;}}}
     for(const c of g.cities.filter(c=>c.owner===this.activePlayer))c.attacked=false;
@@ -94,7 +98,7 @@ export class GameSimulation extends RealtimeSimulation {
     if(!this.turnBased)return this.enqueue(p,[action],{manual:true});
     if(p.id!==this.activePlayer||this.game.winner)throw Error('现在不是该文明的回合。');
     const g=this.game,u=g.units.find(u=>u.owner===p.id&&u.id===action?.unit),partner=u&&linkedPartner(g,u);
-    if(['alert','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake')delete u.stance;else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
+    if(['alert','sleep','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake')delete u.stance;else if(action.type==='sleep'){if(u.acted)throw Error('此单位不能进入休眠：本回合已行动。');if(!UNITS[u.type].civilian&&u.moves>0&&(UNITS[u.type].domain!=='air'||g.map.tiles[u.tile]?.district?.item==='airport'))try{applyAction(g,p,{type:'fortify',unit:u.id});}catch{}u.stance='sleep';u.acted=true;u.moves=0;delete u.moveOrder;}else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
     if(['route','cancelRoute'].includes(action?.type)){
       if(!u)throw Error('单位不存在。');if(action.type==='cancelRoute')delete u.moveOrder;
       else{const route=unitRoute(g,p,u,action.tile);if(!route||route.path.length<2)throw Error('已探索地图中没有可通行的路线。');u.moveOrder={destination:action.tile,issuedTurn:g.turn};advanceMoveOrder(g,p,u,a=>this.command(p,a));}
@@ -149,11 +153,26 @@ export class GameSimulation extends RealtimeSimulation {
   // stale counts as reselected.
   applyNativeBatch(p,orders,retry){
     const g=this.game,failed=new Set();let accepted=0;
+    const legalAttacks=new Map(),borderRequests=new Set();
+    for(const action of orders){
+      if(action?.type==='openBorders'&&p.relations[action.player]?.status==='peace'&&!p.relations[action.player].openBorders)borderRequests.add(action);
+      if(action?.type!=='attack')continue;
+      const unit=g.units.find(u=>u.id===action.unit&&u.owner===p.id);
+      if(unit&&!attackOrderFailure(g,p,unit,action))legalAttacks.set(action,unit);
+    }
+    const report=(action,stage,reason,code)=>this.onRejected?.({stage,owner:p.id,type:action?.type,
+      ...Object.fromEntries(['unit','city','targetUnit','targetCity','tile','player'].filter(key=>Number.isInteger(action?.[key])).map(key=>[key,action[key]])),
+      ...(code?{code}:{}),reason,time:g.realtime.time});
     for(const action of orders){
       const actor=action?.unit!==undefined?'u'+action.unit:action?.city!==undefined?'c'+action.city:null,stale=staleOrder(g,p,action);
-      if(stale){this.stats.stale++;if(actor)failed.add(actor);this.onRejected?.({stage:'stale',owner:p.id,type:action.type,...(Number.isInteger(action.unit)?{unit:action.unit}:{}),...(Number.isInteger(action.city)?{city:action.city}:{}),reason:stale,time:g.realtime.time});continue;}
+      const initialAttacker=legalAttacks.get(action);
+      const changedAttack=!stale&&accepted&&initialAttacker?attackOrderFailure(g,p,initialAttacker,action):null;
+      if(stale||changedAttack){this.stats.stale++;if(actor)failed.add(actor);report(action,'stale',stale||changedAttack.reason,changedAttack?.code);continue;}
+      if(accepted&&borderRequests.has(action)&&p.relations[action.player]?.openBorders){
+        this.stats.stale++;report(action,'stale','本批先前的外交行动已开放边境。','diplomacy.alreadyOpen');continue;
+      }
       try{this.command(p,action);accepted++;if(actor&&retry.has(actor))this.stats.reselected++;}
-      catch(error){this.stats.rejected++;this.onRejected?.({stage:'turn',owner:p.id,type:action.type,...(Number.isInteger(action.unit)?{unit:action.unit}:{}),reason:error.message,time:g.realtime.time});}
+      catch(error){this.stats.rejected++;report(action,'turn',error.message,error.code);}
     }
     retry.clear();for(const actor of failed)if(actor[0]==='c'||g.units.some(u=>'u'+u.id===actor&&!u.acted&&u.moves>0))retry.add(actor);
     return accepted>0||retry.size>0;

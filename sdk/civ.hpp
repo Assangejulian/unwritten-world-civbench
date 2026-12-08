@@ -129,7 +129,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     std::unordered_map<int, const Json*> tiles, unitsById, citiesById;
     std::unordered_map<int, int> positions, airportUsed, carrierUsed;
     std::set<int> peaceful, reservedCaptures, reservedDistricts, reservedNuclearCells;
-    std::unordered_set<int> atWarOwners, realtimeReservedTiles;
+    std::unordered_set<int> atWarOwners, realtimeReservedTiles, deploymentTiles;
     const std::string playMode = obs["playMode"].str();
     const bool isRealtime = playMode == "realtime" || (playMode != "turns" && !obs["realtime"].isNull());
     atWarOwners.insert(-1);
@@ -154,6 +154,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     auto cityAt = [&](int id) -> const Json& { auto it = citiesById.find(id); return it == citiesById.end() ? emptyJson : *it->second; };
         std::map<int, double> allocatedDamage, allocatedCityDamage;
         double goldBudget = std::max(0.0, player["gold"].num() - player["committedGold"].num());
+        // Stockpile worlds: strategic stock spent by earlier choices of this same response.
+        std::map<std::string, double> stockSpent;
+        const auto& strategicStock = player["strategicStock"];
+        const double stockCap = strategicStock["cap"].num(50.0);
     const auto& finance = player["finance"];
     double projectedUpkeep = finance["projectedUpkeep"].num();
     const double grossGold = finance["grossGold"].num(player["yields"]["gold"].num() + projectedUpkeep), arrears = finance["arrears"].num();
@@ -182,7 +186,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 const int otherId = other["id"].integer();
                 if (otherId != id && otherId != unit["linkedUnit"].integer(-1) && positions.count(otherId) && positions[otherId] == tile) return false;
             }
-            if (isRealtime && realtimeReservedTiles.count(tile) && tile != positions[id]) return false;
+            if (deploymentTiles.count(tile) || (isRealtime && realtimeReservedTiles.count(tile) && tile != positions[id])) return false;
             return true;
         };
         if (!free(dest)) return false;
@@ -306,6 +310,9 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             // Another city's selected capturer already covers this interruption.
             if (type == "produce" && h["captureNeeded"].flag() && !captureNeeded && h["defenseUrgency"].num() == 0 && !cityAt(a["city"].integer())["production"].isNull()) { veto("covered_capture"); continue; }
             if (type == "move" && !movementValid(a)) { veto("occupancy"); continue; }
+            // Keep a cleared capital open until the visible envoy has arrived. A unit may still
+            // enter if it needs to escape immediate danger.
+            if (type == "move" && h["blocksIncomingEnvoy"].flag() && h["danger"].num() >= currentDanger) { veto("envoy_arrival"); continue; }
             if (type == "rebase") {
                 if (a.contains("carrier")) { const int cid = a["carrier"].integer(), cap = unitAt(cid)["airCapacity"].integer(2); if (carrierUsed[cid] >= cap) { veto("carrier_capacity"); continue; } }
                 else if (airportUsed[a["tile"].integer()] >= 1) { veto("airport_capacity"); continue; }
@@ -436,7 +443,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     if (shortage && war && h["canCapture"].flag() && (sea ? captureUnits < std::max(2, military / 3) : landCaptureUnits < std::max(2, landMilitary / 3))) score += sea ? 45 : 110;
                     if (war && !sea && h["ranged"].num() > 0 && landCaptureUnits == 0) score -= 45;
                     if (shortage && h["wallMatch"].flag() && war) score += 45;
-                    if (h["siege"].flag()) score += shortage && war && walledTargets && siegeUnits < std::max(1, military / 4) ? 80 : -15;
+                    if (h["siege"].flag()) {
+                        const int siegeCap = std::max(1, std::min(4, military / 4));
+                        score += shortage && war && walledTargets && siegeUnits < siegeCap ? 80 : siegeUnits >= siegeCap ? -65 : -15;
+                    }
                     if (item == "archer" || item == "crossbow" || item == "cannon") score += counts[item] < military / 3 + 1 ? 12 : -12;
                     // Fund a small guard before war. Remove this preference as soon as
                     // existing, pending and same-response defenders cover the reserve.
@@ -448,13 +458,18 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     }
                 } else if (item == "atomicbomb") score += war && h["nuclearLaunchers"].num() > 0 && player["nuclearStockpile"].integer() + counts["atomicbomb"] < 2 ? 120 : -250;
                 else if (item == "missilesilo") score += war && counts["missilesilo"] == 0 && player["resources"]["uranium"].num() > 0 ? 90 : -200;
+                else if (item == "govplaza") score += 140 + cfg.culture * 15;
+                else if (item == "diplomatic_quarter") score += 120 + (plan["goal"].str() == "diplomacy" ? 60 : 0);
+                else if (item == "preserve") score += 72 + cfg.culture * 12;
+                else if (item == "canal") score += 80 + cfg.naval * 18;
+                else if (item == "ancestralhall" || item == "warlords_throne" || item == "foreignministry" || item == "consulate" || item == "chancery" || item == "grove" || item == "sanctuary") score += 115;
                 else if (item == "monument") score += 60 + cfg.culture * 15 + (city["loyalty"].num(100) < 60 ? 55 : 0);
                 else if (item == "dam" || item == "floodbarrier" || item == "reservoir" || item == "hydroplant" || item == "windplant" || item == "solarplant" || item == "carbonrecapture" || item == "coalplant" || item == "oilplant" || item == "powerplant") {
                     const bool legacyPower = !obs["climate"]["enabled"].flag() && (item == "coalplant" || item == "oilplant" || item == "powerplant");
                     score += legacyPower ? 60 + cfg.industry * 25 : h["climateUtility"].num() + cfg.industry * 8;
                 }
                 else if (item == "granary") score += 38 + cfg.growth * 13 + (h["housing"].num() <= h["population"].num() + 1 ? 35 : 0);
-                else if (item == "airport" && war && h["airfield"].flag() && h["airBaseNeeded"].flag() && h["airTargets"].num() > 0 && forwardAirports < desiredAircraft - counts["bomber"] - counts["stealthbomber"] - counts["drone"]) score += 170;
+                else if (item == "airport" && war && h["airfield"].flag() && h["airBaseNeeded"].flag() && h["airTargets"].num() > 0 && forwardAirports < desiredAircraft - counts["bomber"] - counts["stealthbomber"] - counts["drone"] - counts["swarmdrone"]) score += 170;
                 else if (item == "medievalwalls" || item == "renaissancewalls" || item == "steelwalls") score += war ? 110 : 15;
                 else if (item == "walls") score += war ? 130 : cfg.aggression * 10 + 5;
                 else if (item == "barracks") score += war ? 110 : 25 + cfg.aggression * 24;
@@ -490,6 +505,9 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 const auto& unit = unitAt(a["unit"].integer()); const std::string kind = baseKind(unit);
                 if (type == "recallEnvoy") score = h["blockedEvacuation"].flag() ? 800 : -100;
                 else if (type == "linkUnits") score = war && (kind == "batteringram" || kind == "siegetower" || kind == "balloon" || kind == "observationdrone") ? 90 : -100;
+                else if (type == "mergeCorps") score = (military > 5 || war) ? 135 : 40;
+                else if (type == "buildRailroad") score = 88;
+                else if (type == "buildTunnel") score = 78;
                 else if (type == "separate") score = !h["captureCity"].isNull() ? 430 : h["currentIncomingDamage"].num() >= 10 && h["incomingDamage"].num() < h["currentIncomingDamage"].num() * .65 ? 260 : -100;
                 else if (type == "found") score = h["first"].flag() ? 1000 : h["settlement"].num() + 45;
                 else if (type == "trainVeteran") {
@@ -711,6 +729,17 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 }
             }
             if (type == "purchase" && arrears > .01 || type == "war" && (arrears > .01 || grossGold < projectedUpkeep && goldBudget < projectedUpkeep * 5)) score = -1000;
+            if ((type == "produce" || type == "upgrade" || type == "purchase") && h["stockCost"].num() > 0) {
+                const std::string res = h["stockResource"].str();
+                const double availAfter = h["stockAvailable"].num() - stockSpent[res], cost = h["stockCost"].num();
+                if (availAfter < cost) { veto("strategic_stock"); score = -1000; }
+                else {
+                    // Spend near stockpile cap so abundant iron/horses/oil convert into stronger forces.
+                    if (strategicStock["stock"][res].num() >= stockCap * .85 && (type == "produce" || type == "upgrade")) score += 28;
+                    // Non-urgent upgrade/purchase leaves a reserve for city recruitment queues when stock is tight.
+                    if ((type == "upgrade" || type == "purchase") && availAfter - cost < cost && !h["danger"].flag() && !h["defenseDuty"].flag() && h["defenseUrgency"].num() <= 0) score -= 22;
+                }
+            }
             if (traceGroup) {
                 if (score <= -1000) veto("finance_or_safety");
                 candidates.array.push_back(Json::obj({{"action", traceAction(a)}, {"score", score}, {"components", Json::obj({{"primary", primaryScore}, {"strategy", strategicScore-primaryScore}, {"driver", driverScore-strategicScore}, {"tactical", tacticalScore-driverScore}, {"finance", score-tacticalScore}})}}));
@@ -721,6 +750,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (score > bestScore) { bestScore = score; best = a; }
         }
         if (!best.isNull() && bestScore > -30) {
+            if ((best["type"].str() == "produce" || best["type"].str() == "upgrade" || best["type"].str() == "purchase") && best["hint"]["stockCost"].num() > 0) stockSpent[best["hint"]["stockResource"].str()] += best["hint"]["stockCost"].num() - (best["type"].str() == "produce" ? best["hint"]["stockHeld"].num() : 0.0);
+            if (best["type"].str() == "produce" && best["hint"]["stockPrevHeld"].num() > 0) stockSpent[best["hint"]["stockPrevResource"].str()] -= best["hint"]["stockPrevHeld"].num();
             if (best["type"].str() == "produce") { const int city = best["city"].integer(); projectedUpkeep += best["hint"]["upkeep"].num() - cityUpkeep[city]; cityUpkeep[city] = best["hint"]["upkeep"].num(); supplyWorkers += (best["item"].str() == "builder") - (supplyCommitments[city] == "builder"); supplyCommitments[city] = best["item"].str(); }
             if (best["type"].str() == "upgrade") projectedUpkeep += std::max(0.0, best["hint"]["upkeepDelta"].num());
             // Replacing an existing queue removes its old national commitment first.
@@ -775,6 +806,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (bestType == "sendEnvoy") goldBudget -= best["hint"]["goldCost"].num(10);
             else if (bestType == "voteAid" && best["choice"].str() == "aid") goldBudget -= 30;
             else if (bestType == "recruitSpy" || bestType == "levyCityState" || bestType == "government" || bestType == "policies" || bestType == "upgrade" || bestType == "purchase" || bestType == "buildFort" || bestType == "delegation" || bestType == "embassy" || bestType == "tradeDeal") goldBudget -= spentGold;
+            if (!isRealtime && bestType == "recruitFaith" && best["hint"].contains("deploymentTile"))
+                deploymentTiles.insert(best["hint"]["deploymentTile"].integer());
             best.object.erase("hint"); if (bestType != "sendEnvoy") best.object.erase("enemy"); best.object.erase("health"); best.object.erase("distance");
             orders.array.push_back(best);
             if (best.contains("unit")) orderedUnits.insert(best["unit"].integer());

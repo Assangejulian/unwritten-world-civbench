@@ -106,10 +106,10 @@ function build(){
 }
 
 /* ---------------- top strip ---------------- */
-const STRAT=Object.keys(RESOURCES).filter(k=>RESOURCES[k].category==='strategic').sort((a,b)=>{const order=['horses','iron','oil','uranium'];return (order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length);});
+const STRAT=Object.keys(RESOURCES).filter(k=>RESOURCES[k].category==='strategic').sort((a,b)=>{const order=['horses','iron','niter','coal','oil','aluminum','uranium'];return (order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length);});
 const YI=[['science','科技','#8fc4f2'],['culture','文化','#c9a2ec'],['gold','国库','#e8c165'],['faith','信仰','#efe4c6']];
 // Annals: painted yield/resource emblems (art-source/ui-overhaul-20261201) replace the engraved #i-* glyphs in the strip.
-const ANI='/assets/ui/annals/',YART={science:'orb-research',culture:'orb-culture',gold:'ic-gold',faith:'orb-faith',route:'ic-route',horses:'ic-horses',iron:'ic-iron',oil:'ic-oil',uranium:'ic-uranium',lux:'ic-gem'};
+const ANI='/assets/ui/annals/',YART={science:'orb-research',culture:'orb-culture',gold:'ic-gold',faith:'orb-faith',route:'ic-route',horses:'ic-horses',iron:'ic-iron',niter:'ic-niter',coal:'ic-coal',oil:'ic-oil',aluminum:'ic-aluminum',uranium:'ic-uranium',lux:'ic-gem'};
 const yart=k=>YART[k]?`<i class="an-yic" style="--art:url(${ANI}${YART[k]}.webp)" aria-hidden="true"></i>`:`<i class="b4-resource-glyph" aria-hidden="true">${esc(RESOURCES[k]?.icon||'◇')}</i>`;
 function yieldTip(p,k,label,v,stock){let t=label+(stock!==null?' 储备 '+num(stock):'')+' · 每周期 '+sgn(v||0);const f=p.finance;
   if(k==='gold'&&f)t+=' · 毛收入 '+num(f.grossGold)+' − 军费 '+num(f.upkeep)+((f.arrears||0)>0?' · 欠饷 '+num(f.arrears):'');
@@ -120,20 +120,36 @@ function yieldTip(p,k,label,v,stock){let t=label+(stock!==null?' 储备 '+num(st
 function yieldBreakdown(p,k,label,v,stock){const g=S.game,f=p.finance,rows=g.cities.filter(c=>c.owner===p.id&&c.yields&&Number.isFinite(+c.yields[k])).map(c=>({n:c.name,v:+c.yields[k],cap:c.isCapital})).sort((a,b)=>b.v-a.v);
   const total=k==='gold'?(f?.grossGold??p.yields?.grossGold??v):v,citySum=rows.reduce((n,r)=>n+r.v,0),other=(+total||0)-citySum,lines=rows.slice(0,8).map(r=>`<li><span>${r.cap?'<i class="an-cap">★</i>':''}${esc(r.n)}</span><b>${sgn(r.v)}</b></li>`);
   if(rows.length>8)lines.push(`<li class="muted"><span>其余 ${rows.length-8} 座城市</span><b>${sgn(rows.slice(8).reduce((n,r)=>n+r.v,0))}</b></li>`);
+  const shares=cityStateShare(p,k);if(shares.length){const sum=g.cities.reduce((n,c)=>n+(c.owner===p.id?+(c.cityStateYields?.[k]||0):0),0)||shares.reduce((n,s)=>n+s.v,0);lines.push(`<li class="an-cs tot"><span>其中来自城邦</span><b>${sgn(sum)}</b></li>`,...shares.map(s=>`<li class="an-cs"><span><i style="--d:${s.color}"></i>${esc(s.name)}${s.suz?' · 宗主':' · 使节 '+s.n}</span><b>${sgn(s.v)}</b></li>`));}
   if(Math.abs(other)>=.05)lines.push(`<li class="muted"><span>${k==='gold'?'商路与其他收入':'商路、政策与其他'}</span><b>${sgn(other)}</b></li>`);
   let foot='';
   if(k==='gold'&&f)foot=`<ul class="an-pop-sub"><li><span>总收入</span><b>${sgn(f.grossGold??total)}</b></li><li class="neg"><span>军队薪饷</span><b>−${num(f.salary||0)}</b></li>${(f.maintenance||0)>0?`<li class="neg"><span>军备维护</span><b>−${num(f.maintenance)}</b></li>`:''}<li class="tot"><span>每周期净收入</span><b>${sgn(f.netGold??v??0)}</b></li>${(f.arrears||0)>0?`<li class="neg"><span>欠饷</span><b>${num(f.arrears)}</b></li>`:''}</ul>`;
   else if(k==='science'||k==='culture'){const civic=k==='culture',key=civic?p.civic:p.research,pr=key&&progressOf(p,key,civic);foot=`<p class="an-pop-note">${pr?`正在${civic?'推进':'研究'} <b>${esc(pr.spec.name)}</b> · ${Math.round(pr.pct)}%${pr.turns?' · '+pr.turns+' 周期':''}`:control(p)?'尚未选择'+(civic?'市政':'科技'):'自动研究中'}</p>`;}
   else if(k==='faith')foot=`<p class="an-pop-note">储备 <b>${num(p.faith||0)}</b> · 用于万神殿、宗教与信仰购买</p>`;
   return `<div class="an-pop" role="tooltip"><header>${yart(k)}<strong>${label}</strong><span>${stock!==null?num(stock)+' · ':''}${sgn(v||0)} / 周期</span></header>${lines.length?`<ul>${lines.join('')}</ul>`:'<p class="an-pop-note">暂无可见的城市产出</p>'}${foot}</div>`;}
+// City-state envoy/suzerain flat bonuses (base values, before city multipliers), attributed per state.
+function cityStateShare(p,k){const g=S.game,cs=g.cityStates,types=cs?.types||{},own=g.cities.filter(c=>c.owner===p.id&&Array.isArray(c.districts)),out=[];
+  for(const s of cs?.states||[]){const t=types[s.type];if(!t||t.yield!==k||s.capturedBy!=null||s.wars?.includes(p.id))continue;const n=s.envoys?.[p.id]||0;let v=0;
+    for(const c of own){const d=c.districts.some(x=>x.item===t.district);const cap=c.isCapital||c.id===p.capital;v+=(cap&&n>=1?2:0)+(d&&n>=3?2:0)+(d&&n>=6?2:0)+(s.suzerain===p.id&&cap?3:0);}
+    if(v>0)out.push({name:s.name,v,n,suz:s.suzerain===p.id,color:t.color});}
+  return out.sort((a,b)=>b.v-a.v);}
+// Stockpile worlds (snapshot strategicStock ledger): stock and +income per period with the city-state part
+// in its own ink; one popover lists every source, the queue reservation and what the stock trains.
+const STOCK_SOURCE={deposit:r=>`${r.name?esc(r.name):'领土'} · ${r.tiles||1} 处矿点${r.n>(r.tiles||1)?' · 建筑加成':''}`,import:r=>'进口 · '+esc(S.game.players[r.other]?.name||'他国'),export:r=>'出口 · '+esc(S.game.players[r.other]?.name||'他国'),village:()=>'部落村庄馈赠',cityState:r=>`<i style="--d:${r.color||'#86d8c4'}"></i>城邦 ${esc(r.name)} · 宗主`};
+function stockParts(it){const cs=it.sources.filter(r=>r.kind==='cityState').reduce((n,r)=>n+r.perPeriod,0);return {cs,own:it.income-cs};}
+function stockCell(p,shown){const L=p.strategicStock;
+  const items=shown.map(k=>{const it=L.items[k],{cs,own}=stockParts(it),full=it.stock>=L.cap;return `<span class="${it.stock>0||it.income>0?'':'zero'}${full?' full':''}" data-stock="${k}">${yart(k)}<b>${num(it.stock)}</b><small>${it.income>0?`${own>0?'+'+num(own):''}${cs>0?`<em class="an-cs-ink">+${num(cs)}</em>`:''}`:''}</small></span>`;}).join('');
+  const pop=shown.map(k=>{const it=L.items[k],r=RESOURCES[k],rows=it.sources.map(s=>`<li class="${s.kind==='cityState'?'an-cs':s.n<0?'neg':''}"><span>${STOCK_SOURCE[s.kind]?.(s)||esc(s.kind)}</span><b>${sgn(s.perPeriod)}</b></li>`).join(''),left=L.cap-it.stock,eta=it.income>0&&left>0?Math.ceil(left/it.income):0;
+    return `<section class="b4-stk" data-stock="${k}"><h5>${yart(k)}<strong>${esc(r.name)}</strong><span><b>${num(it.stock)}</b><small>/ ${L.cap}</small></span><em>${sgn(it.income)} / 周期</em></h5>${rows?`<ul>${rows}</ul>`:'<p class="an-pop-note">尚无来源：改良矿点、贸易进口，或成为拥有该资源的城邦的宗主</p>'}<p class="an-pop-note">${it.stock>=L.cap?'<b>已达储备上限</b>，新产出不再累积':eta?`${eta} 周期后达到上限`:'储备暂不增长'}${it.committed>0?` · 生产队列预留 <b>${num(it.committed)}</b>，可用 <b>${num(it.available)}</b>`:''}</p><p class="b4-stk-use">${it.users.map(u=>`<span class="${it.available>=u.cost?'ok':''}">${esc(u.name)} <b>${u.cost}</b></span>`).join('')}</p></section>`;}).join('');
+  return `<div class="b-y b4-yx b4-ystrat b4-ystock" data-k="strategic" style="--c:#c9b48a" tabindex="0" aria-label="战略储备"><div class="b4-strat-items">${items}</div><div class="an-pop b4-stock-pop" role="tooltip"><header><strong>战略储备</strong><span>上限 ${L.cap} · 每处矿点 +${L.perCopy}/周期</span></header>${pop}<footer><i class="an-cs-ink">■</i> 青色为来自城邦的产出；训练、购买、升级相应单位时扣除储备</footer></div></div>`;}
 // A strategic resource appears once its revealing technology is known (or stock already exists).
-const stratShown=(p,k)=>(p.resources?.[k]||0)>0||!RESOURCES[k].tech||!!p.techs?.includes(RESOURCES[k].tech);
+const stratShown=(p,k)=>(p.resources?.[k]||0)>0||(p.strategicStock?.items?.[k]?.stock||0)>0||!RESOURCES[k].tech||!!p.techs?.includes(RESOURCES[k].tech);
 function yieldsHtml(p){const g=S.game,y=p.yields||{},routes=(g.routes||[]).filter(r=>r.owner===p.id).length,res=p.resources||{},known=p.resources!=null,lux=Object.entries(res).filter(([k,n])=>RESOURCES[k]?.category==='luxury'&&n>0);
   const main=YI.map(([k,label,col])=>{const v=y[k],stock=k==='gold'?p.gold:k==='faith'?p.faith:null,neg=k==='gold'&&((v??0)<0||(p.finance?.arrears||0)>0);
     return `<div class="b-y an-y${neg?' neg':''}" data-k="${k}" style="--c:${col}" tabindex="0" aria-label="${esc(yieldTip(p,k,label,v,stock))}">${yart(k)}<div><b>${stock!==null?num(stock):sgn(v||0)}</b>${stock!==null?`<small>${sgn(v||0)}</small>`:`<small class="b4-ylabel">${label}</small>`}</div>${yieldBreakdown(p,k,label,v,stock)}</div>`;}).join('');
   const routeCell=`<div class="b-y b4-yx" data-k="route" style="--c:#c9b27e" title="贸易路线 已用 / 容量">${yart('route')}<div><b>${routes}${p.tradeCapacity!==undefined?'<small class="cap">/'+p.tradeCapacity+'</small>':''}</b><small class="b4-ylabel">商路</small></div></div>`;
   const shown=known?STRAT.filter(k=>stratShown(p,k)):[];
-  const strat=shown.length?`<div class="b-y b4-yx b4-ystrat" data-k="strategic" style="--c:#c9b48a" aria-label="战略资源"><div class="b4-strat-items">${shown.map(k=>`<span class="${(res[k]||0)>0?'':'zero'}" title="${esc(RESOURCES[k].name)}：${res[k]??0}">${yart(k)}<b>${res[k]??0}</b></span>`).join('')}</div></div>`:'';
+  const strat=shown.length&&p.strategicStock?.items?stockCell(p,shown):shown.length?`<div class="b-y b4-yx b4-ystrat" data-k="strategic" style="--c:#c9b48a" aria-label="战略资源"><div class="b4-strat-items">${shown.map(k=>`<span class="${(res[k]||0)>0?'':'zero'}" title="${esc(RESOURCES[k].name)}：${res[k]??0}">${yart(k)}<b>${res[k]??0}</b></span>`).join('')}</div></div>`:'';
   const luxCell=`<div class="b-y b4-yx b4-ylux ${lux.length?'':'zero'}" data-k="lux" style="--c:#c48aa8" tabindex="0" aria-label="奢侈品明细" aria-describedby="b4-lux-pop">${yart('lux')}<div><b class="b4-lux-total">${known?lux.reduce((n,[,v])=>n+v,0):'—'}</b><small class="b4-ylabel">奢侈品</small></div><div class="b4-lux-pop" id="b4-lux-pop" role="tooltip"><strong>奢侈品</strong>${known?(lux.length?`<ul>${lux.map(([k,n])=>`<li><span>${esc(RESOURCES[k].icon)} ${esc(RESOURCES[k].name)}</span><b>${num(n)}</b></li>`).join('')}</ul>`:'<p>暂无可用奢侈品</p>'):'<p>情报未知</p>'}</div></div>`;
   return main+routeCell+strat+luxCell;}
 function ageMeter(p){const g=S.game,A=g.ages,a=p.age;if(!A||!a)return '';const th=A.thresholds,full=a.score!==undefined,score=full?a.score:null,max=Math.max(th.golden+4,score||0),pct=score===null?0:Math.min(1,score/max),dPct=th.dark/max,gPct=th.golden/max;

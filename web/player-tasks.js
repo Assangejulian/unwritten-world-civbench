@@ -2,6 +2,7 @@
 import {controlGlyph} from './ui-b/ui-b-icons.js';
 const paths={
  alert:'M12 2l9 5v7c0 5-9 9-9 9S3 19 3 14V7z M12 7v8 M12 18v1',
+ sleep:'M19 14A7.5 7.5 0 0 1 10 5a7.5 7.5 0 1 0 9 9z M14 4h4l-4 4h4',
  unit:'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1z M12 8.5v7 M8.5 12h7',
  pantheon:'M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0 M7 10L1 4v5l5 5 M17 10l6-6v5l-5 5 M2 10l4 7 M22 10l-4 7 M9 19l3 3 3-3',
  capture:'M2 22h20 M4 22V10l8-6 8 6v12 M8 22v-7h8v7 M3 10h18 M7 10v3 M17 10v3 M12 4V1h7l-2 2-5 1',
@@ -56,7 +57,7 @@ export class PlayerTaskDock{
  }
  render(){
   const {game,session,view,selection}=this.ctx.state(),data=this.data,tasks=data?.tasks||[],task=tasks[this.index],unit=selection?.type==='unit'?game.units.find(u=>u.id===selection.id&&u.owner===view):null;
-  const quick=unit?(data?.unitActions?.[unit.id]||[]).filter(a=>['alert','wake','cancelRoute'].includes(a.action?.type)||a.command==='trainVeteran').filter((a,i,all)=>a.command!=='trainVeteran'||all.findIndex(v=>v.command==='trainVeteran')===i):[];
+  const quick=unit?(data?.unitActions?.[unit.id]||[]).filter(a=>['alert','sleep','wake','cancelRoute'].includes(a.action?.type)||a.command==='trainVeteran').filter((a,i,all)=>a.command!=='trainVeteran'||all.findIndex(v=>v.command==='trainVeteran')===i):[];
   // Transport revisions alone do not change the task UI or justify replacing focused controls.
   const {revision:transportRevision,...taskState}=data||{};
   const stamp=JSON.stringify([taskState,unit?.id,session.busy,session.canEndTurn,this.index,this.battles.at(-1)]);if(this.stamp===stamp)return;this.stamp=stamp;

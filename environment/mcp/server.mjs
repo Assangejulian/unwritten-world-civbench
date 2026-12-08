@@ -155,7 +155,7 @@ server.registerTool('game_session', {
 
 server.registerTool('game_observe', {
   title: 'Observe',
-  description: 'Summary includes 12 important tasks by default; cursor/limit page its tasks, with counts and next in value.tasksPage. section=tasks pages all tasks directly. Other lists also use cursor/limit. fortify is one-turn rest; alert persists for military units until a visible enemy approaches, wake cancels it.',
+  description: 'Summary includes 12 important tasks by default; cursor/limit page its tasks, with counts and next in value.tasksPage. section=tasks pages all tasks directly. Other lists also use cursor/limit. fortify is one-turn rest; alert persists for military units until a visible enemy approaches; sleep persists for any unit without auto-waking; wake cancels alert/sleep. swap exchanges two adjacent friendly units; buyTile buys an unowned tile adjacent to city territory.',
   inputSchema: {
     section: z.enum(['summary', 'tasks', 'empire', 'map', 'units', 'cities', 'research', 'religion', 'diplomacy', 'world', 'heritage', 'congress', 'climate', 'natural_wonders', 'events', 'full']).optional(),
     cursor: z.number().int().nonnegative().optional(),

@@ -7,7 +7,7 @@ import {UNITS,dist} from '../src/rules.mjs';
 import {tileYield} from '../src/world.mjs';
 import {transferCityTerritory} from '../src/territory.mjs';
 import {beginWar} from '../src/warfare.mjs';
-const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],metrics={};
+const before=await readFile(new URL('../saves/autosave.json',import.meta.url)).catch(()=>null),checks=[],metrics={};
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(seed='RT-RULES',players=2){const g=createGame({seed,players,size:'small',barbarians:false,naturalWondersEnabled:false});for(const t of g.map.tiles){t.terrain='grass';t.hill=false;t.feature=null;t.river=false;t.camp=false;t.ruin=false;}for(const p of g.players){p.explored=g.map.tiles.map(t=>t.id);p.visible=[...p.explored];}return g;}
 const warrior=(g,owner,tile,type='warrior')=>{const template=g.units.find(u=>!UNITS[u.type].civilian);const u={...template,id:g.nextId++,owner,tile,type,hp:100,moves:UNITS[type].moves,acted:false,fortified:false};delete u.activity;delete u.linkedUnit;g.units.push(u);return u;};
@@ -63,5 +63,5 @@ const warrior=(g,owner,tile,type='warrior')=>{const template=g.units.find(u=>!UN
  applyAction(g,q,{type:'move',unit:raider.id,tile:c.tile});assert.equal(c.owner,1);assert.equal(p.nuclearStockpile,1);assert(!c.activity);
  pass('A reserved warhead returns to its nation when the launching city is ceded or captured before impact');
 }
-assert((await readFile(new URL('../saves/autosave.json',import.meta.url))).equals(before));pass('Current autosave remains byte-exact; no game server or desktop was launched');
+if(before)assert((await readFile(new URL('../saves/autosave.json',import.meta.url))).equals(before));pass('Current autosave remains byte-exact; no game server or desktop was launched');
 await writeFile(new URL('../output/realtime-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics},null,2));

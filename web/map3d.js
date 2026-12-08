@@ -45,13 +45,14 @@ const random=n=>{const a=Math.sin(n*127.1+311.7)*43758.5453;return a-Math.floor(
 const COS=Math.sqrt(1-SY*SY);
 const temporary=new THREE.Object3D();
 const shade=new THREE.Color();
+const cullFrustum=new THREE.Frustum(),cullMatrix=new THREE.Matrix4(),cullSphere=new THREE.Sphere();
 const key=(x,z)=>`${Math.round(x*100)},${Math.round(z*100)}`;
 const pictureHeight=t=>terrainProfile(t).height;
 // Units shrink more slowly than the terrain when zooming out (Civ-style readability); unchanged at the default zoom.
 const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
 // Map visual effects, each 0 (off: previous look) / 1 (medium) / 2 (high). Purely presentational; stored per browser.
-export const MAP_FX_KEYS=['water','blend','contact','lighting'],MAP_FX_STORAGE='hex-civilizations-map-fx';
-function loadMapFx(){const fx={water:2,blend:2,contact:2,lighting:1};try{const saved=JSON.parse(localStorage.getItem(MAP_FX_STORAGE)||'null');for(const k of MAP_FX_KEYS)if([0,1,2].includes(saved?.[k]))fx[k]=saved[k];}catch{}return fx;}
+export const MAP_FX_KEYS=['water','blend','contact','lighting','panScale'],MAP_FX_STORAGE='hex-civilizations-map-fx';
+function loadMapFx(){const fx={water:2,blend:2,contact:2,lighting:1,panScale:1};try{const saved=JSON.parse(localStorage.getItem(MAP_FX_STORAGE)||'null');for(const k of MAP_FX_KEYS)if([0,1,2].includes(saved?.[k]))fx[k]=saved[k];}catch{}return fx;}
 const SHORE_WATER_SUBDIVISIONS=2;
 
 function release(group){
@@ -95,9 +96,22 @@ export class MapRenderer extends BaseRenderer{
     this.unitSprites.painted.load(type=>{for(const [key,frame]of this.unitSprites.frames)if(key.startsWith(type+':')&&!frame.transport)this.unitSprites.frames.delete(key);this.dirty=true;});this.unitSprites.transports.load(()=>{this.dirty=true;});this.combatSprites=new PaintedCombatAtlas();this.combatSprites.load(()=>{this.dirty=true;});
     this.atlas=new Image();this.atlas.onload=()=>{this.unitSprites.register(this.atlas,UNIT_ATLAS_TYPES,5,4);this.artReady=true;this.dirty=true;};this.atlas.onerror=()=>{this.artError=true;console.error('The generated unit atlas could not be loaded.');};this.atlas.src='/assets/unit-atlas.png';
     this.extraAtlas=new Image();this.extraAtlas.onload=()=>{this.unitSprites.register(this.extraAtlas,EXTRA_UNIT_TYPES,4,2);this.extraArtReady=true;this.dirty=true;};this.extraAtlas.src='/assets/unit-extra-atlas.png';
-    this.mapFx=loadMapFx();this.softCoast=localStorage.getItem('hex-civilizations-soft-coast')!=='off';this.unitGroundShadowTrial=this.mapFx.lighting===2;this.mapSurfaceLight=this.mapFx.lighting>0;this.structureLightingTrial=this.mapFx.lighting>0;this.structureShadowTrial=this.mapFx.lighting>0;this.colosseumFacadeTrial=this.mapFx.lighting>0;this.showGrid=false;this.showResources=true;this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');this.effects=[];this.renderedFrames=0;this.resize();
+    this.mapFx=loadMapFx();this.mapLens='none';this.softCoast=localStorage.getItem('hex-civilizations-soft-coast')!=='off';this.unitGroundShadowTrial=this.mapFx.lighting===2;this.mapSurfaceLight=this.mapFx.lighting>0;this.structureLightingTrial=this.mapFx.lighting>0;this.structureShadowTrial=this.mapFx.lighting>0;this.colosseumFacadeTrial=this.mapFx.lighting>0;this.showGrid=false;this.showResources=true;this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');this.effects=[];this.renderedFrames=0;this.resize();
   }
-  resize(){super.resize();if(this.gpu){const ratio=Math.min(devicePixelRatio||1,1.75,Math.sqrt(2400000/Math.max(1,this.width*this.height)));this.gpu.setPixelRatio(ratio);this.gpu.setSize(this.width,this.height,false);const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());this.contactPass?.resize(size.x,size.y);if(this.chartCanvas){this.chartCanvas.width=Math.min(1400,Math.max(1,this.width));this.chartCanvas.height=Math.max(1,Math.round(this.height*this.chartCanvas.width/Math.max(1,this.width)));this.drawChartBackdrop(this.chartCanvas.getContext('2d'),this.chartCanvas.width,this.chartCanvas.height);this.chartTexture.needsUpdate=true;}this.groundFrameKey=null;this.dirty=true;}}
+  resize(){super.resize();if(this.gpu){const ratio=Math.min(devicePixelRatio||1,1.75,Math.sqrt(2400000/Math.max(1,this.width*this.height)));this._baseGpuRatio=ratio;this._panGpuScale=1;this.gpu.setPixelRatio(ratio);this.gpu.setSize(this.width,this.height,false);const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());this.contactPass?.resize(size.x,size.y);if(this.chartCanvas){this.chartCanvas.width=Math.min(1400,Math.max(1,this.width));this.chartCanvas.height=Math.max(1,Math.round(this.height*this.chartCanvas.width/Math.max(1,this.width)));this.drawChartBackdrop(this.chartCanvas.getContext('2d'),this.chartCanvas.width,this.chartCanvas.height);this.chartTexture.needsUpdate=true;}this.groundFrameKey=null;this.dirty=true;}}
+  setMapLens(lens){const next=['none','loyalty','opinion'].includes(lens)?lens:'none';if(this.mapLens===next)return;this.mapLens=next;this.groundMarksKey=null;this.markCameraDirty();}
+  syncPanResolution(active){
+    if(!this.gpu||!this._baseGpuRatio)return;
+    const lvl=this.reduced?0:(this.mapFx?.panScale??1);
+    const target=active&&lvl>0?(lvl>=2?.65:.80):1;
+    if(target===this._panGpuScale)return;
+    this._panGpuScale=target;
+    this.gpu.setPixelRatio(Math.max(.5,this._baseGpuRatio*target));
+    this.gpu.setSize(this.width,this.height,false);
+    const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());
+    this.contactPass?.resize(size.x,size.y);
+    this.groundDepthReady=false;this.groundFrameKey=null;
+  }
   applyMapFx(){const fx=this.mapFx;const set=m=>{if(!m?.userData)return;m.userData.fxWater=fx.water;m.userData.fxBlend=fx.blend;if(m.userData.waterFx)m.userData.waterFx.value=fx.water;if(m.userData.blendFx)m.userData.blendFx.value=fx.blend;};set(this.groundMaterial);this.terrainGroup.traverse(o=>{if(o.isMesh)set(o.material);});if(this.riverMesh?.material.uniforms.waterFx)this.riverMesh.material.uniforms.waterFx.value=fx.water;if(this._fxContact!==fx.contact){const replant=this._fxContact!==undefined&&this.game;this._fxContact=fx.contact;this.lightingBakeKey=null;if(replant){this.buildTerrain();return;}}this.dirty=true;}
   setCoastContinuity(enabled){
     this.coastContinuity=enabled===true;
@@ -426,7 +440,11 @@ export class MapRenderer extends BaseRenderer{
     if(this.turnPresentation)return clock?clock.presentationTime+(clock.presentationPaused?0:now-clock.received):now;
     if(!this.game?.realtime)return this.time;
     if(!clock)return this.game.realtime.time;
-    return clock.time+(clock.running?Math.max(0,Math.min(.3,now-clock.received))*clock.rate:0);
+    const raw=clock.time+(clock.running?Math.max(0,Math.min(.3,now-clock.received))*clock.rate:0);
+    if(!clock.running){this._rtClockMax=raw;return raw;}
+    if(this._rtClockMax===undefined||raw<this._rtClockMax-1.5||raw>this._rtClockMax+2)this._rtClockMax=raw;
+    else if(raw>this._rtClockMax)this._rtClockMax=raw;
+    return this._rtClockMax;
   }
   actionInViewport(game,event){
     const ids=[event.actor.tile,event.from,event.target?.tile,...(event.path||[])];
@@ -462,10 +480,10 @@ export class MapRenderer extends BaseRenderer{
     }
     for(const [id,journey]of this.unitJourneys)poses.set(id,sampleJourney(journey,now));
     for(const u of previous.values())if(this.unitTurns.has(u.id)&&!poses.has(u.id))poses.set(u.id,this.unitPose(u,now));
-    if(reset){this.effects=[];this.unitJourneys.clear();this.unitFacings.clear();this.unitTurns.clear();this.spectatorActionEnd=0;}
-    const spectator=this.simulationClock?.autonomous===true;
+    if(reset){this.effects=[];this.unitJourneys.clear();this.unitFacings.clear();this.unitTurns.clear();this.spectatorActionEnd=0;this._rtClockMax=undefined;}
+    const spectator=this.simulationClock?.autonomous===true,isRealtime=!!(game.realtime&&game.settings?.playMode!=='turns');
     const occupied=[...[...this.unitJourneys.values()].map(j=>j.started+j.duration),...this.effects.filter(e=>['attack','work'].includes(e.kind)).map(e=>e.started+(spectator?spectatorActionDuration(e):e.kind==='attack'?1.95:1.25))];
-    if(spectator)occupied.push(this.spectatorActionEnd||0);
+    if(spectator&&!occupied.length)occupied.push(this.spectatorActionEnd||0);
     const explicit=new Set(pending.filter(e=>e.kind==='move'||e.kind==='attack').map(e=>e.actor.id));
     const inferred=reset?[]:game.units.filter(u=>!returned.has(u.id)&&UNITS[u.type].domain!=='air'&&previous.has(u.id)&&previous.get(u.id).tile!==u.tile&&!explicit.has(u.id)&&(journal?.view<0||journal?.view===undefined||u.owner===journal.view)).map(u=>({id:-u.id,kind:'move',actor:u,from:previous.get(u.id).tile}));
     let actions=[...pending,...inferred];
@@ -474,13 +492,16 @@ export class MapRenderer extends BaseRenderer{
       actions=actions.filter(e=>{
         if(!this.actionInViewport(game,e))return false;
         if(e.kind!=='move')return true;
+        // Linked formation companions inherit their escort's exact schedule instead of consuming an extra slot.
+        if(e.linkedWith!==undefined)return false;
         const id=e.actor.id,journey=this.unitJourneys.get(id);
         if(moving.has(id)||journey&&journey.started+journey.duration>now)return false;
         moving.add(id);return true;
       });
     }
-    const pacing=spectator?{limit:1,gap:.10,rest:.10,latest:now+1.55,duration:spectatorActionDuration}:undefined;
-    const starts=game.realtime&&game.settings?.playMode!=='turns'?new Map(pending.map(e=>[e.id,e.time??now])):this.reduced?new Map():scheduleActions(actions,now,occupied,pacing);
+    // Allow staggered concurrent animation waves in spectator mode so batches glide instead of snapping/teleporting.
+    const pacing=spectator?{limit:5,gap:.06,rest:.04,latest:now+2.4,duration:spectatorActionDuration}:undefined;
+    const starts=isRealtime?new Map(pending.map(e=>[e.id,e.time??now])):this.reduced?new Map():scheduleActions(actions,now,occupied,pacing);
     if(spectator&&starts.size){
       const last=actions.findLast(event=>starts.has(event.id));
       this.spectatorActionEnd=starts.get(last.id)+spectatorActionDuration(last);
@@ -494,9 +515,12 @@ export class MapRenderer extends BaseRenderer{
     if(tilesChanged)this.updateFog(oldTiles);
     this.animations.clear();
     const alive=new Set(game.units.map(u=>u.id));for(const map of [this.unitJourneys,this.unitFacings,this.unitTurns])for(const id of map.keys())if(!alive.has(id))map.delete(id);
+    const linkedCompanions=[];
     for(const u of game.units){
       if(!this.unitFacings.has(u.id))this.unitFacings.set(u.id,initialHeading(u.type));
-      const old=previous.get(u.id);if(game.realtime&&game.settings?.playMode!=='turns'||reset||returned.has(u.id)||!old||old.tile===u.tile)continue;
+      const old=previous.get(u.id);
+      if(isRealtime&&['move','rebase'].includes(u.activity?.action.type)){this.unitJourneys.delete(u.id);continue;}
+      if(reset||returned.has(u.id)||!old||old.tile===u.tile)continue;
       if(journal?.view>=0&&u.owner!==journal.view&&!pending.some(e=>e.kind==='move'&&e.actor.id===u.id))continue;
       const events=pending.filter(e=>e.kind==='move'&&e.actor.id===u.id),ids=[old.tile];
       for(const event of events){const path=event.path||[event.from,event.actor.tile];if(ids.at(-1)===path[0])ids.push(...path.slice(1));}
@@ -506,33 +530,67 @@ export class MapRenderer extends BaseRenderer{
       const heading=poses.get(u.id)?.heading??this.unitFacings.get(u.id),attackEvent=pending.find(e=>e.kind==='attack'&&e.actor.id===u.id);
       const prior=this.unitJourneys.get(u.id),priorEnd=prior?prior.started+prior.duration:now;
       const moveEvent=spectator?(events.find(e=>starts.has(e.id))??events[0]):events[0];
-      const start=spectator&&priorEnd>now?Math.max(now,prior.started):starts.get(moveEvent?.id??attackEvent?.id??-u.id);
+      const linkedWith=events.find(e=>e.linkedWith!==undefined)?.linkedWith;
+      const start=isRealtime?now:spectator&&priorEnd>now?Math.max(now,prior.started):starts.get(moveEvent?.id??attackEvent?.id??-u.id);
       const journey=createJourney(u.type,points,heading,start??now);
       if(!journey)continue;journey.jump=events.some(e=>e.jump);this.unitTurns.delete(u.id);
-      if(this.reduced||spectator&&start===undefined){
+      if(this.reduced){
         this.unitFacings.set(u.id,journey.headings.at(-1));this.unitJourneys.delete(u.id);
+      }else if(isRealtime){
+        // Smooth out fast realtime single-step completions between polls, GDR jumps, city-state moves and emergency rebases.
+        const targetDuration=journey.jump?.55:Math.min(.36,Math.max(.18,journey.duration*.45));
+        const speed=Math.min(1,targetDuration/journey.duration);
+        journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
+        this.unitJourneys.set(u.id,journey);
+      }else if(spectator&&linkedWith!==undefined){
+        linkedCompanions.push({id:u.id,leader:linkedWith,journey,visible:this.actionInViewport(game,{actor:u,from:old.tile,path:ids})});
+      }else if(spectator&&start===undefined){
+        // Overflowed visible moves glide smoothly instead of snapping/teleporting; off-screen moves still snap.
+        if(this.actionInViewport(game,{actor:u,from:old.tile,path:ids})){
+          const targetDuration=Math.min(.48,Math.max(.28,journey.duration*.55));
+          const speed=Math.min(1,targetDuration/journey.duration);
+          journey.started=now;journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
+          this.unitJourneys.set(u.id,journey);
+        }else{
+          this.unitFacings.set(u.id,journey.headings.at(-1));this.unitJourneys.delete(u.id);
+        }
       }else{
         if(spectator){
-          const duration=priorEnd>now?priorEnd-journey.started:spectatorActionDuration({kind:'move'});
-          const speed=Math.min(1,duration/journey.duration);
+          const minExtend=priorEnd>now?Math.max(priorEnd-journey.started,Math.min(spectatorActionDuration({kind:'move'}),.38+Math.max(0,points.length-2)*.16)):spectatorActionDuration({kind:'move'});
+          const speed=Math.min(1,minExtend/journey.duration);
           journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
         }
         this.unitJourneys.set(u.id,journey);
       }
     }
-    const lastAttack=new Map();for(const event of pending){
+    for(const item of linkedCompanions){
+      const lead=this.unitJourneys.get(item.leader);
+      if(lead){
+        const scale=lead.duration/Math.max(.001,item.journey.duration);
+        item.journey.started=lead.started;item.journey.turn*=scale;item.journey.travel*=scale;item.journey.stop*=scale;item.journey.duration=lead.duration;
+        this.unitJourneys.set(item.id,item.journey);
+      }else if(item.visible){
+        const speed=Math.min(1,.42/item.journey.duration);
+        item.journey.started=now;item.journey.turn*=speed;item.journey.travel*=speed;item.journey.stop*=speed;item.journey.duration*=speed;
+        this.unitJourneys.set(item.id,item.journey);
+      }else{
+        this.unitFacings.set(item.id,item.journey.headings.at(-1));this.unitJourneys.delete(item.id);
+      }
+    }
+    const lastAttack=new Map(),droppedTargets=new Set();for(const event of pending){
       const scheduled=starts.get(event.id);
       if(spectator&&event.kind!=='launch'&&event.kind!=='nuke'){
         if(!this.actionInViewport(game,event))continue;
-        if((event.kind==='attack'||event.kind==='work')&&scheduled===undefined&&!this.reduced)continue;
+        if((event.kind==='attack'||event.kind==='work')&&scheduled===undefined&&!this.reduced){if(event.kind==='attack'){droppedTargets.add(event.actor.id);if(event.target)droppedTargets.add(event.target.id);}continue;}
+        if(event.kind==='hurt'&&droppedTargets.has(event.actor.id)&&!lastAttack.has(event.actor.id))continue;
       }
       const start=scheduled??now;
-      if(event.kind==='attack'){lastAttack.set(event.actor.id,event);if(event.target)lastAttack.set(event.target.id,event);}
+      if(event.kind==='attack'){lastAttack.set(event.actor.id,event);droppedTargets.delete(event.actor.id);if(event.target){lastAttack.set(event.target.id,event);droppedTargets.delete(event.target.id);}}
       if((event.kind==='attack'||event.kind==='work'&&event.action==='heal'&&event.target)&&UNIT_RIGS[event.actor.type]&&!this.unitJourneys.has(event.actor.id)){
         const from=this.position(game.map.tiles[event.actor.tile]),to=this.position(game.map.tiles[event.target.tile]);if(game.map.wrapX){const period=R*SQ*game.map.width;to.x+=Math.round((from.x-to.x)/period)*period;}const heading=Math.atan2(to.y-from.y,to.x-from.x),startHeading=this.unitFacings.get(event.actor.id)??initialHeading(event.actor.type);
         if(this.reduced)this.unitFacings.set(event.actor.id,heading);else this.unitTurns.set(event.actor.id,{from:startHeading,to:heading,started:start,duration:.18});
       }
-      if((!this.reduced||event.kind==='launch'||event.kind==='nuke')&&event.kind!=='move'){const duration=event.kind==='nuke'?NUKE_SECONDS:event.duration??(event.kind==='death'?PAINTED_UNITS[event.actor.type]?.deathDuration??(event.actor.type==='envoy'||UNITS[event.actor.type]?.medical?2.4:1.15):event.kind==='work'?1:event.kind==='attack'?1.1:.7),hit=lastAttack.get(event.actor.id),impact=hit?attackTiming(hit.actor.type,UNIT_MOTIONS[hit.actor.type]?.family).impact*1.1:.78,delay=game.realtime&&game.settings?.playMode!=='turns'?0:event.kind==='death'?impact+.12:event.kind==='hurt'?impact:0;this.effects.push({...event,started:((!game.realtime||game.settings?.playMode==='turns')&&hit&&['hurt','death'].includes(event.kind)?starts.get(hit.id)??now:start)+delay,duration});}
+      if((!this.reduced||event.kind==='launch'||event.kind==='nuke')&&event.kind!=='move'){const duration=event.kind==='nuke'?NUKE_SECONDS:event.duration??(event.kind==='death'?PAINTED_UNITS[event.actor.type]?.deathDuration??(event.actor.type==='envoy'||UNITS[event.actor.type]?.medical?2.4:1.15):event.kind==='work'?1:event.kind==='attack'?1.1:.7),hit=lastAttack.get(event.actor.id),impact=hit?attackTiming(hit.actor.type,UNIT_MOTIONS[hit.actor.type]?.family).impact*1.1:.78,delay=isRealtime?0:event.kind==='death'?impact+.12:event.kind==='hurt'?impact:0;this.effects.push({...event,started:((!isRealtime)&&hit&&['hurt','death'].includes(event.kind)?starts.get(hit.id)??now:start)+delay,duration});}
     }
     if(tilesChanged){
       const tiles=game.map.tiles,fresh=reset||!oldTiles||oldTiles.length!==tiles.length;
@@ -605,6 +663,12 @@ export class MapRenderer extends BaseRenderer{
   }
   updateLightingBake(){
     if(!this.groundMaterial)return;
+    if(!this.reduced&&this.isDragging&&this.lightingBake){
+      this._lightingDirtyAfterPan=true;
+      bindWorldLighting(this.groundMaterial,this.lightingBake,this.nearShadows);
+      return;
+    }
+    this._lightingDirtyAfterPan=false;
     const region=this.simulationClock?.autonomous&&this.game.visuals?.view===-1?lightingViewport(this,this.lightingRegion):null;
     this.lightingRegion=region;
     const contact=this.mapFx?.contact??0;
@@ -634,17 +698,21 @@ export class MapRenderer extends BaseRenderer{
     const halfW=this.width/(2*this.zoom),halfH=this.height/(2*this.zoom);this.camera.left=-halfW;this.camera.right=halfW;this.camera.top=halfH;this.camera.bottom=-halfH;
     this.camera.position.set(this.cam.x,2400*SY,this.cam.y+2400*COS);this.camera.lookAt(this.cam.x,0,this.cam.y);this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
     // Stable light cells avoid redrawing the shadow map for every drag pixel.
-    const x=Math.round(this.cam.x/96)*96,z=Math.round(this.cam.y/96)*96,lightKey=`${x}:${z}`;if(this.lightKey===lightKey)return;this.lightKey=lightKey;
+    const x=Math.round(this.cam.x/96)*96,z=Math.round(this.cam.y/96)*96,lightKey=`${x}:${z}`;if(this.lightKey===lightKey)return;
+    if(!this.reduced&&this.isDragging){this._shadowDirtyAfterPan=true;return;}
+    this.lightKey=lightKey;
     this.sun.position.set(x+WORLD_LIGHTING.sun[0],WORLD_LIGHTING.sun[1],z+WORLD_LIGHTING.sun[2]);this.sun.target.position.set(x,0,z);this.sun.target.updateMatrixWorld();this.gpu.shadowMap.needsUpdate=true;
   }
   cullScenery(){
     const key=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources].join(':');
     if(key===this.cullKey)return;this.cullKey=key;
-    const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
+    cullFrustum.setFromProjectionMatrix(cullMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
     // A small apron retains entering objects and nearby shadow casters.
-    for(const plane of frustum.planes)plane.constant+=80/this.zoom;
-    const sphere=new THREE.Sphere();let total=0,visible=0;
-    this.scene.updateMatrixWorld(true);
+    const apron=80/this.zoom;for(const plane of cullFrustum.planes)plane.constant+=apron;
+    const sphere=cullSphere;let total=0,visible=0;
+    const matRev=`${this.terrainRevision}:${this.structureRevision}:${this.resourceRevision}:${this.copyRevision}:${this.borderRevision}`;
+    if(this._matrixWorldRev!==matRev){this.scene.updateMatrixWorld(true);this._matrixWorldRev=matRev;}
+    const userPanning=!this.reduced&&this.isDragging;
     const visit=group=>group.traverse(mesh=>{
       if(!mesh.isMesh&&!mesh.isLineSegments)return;
       total++;const detail=mesh.userData;
@@ -652,14 +720,16 @@ export class MapRenderer extends BaseRenderer{
       const lod=(detail.minZoom===undefined||this.zoom>=detail.minZoom)&&(detail.maxZoom===undefined||this.zoom<detail.maxZoom);
       if(mesh.isInstancedMesh){if(!mesh.boundingSphere)mesh.computeBoundingSphere();sphere.copy(mesh.boundingSphere);}else{if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();sphere.copy(mesh.geometry.boundingSphere);}
       sphere.applyMatrix4(mesh.matrixWorld);
-      const next=lod&&frustum.intersectsSphere(sphere);
-      if(mesh.visible!==next&&mesh.castShadow&&Math.abs(sphere.center.x-this.sun.target.position.x)<=480+sphere.radius&&Math.abs(sphere.center.z-this.sun.target.position.z)<=480+sphere.radius)this.gpu.shadowMap.needsUpdate=true;
+      const next=lod&&cullFrustum.intersectsSphere(sphere);
+      if(mesh.visible!==next&&mesh.castShadow&&Math.abs(sphere.center.x-this.sun.target.position.x)<=480+sphere.radius&&Math.abs(sphere.center.z-this.sun.target.position.z)<=480+sphere.radius){
+        if(userPanning)this._shadowDirtyAfterPan=true;else this.gpu.shadowMap.needsUpdate=true;
+      }
       mesh.visible=next;if(next)visible++;
     });
     for(const group of [this.terrainGroup,this.structureGroup,this.resourceGroup,...this.worldCopies.values()])visit(group);
     // Keep the light/shader layout stable when zooming. Changing castShadow
     // would compile a second set of terrain shaders and stall the first overview.
-    const shadows=this.zoom>=.65;if(shadows!==this.nearShadows){this.nearShadows=shadows;this.gpu.shadowMap.needsUpdate=true;}this.sun.shadow.intensity=shadows?1:0;
+    const shadows=this.zoom>=.65;if(shadows!==this.nearShadows){this.nearShadows=shadows;if(userPanning)this._shadowDirtyAfterPan=true;else this.gpu.shadowMap.needsUpdate=true;}this.sun.shadow.intensity=shadows?1:0;
     this.cullingStats={totalChunks:total,visibleChunks:visible,culledChunks:total-visible,apronPixels:80,detail:this.zoom<.65?'distant':'near',shadows};
   }
   render(){
@@ -691,24 +761,22 @@ export class MapRenderer extends BaseRenderer{
     if(this.groundMaterial?.userData.resources)this.groundMaterial.userData.resources.value=this.showResources?1:0;
     this.borderGroup.visible=false;this.resourceGroup.visible=this.showResources;if(this.gridMesh)this.gridMesh.visible=this.showGrid;
     this.cullScenery();this.updateLightingBake();
+    if(!this.isDragging&&this._shadowDirtyAfterPan){this._shadowDirtyAfterPan=false;this.gpu.shadowMap.needsUpdate=true;}
     // Unit bodies share scene depth. Water-only ticks reuse their cached paint;
     // reduced motion freezes water and all idle animation.
     const waterTick=this.reduced?0:Math.floor(this.time*this.waterRate()),groundKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources,this.textureReady,this.biomeReady,this.waterReady,this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version,waterTick].join(':');
-    const renderWorld=()=>{if(this.groundMaterial?.userData.time)this.groundMaterial.userData.time.value=this.reduced?0:this.time;if(this.riverMesh)this.riverMesh.material.uniforms.time.value=this.reduced?0:this.time;if(!this.nearShadows)this.gpu.shadowMap.needsUpdate=false;this.worldRenderStats=this.contactPass.render(this.scene,this.camera);this.gpuFrames=(this.gpuFrames||0)+1;};
+    const renderWorld=(moving=false)=>{if(this.groundMaterial?.userData.time)this.groundMaterial.userData.time.value=this.reduced?0:this.time;if(this.riverMesh)this.riverMesh.material.uniforms.time.value=this.reduced?0:this.time;if(!this.nearShadows||!this.reduced&&this.isDragging)this.gpu.shadowMap.needsUpdate=false;this.contactPass.setMoving(!this.reduced&&moving);this.worldRenderStats=this.contactPass.render(this.scene,this.camera);this.gpuFrames=(this.gpuFrames||0)+1;};
     this.renderedFrames++;
     // Water-only ticks refresh the WebGL terrain; the 2D overlay canvas above it is left untouched.
-    if(!overlayFrame){if(groundKey!==this.groundFrameKey){this.groundFrameKey=groundKey;renderWorld();}this.waterOnlyFrames=(this.waterOnlyFrames||0)+1;return;}
+    if(!overlayFrame){if(groundKey!==this.groundFrameKey){this.groundFrameKey=groundKey;renderWorld(false);}this.waterOnlyFrames=(this.waterOnlyFrames||0)+1;return;}
     const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,this.width,this.height);this.labelBlocks=[];this.unitBadges=[];this.unitLabels=[];this.unitHits=[];
     this.effectsByUnit=new Map();for(const effect of this.effects){if(this.actionTime<effect.started)continue;if(!this.effectsByUnit.has(effect.actor.id))this.effectsByUnit.set(effect.actor.id,[]);this.effectsByUnit.get(effect.actor.id).push(effect);}
-    const vKey=this.width+':'+this.height;
-    if(this._vignetteKey!==vKey){this._vignetteKey=vKey;const vignette=c.createRadialGradient(this.width/2,this.height/2,Math.min(this.width,this.height)*.3,this.width/2,this.height/2,this.width*.8);vignette.addColorStop(0,'#5e432000');vignette.addColorStop(1,'#5e432025');this._vignette=vignette;}
-    c.fillStyle=this._vignette;c.fillRect(0,0,this.width,this.height);
     drawChartFog(this,c);
     // World paint uses scene depth; information labels stay on the HUD canvas.
     const staticKey=[this.staticRevision,this.mapSurfaceLight?1:0,this.colosseumFacadeTrial?1:0,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,this.hovered,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
     this.staticLayers??=new Map();
-    // Extra pixels cover short pans. Keep only ultra-large/high-DPI views unpadded.
-    const pad=this.width*this.dpr<=3200&&this.height*this.dpr<=2000?96:0;
+    // Extra pixels cover short pans, including HiDPI displays (kept < 160 so boundary invalidations stay sharp).
+    const pad=this.width*this.dpr<=4400&&this.height*this.dpr<=2600?128:64;
     const beyond=()=>this.visibleCopies.some(cycle=>{const layer=this.staticLayers.get(cycle);return !layer?.ready||layer.pad!==pad||Math.abs((this.cam.x-layer.cam.x)*this.zoom)>pad||Math.abs((this.cam.y-layer.cam.y)*this.zoom*SY)>pad;});
     const rebuildStatic=staticKey!==this.staticKey||beyond();this.staticKey=staticKey;
     const depthCameraKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(',')].join(':');
@@ -720,9 +788,9 @@ export class MapRenderer extends BaseRenderer{
     const ordersKey=this.orders.length?this.orders.map(o=>typeof o==='number'?o:(o.tile+':'+(o.type||''))).join(','):'';
     const previewKey=this.orderPreview?`${this.orderPreview.path?.join(',')||''}|${this.orderPreview.arrivals?.join(',')||''}|${this.orderPreview.nuclear?.join(',')||''}`:'';
     const routesKey=this.game.routes.length?this.game.routes.map(r=>`${r.from}>${r.to}`).join(','):'';
-    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.settlementLens?1:0,ordersKey,previewKey,routesKey].join('|');
+    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.settlementLens?1:0,this.mapLens||'none',ordersKey,previewKey,routesKey].join('|');
     const origin=this.groundMarksOrigin,mdx=origin?(origin.camX-this.cam.x)*this.zoom:0,mdy=origin?(origin.camY-this.cam.y)*this.zoom*SY:0;
-    const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=72&&Math.abs(mdy)<=72&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
+    const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=128&&Math.abs(mdy)<=128&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
     const ms=this.marksScale=marksMoving?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));
     const groundMarksKey=marksContentKey+'|'+ms+'|'+this.cam.x+'|'+this.cam.y;
     const rebuildMarks=!canShiftMarks&&(rebuildStatic||marks.width!==w||marks.height!==h||this.groundMarksKey!==groundMarksKey||this.visibleCopies.some(cycle=>!this.staticLayers.get(cycle)?.ready));
@@ -760,6 +828,7 @@ export class MapRenderer extends BaseRenderer{
     this.drawActionEffects(c);
     this.drawRouteDots(c);
     if(rebuildMarks){
+      this.drawLensOverlay(gc,viewport);
       this.drawPlanning(gc,viewport);
       // Unit rings are painted at the interpolated sprite position in drawUnits.
       // A tile outline here would jump ahead to the authoritative destination.
@@ -772,18 +841,23 @@ export class MapRenderer extends BaseRenderer{
     if(rebuildMarks)this.drawOrderPreview(gc);
     }this.renderOffset=0;
     if(rebuildStatic)this.worldSprites.end('static');this.worldSprites.end('dynamic');this.unitShadows.end();
-    const depthSceneKey=`${this.terrainRevision}:${this.copyRevision}:${this.showGrid?1:0}:${this.showResources?1:0}`;
+    this.syncPanResolution(!this.reduced&&this.isDragging);
+    const depthSceneKey=`${this.terrainRevision}:${this.copyRevision}:${this.showGrid?1:0}:${this.showResources?1:0}:${this._panGpuScale||1}`;
     if(!this.groundDepthReady||this.depthCameraKey!==depthCameraKey||this.depthSceneKey!==depthSceneKey){
       // The reference depth includes connected relief (including mountain terrain)
       // but excludes trees and structures so raised objects hide the ground ink.
-      const scenery=group=>group.children.filter(mesh=>mesh.isInstancedMesh);
-      this.contactPass.captureGround(this.scene,this.camera,[this.structureGroup,this.resourceGroup,this.worldSprites.group,this.unitShadows.mesh,...scenery(this.terrainGroup),...[...this.worldCopies.values()].flatMap(root=>[root.children[1],root.children[2],...scenery(root.children[0])])]);this.groundDepthReady=true;this.depthCameraKey=depthCameraKey;this.depthSceneKey=depthSceneKey;
+      if(this._groundExcludeKey!==depthSceneKey){
+        const scenery=group=>group.children.filter(mesh=>mesh.isInstancedMesh);
+        this._groundExclude=[this.structureGroup,this.resourceGroup,this.worldSprites.group,this.unitShadows.mesh,...scenery(this.terrainGroup),...[...this.worldCopies.values()].flatMap(root=>[root.children[1],root.children[2],...scenery(root.children[0])])];
+        this._groundExcludeKey=depthSceneKey;
+      }
+      this.contactPass.captureGround(this.scene,this.camera,this._groundExclude);this.groundDepthReady=true;this.depthCameraKey=depthCameraKey;this.depthSceneKey=depthSceneKey;
     }
     for(const cycle of this.staticLayers.keys())if(!this.visibleCopies.includes(cycle))this.staticLayers.delete(cycle);
     if(rebuildMarks){this.groundMarksKey=groundMarksKey;this.groundMarksOrigin={camX:this.cam.x,camY:this.cam.y,key:marksContentKey};this.contactPass.setGroundMarks(marks);this.contactPass.setGroundMarksTransform(0,0,1,1);}
     else if(canShiftMarks){this.contactPass.setGroundMarksTransform(-mdx/this.width,mdy/this.height,1,1);}
     else if(origin){this.contactPass.setGroundMarksTransform(0,0,1,1);}
-    this.groundFrameKey=groundKey;renderWorld();this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawMinimap();
+    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
@@ -802,6 +876,26 @@ export class MapRenderer extends BaseRenderer{
     for(const city of this.game.cities)if(this.inView(this.game.map.tiles[city.tile]))this.drawCityOverlay(c,city);
     for(const city of this.structureCities||[])if(city.remembered&&this.inView(this.game.map.tiles[city.tile]))this.drawCityPhysical(city);
     this.drawRememberedCities(c);
+  }
+  drawLensOverlay(c,viewport){
+    if(!this.mapLens||this.mapLens==='none'||!this.cornerVertices)return;
+    const opinionByCity=this.mapLens==='opinion'?new Map((this.game.opinion||[]).map(o=>[o.city,o])):null;
+    c.save();
+    for(const t of viewport){
+      if(t.hidden||t.owner==null)continue;
+      const cid=t.territoryCity??t.cityId,city=cid!=null?this.citiesById?.get(cid):null;
+      if(!city)continue;
+      let fill=null;
+      if(this.mapLens==='loyalty'){
+        const l=city.loyalty??100;
+        fill=l>=85?'rgba(78,168,108,.28)':l>=55?'rgba(218,176,72,.32)':'rgba(214,76,68,.38)';
+      }else if(this.mapLens==='opinion'){
+        const op=opinionByCity?.get(city.id);if(!op)continue;
+        fill=op.foreign>op.own?'rgba(214,72,78,.38)':op.net>=6?'rgba(74,174,196,.30)':'rgba(196,174,110,.20)';
+      }
+      if(fill)this.fillTile(c,t.id,fill);
+    }
+    c.restore();
   }
   drawOrderPreview(c){
     const route=this.orderPreview?.path;if(!route?.length)return;
@@ -830,10 +924,45 @@ export class MapRenderer extends BaseRenderer{
     const shadowPaint=worldWallShadow&&city.buildings.some(key=>UNIQUE_STRUCTURE_ART[key])?(sc=>drawUniqueCityStructures(this,sc,city)):null;
     this.worldSprites.draw('static','city:'+city.id,this.position(tile),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:140*this.zoom},sc=>{sc.save();if(city.remembered)sc.globalAlpha=.65;drawUniqueCityStructures(this,sc,city);drawCityWalls(this,sc,city);sc.restore();return {key:[city.id,city.owner,city.tile,structureDensity(this.index,tile),city.remembered?1:0,city.population,city.hp,city.walls,city.wallLevel,city.wallMax,city.visualEra,city.buildings?.join(',')].join('|')};},{bottom:28,lift:1,paintShadow:!worldWallShadow,shadowPaint,surfaceLight:this.mapSurfaceLight&&!city.remembered&&tile.visible!==false?.88:0});
   }
+  drawTraders(c){
+    const routes=this.game?.routes;if(!routes?.length||this.zoom<.42)return;
+    if(!this._traderImage){this._traderImage=new Image();this._traderImage.onload=()=>{this.dirty=true;};this._traderImage.src='/assets/civ6-districts/trader.png';}
+    const img=this._traderImage;if(!img.complete||!img.naturalWidth)return;
+    const hw=img.naturalWidth/2,hh=img.naturalHeight,period=this.game.map.wrapX?R*SQ*this.game.map.width:0;
+    const size=Math.max(18,Math.min(44,32*this.zoom));
+    c.save();
+    for(const r of routes){
+      const fromC=this.citiesById?.get(r.from),toC=this.citiesById?.get(r.to);if(!fromC||!toC)continue;
+      const path=Array.isArray(r.path)&&r.path.length>1?r.path:[fromC.tile,toC.tile];
+      const len=path.length-1,speed=.24,phase=(this.reduced?(r.step||0)/Math.max(1,len):((this.time*speed+(r.id*0.17))%(len*2)))/len;
+      const tPos=phase<=1?phase*len:(2-phase)*len,idx=Math.min(len-1,Math.max(0,Math.floor(tPos))),frac=tPos-idx;
+      const tA=this.game.map.tiles[path[idx]],tB=this.game.map.tiles[path[idx+1]];
+      if(!tA||!tB||tA.hidden||tB.hidden)continue;
+      const pA=this.position(tA),pB=this.position(tB);
+      if(period)pB.x+=Math.round((pA.x-pB.x)/period)*period;
+      const wx=pA.x+(pB.x-pA.x)*frac,wy=pA.y+(pB.y-pA.y)*frac;
+      for(const cycle of this.visibleCopies){
+        const sx=(wx+cycle*(this.cameraBounds?.period||0)-this.cam.x)*this.zoom+this.width/2,sy=(wy-this.cam.y)*this.zoom*SY+this.height/2;
+        if(sx<-48||sx>this.width+48||sy<-48||sy>this.height+48)continue;
+        const naval=isWater(tA)||isWater(tB),flip=(pB.x-pA.x)*(phase<=1?1:-1)<0;
+        c.fillStyle='rgba(16,14,10,.30)';c.beginPath();c.ellipse(sx,sy+size*.22,size*.36,size*.14,0,0,Math.PI*2);c.fill();
+        c.save();c.translate(sx,sy);if(flip)c.scale(-1,1);
+        c.drawImage(img,naval?hw:0,0,hw,hh,-size/2,-size*.62,size,size);
+        c.restore();
+      }
+    }
+    c.restore();
+  }
   drawUnitBadges(c){
     for(const {unit,x,y,scale,color,active,ready,promotion} of this.unitBadges){
       const badgeScale=Math.max(.72,Math.min(1.18,scale));
       const badge=drawUnitBadge(c,unit.type,x,y,color,{scale:badgeScale,active,ready,secondary:this.game.players[unit.owner]?.secondaryColor});
+      if(unit.formation==='corps'||unit.formation==='army'){
+        const stars=unit.formation==='army'?'★★★':'★★';
+        c.save();c.font=`700 ${Math.round(9*badgeScale)}px Georgia,serif`;c.textAlign='center';
+        c.fillStyle='#14181c';c.fillText(stars,x+1,y-14*badgeScale+1);
+        c.fillStyle='#f5d98a';c.fillText(stars,x,y-14*badgeScale);c.restore();
+      }
       const hit={...badge,unit,kind:'badge'};
       this.unitHits.push(hit);this.labelBlocks.push(hit);
       if(!promotion)continue;

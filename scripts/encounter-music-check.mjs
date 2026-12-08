@@ -12,7 +12,7 @@ const require=createRequire(import.meta.url),{chromium}=auditBrowserRuntime.load
 const root=path.resolve(import.meta.dirname,'..'),hash=b=>createHash('sha256').update(b).digest('hex'),checks=[],errors=[],requests=[];
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'web/assets/audio/manifest.json')));
-const refreshed=JSON.parse(fs.readFileSync(path.join(root,'art-source/audio/refresh-20261011.json')));
+const refreshed=JSON.parse(fs.readFileSync(path.join(root,'art-source/audio/refresh-20261207.json')));
 for(const r of refreshed.records){
  const runtime=fs.readFileSync(path.join(root,'web/assets/audio',r.file));assert.equal(hash(runtime),r.sha256);assert.equal(runtime.length,r.bytes);
  assert.equal(hash(fs.readFileSync(path.join(root,r.original))),r.originalSha256);
@@ -20,10 +20,10 @@ for(const r of refreshed.records){
  const data=JSON.parse(probe.stdout);assert.equal(data.streams[0].sample_rate,'44100');assert.equal(data.streams[0].channels,2);assert(Number(data.format.duration)>30);
  assert(manifest.records.some(item=>item.key===r.key&&item.sha256===r.sha256));
 }
-assert.equal(refreshed.records.length,8);const credits=fs.readFileSync(path.join(root,'web/assets/audio/CREDITS.md'),'utf8');
+assert.equal(refreshed.records.length,28);const credits=fs.readFileSync(path.join(root,'web/assets/audio/CREDITS.md'),'utf8');
 for(const r of refreshed.records)assert(credits.includes(TRACKS.find(t=>t.key===r.key).title));
-for(const moods of Object.values(PLAYLISTS))for(const ids of Object.values(moods)){assert(ids.length>=3);for(const id of ids){assert(TRACKS.some(t=>t.key===id));assert(fs.existsSync(path.join(root,'web/assets/audio/music',id+'.ogg')));assert(!['kalinka','arirang','eastminster','ancient-rite','intrepid','anglo-zulu','heroic-age'].includes(id));}}
-pass('Eight licensed replacements have valid stereo Vorbis, source/runtime hashes, attribution and complete regional playlists');
+for(const moods of Object.values(PLAYLISTS))for(const ids of Object.values(moods)){assert(ids.length>=3);for(const id of ids){assert(TRACKS.some(t=>t.key===id));assert(fs.existsSync(path.join(root,'web/assets/audio/music',id+'.ogg')));assert(!refreshed.removedKeys.includes(id));}}
+pass('Curated 28 licensed replacements have valid stereo Vorbis, source/runtime hashes, attribution and complete regional playlists');
 const files=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://x');if(u.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<button id="unlock">Play</button><script type="module">import {GameAudio,encounteredMusicPlayers} from "/audio.js";window.audio=new GameAudio();audio.preferences.effects=0;window.pool=encounteredMusicPlayers;document.querySelector("button").onclick=()=>audio.unlock();</script>');}
  const base=u.pathname==='/nations.mjs'?'src':'web',file=path.resolve(root,base,'.'+decodeURIComponent(u.pathname));
@@ -78,4 +78,4 @@ try{
  pass('Real Vorbis streaming uses one media element and does not decode music into the bounded effect cache');
 }finally{await browser.close();await new Promise(r=>files.close(r));}
 const sources={};for(const f of ['web/audio.js','web/audio-catalogue.js','web/app.js','art-source/audio/playlists.json','scripts/encounter-music-check.mjs'])sources[f]=hash(fs.readFileSync(path.join(root,f)));
-fs.writeFileSync(path.join(root,'output/encounter-music-checks.json'),JSON.stringify({passed:true,checks,errors,sources,newTracks:8,streamingRequests:requests.length,activeSaveWritten:false,gameLaunched:false},null,2)+'\n');
+fs.writeFileSync(path.join(root,'output/encounter-music-checks.json'),JSON.stringify({passed:true,checks,errors,sources,newTracks:28,streamingRequests:requests.length,activeSaveWritten:false,gameLaunched:false},null,2)+'\n');

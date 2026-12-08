@@ -186,7 +186,7 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
     if(t.terrain==='mountain')continue;
     if(isWater(t)){if(t.terrain==='coast'&&rng()<.23)t.resource='fish';continue;}
     if(rng()<.28){
-      const pool=t.terrain==='snow'?['uranium','oil']:t.terrain==='tundra'?['deer','iron','uranium']:t.terrain==='desert'?['gold','oil','stone']:t.hill?['iron','stone','gems','gold']:t.feature?['deer','spices','silk']:['wheat','cattle','horses'];
+      const pool=t.terrain==='snow'?['uranium','oil','aluminum']:t.terrain==='tundra'?['deer','iron','uranium','aluminum']:t.terrain==='desert'?['gold','oil','stone','niter','aluminum']:t.hill?['iron','coal','stone','gems','gold','aluminum']:t.feature?['deer','spices','silk','coal']:['wheat','cattle','horses','niter'];
       t.resource=pool[Math.floor(rng()*pool.length)];
     }
     if(rng()<.014&&!['snow','desert'].includes(t.terrain))t.ruin=true;

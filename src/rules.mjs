@@ -149,7 +149,10 @@ export const RESOURCES = {
   spices:{name:'香料',icon:'✤',food:1,gold:2,improvement:'plantation',category:'luxury'},
   silk:{name:'丝绸',icon:'❦',culture:1,gold:2,improvement:'plantation',category:'luxury'},
   oil:{name:'石油',icon:'●',production:2,improvement:'well',category:'strategic',tech:'combustion'},
-  uranium:{name:'铀矿',icon:'☢',science:1,production:2,improvement:'mine',category:'strategic',tech:'atomic'}
+  uranium:{name:'铀矿',icon:'☢',science:1,production:2,improvement:'mine',category:'strategic',tech:'atomic'},
+  niter:{name:'硝石',icon:'❖',food:1,production:1,improvement:'mine',category:'strategic',tech:'gunpowder'},
+  coal:{name:'煤炭',icon:'◼',production:2,improvement:'mine',category:'strategic',tech:'industrial'},
+  aluminum:{name:'铝矿',icon:'◈',science:1,production:1,improvement:'mine',category:'strategic',tech:'flight'}
 };
 export function resourceRevealed(resource,player){const spec=RESOURCES[resource];return !!spec&&(!spec.tech||(player?.techs||[]).includes(spec.tech));}
 export const IMPROVEMENTS = {
@@ -327,33 +330,33 @@ export const UNITS = {
   trebuchet:{name:'投石车',cost:88,moves:2,strength:28,ranged:50,range:2,siege:true,siegeTier:2,tech:'castles',icon:'♜'},
   crossbow:{name:'弩手',cost:76,moves:2,strength:29,ranged:43,range:2,tech:'machinery',icon:'➶'},
   knight:{name:'骑士',cost:90,moves:4,strength:50,class:'cavalry',tech:'stirrups',resource:'horses',icon:'♞'},
-  musket:{name:'火枪手',cost:95,moves:2,strength:57,tech:'gunpowder',icon:'⚔'},
+  musket:{name:'火枪手',cost:95,moves:2,strength:57,tech:'gunpowder',resource:'niter',icon:'⚔'},
   cannon:{name:'野战炮',cost:130,moves:2,strength:42,ranged:62,range:3,tech:'ballistics',icon:'⊕'},
   tank:{name:'坦克',cost:175,moves:4,strength:82,tech:'combustion',resource:'oil',icon:'▰'},
   galley:{name:'桨帆船',cost:45,moves:3,strength:30,domain:'sea',tech:'sailing',icon:'⚓'},
-  frigate:{name:'护卫舰',cost:125,moves:4,strength:55,ranged:68,range:3,domain:'sea',tech:'steam',icon:'⚓'},
+  frigate:{name:'护卫舰',cost:125,moves:4,strength:55,ranged:68,range:3,domain:'sea',tech:'steam',resource:'niter',icon:'⚓'},
   missionary:{name:'传教士',cost:48,moves:3,strength:0,civilian:true,charges:3,icon:'☼'},
   rifleman:{name:'步枪兵',cost:140,moves:2,strength:68,tech:'rifling',icon:'⚔'},
-  bombard:{name:'射石炮',cost:108,moves:2,strength:34,ranged:57,range:2,siege:true,siegeTier:3,tech:'siege',icon:'⊕'},
+  bombard:{name:'射石炮',cost:108,moves:2,strength:34,ranged:57,range:2,siege:true,siegeTier:3,tech:'siege',resource:'niter',icon:'⊕'},
   destroyer:{name:'驱逐舰',cost:190,moves:5,strength:82,antiSubmarine:20,domain:'sea',tech:'steel',resource:'oil',icon:'⚓',description:'海军近战与护航，对潜艇防守 +20 战斗力；可用反潜武器攻击已探测潜艇，可占领已攻破的沿海城市。'},
   slinger:{name:'投石兵',cost:22,moves:2,strength:8,ranged:15,range:1,icon:'➶'},
   pikeman:{name:'长枪兵',cost:74,moves:2,strength:46,antiCavalry:14,tech:'militarytactics',icon:'↑'},
   manatarms:{name:'披甲战士',cost:78,moves:2,strength:47,tech:'apprenticeship',resource:'iron',icon:'⚔'},
   courser:{name:'追猎者',cost:82,moves:5,strength:46,class:'cavalry',tech:'castles',resource:'horses',icon:'♞'},
-  cuirassier:{name:'胸甲骑兵',cost:125,moves:4,strength:65,class:'cavalry',tech:'ballistics',resource:'horses',icon:'♞'},
+  cuirassier:{name:'胸甲骑兵',cost:125,moves:4,strength:65,class:'cavalry',tech:'ballistics',resource:'niter',icon:'♞'},
   cavalry:{name:'近代骑兵',cost:138,moves:5,strength:70,class:'cavalry',tech:'militaryscience',resource:'horses',icon:'♞'},
   artillery:{name:'重型火炮',cost:190,moves:2,strength:55,ranged:84,range:4,siege:true,siegeTier:4,tech:'steel',resource:'oil',icon:'⊕'},
-  bomber:{name:'老式轰炸机',cost:240,moves:1,strength:65,ranged:95,range:8,rebaseRange:12,domain:'air',siege:true,siegeTier:4,tech:'flight',building:'airport',resource:'oil',icon:'✈',description:'驻扎机场，射程 8 格；转场 12 格。专攻混凝土军事化城墙，其他等级破墙伤害减半，不能占城。'},
-  battleship:{name:'战列舰',cost:230,moves:4,strength:78,ranged:92,range:5,domain:'sea',tech:'electricity',resource:'oil',icon:'⚓'},
+  bomber:{name:'老式轰炸机',cost:240,moves:1,strength:65,ranged:95,range:8,rebaseRange:12,domain:'air',siege:true,siegeTier:4,tech:'flight',building:'airport',resource:'aluminum',icon:'✈',description:'驻扎机场，射程 8 格；转场 12 格。专攻混凝土军事化城墙，其他等级破墙伤害减半，不能占城。'},
+  battleship:{name:'战列舰',cost:230,moves:4,strength:78,ranged:92,range:5,domain:'sea',tech:'electricity',resource:'coal',icon:'⚓'},
   infantry:{name:'现代步兵',cost:185,moves:3,strength:84,tech:'combinedarms',icon:'⚔'},
   mechanized:{name:'机械化步兵',cost:240,moves:4,strength:98,tech:'computers',resource:'oil',icon:'▰'},
   modernarmor:{name:'主战坦克',cost:295,moves:5,strength:110,tech:'composites',resource:'oil',icon:'▰'},
-  rocketartillery:{name:'火箭炮',cost:310,moves:3,strength:62,ranged:104,range:4,siege:true,siegeTier:4,tech:'rocketry',resource:'oil',icon:'⊕'},
-  missilecruiser:{name:'导弹巡洋舰',cost:325,moves:5,strength:90,ranged:118,range:6,domain:'sea',tech:'guidance',resource:'oil',icon:'⚓'},
+  rocketartillery:{name:'火箭炮',cost:310,moves:3,strength:62,ranged:104,range:4,siege:true,siegeTier:4,tech:'rocketry',resource:'aluminum',icon:'⊕'},
+  missilecruiser:{name:'导弹巡洋舰',cost:325,moves:5,strength:90,ranged:118,range:6,domain:'sea',tech:'guidance',resource:'aluminum',icon:'⚓'},
   assaultship:{name:'两栖突击舰',cost:285,moves:5,strength:105,antiSubmarine:20,domain:'sea',tech:'combinedarms',resource:'oil',icon:'⚓',description:'现代海军近战与登陆舰，对潜艇防守 +20 战斗力；可用反潜武器攻击已探测潜艇，可占领已攻破的沿海城市。'},
   submarine:{name:'潜艇',cost:190,moves:4,strength:65,ranged:78,range:2,domain:'sea',navalOnly:true,submarine:true,antiNaval:12,tech:'electricity',resource:'oil',icon:'⚓',description:'鱼雷射程 2 格，对舰船与水上运输队攻击 +12 战斗力。不能用鱼雷攻击陆地或城市；保持隐蔽；普通敌军相邻可发现，反潜舰艇可在 2 格探测，开火后暴露 20 秒。'},
   nuclearsubmarine:{name:'核潜艇',cost:350,moves:5,strength:88,ranged:106,range:3,domain:'sea',navalOnly:true,submarine:true,antiNaval:12,tech:'guidance',resource:'uranium',icon:'⚓',description:'鱼雷射程 3 格，对舰船与水上运输队攻击 +12 战斗力。可消耗原子弹库存执行 24 格核打击；不能用鱼雷攻击陆地或城市。'},
-  drone:{name:'一次性攻击无人机',cost:95,maxHp:40,consumable:true,moves:1,strength:32,ranged:50,range:8,rebaseRange:16,domain:'air',siege:true,siegeTier:4,tech:'robotics',building:'airport',resource:'oil',icon:'✈'},
+  drone:{name:'一次性攻击无人机',cost:95,maxHp:40,consumable:true,moves:1,strength:32,ranged:50,range:8,rebaseRange:16,domain:'air',siege:true,siegeTier:4,tech:'robotics',building:'airport',resource:'aluminum',icon:'✈'},
   apostle:{name:'使徒',cost:80,moves:3,strength:0,civilian:true,religious:true,charges:4,conversion:180,civic:'theology',icon:'☼'},
   inquisitor:{name:'宗教审判官',cost:70,moves:3,strength:0,civilian:true,religious:true,charges:3,conversion:150,civic:'reform',icon:'☼'}
 };
@@ -369,23 +372,23 @@ Object.assign(UNITS,{
   quadrireme:{name:'四列桨战船',cost:58,moves:3,strength:22,ranged:28,range:2,domain:'sea',tech:'shipbuilding',icon:'⚓',description:'古典海军远程舰，升级为护卫舰。'},
   caravel:{name:'轻快帆船',cost:85,moves:4,strength:48,domain:'sea',tech:'cartography',icon:'⚓',description:'文艺复兴远洋近战舰，承接桨帆船与铁甲舰。'},
   privateer:{name:'私掠船',cost:110,moves:4,strength:42,ranged:50,range:2,domain:'sea',navalOnly:true,civic:'mercenaries',icon:'⚓',description:'海上突袭舰，只能攻击水上目标；可掠夺敌对商路，升级为潜艇。'},
-  ironclad:{name:'铁甲舰',cost:145,moves:4,strength:66,domain:'sea',tech:'steam',resource:'iron',icon:'⚓',description:'工业蒸汽装甲近战舰，升级为驱逐舰。'},
+  ironclad:{name:'铁甲舰',cost:145,moves:4,strength:66,domain:'sea',tech:'steam',resource:'coal',icon:'⚓',description:'工业蒸汽装甲近战舰，升级为驱逐舰。'},
   batteringram:{name:'攻城锤',cost:45,moves:2,strength:0,civilian:true,support:'ram',tech:'masonry',icon:'♜',description:'相邻己方近战和反骑兵攻击远古城墙时，恢复正常破墙伤害；不叠加。'},
   siegetower:{name:'攻城塔',cost:75,moves:2,strength:0,civilian:true,support:'tower',tech:'construction',icon:'♜',description:'相邻己方近战和反骑兵可绕过一、二级城墙，直接攻击城内；不能绕过三级以上城墙。'},
-  militaryengineer:{name:'军工兵',cost:85,moves:2,strength:0,civilian:true,engineer:true,charges:3,tech:'apprenticeship',building:'barracks',icon:'⚒',description:'三次工务次数：修复、铺路、建造堡垒；沿用实际工务耗时与金币。'},
+  militaryengineer:{name:'军工兵',cost:85,moves:2,strength:0,civilian:true,engineer:true,charges:3,tech:'apprenticeship',building:'barracks',icon:'⚒',description:'三次工务次数：修复、铺路、建造堡垒、蒸汽时代铺设铁路、钢铁时代开凿穿山隧道。'},
   balloon:{name:'观察气球',cost:120,moves:2,strength:0,civilian:true,support:'spotter',vision:3,tech:'flight',icon:'⌖',description:'一格内己方陆地攻城炮兵 +1 射程，取最高不叠加。'},
   observationdrone:{name:'侦察无人机',cost:180,moves:3,strength:0,civilian:true,support:'spotter',vision:4,tech:'robotics',icon:'⌖',description:'数字化炮兵侦校：一格内陆地攻城炮兵 +1 射程，视野 4；与攻击无人机分属不同单位。'},
-  helicopter:{name:'直升机',cost:265,moves:6,strength:96,class:'cavalry',ignoreTerrain:true,tech:'composites',resource:'oil',icon:'✈',description:'轻骑兵终代，低空伴随地面部队，忽略崎岖地形；属于陆地战斗单位，仍受国境与水域规则约束。'},
+  helicopter:{name:'直升机',cost:265,moves:6,strength:96,class:'cavalry',ignoreTerrain:true,tech:'composites',resource:'aluminum',icon:'✈',description:'轻骑兵终代，低空伴随地面部队，忽略崎岖地形；属于陆地战斗单位，仍受国境与水域规则约束。'},
   giantdeathrobot:{name:'巨型战斗机甲',cost:650,moves:4,strength:135,ranged:135,range:3,rangedTech:'futuretech',jumpTech:'futuretech',canCapture:true,tech:'fusion',resource:'uranium',icon:'▰',description:'核聚变解锁重型近战机甲；未来科技解锁三格远程火炮与动力跳跃。跳跃消耗 2 移动力，可跨越山水但只能落在合法陆地；远程攻击不能占城。'},
   archaeologist:{name:'考古学家',cost:150,moves:3,strength:0,civilian:true,charges:3,civic:'humanism',building:'museum',icon:'⚒',description:'在本国或无主古代遗迹发掘文物，放入有空位的本国艺术馆；消耗一次次数。'},
   naturalist:{name:'自然学家',cost:180,moves:3,strength:0,civilian:true,charges:1,faithOnly:true,civic:'conservation',icon:'♧',description:'以信仰招募，在本国合法空地建立国家公园，消耗此单位。公园沿用本项目单格区域规则。'},
   rockband:{name:'摇滚乐队',cost:200,moves:3,strength:0,civilian:true,charges:3,faithOnly:true,civic:'coldwar',icon:'♫',description:'以信仰招募，在已知非交战外邦城市或其剧院、娱乐区、奇观举办演出；每场向该国提供定向旅游影响。'},
   guru:{name:'上师',cost:90,moves:3,strength:0,civilian:true,religious:true,religiousHealer:true,charges:3,civic:'theology',icon:'☼',description:'以信仰招募，消耗一次次数为相邻同信仰宗教单位恢复 40 生命；两秒施术，十二秒治疗间隔。'},
   warriormonk:{name:'武僧',cost:90,moves:3,strength:42,faithOnly:true,civic:'theology',building:'temple',icon:'⚔',description:'寺庙城市以信仰招募的近战单位；本项目采用寺庙解锁，不额外占用既有宗教信条。'},
-  fighter:{name:'老式战斗机',cost:180,moves:1,strength:58,ranged:80,range:6,rebaseRange:12,domain:'air',antiAir:true,airOnly:true,tech:'flight',building:'airport',resource:'oil',icon:'✈'},
-  jetfighter:{name:'喷气战斗机',cost:260,moves:1,strength:76,ranged:100,range:12,rebaseRange:20,domain:'air',antiAir:true,airOnly:true,tech:'advflight',building:'airport',resource:'oil',icon:'✈'},
-  stealthfighter:{name:'隐身战斗机',cost:340,moves:1,strength:94,ranged:120,range:12,rebaseRange:24,domain:'air',antiAir:true,airOnly:true,stealth:true,tech:'robotics',building:'airport',resource:'oil',icon:'✈'},
-  stealthbomber:{name:'隐身轰炸机',cost:400,moves:1,strength:86,ranged:115,range:16,rebaseRange:24,domain:'air',siege:true,siegeTier:4,stealth:true,tech:'robotics',building:'airport',resource:'oil',icon:'✈'},
+  fighter:{name:'老式战斗机',cost:180,moves:1,strength:58,ranged:80,range:6,rebaseRange:12,domain:'air',antiAir:true,airOnly:true,tech:'flight',building:'airport',resource:'aluminum',icon:'✈'},
+  jetfighter:{name:'喷气战斗机',cost:260,moves:1,strength:76,ranged:100,range:12,rebaseRange:20,domain:'air',antiAir:true,airOnly:true,tech:'advflight',building:'airport',resource:'aluminum',icon:'✈'},
+  stealthfighter:{name:'隐身战斗机',cost:340,moves:1,strength:94,ranged:120,range:12,rebaseRange:24,domain:'air',antiAir:true,airOnly:true,stealth:true,tech:'robotics',building:'airport',resource:'aluminum',icon:'✈'},
+  stealthbomber:{name:'隐身轰炸机',cost:400,moves:1,strength:86,ranged:115,range:16,rebaseRange:24,domain:'air',siege:true,siegeTier:4,stealth:true,tech:'robotics',building:'airport',resource:'aluminum',icon:'✈'},
   antiair:{name:'高射炮',cost:140,moves:2,strength:45,ranged:72,range:4,antiAir:true,airOnly:true,tech:'flight',icon:'⊕'},
   sam:{name:'防空导弹',cost:220,moves:3,strength:65,ranged:105,range:6,antiAir:true,airOnly:true,missileDefense:true,tech:'guidance',icon:'⊕'},
   aircraftcarrier:{name:'航空母舰',cost:360,moves:4,strength:70,domain:'sea',tech:'combinedarms',resource:'oil',airCapacity:2,icon:'⚓',description:'联合作战解锁，可搭载两架飞机。与主力舰、护航舰、潜艇及舰载机在三格内组成战斗群：攻防 +20、射程 +2，重叠射程共享。'}
@@ -454,8 +457,8 @@ export const BUILDINGS = {
   steelwalls:building('混凝土军事化城墙',170,{production:2},{tech:'combinedarms',building:'renaissancewalls',defense:150,wallLevel:4},'四级城墙，累计 450 生命；轰炸机同级特攻，+2 生产力。旧档已建防御保留。'),
   broadcast:building('广播中心',110,{culture:8,tourism:8},{tech:'radio',building:'museum'},'+8 文化、+8 旅游。'),
   powerplant:building('核电站',160,{production:12},{tech:'nuclearfission',building:'factory'},'+12 生产力，无发电排放；替代旧发电站收益。'),
-  coalplant:building('燃煤发电站',115,{production:8},{tech:'steam',building:'factory'},'+8 生产力；运行时每回合产生 8 发电排放指数，同城仅最高级发电站生效。'),
-  oilplant:building('燃油发电站',135,{production:10},{tech:'combustion',building:'factory',resource:'oil'},'+10 生产力；运行时每回合产生 5 发电排放指数，替代旧发电站收益。'),
+  coalplant:building('燃煤发电站',115,{production:8},{tech:'steam',building:'factory',resource:'coal'},'+8 生产力，为 6 格内城市供电（每回合消耗 1 煤炭，排放 8 指数）；同城仅最高级发电站生效。'),
+  oilplant:building('燃油发电站',135,{production:10},{tech:'combustion',building:'factory',resource:'oil'},'+10 生产力，为 6 格内城市供电（每回合消耗 1 石油，排放 5 指数）；替代旧发电站收益。'),
   dam:building('水坝',100,{food:1},{tech:'buttress',housing:3},'需要本城范围内的河流。保护本城管理的河流地块免受洪灾，缓解干旱，+3 住房。'),
   reservoir:building('蓄水库',70,{food:2},{tech:'engineering',housing:2},'需要本城范围内的河流。保护本城地块免受干旱减产，+2 住房、+2 食物。'),
   floodbarrier:building('防洪屏障',150,{}, {tech:'computers'},'需要本城范围内的低洼海岸。阻止海平面上升对本城地块的侵袭；已有设施仍需建造者维修。'),
@@ -467,8 +470,41 @@ export const BUILDINGS = {
   opera:building('歌剧院',90,{culture:7,tourism:5},{civic:'opera',building:'amphitheater'},'+7 文化、+5 旅游。'),
   neighborhood:district('社区',100,{food:2},{civic:'urbanization',housing:5},'+5 住房、+2 食物。'),
   nationalpark:district('国家公园',120,{culture:4,tourism:12},{civic:'conservation'},'+4 文化、+12 旅游。'),
-  stadium:building('体育场',120,{culture:8,tourism:6},{civic:'professional',building:'entertainment'},'+8 文化、+6 旅游。')
+  stadium:building('体育场',120,{culture:8,tourism:6},{civic:'professional',building:'entertainment'},'+8 文化、+6 旅游。'),
+  govplaza:district('政府广场',65,{culture:2},{civic:'state',nationalLimit:1},'全国限建一座；所在城忠诚 +8，相邻所有专业区域额外 +1 加成，并赠送 1 个总督头衔。'),
+  ancestralhall:building('祖祠',90,{culture:2},{civic:'feudalism',building:'govplaza'},'政府广场建筑：开拓者生产 +35%，新建城市获赠 1 名建造者。'),
+  warlords_throne:building('督军宝座',95,{production:2},{civic:'feudalism',building:'govplaza'},'政府广场建筑：攻占敌城后全国 5 回合生产力 +20%。'),
+  foreignministry:building('外交部',110,{gold:2,culture:2},{civic:'diplomacy',building:'govplaza'},'政府广场建筑：征用城邦军队费用减半，征用部队战斗力 +4。'),
+  diplomatic_quarter:district('外交区',75,{culture:2},{civic:'civilservice',nationalLimit:1},'全国限建一座；每回合 +1 外交支持，本城敌方间谍行动成功率大幅下降，相邻区域额外 +1 产出。'),
+  consulate:building('领事馆',95,{culture:2},{civic:'diplomacy',building:'diplomatic_quarter'},'外交区建筑：每回合额外 +1 外交支持，强化本城反间谍防御。'),
+  chancery:building('大使办公厅',135,{science:2,culture:2},{civic:'enlightenment',building:'consulate'},'外交区建筑：每回合额外 +1 外交支持，捕获敌方间谍获得 50 科技。'),
+  preserve:district('保护区',65,{culture:2},{civic:'mysticism',housing:3},'自然圣地；+3 住房，相邻未改良自然地块获得 +1 食物、+1 文化、+1 信仰（高魅力更高）。'),
+  grove:building('林地',85,{food:1,faith:2},{civic:'mysticism',building:'preserve'},'保护区建筑：相邻未改良高魅力地块额外 +1 食物、+1 文化、+1 信仰。'),
+  sanctuary:building('自然圣所',145,{culture:2,tourism:4},{civic:'conservation',building:'grove'},'保护区建筑：相邻未改良高魅力地块额外 +1 科技、+1 生产力、+1 金币。'),
+  canal:district('运河',110,{gold:2},{tech:'steam',industrialAdjacency:2},'建在靠近水域的平地：允许海军舰艇直接穿行！相邻工业区 +2 生产力，经本城商路 +2 金币。')
 };
+export const POWER_DEMAND={factory:2,lab:2,nuclear:2,exchange:2,broadcast:2,stadium:2,seaport:2,airport:2,spaceport:3};
+export const PLANT_FUEL={coalplant:'coal',oilplant:'oil',powerplant:'uranium'};
+export function tileAppeal(g,t){
+  if(!t||t.hidden||isWater(t))return 0;
+  let a=t.terrain==='mountain'?2:0;
+  if(t.river)a+=1;
+  if(t.naturalWonder)a+=2;
+  if(t.feature==='forest')a+=1;
+  if(t.feature==='jungle')a-=1;
+  if(t.pillaged)a-=1;
+  for(const [dq,dr]of DIRECTIONS){
+    const n=g.map.index?.[canonicalTileKey(t.q+dq,t.r+dr,g.map)];
+    if(!n)continue;
+    if(n.terrain==='coast'||n.terrain==='mountain'||n.feature==='forest')a+=1;
+    if(n.naturalWonder)a+=2;
+    if(n.feature==='jungle')a-=1;
+    if(n.district&&['holy','theater','preserve','nationalpark','entertainment','canal'].includes(baseItem(n.district.item))||n.district?.kind==='wonder')a+=1;
+    if(n.district&&['industrial','airport','missilesilo'].includes(baseItem(n.district.item)))a-=1;
+    if(['mine','quarry','well'].includes(n.improvement)||n.pillaged)a-=1;
+  }
+  return Math.max(-4,Math.min(8,a));
+}
 export const WONDERS = {
   pyramids:{name:'金字塔',cost:100,kind:'wonder',tech:'masonry',yields:{culture:2},description:'新建造者 +1 使用次数，+2 文化、+4 旅游。'},
   greatlibrary:{name:'大图书馆',cost:125,kind:'wonder',tech:'writing',building:'campus',yields:{science:6,culture:2},description:'+6 科技，+2 文化、+4 旅游。'},
@@ -508,11 +544,44 @@ export const VETERAN_TRAITS={
   assault:{name:'进攻训练',description:'主动攻击时战斗力 +2；对完整城墙仍遵守兵种伤害规则。'},
   bastion:{name:'阵地训练',description:'在本国领土防御时战斗力 +3。'},
   terrain:{name:'地形训练',description:'陆军丘陵或森林地形移动消耗减少 1，最低为 1；在这些地形防御时战斗力 +2。'},
-  medicine:{name:'救护训练',description:'休整即时恢复额外 6 生命；持续驻防每个经济周期额外恢复 3 生命。'}
+  medicine:{name:'救护训练',description:'休整即时恢复额外 6 生命；持续驻防每个经济周期额外恢复 3 生命。'},
+  battlecry:{name:'战吼冲锋',roles:['melee'],description:'近战/反骑兵进攻非城防陆军战斗力 +4。'},
+  tortoise:{name:'龟甲盾阵',roles:['melee'],description:'防御远程攻击时战斗力 +6。'},
+  amphibious:{name:'两栖突击',roles:['melee','cavalry'],description:'跨河进攻与登陆作战无惩罚。'},
+  volley:{name:'精准齐射',roles:['ranged'],description:'对陆地单位远程攻击战斗力 +4。'},
+  incendiary:{name:'火箭焚城',roles:['ranged'],description:'攻击区域与城防战斗力 +5。'},
+  shells:{name:'高爆榴弹',roles:['siege'],description:'对城市与城墙轰击战斗力 +6。'},
+  expert_crew:{name:'精锐炮组',roles:['siege'],description:'防御战斗力 +4，抵消部分对部队近战短板。'},
+  caparison:{name:'重甲马铠',roles:['cavalry'],description:'对反骑兵与远程防御战斗力 +5。'},
+  depredation:{name:'铁骑劫掠',roles:['cavalry'],description:'掠夺仅消耗 1 移动力且战利品收益 +40%。'},
+  helmsman:{name:'老练舵手',roles:['naval'],description:'海上移动力 +1。'},
+  bombardment_sea:{name:'舰炮齐射',roles:['naval'],description:'对沿海城市与敌舰攻击战斗力 +5。'},
+  dogfight:{name:'空战王牌',roles:['air'],description:'制空与对空战斗力 +6。'},
+  strafing:{name:'低空扫射',roles:['air'],description:'对地面部队与设施攻击战斗力 +5。'},
+  ambush:{name:'丛林伏击',roles:['recon'],description:'所有战斗力 +6。'}
 };
+export function unitRoleClass(type){
+  const s=UNITS[type];if(!s)return 'melee';
+  if(s.domain==='air')return 'air';
+  if(s.domain==='sea')return 'naval';
+  if(s.recon||baseItem(type)==='scout')return 'recon';
+  if(s.siege)return 'siege';
+  if(s.class==='cavalry'||['tank','modernarmor'].includes(baseItem(type)))return 'cavalry';
+  if(s.ranged)return 'ranged';
+  return 'melee';
+}
 export const VETERAN_TRAINING_SECONDS=6;
 export function veteranCapacity(unit){const free=new Set([...(unit.innateTraits||UNITS[unit.type]?.initialTraits||[]),...(unit.trainedTrait?[unit.trainedTrait]:[])]).size;return !UNITS[unit.type]?.civilian&&unit.owner>=0?Math.min(3,free+Math.max(0,Math.ceil((unit.level||0)/2))):0;}
-export function veteranChoices(unit){return (unit.veteranTraits?.length||0)<veteranCapacity(unit)?Object.keys(VETERAN_TRAITS).filter(key=>!unit.veteranTraits?.includes(key)&&(key!=='terrain'||UNITS[unit.type].domain!=='sea'&&UNITS[unit.type].domain!=='air')):[];}
+export function veteranChoices(unit){
+  if((unit.veteranTraits?.length||0)>=veteranCapacity(unit))return [];
+  const role=unitRoleClass(unit.type),dom=UNITS[unit.type]?.domain||'land';
+  return Object.keys(VETERAN_TRAITS).filter(key=>{
+    if(unit.veteranTraits?.includes(key))return false;
+    if(key==='terrain'&&(dom==='sea'||dom==='air'))return false;
+    const roles=VETERAN_TRAITS[key].roles;
+    return !roles||roles.includes(role);
+  });
+}
 // Derive depth from known land, without changing terrain or exposing hidden coastlines.
 export function waterDepths(map){
   const tiles=map.tiles,index=new Map(tiles.map(t=>[tileKey(t.q,t.r),t])),distances=new Map(),queue=[];

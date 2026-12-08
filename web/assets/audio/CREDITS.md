@@ -1,48 +1,57 @@
-# Audio credits and licenses
+# Audio Credits
 
-Music includes traditional recordings and contemporary cultural-style compositions. These are not recordings from the leaders' historical eras. Regional playlists are artistic associations, not claims of historical authenticity. Shared orchestral tracks accompany combat.
-
-All bundled recordings were converted to Ogg Vorbis, music normalized to -22 LUFS and sound effects shortened/resampled with peak limiting. No author endorses this game.
+All runtime audio lives in `web/assets/audio/` as compressed Ogg Vorbis (plus uncompressed rocket/missile WAV cues), with source packages archived in `art-source/audio/`.
 
 ## Music
 
-- "Ishikari Lore" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100192. License: https://creativecommons.org/licenses/by/4.0/.
-- "Eastminster" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100719. License: https://creativecommons.org/licenses/by/4.0/.
-- "Desert City" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100564. License: https://creativecommons.org/licenses/by/4.0/.
-- "Dhaka" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400003. License: https://creativecommons.org/licenses/by/4.0/.
-- "Ibn Al-Noor" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100706. License: https://creativecommons.org/licenses/by/4.0/.
-- "Angevin" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200110. License: https://creativecommons.org/licenses/by/4.0/.
-- "Angevin B" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200111. License: https://creativecommons.org/licenses/by/4.0/.
-- "Asian Drums" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100396. License: https://creativecommons.org/licenses/by/4.0/.
-- "Heroic Age" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100848. License: https://creativecommons.org/licenses/by/4.0/.
-- "Ancient Rite" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900048. License: https://creativecommons.org/licenses/by/4.0/.
-- "AngloZulu" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100411. License: https://creativecommons.org/licenses/by/4.0/.
-- "Temple of the Manes" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100053. License: https://creativecommons.org/licenses/by/4.0/.
-- "The Britons" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2600004. License: https://creativecommons.org/licenses/by/4.0/.
-- "Intrepid" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500062. License: https://creativecommons.org/licenses/by/4.0/.
-- "Asianoriental1" by Tozan. CC0. Source: https://opengameart.org/content/asianoriental1. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "Asianoriental2" by Tozan. CC0. Source: https://opengameart.org/content/asianoriental2. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "Samurai Eats Ninja for Breakfast" by Ragnar Random. CC0. Source: https://opengameart.org/content/orchestral-and-world-music-pack. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "Poison the Sultan with Saltpeter" by Ragnar Random. CC0. Source: https://opengameart.org/content/orchestral-and-world-music-pack. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "The Tribe Is Mellow" by Ragnar Random. CC0. Source: https://opengameart.org/content/orchestral-and-world-music-pack. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "The Shaman Is Dancing" by Ragnar Random. CC0. Source: https://opengameart.org/content/orchestral-and-world-music-pack. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "Dungeon of Qetzyl" by Ragnar Random. CC0. Source: https://opengameart.org/content/orchestral-and-world-music-pack. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "Lake Aria" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/.
-- "Kalinka" by Pracchia-78. Public Domain worldwide. Source: https://commons.wikimedia.org/wiki/File:Kalinka.ogg. License: https://commons.wikimedia.org/wiki/File:Kalinka.ogg.
-- "Arirang" by United States Army Chorus. US Government Public Domain. Source: https://commons.wikimedia.org/wiki/File:Arirang.ogg. License: https://commons.wikimedia.org/wiki/File:Arirang.ogg.
+Music streaming uses normalized 44.1 kHz stereo Ogg Vorbis files stored in `web/assets/audio/music/`, curated into 15 regional cultural playlists across peaceful, grand, and martial moods.
 
-## Instrumental soundtrack refresh - 2026-10-11
+### Kevin MacLeod (incompetech.com) — CC BY 4.0
 
-- "Rachel's Weave" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "Sun Cave Village" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "Skypole Gorge" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "Moon Cave" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "Forgotten Shrine in the Forest" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "City of the Leviathan" by John Oestmann. CC0. Source: https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album. License: https://creativecommons.org/publicdomain/zero/1.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "Eastern Thought" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100682. License: https://creativecommons.org/licenses/by/4.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
-- "Accralate" by Kevin MacLeod. CC BY 4.0. Source: https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100341. License: https://creativecommons.org/licenses/by/4.0/. Adaptation: Ogg Vorbis, 44.1 kHz stereo, loudness normalized to -22 LUFS.
+- "Ishikari Lore" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100192)
+- "Desert City" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100564)
+- "Ibn Al-Noor" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100706)
+- "Angevin" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200110)
+- "Angevin B" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200111)
+- "The Britons" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2600004)
+- "Guzheng City" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100001)
+- "Shenyang" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600066)
+- "Ripples" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100691)
+- "Hidden Wonders" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700006)
+- "Vadodora" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400049)
+- "Tabuk" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100818)
+- "Bumba Crossing" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500031)
+- "Allada" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500001)
+- "Digya" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200080)
+- "Skye Cuillin" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346)
+- "Morning" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300003)
+- "Suonatore di Liuto" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400023)
+- "Errigal" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100239)
+- "Teller of the Tales" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400020)
+- "Ascending the Vale" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600064)
+- "The Sky of our Ancestors" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700056)
+- "Song of the Volga Boatmen" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100688)
 
-Regional associations are artistic programming choices, not historical or ethnic authenticity claims. Superseded songs and their attribution remain archived; they are no longer in the active playlists.
+### PeriTune (peritune.com) — CC BY 4.0 (pre-Feb 2026 releases)
+
+- "Taohua" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+- "Shenxian" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+- "Wuxia 3" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+- "Shizima 4" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+- "Amenoshita 3" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+- "Elysium" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+- "Lost Place 6" by PeriTune (<https://peritune.com/>) — Licensed under Creative Commons: By Attribution 4.0 License (<https://creativecommons.org/licenses/by/4.0/>) — [Source](https://peritune.com/freematerial_list/)
+
+### Scott Buckley (www.scottbuckley.com.au) — CC BY 4.0
+
+- "A Kind of Hope" by Scott Buckley – released under CC-BY 4.0 (www.scottbuckley.com.au, <https://creativecommons.org/licenses/by/4.0/>) — [Source](https://www.scottbuckley.com.au/library/a-kind-of-hope/)
+- "Path Through the Mountains" by Scott Buckley – released under CC-BY 4.0 (www.scottbuckley.com.au, <https://creativecommons.org/licenses/by/4.0/>) — [Source](https://www.scottbuckley.com.au/library/path-through-the-mountains/)
+- "The Great Sea" by Scott Buckley – released under CC-BY 4.0 (www.scottbuckley.com.au, <https://creativecommons.org/licenses/by/4.0/>) — [Source](https://www.scottbuckley.com.au/library/the-great-sea/)
+- "Ride the Wind" by Scott Buckley – released under CC-BY 4.0 (www.scottbuckley.com.au, <https://creativecommons.org/licenses/by/4.0/>) — [Source](https://www.scottbuckley.com.au/library/ride-the-wind/)
+
+### John Oestmann — CC0
+
+- "Lake Aria" by John Oestmann — CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) — [Source](https://opengameart.org/content/chasing-the-leviathan-adventure-world-music-album)
 
 ## Sound effects
 

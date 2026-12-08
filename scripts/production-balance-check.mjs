@@ -13,7 +13,7 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 const checks=[],metrics={},pool=new NativeDriverPool(),pass=name=>{checks.push(name);console.log('PASS '+name);};
 function see(g){E.refreshVisibility(g);for(const p of g.players){p.visible=g.map.tiles.map(t=>t.id);p.explored=[...p.visible];p.knownTiles=Object.fromEntries(g.map.tiles.map(t=>[t.id,structuredClone(t)]));p.knownCities=Object.fromEntries(g.cities.map(c=>[c.id,{id:c.id,owner:c.owner,name:c.name,tile:c.tile}]));}}
 function field(){
- const g=E.createGame({players:2,size:'small',seed:'PRODUCTION-BALANCE',barbarians:false});g.units=[];
+ const g=E.createGame({players:2,size:'small',seed:'PRODUCTION-BALANCE',barbarians:false,strategicStock:false});g.units=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
  const tile=(x,y)=>g.map.tiles[y*g.map.width+x];for(const p of g.players)Object.assign(p,{manual:false,gold:20000,met:[1-p.id],techs:Object.keys(R.TECHS),civics:['empire','training','civilservice'],strategy:'adaptive',doctrine:'mobilization',spaceStage:1});
  const p=g.players[0],q=g.players[1],cities=[10,17,24].map(x=>E.foundCity(g,p,E.addUnit(g,0,'settler',tile(x,12).id)));

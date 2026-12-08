@@ -4,6 +4,7 @@ export function structureShadowCasterKind(tile,city=null){
   if(!tile||tile.hidden||tile.visible===false||isWater(tile)||city?.remembered)return null;
   if(city)return cityWallTier(city)?'wall':null;
   if(tile.district?.kind==='wonder'&&tile.district.item==='colosseum')return 'colosseum';
+  if(tile.district?.kind==='district'&&['govplaza','diplomatic_quarter','preserve','canal'].includes(tile.district.item))return tile.district.item;
   return tile.improvement==='mine'?'mine':null;
 }
 export function structureShadowCasterKey(tile,city=null){
@@ -15,9 +16,17 @@ export function structureShadowCasterKey(tile,city=null){
 const TAU=Math.PI*2,wallHeight={ancient:17,medieval:23,renaissance:27,concrete:22};
 const mine=[[-1,-4,13,10,27,.78],[3,4,10,11,13,.32]];
 const colosseum=[[1,0,23,16,29,.68],[-3,-3,17,12,36,.35]];
+const govplaza=[[0,-3,19,14,28,.64],[0,5,16,10,14,.30]];
+const diplomatic_quarter=[[0,-2,18,14,26,.62],[0,5,15,10,12,.28]];
+const preserve=[[-3,-2,14,12,20,.50],[6,2,11,9,16,.38]];
+const canal=[[0,0,17,8,10,.36]];
 function profiles(kind,city){
   if(kind==='mine')return mine;
   if(kind==='colosseum')return colosseum;
+  if(kind==='govplaza')return govplaza;
+  if(kind==='diplomatic_quarter')return diplomatic_quarter;
+  if(kind==='preserve')return preserve;
+  if(kind==='canal')return canal;
   const height=wallHeight[cityWallTier(city)?.key]??12;
   return Array.from({length:6},(_,i)=>{
     const a=i*TAU/6;

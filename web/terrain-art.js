@@ -424,11 +424,12 @@ export class ContactPass{
     this.groundDepthMaterial=new THREE.MeshBasicMaterial({colorWrite:false});
     this.groundCanvas=document.createElement('canvas');this.groundCanvas.width=this.groundCanvas.height=1;this.groundTexture=new THREE.CanvasTexture(this.groundCanvas);this.groundTexture.colorSpace=THREE.SRGBColorSpace;
     this.groundTexture.generateMipmaps=false;this.groundTexture.minFilter=THREE.LinearFilter;this.groundTexture.magFilter=THREE.LinearFilter;
-    this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)},marksUvOrigin:{value:new THREE.Vector2(0,0)},marksUvScale:{value:new THREE.Vector2(1,1)}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-      uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;uniform vec2 marksUvOrigin;uniform vec2 marksUvScale;varying vec2 vUv;
+    this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)},marksUvOrigin:{value:new THREE.Vector2(0,0)},marksUvScale:{value:new THREE.Vector2(1,1)},moving:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+      uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;uniform vec2 marksUvOrigin;uniform vec2 marksUvScale;uniform float moving;varying vec2 vUv;
       void main(){vec4 color=texture2D(colorMap,vUv);float depth=texture2D(depthMap,vUv).x,occlusion=0.0;
-        for(int i=0;i<12;i++){float angle=float(i)*2.399963;vec2 offset=vec2(cos(angle),sin(angle))*pixel*(2.0+float(i)*.55);float sampleDepth=texture2D(depthMap,vUv+offset).x;float delta=depth-sampleDepth;occlusion+=step(.00003,delta)*(1.0-smoothstep(.0003,.003,delta));}
-        color.rgb*=1.0-occlusion*.018;
+        int taps=moving>.5?4:12;float ocScale=moving>.5?.054:.018;
+        for(int i=0;i<12;i++){if(i>=taps)break;float angle=float(i)*2.399963;vec2 offset=vec2(cos(angle),sin(angle))*pixel*(2.0+float(i)*.55);float sampleDepth=texture2D(depthMap,vUv+offset).x;float delta=depth-sampleDepth;occlusion+=step(.00003,delta)*(1.0-smoothstep(.0003,.003,delta));}
+        color.rgb*=1.0-occlusion*ocScale;
         vec2 mUv=marksUvOrigin+vUv*marksUvScale;
         vec4 marks=(mUv.x>=0.0&&mUv.x<=1.0&&mUv.y>=0.0&&mUv.y<=1.0)?texture2D(groundMarks,mUv):vec4(0.0);
         float ground=texture2D(groundDepth,vUv).x;
@@ -450,6 +451,7 @@ export class ContactPass{
   resize(width,height){this.target.setSize(width,height);this.groundTarget.setSize(width,height);this.material.uniforms.pixel.value.set(1/width,1/height);}
   setGroundMarks(canvas){const size=canvas.width+':'+canvas.height;if(this.groundSize!==size){this.groundTexture.dispose();this.groundSize=size;}this.groundTexture.image=canvas;this.groundTexture.needsUpdate=true;}
   setGroundMarksTransform(ox,oy,sx,sy){this.material.uniforms.marksUvOrigin.value.set(ox,oy);this.material.uniforms.marksUvScale.value.set(sx,sy);}
+  setMoving(active){this.material.uniforms.moving.value=active?1:0;}
   ensurePickPipeline(){
     // Read one encoded pixel only when pointer picking reaches a world sprite.
     if(this.pickTarget)return;
@@ -483,7 +485,7 @@ export class ContactPass{
     }else if(onReady)this.pickWaiter=onReady;
     return undefined;
   }
-  captureGround(scene,camera,groups){const visible=groups.map(g=>g.visible),shadow=this.renderer.shadowMap.needsUpdate,override=scene.overrideMaterial;try{this.renderer.shadowMap.needsUpdate=false;groups.forEach(g=>g.visible=false);scene.overrideMaterial=this.groundDepthMaterial;this.renderer.setRenderTarget(this.groundTarget);this.renderer.render(scene,camera);}finally{groups.forEach((g,i)=>g.visible=visible[i]);scene.overrideMaterial=override;this.renderer.shadowMap.needsUpdate=shadow;this.renderer.setRenderTarget(null);}}
+  captureGround(scene,camera,groups){const visible=this._vis||(this._vis=[]);visible.length=groups.length;for(let i=0;i<groups.length;i++)visible[i]=groups[i].visible;const shadow=this.renderer.shadowMap.needsUpdate,override=scene.overrideMaterial;try{this.renderer.shadowMap.needsUpdate=false;for(let i=0;i<groups.length;i++)groups[i].visible=false;scene.overrideMaterial=this.groundDepthMaterial;this.renderer.setRenderTarget(this.groundTarget);this.renderer.render(scene,camera);}finally{for(let i=0;i<groups.length;i++)groups[i].visible=visible[i];scene.overrideMaterial=override;this.renderer.shadowMap.needsUpdate=shadow;this.renderer.setRenderTarget(null);}}
   present(){this.renderer.setRenderTarget(null);this.renderer.render(this.scene,this.camera);}
   render(scene,camera){this.renderer.setRenderTarget(this.target);this.renderer.render(scene,camera);const info={calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles};this.present();return info;}
 }

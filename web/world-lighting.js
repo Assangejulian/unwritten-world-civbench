@@ -21,7 +21,7 @@ export function smoothGroundNormals(geometry){
 export function lightingViewport(renderer,previous){
   const {game,cam,zoom,width,height}=renderer,map=game.map,full=worldBounds(map);
   const period=map.wrapX?full.period:0,halfX=width/(2*zoom),halfY=height/(2*zoom*.6)+110;
-  const worldWidth=full.right-full.left,worldHeight=full.bottom-full.top,margin=210;
+  const worldWidth=full.right-full.left,worldHeight=full.bottom-full.top,margin=340;
   if(halfX*2+margin*2>=worldWidth*.88&&halfY*2+margin*2>=worldHeight*.88)return null;
   if(previous?.world===game.id){
     const center=(previous.left+previous.right)/2;

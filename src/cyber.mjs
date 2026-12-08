@@ -55,7 +55,7 @@ export function applyCyberAction(g,p,a,event){
 function report(g,player,text,success){g.cyber.reports.unshift({id:g.cyber.nextId++,player,turn:g.turn,text,success});g.cyber.reports.length=Math.min(80,g.cyber.reports.length);}
 function resolve(g,o,ctx){
  const p=g.players[o.owner],target=g.players[o.target],spec=CYBER_OPS[o.op],c=o.city!==null?g.cities.find(c=>c.id===o.city&&c.owner===o.target):null,now=time(g),era=civilizationEra(p);
- if(!p.alive||!target.alive||spec.target==='city'&&!c){report(g,p.id,`「${spec.name}」目标已失效，行动取消。`,false);return;}
+ if(!p.alive||!target.alive||spec.target==='city'&&!c||o.op==='c2jam'&&p.relations[target.id]?.status!=='war'){report(g,p.id,`「${spec.name}」目标已失效，行动取消。`,false);return;}
  const success=spec.target==='self'||roll(g)<cyberChance(g,p,o.op,target);
  if(success){let text=`「${spec.name}」成功`;
   if(o.op==='sigint')g.cyber.effects.push({kind:'sigint',owner:p.id,target:target.id,until:now+160});

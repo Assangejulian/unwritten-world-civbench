@@ -8,7 +8,7 @@ import {neighbors} from '../src/world.mjs';
 const checks=[];
 function check(name,fn){fn();checks.push(name);console.log('PASS '+name);}
 function field(type='warrior',{roads=false,sea=false}={}){
- let g=createGame({seed:'MOVEMENT-LIMITS',players:2,size:'small',barbarians:false});
+ let g=createGame({seed:'MOVEMENT-LIMITS',players:2,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});
  g.units=[];g.cities=[];g.players.forEach(p=>{p.manual=true;p.techs=['sailing','celestial','steam'];p.visible=g.map.tiles.map(t=>t.id);p.explored=[...p.visible];});
  for(const t of g.map.tiles)Object.assign(t,{terrain:sea?'coast':'grass',hill:false,feature:null,river:false,road:roads,roadPillaged:false,owner:null,cityId:null,district:null,fort:null,resource:null,improvement:null});
  const p=g.players[0],start=g.map.tiles.find(t=>t.col===10&&t.row===10),u=addUnit(g,0,type,start.id);u.acted=false;u.moves=UNITS[type].moves;

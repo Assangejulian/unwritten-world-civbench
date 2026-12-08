@@ -216,6 +216,13 @@ Object.assign(UNIT_ETCHINGS,{
  swarmdrone:['drone','蜂群打击','M-14-8H-6M-10-8V-4M-12-4H-8V-1H-12ZM6-8H14M10-8V-4M8-4H12V-1H8ZM-4 4H4M0 4V8M-2 8H2V11H-2Z']
 });
 Object.assign(UNIT_ANIMATION_HINTS,{camelrider:{family:'cavalry'},journalist:{family:'civilian'},autonomousinfantry:{family:'bullet',muzzle:[.86,.47],muzzleHeight:.62},swarmdrone:{family:'missile',muzzle:[.55,.7]}});
-for(const [k,src]of [['camelrider','horseman'],['journalist','rockband'],['autonomousinfantry','infantry'],['swarmdrone','drone']])if(!UNIT_INSIGNIA[k])UNIT_INSIGNIA[k]=UNIT_INSIGNIA[src]||[UNIT_ETCHINGS[k][2],''];
+// Own map/research insignia (camel and rider, broadcast microphone, rifle-armed robot, three-drone swarm) instead of
+// borrowing the base unit's, so these units stay distinguishable on the map and in the research tree.
+Object.assign(UNIT_INSIGNIA,{
+ camelrider:['M-15 14L-13 2Q-13-3-8-4Q-6-10-1-9Q3-8 5-4L9-9Q11-13 14-12L17-10 14-9 12-5 10 3 10 14H7V4H-2L-3 14H-6L-7 4H-10L-12 14ZM-4 -15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM-4-11H2L1-6H-3Z','M1-9Q8-12 13-10'],
+ journalist:['M-5-17H5Q8-17 8-13V-7Q8-3 4-3H-4Q-8-3-8-7V-13Q-8-17-5-17ZM-3-3H3L2 13H-2ZM-7 13H7V16H-7Z','M11-15Q15-10 11-5M14-18Q20-10 14-2','M-8-10H8'],
+ autonomousinfantry:['M-5-17H5V-9H-5ZM-8-7H8V5H-8ZM-7 6H-2V16H-7ZM2 6H7V16H2ZM-13-6H-9V3H-13Z','M8-3L17-6','M-3-13H3M-5 0H5'],
+ swarmdrone:['M-15.2 -13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM-5.2 -13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM-15.2 -3a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM-5.2 -3a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM-10.5 -10.5h5v5h-5ZM0.7999999999999998 -13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM10.8 -13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM0.7999999999999998 -3a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM10.8 -3a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM5.5 -10.5h5v5h-5ZM-7.2 3a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM2.8 3a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM-7.2 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM2.8 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0ZM-2.5 5.5h5v5h-5Z','M-13-13L-3-3M-3-13L-13-3M3-13L13-3M13-13L3-3M-5 3L5 13M5 3L-5 13']
+});
 export const etchingSvg=(key,cls='')=>UNIT_ETCHINGS[key]?`<svg class="${cls}" viewBox="-18 -18 36 36" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle r="16" opacity=".4"/><path d="${UNIT_ETCHINGS[key][2]}"/></svg>`:'';
 export const EXPANSION_SYMBOLS=Object.fromEntries(Object.entries(UNIT_ETCHINGS).map(([key,v])=>['unit-'+key,`<g transform="translate(12 12) scale(.65)"><circle r="16" stroke-width=".6" opacity=".5"/><path d="${v[2]}" stroke-width="1.2"/></g>`]));

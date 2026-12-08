@@ -179,7 +179,8 @@ try{
   await observer.addInitScript(()=>localStorage.setItem('hex.audio.music','0'));
   try{
     await observerPage.goto(host.url+'/?access='+runtime.observerToken,{waitUntil:'domcontentloaded'});
-    await observerPage.waitForFunction(()=>window.__civ?.renderer?.renderedFrames>0,null,{timeout:120000});
+    await observerPage.waitForFunction(()=>window.__civ?.renderer?.renderedFrames>0&&window.__civ.renderer.modelsReady&&window.__civ.renderer.textureReady,null,{timeout:120000});
+    await observerPage.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
     const offsets=await observerPage.locator('#city-workshop-launcher').evaluate(button=>{
       const svg=button.querySelector('svg'),b=svg.getBBox(),r=svg.getBoundingClientRect(),p=new DOMPoint(b.x+b.width/2,b.y+b.height/2).matrixTransform(svg.getScreenCTM());
       return {x:p.x-r.x-r.width/2,y:p.y-r.y-r.height/2};

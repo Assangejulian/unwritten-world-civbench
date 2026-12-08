@@ -4,6 +4,7 @@ import {billboardDepthLift} from './facility-art.js';
 
 // Painted world objects share terrain depth; information labels stay on the HUD.
 const SIN=.6,COS=.8;
+const clipScratch=new THREE.Vector3();
 function textureFor(canvas){
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   texture.generateMipmaps=false;texture.minFilter=texture.magFilter=THREE.LinearFilter;return texture;
@@ -81,16 +82,29 @@ export class WorldSprites{
         }
       }
     }
-    const p=r.projectGround(anchor.x,anchor.y),height=r.surfaceHeight(anchor.x,anchor.y),zoom=r.zoom;
-    let depth=billboardDepthLift(r,anchor.x,height,anchor.y,Math.min(70,bounds.width/zoom),bottom)+lift;
-    if(Number.isFinite(minDepth)){const worldD=height*SIN+anchor.y*COS+depth;if(minDepth>worldD)depth+=minDepth-worldD;}
+    const p=r.projectGround(anchor.x,anchor.y),zoom=r.zoom,off=r.renderOffset||0;
     const crop=e.crop||{x:0,y:0,width:w,height:h},drawBounds={x:bounds.x+crop.x/ratio,y:bounds.y+crop.y/ratio,width:crop.width/ratio,height:crop.height/ratio};
     const left=(drawBounds.x-p.x)/zoom,right=(drawBounds.x+drawBounds.width-p.x)/zoom;
-    const top=(p.y-drawBounds.y)/zoom,low=(p.y-drawBounds.y-drawBounds.height)/zoom,positions=e.geometry.attributes.position;
-    const corners=[[left,low],[right,low],[left,top],[left,top],[right,low],[right,top]];
-    corners.forEach(([x,rise],i)=>positions.setXYZ(i,anchor.x+(r.renderOffset||0)+x,height+rise*COS+depth*SIN,anchor.y-rise*SIN+depth*COS));
-    positions.needsUpdate=true;e.geometry.computeBoundingSphere();e.depth=depth;e.worldDepth=height*SIN+anchor.y*COS+depth;e.anchor={...anchor};
-    e.bounds={...bounds};e.ratio=ratio;e.clipDepth=new THREE.Vector3(anchor.x+(r.renderOffset||0),height+depth*SIN,anchor.y+depth*COS).project(r.camera).z*.5+.5;
+    const top=(p.y-drawBounds.y)/zoom,low=(p.y-drawBounds.y-drawBounds.height)/zoom;
+    // World-space quad geometry is invariant under pure camera panning; skip vertex uploads when unchanged.
+    const geoKey=`${anchor.x.toFixed(2)}:${anchor.y.toFixed(2)}:${off}:${zoom.toFixed(5)}:${r.surfaceRevision||0}:${left.toFixed(2)}:${right.toFixed(2)}:${top.toFixed(2)}:${low.toFixed(2)}:${bottom}:${lift.toFixed(2)}:${Number.isFinite(minDepth)?minDepth.toFixed(2):'n'}`;
+    if(e.geoKey!==geoKey){
+      const height=r.surfaceHeight(anchor.x,anchor.y);
+      let depth=billboardDepthLift(r,anchor.x,height,anchor.y,Math.min(70,bounds.width/zoom),bottom)+lift;
+      if(Number.isFinite(minDepth)){const worldD=height*SIN+anchor.y*COS+depth;if(minDepth>worldD)depth+=minDepth-worldD;}
+      const positions=e.geometry.attributes.position;
+      const ax=anchor.x+off,by=height+depth*SIN,bz=anchor.y+depth*COS;
+      positions.setXYZ(0,ax+left,by+low*COS,bz-low*SIN);
+      positions.setXYZ(1,ax+right,by+low*COS,bz-low*SIN);
+      positions.setXYZ(2,ax+left,by+top*COS,bz-top*SIN);
+      positions.setXYZ(3,ax+left,by+top*COS,bz-top*SIN);
+      positions.setXYZ(4,ax+right,by+low*COS,bz-low*SIN);
+      positions.setXYZ(5,ax+right,by+top*COS,bz-top*SIN);
+      positions.needsUpdate=true;e.geometry.computeBoundingSphere();
+      e.geoKey=geoKey;e.height=height;e.depth=depth;e.worldDepth=height*SIN+anchor.y*COS+depth;
+    }
+    e.anchor={...anchor};e.bounds={...bounds};e.ratio=ratio;
+    e.clipDepth=clipScratch.set(anchor.x+off,e.height+e.depth*SIN,anchor.y+e.depth*COS).project(r.camera).z*.5+.5;
     const order=Math.max(0,Math.min(1,1-(Number.isFinite(e.clipDepth)?e.clipDepth:.5)));
     e.mesh.renderOrder=kind==='dynamic'?60+order*30:30+order*20;
     if(variant?.meta&&onHit)onHit(variant.meta,e.clipDepth);
