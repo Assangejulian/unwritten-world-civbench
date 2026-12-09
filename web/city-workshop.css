@@ -39,15 +39,15 @@ html[data-ui="b"] #modal[data-workshop] .cw-enqueue{border:1px solid #8e6b29!imp
 .cw-queue li{display:flex;align-items:center;gap:3px;padding:1px 3px 1px 7px;border:1px solid #8e6b2966;border-radius:9px;font-size:11px;line-height:16px;background:#fff7dd99}
 .cw-dequeue{border:0;background:none;color:#7a3a20;cursor:pointer;font-size:14px;line-height:1;padding:0 3px}
 
-/* A destructive map order gets one small, distinct survey notice, not a second workshop. */
-dialog.construction-consent{box-sizing:border-box;width:min(435px,calc(100vw - 26px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #bda16a;border-radius:8px;background:linear-gradient(138deg,#252e2b,#172524 75%);color:#f3ebd6;box-shadow:0 16px 62px #081412a6,0 0 0 4px #93805830;font-family:system-ui,sans-serif;text-align:left}
-.construction-consent::backdrop{background:#0b19183b}
-.site-confirm-ribbon{padding:13px 22px 8px;color:#ceb681;font-size:11px;letter-spacing:.12em;border-bottom:1px solid #a996684d}
-.site-confirm-content{display:flex;align-items:center;gap:13px;padding:18px 22px 0}
-.site-resource-stamp{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #cbb07b;border-radius:50%;background:#39443a;color:#eed399;font:25px Georgia,serif}
-.site-location{color:#c7bda6;font-size:11px}.construction-consent h2{color:#faeed5;margin:3px 0;font-size:20px;line-height:1.35;letter-spacing:.02em}
-.construction-consent p{padding:0 22px;margin:14px 0 20px;color:#e2decf;font-size:14px;line-height:1.65}
-.site-consent-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 18px;background:#101d1c6b;border-top:1px solid #cabe8c30}
-.site-consent-actions button{border:1px solid #b2a38380;background:#273733;color:#e8e2ca;border-radius:4px;padding:8px 11px;font:inherit;font-size:13px;cursor:pointer}
-.site-consent-actions [data-site-accept]{background:#dec38e;color:#242a23;border-color:#e2cb9b;font-weight:650}
-.site-consent-actions button:focus-visible{outline:2px solid #f3e6b4;outline-offset:2px}
+/* Keep the destructive choice legible without obscuring the map. */
+dialog.construction-consent{box-sizing:border-box;width:260px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:8px 10px 9px;border:1px solid #bda16a;border-radius:10px;background:linear-gradient(138deg,#252e2b,#172524 75%);color:#f3ebd6;box-shadow:0 6px 20px #081412a6;font-family:system-ui,sans-serif;text-align:left}
+.construction-consent::backdrop{background:#0b19182a;backdrop-filter:none}
+.site-confirm-content{display:flex;align-items:center;justify-content:center;gap:7px}
+.site-resource-stamp{box-sizing:border-box;display:grid;place-items:center;flex:none;width:23px;height:23px;border:1px solid #cbb07b91;border-radius:50%;background:#39443a;color:#eed399;font:14px system-ui,sans-serif}
+.construction-consent h2{color:#faeed5;margin:0;min-width:0;font-size:14px;line-height:1.4;font-weight:650;overflow-wrap:anywhere}
+.site-consent-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:6px}
+dialog.construction-consent .site-consent-actions button{border:1px solid #b2a38374;background:#202d29;color:#e8e2ca;border-radius:999px;min-width:64px;min-height:32px;padding:4px 13px;font:inherit;font-size:13px;cursor:pointer}
+dialog.construction-consent [data-site-cancel]:hover{background:#2b3b35;border-color:#b2a383b0}
+dialog.construction-consent .site-consent-actions [data-site-accept]{background:linear-gradient(#ead3a0,#d8b879);color:#242a23;border-color:#e2cb9b;font-weight:650}
+dialog.construction-consent [data-site-accept]:hover{background:#edcf94;border-color:#f2ddaf}
+dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outline-offset:2px}

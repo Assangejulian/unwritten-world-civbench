@@ -71,6 +71,7 @@
     "audit:ai-compare": "node scripts/ai-compare.mjs",
     "check:world-soak": "node scripts/world-native-soak.mjs 48",
     "check:science-pace": "node scripts/science-marathon-check.mjs",
+    "check:research-node-ui": "node scripts/research-node-ui-check.cjs",
     "check:research-pacing": "node scripts/research-pacing-check.mjs",
     "check:technology-tree": "node scripts/technology-tree-check.mjs",
     "check:epoch-rules": "node scripts/epoch-rules-check.mjs",

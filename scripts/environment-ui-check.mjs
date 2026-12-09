@@ -93,8 +93,7 @@ try {
   const researchNode = seat.page.locator('#b4-codex .b5-node.s-avail').first();
   await researchNode.waitFor({timeout: 15000});
   const researchKey = await researchNode.getAttribute('data-b4-item');
-  await researchNode.click();
-  await seat.page.locator('[data-b4-research]').click();
+  await researchNode.locator('.b5-node-pick').click();
   await seat.page.waitForFunction(key => window.__hexUiState?.game?.players?.[0]?.research === key, researchKey);
   assert.equal(runtime.game.players[0].research, researchKey);
   const researchAct = seat.calls.filter(call => call.method === 'POST' && call.url.includes('/api/action')).map(call => JSON.parse(call.body));
@@ -115,8 +114,7 @@ try {
   await presentation.page.locator('#b4-codex').waitFor({timeout: 15000});
   assert.equal(await presentation.page.locator('#modal[open] .tree-node').count(), 0);
   const civicKey = await presentation.page.locator('.b5-node.s-avail').first().getAttribute('data-b4-item');
-  await presentation.page.locator('.b5-node.s-avail').first().click();
-  await presentation.page.locator('[data-b4-research]').click();
+  await presentation.page.locator('.b5-node.s-avail .b5-node-pick').first().click();
   await presentation.page.waitForFunction(key => window.__hexUiState?.game?.players?.[0]?.civic === key, civicKey);
   assert.equal(runtime.game.players[0].civic, civicKey);
   assert.notEqual(runtime.gameplayHash(), beforeCodex);

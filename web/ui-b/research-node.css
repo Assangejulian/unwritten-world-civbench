@@ -1,0 +1,56 @@
+/* The two real buttons are siblings: touching the seal never starts research. */
+html[data-ui="b"] #b4-codex .b5-node .b5-node-pick,
+html[data-ui="b"] #b4-codex .b5-node .b5-node-info{
+  position:absolute;box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:0;
+  background:none;box-shadow:none;border:0;color:inherit;cursor:pointer;
+}
+html[data-ui="b"] #b4-codex .b5-node .b5-node-pick{inset:0;z-index:1;width:100%;height:100%;border-radius:inherit}
+html[data-ui="b"] #b4-codex .b5-node .b5-node-pick[aria-disabled="true"]{cursor:default}
+html[data-ui="b"] #b4-codex .b5-node :is(.b5-node-pick,.b5-node-info):focus-visible{outline:2px solid #e8cf91;outline-offset:-3px}
+html[data-ui="b"] #b4-codex .b5-node .b5-node-info{
+  inset:auto 4px 1px auto;width:30px;height:28px;z-index:2;display:grid;place-items:center;border-radius:50%;
+}
+html[data-ui="b"] #b4-codex .b5-node-info span{
+  display:grid;place-items:center;width:18px;height:18px;box-sizing:border-box;border-radius:50%;
+  border:1px solid #d9ba80;color:#f2d99f;background:#202332;
+}
+html[data-ui="b"] #b4-codex .b5-node-info svg{
+  width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;
+}
+html[data-ui="b"] #b4-codex .b5-node-info:is([data-boost="past"],[data-boost="none"]) span{color:#e3e0db;border-color:#969ba4;background:#272936}
+html[data-ui="b"] #b4-codex .b5-node-info[data-boost="earned"] span{color:#112721;border-color:#bcf5d4;background:#b8ddc8}
+html[data-ui="b"] #b4-codex .b5-node-info:is(:hover,:focus-visible,[aria-expanded="true"]) span{box-shadow:0 0 0 2px #e8cf916e}
+html[data-ui="b"] #b4-codex .b5-node .b5-unl{right:35px}
+html[data-ui="b"] #b4-codex .b5-tree.dense .b5-node-info{top:50%;bottom:auto;transform:translateY(-50%)}
+html[data-ui="b"] #b4-codex .b5-tree.dense .b5-node .b5-st{right:37px}
+html[data-ui="b"] #b4-codex .b5-tree.dense .b5-node .b5-name{right:103px}
+@media (pointer:coarse){
+  html[data-ui="b"] #b4-codex .b5-node .b5-node-info{width:36px;height:32px;right:2px;bottom:0}
+  html[data-ui="b"] #b4-codex .b5-node-info span{width:21px;height:21px}
+  html[data-ui="b"] #b4-codex .b5-node .b5-unl{right:40px}
+}
+html[data-ui="b"] #b4-codex #b5-node-tip{
+  position:fixed;z-index:30;width:min(310px,calc(100vw - 36px));box-sizing:border-box;overflow:auto;
+  overscroll-behavior:contain;touch-action:pan-y;background:#182235;color:#f5efdf;border:1px solid #a18d60;
+  border-radius:8px;box-shadow:0 8px 28px #0009;padding:11px 12px;font:13px/1.48 var(--n5-sans,system-ui);
+}
+html[data-ui="b"] #b4-codex[data-tab="civic"] #b5-node-tip{background:#25203b}
+html[data-ui="b"] #b4-codex #b5-node-tip[hidden]{display:none}
+html[data-ui="b"] #b4-codex #b5-node-tip header{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+html[data-ui="b"] #b4-codex #b5-node-tip header>.b4i{height:24px;width:24px;flex:none;color:#e9ca84}
+html[data-ui="b"] #b4-codex #b5-node-tip header :is(strong,small){display:block}
+html[data-ui="b"] #b4-codex #b5-node-tip header strong{font-size:16px}
+html[data-ui="b"] #b4-codex #b5-node-tip :is(small,dt,em){color:#c6c3c2;font-size:12px}
+html[data-ui="b"] #b4-codex #b5-node-tip dl{margin:0}
+html[data-ui="b"] #b4-codex #b5-node-tip .b5-tip-row{display:grid;grid-template-columns:3.1em minmax(0,1fr);align-items:baseline;padding:3px 0}
+html[data-ui="b"] #b4-codex #b5-node-tip dd{margin:0;overflow-wrap:anywhere}
+html[data-ui="b"] #b4-codex #b5-node-tip dd>.b4i{width:14px;height:14px;vertical-align:-3px;margin-right:4px;color:#efcc84}
+html[data-ui="b"] #b4-codex #b5-node-tip dd em{margin-left:.55em;font-style:normal}
+html[data-ui="b"] #b4-codex #b5-node-tip dd .b5-tip-earned{color:#b8ddc8}
+html[data-ui="b"] #b4-codex #b5-node-tip .b5-tip-boost{
+  margin-bottom:4px;padding:5px 6px;border-radius:3px;border-left:2px solid #d9ba80;background:#f2d99f14;
+}
+html[data-ui="b"] #b4-codex #b5-node-tip[data-source="boost"] .b5-tip-boost{background:#f2d99f25}
+html[data-ui="b"] #b4-codex #b5-node-tip .b5-tip-effect{display:block}
+html[data-ui="b"] #b4-codex #b5-node-tip .b5-tip-req{display:inline-block;margin-right:.6em}
+html[data-ui="b"] #b4-codex #b5-node-tip .b5-tip-req i{font-style:normal;margin-right:2px;color:#bad4b6}

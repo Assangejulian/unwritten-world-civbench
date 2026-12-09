@@ -1,3 +1,4 @@
+import {TREE_CARD_MEDAL as MED,progressionTreeLayout,bindProgressionTreeFocus} from '/ui-b/progression-tree-layout.js';
 import {mountNationsDrawer} from '/ui-b/nations-drawer.js';
 import {UNIT_SYMBOLS} from '/map.js';
 import {EXPANSION_SYMBOLS,UNIT_ETCHINGS,insigniaMarkup} from '/unit-etchings.js';
@@ -13,6 +14,7 @@ import {PLATE_SYMBOLS,TECH_PLATES} from '/ui-b/ui-b-plates.js';
 import {ERA_RELIEFS,RELIEF_VIEWBOX,AGE_ART,AGE_ART_VIEWBOX} from '/ui-b/ui-b-ages2-art.js';
 import {ageChoiceModel,tagLabel,selectionError,ageObjective} from '/age-cards.js';
 import {gpHtml,gpAct,GP_SYMBOLS} from '/ui-b/ui-b-gp.js';
+import {RESEARCH_NODE,researchNodeControls,researchTipHtml,researchNodeTooltip} from '/ui-b/research-node.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>{if(n===undefined||n===null||Number.isNaN(+n))return '—';const a=Math.abs(+n);return a>=1e6?(+n/1e6).toFixed(1)+'M':a>=1e4?(+n/1e3).toFixed(1)+'k':(Math.round(+n*10)/10).toLocaleString('zh-CN');};
@@ -100,7 +102,7 @@ function build(){
   const pulse=document.createElement('div');pulse.id='b4-pulse';pulse.hidden=true;const tip=document.createElement('div');tip.id='b4-tip';tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(tip);const rp=document.createElement('aside');rp.id='b4-rpanel';rp.className='b-layer';rp.setAttribute('aria-labelledby','nations-heading');rp.hidden=true;
   const ageDock=document.createElement('aside');ageDock.id='b4-age-dock';ageDock.className='b-layer';ageDock.setAttribute('aria-label','时代进度');
   const clock=$('b-hud')?.querySelector('.b-clock');if(clock)ageDock.append(clock);
-  app.append(left,ribbon,feed,rp,codexEl,mms,pulse,ageDock);document.body.append(menu,age);
+  app.append(left,ribbon,feed,rp,codexEl,mms,pulse,ageDock);document.body.append(menu,age);bindProgressionTreeFocus(codexEl);
   ribbonResize?.disconnect();ribbonResize=new ResizeObserver(()=>{app.style.setProperty('--b4-ribbon-bottom',Math.ceil(ribbon.getBoundingClientRect().bottom-app.getBoundingClientRect().top+10)+'px');});ribbonResize.observe(ribbon);
   const roster=$('b-roster');if(roster){rp.append(roster);mountNationsDrawer(rp,app.querySelector('[data-b4-roster]'));}
   $('b4-mm-input').addEventListener('input',onSearch);$('b4-mm-input').addEventListener('keydown',e=>{if(e.key==='Enter'){$('b4-mm-results').querySelector('[data-b4-tile]')?.click();}if(e.key==='Escape'){e.target.value='';onSearch();}});
@@ -209,80 +211,32 @@ function onSearch(){const q=$('b4-mm-input').value.trim(),ul=$('b4-mm-results');
 // A search hit selects the found unit / city so the inspector shows it (public projection only).
 function jump(tile,pulse,unit){UI().focusTile?.(tile);if(pulse){UI().selectTile?.(tile,unit);const p=$('b4-pulse');if(p){p.hidden=false;p.classList.remove('go');void p.offsetWidth;p.classList.add('go');clearTimeout(jump.t);jump.t=setTimeout(()=>{p.hidden=true;},1800);}}}
 
-/* ---------------- codex: tech / civic — lane grid (r3) ---------------- */
-// Stable branch lanes (rows) × prerequisite-depth columns. Connectors are orthogonal with rounded elbows and
-// run only in the column gutters and the gaps between rows, so they never cross a card.
-const LANES={
-  t:[['sea','航海 · 航空',/^(sailing|celestial|shipbuilding|cartography|flight|advflight|rocketry|satellites)$/],
-     ['mil','军事',/^(archery|horseback|bronze|ironwork|stirrups|militarytactics|castles|siege|gunpowder|ballistics|militaryscience|rifling|steel|combinedarms|advballistics|composites|guidance)$/],
-     ['ind','生产 · 工程',/^(mining|masonry|wheel|engineering|construction|buttress|machinery|massproduction|metalcasting|industrial|steam|combustion|refining|robotics|nanotech)$/],
-     ['sci','科学 · 信息',/./],
-     ['eco','经济 · 民生',/^(pottery|animal|irrigation|currency|apprenticeship|banking|economics|sanitation|genetics|smartcity)$/]],
-  c:[['mil','军事',/^(militarytradition|training|defensive|mercenaries|navaltradition|nationalism|mobilization|coldwar|rapiddeployment)$/],
-     ['pol','政治 · 政体',/^(code|empire|state|civilservice|monarchy|divine|feudalism|ideology|suffrage|classstruggle|totalitarian|nearfuture|futurecivic|algorithmic|posthuman)$/],
-     ['dip','外交 · 探索',/^(exploration|diplomacy|colonialism|globalization|digitalsovereignty|climateaccord)$/],
-     ['eco','经济 · 社会',/^(craftsmanship|workforce|trade|guilds|economy|urbanization|engineeringcorps|conservation|environmentalism|ubi|attention|opensource)$/],
-     ['cul','文化 · 信仰',/./]]};
-const LAYOUT=new Map(),CARDW=206,CARDH=58,MED=22,GUT=74,COLW=CARDW+MED+GUT,ROWH=CARDH+20,LANEPAD=26,PADX=36,PADY=58,LANE_ROWS={t:[1,2,2,2,1],c:[2,2,1,2,2]};
-function laneOf(civic,key){const L=LANES[civic?'c':'t'];const spec=L.find(l=>l[2].source!=='.'&&l[2].test(key))||L.find(l=>l[2].source==='.');return L.indexOf(spec);}
-function rpath(pts,r=10){pts=pts.filter((p,i)=>!i||p[0]!==pts[i-1][0]||p[1]!==pts[i-1][1]);pts=pts.filter((p,i)=>i===0||i===pts.length-1||!((pts[i-1][0]===p[0]&&p[0]===pts[i+1][0])||(pts[i-1][1]===p[1]&&p[1]===pts[i+1][1])));
-  let d=`M${pts[0][0]} ${pts[0][1]}`;for(let i=1;i<pts.length-1;i++){const [x0,y0]=pts[i-1],[x1,y1]=pts[i],[x2,y2]=pts[i+1],l1=Math.hypot(x1-x0,y1-y0),l2=Math.hypot(x2-x1,y2-y1),rr=Math.min(r,l1/2,l2/2);
-    if(rr<1){d+=`L${x1} ${y1}`;continue;}d+=`L${(x1-(x1-x0)/l1*rr).toFixed(1)} ${(y1-(y1-y0)/l1*rr).toFixed(1)}Q${x1} ${y1} ${(x1+(x2-x1)/l2*rr).toFixed(1)} ${(y1+(y2-y1)/l2*rr).toFixed(1)}`;}
-  const e=pts[pts.length-1];return d+`L${e[0]} ${e[1]}`;}
-function layout(civic){const k=civic?'c':'t',viewport=$('b4-codex')?.querySelector('.b4-cx-body'),budget=Math.max(140,Math.floor(viewport?.clientHeight||innerHeight-180)-2);
-  const compact=PADY+LANE_ROWS[k].reduce((a,n)=>a+n*ROWH+LANEPAD,0)+10>budget;
-  const head=compact?52:PADY,bottom=8,cardH=compact?Math.max(16,Math.min(CARDH,Math.floor((budget-head-bottom)/5)-4)):CARDH;
-  let gap=compact?Math.max(0,Math.min(46,(budget-head-bottom-5*cardH)/10)):20,lanePad=compact?gap:LANEPAD;
-  // Annals: a tall viewport spreads rows and lanes evenly instead of leaving the lower half of the codex empty.
-  if(!compact){const rowsN=LANE_ROWS[k].reduce((a,n)=>a+n,0),extra=Math.max(0,budget-(head+rowsN*(cardH+gap)+LANE_ROWS[k].length*lanePad+bottom)-6);gap+=Math.min(30,extra*.55/rowsN);lanePad+=Math.min(36,extra*.45/LANE_ROWS[k].length);}
-  const rowH=cardH+gap;
-  const cacheKey=k+':'+budget;if(LAYOUT.has(cacheKey))return LAYOUT.get(cacheKey);const cat=civic?CIVICS:TECHS,keys=Object.keys(cat),lanes=LANES[k];
-  const req=key=>(cat[key].requires||[]).filter(r=>cat[r]),depth={},dep=key=>depth[key]??(depth[key]=Math.max(0,...req(key).map(r=>dep(r)+1)));keys.forEach(dep);
-  const lane=Object.fromEntries(keys.map(key=>[key,laneOf(civic,key)])),col={},row={},occ=new Set(),lim=compact?[1,1,1,1,1]:LANE_ROWS[k];
-  // Each lane has a fixed number of rows; when a lane's column is full the card steps one column forward
-  // (children then follow), which staggers cards while keeping them on a stable grid.
-  for(const x of keys.slice().sort((a,b)=>depth[a]-depth[b]||cat[a].era-cat[b].era||cat[a].cost-cat[b].cost)){const ps=req(x),same=ps.filter(r=>lane[r]===lane[x]);
-    const want=same.length?Math.round(same.reduce((a,r)=>a+row[r],0)/same.length):ps.length&&ps.reduce((a,r)=>a+lane[r],0)/ps.length>lane[x]?lim[lane[x]]-1:0;
-    let c=Math.max(0,...ps.map(r=>col[r]+1)),r=-1;while(r<0){const cand=[...Array(lim[lane[x]]).keys()].sort((a,b)=>Math.abs(a-want)-Math.abs(b-want));r=cand.find(rr=>!occ.has(lane[x]+':'+rr+':'+c))??-1;if(r<0)c++;}
-    col[x]=c;row[x]=r;occ.add(lane[x]+':'+r+':'+c);}
-  const maxC=Math.max(...Object.values(col));
-  const laneRows=lim.slice();let top=head;const laneTop=laneRows.map(n=>{const t=top;top+=n*rowH+lanePad;return t;});
-  const pos={};for(const x of keys)pos[x]={x:PADX+col[x]*COLW+MED,y:laneTop[lane[x]]+row[x]*rowH,c:col[x],l:lane[x],r:row[x]};
-  const width=PADX+(maxC+1)*COLW+40,height=top+bottom,cellBusy=(l,r,c)=>occ.has(l+':'+r+':'+c);
-  const gx=c=>PADX+c*COLW+MED+CARDW+GUT/2;
-  const links=[];for(const x of keys)for(const r of req(x)){const a=pos[r],b=pos[x],xs=a.x+CARDW,xe=b.x-MED-3,ya=a.y+cardH/2,yb=b.y+cardH/2;let pts;
-    const freeRow=(l,rr,c0,c1)=>{for(let c=c0;c<=c1;c++)if(cellBusy(l,rr,c))return false;return true;};
-    if(b.c===a.c+1)pts=[[xs,ya],[gx(a.c),ya],[gx(a.c),yb],[xe,yb]];
-    else if(freeRow(b.l,b.r,a.c+1,b.c-1))pts=[[xs,ya],[gx(a.c),ya],[gx(a.c),yb],[xe,yb]];
-    else if(freeRow(a.l,a.r,a.c+1,b.c-1))pts=[[xs,ya],[gx(b.c-1),ya],[gx(b.c-1),yb],[xe,yb]];
-    else{const ch=b.y-(rowH-cardH)/2;pts=[[xs,ya],[gx(a.c),ya],[gx(a.c),ch],[gx(b.c-1),ch],[gx(b.c-1),yb],[xe,yb]];}
-    // neighbouring columns join with one smooth S-curve; longer routes keep the gutter path with softer corners
-    const mx=(xs+xe)/2;links.push({from:r,to:x,d:b.c===a.c+1?`M${xs} ${ya}C${mx} ${ya} ${mx} ${yb} ${xe} ${yb}`:rpath(pts,16)});}
-  // era headers: the column's median era; a header starts where it changes
-  const eraOf=c=>{const es=keys.filter(x=>col[x]===c).map(x=>cat[x].era).sort((a,b)=>a-b);return es[Math.floor(es.length/2)];};
-  const eras=[];let run=0;for(let c=0;c<=maxC;c++){const e=run=Math.max(run,eraOf(c)??run);if(!eras.length||eras[eras.length-1].e!==e)eras.push({e,name:ERAS[e],x:PADX+c*COLW});else continue;}
-  eras.forEach((b,i)=>b.w=(eras[i+1]?.x??width)-b.x);
-  const L={pos,links,eras,lanes:lanes.map((l,i)=>({k:l[0],name:l[1],y:laneTop[i]-lanePad/2,h:laneRows[i]*rowH+lanePad})),width,height,cardH,compact,budget};
-  if(LAYOUT.size>=8)LAYOUT.clear();LAYOUT.set(cacheKey,L);return L;}
-function chainOf(cat,key){const s=new Set(),v=x=>{if(s.has(x)||!cat[x])return;s.add(x);for(const r of cat[x].requires||[])v(r);};v(key);return s;}
+/* ---------------- codex: tech / civic map ---------------- */
+function layout(civic){
+  const viewport=$('b4-codex')?.querySelector('.b4-cx-body'),budget=Math.max(140,Math.floor(viewport?.clientHeight||innerHeight-180)-2);
+  return progressionTreeLayout(civic?CIVICS:TECHS,ERAS,civic,budget);
+}
 // r5 "Neo-Classical" tree: flat hairline nodes with four explicit states, quiet orthogonal links, era zones.
 const ERA_EN=['ANCIENT','CLASSICAL','MEDIEVAL','RENAISSANCE','INDUSTRIAL','MODERN','ATOMIC','INFORMATION','FUTURE'],ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX'];
 const SV=(d,cls)=>`<svg class="b5g ${cls}" viewBox="0 0 16 16" aria-hidden="true" width="12" height="12">${d}</svg>`;
 const G_CHECK=SV('<path d="M3.5 8.4l3 3 6-6.6"/>','ck'),G_LOCK=SV('<rect x="3.5" y="7.2" width="9" height="6.3" rx="1.2"/><path d="M5.6 7.2V5.3a2.4 2.4 0 0 1 4.8 0v1.9"/><path d="M8 9.6v1.6"/>','lk'),G_DOT=SV('<circle cx="8" cy="8" r="2.6"/>','dt');
 const ST_LABEL={done:'已完成',cur:'研究中',avail:'可研究',locked:'未解锁'};
 function nodeState(p,civic,k){const cat=civic?CIVICS:TECHS,done=new Set(civic?p.civics:p.techs),cur=civic?p.civic:p.research;return done.has(k)?'done':k===cur?'cur':cat[k].requires.every(r=>done.has(r))?'avail':'locked';}
-function treeHtml(p,civic){const g=S.game,cat=civic?CIVICS:TECHS,L=layout(civic),done=new Set(civic?p.civics:p.techs),q=(codex?.q||'').trim(),sel=codex?.sel&&cat[codex.sel]?codex.sel:null,chain=sel?chainOf(cat,sel):null,plan=queueOf(p,civic),planIndex=new Map(plan.map((k,i)=>[k,i+2]));
-  const current=civic?p.civic:p.research,links=L.links.map(l=>{const s=(done.has(l.to)?'done':done.has(l.from)?'open':'')+(l.to===current&&!done.has(l.to)?' cur':'');const c=chain?(chain.has(l.from)&&chain.has(l.to)?' chain':' fade'):'';return `<path d="${l.d}" pathLength="1" class="${s}${c}" data-f="${l.from}" data-t="${l.to}"/>`;}).join('');
-  const cards=Object.entries(cat).map(([k,s])=>{const pos=L.pos[k],st=nodeState(p,civic,k),pr=st==='done'?null:progressOf(p,k,civic),u=unlocks(k,civic),match=!q||`${s.name}${s.description}${u.map(x=>x.n).join('')}`.includes(q),c=chain?(k===sel?' sel':chain.has(k)?' chain':' fade'):'';
+function treeHtml(p,civic){const g=S.game,cat=civic?CIVICS:TECHS,L=layout(civic),done=new Set(civic?p.civics:p.techs),q=(codex?.q||'').trim(),plan=queueOf(p,civic),planIndex=new Map(plan.map((k,i)=>[k,i+2]));
+  const current=civic?p.civic:p.research,links=L.links.map(l=>{const s=(done.has(l.to)?'done':done.has(l.from)?'open':'')+(l.to===current&&!done.has(l.to)?' cur':'');return `<path d="${l.d}" class="b5-route ${s}${l.long?' long':''}${l.backward?' backward':''}" data-f="${esc(l.from)}" data-t="${esc(l.to)}"/>`;}).join('');
+  const ctl=control(p),cards=Object.entries(cat).map(([k,s])=>{const pos=L.pos[k],st=nodeState(p,civic,k),pr=st==='done'?null:progressOf(p,k,civic),u=unlocks(k,civic),
+      condition=civic?s.inspiration:s.eureka,earned=(civic?p.inspirations:p.boosts)?.includes(k),planned=plan.at(-1)===k,match=!q||`${s.name}${s.description}${condition||''}${u.map(x=>x.n).join('')}`.includes(q);
     const pct=pr?Math.round(pr.pct):0,turns=pr?.turns?`<b>${pr.turns}</b> 周期`:pr?`<b>${Math.ceil(pr.cost)}</b>`:'';
     const meta=st==='done'?`${G_CHECK}<span>已完成</span>`:st==='cur'?`${G_DOT}<span><b>${pct}%</b>${pr?.turns?' · '+pr.turns+' 周期':''}</span>`:st==='avail'?`<span>${turns}</span>`:`${G_LOCK}<span>${turns}</span>`;
-    return `<button class="b5-node s-${st}${c}${match?(q?' hit':''):' dim'}" style="left:${pos.x-MED}px;top:${pos.y}px" data-b4-item="${k}" aria-pressed="${k===sel}" aria-label="${esc(s.name)} · ${ST_LABEL[st]}${planIndex.has(k)?' · 研究路线第 '+planIndex.get(k)+' 步':''}${k===sel?' · 已选中':''} · ${esc(s.description)}"><i class="b5-selring" aria-hidden="true"></i>${planIndex.has(k)?`<i class="b5-plan" title="研究路线第 ${planIndex.get(k)} 步">${planIndex.get(k)}</i>`:''}<i class="b5-ic">${ic(itemIcon(k))}</i><span class="b5-name">${esc(s.name)}${pr?.boost?`<i class="b5-boost" title="${civic?'灵感':'尤里卡'}已触发">✦</i>`:''}</span><span class="b5-st">${meta}</span><span class="b5-unl">${unlockRow(u,6)}</span>${st==='cur'||(pr&&pr.prog>0)?`<i class="b5-bar"><em style="width:${pr.pct.toFixed(1)}%"></em></i>`:''}</button>`;}).join('');
+    const action=st==='done'||st==='cur'?ST_LABEL[st]:!ctl?'观战只读':planned?'已在研究路线中':st==='locked'?'规划研究路线':'开始研究';
+    const buttons=researchNodeControls({name:s.name,action,blocked:!ctl||planned||st==='cur'||st==='done',step:planIndex.get(k),boostLabel:civic?'灵感':'尤里卡',condition,earned,complete:st==='done'});
+    return `<div class="b5-node s-${st}${match?(q?' hit':''):' dim'}" style="left:${pos.x-MED}px;top:${pos.y}px" data-b4-item="${k}">${planIndex.has(k)?`<i class="b5-plan" aria-hidden="true">${planIndex.get(k)}</i>`:''}<i class="b5-ic" aria-hidden="true">${ic(itemIcon(k))}</i><span class="b5-name" aria-hidden="true">${esc(s.name)}</span><span class="b5-st" aria-hidden="true">${meta}</span><span class="b5-unl" aria-hidden="true">${unlockRow(u,6)}</span>${st==='cur'||(pr&&pr.prog>0)?`<i class="b5-bar" aria-hidden="true"><em style="width:${pr.pct.toFixed(1)}%"></em></i>`:''}${buttons}</div>`;}).join('');
   const eras=L.eras.map((b,i)=>`<div class="b5-era ${i%2?'odd':'even'}" data-e="${b.e}" style="left:${b.x}px;width:${b.w}px"><em class="b5-era-big" aria-hidden="true">${esc((b.name||'').replace('时代',''))}</em><header><i>${ROMAN[b.e]||''}</i><b>${esc(b.name)}</b><small>${ERA_EN[b.e]||''} ERA</small></header></div>`).join('');
   const lanes=L.lanes.map((l,i)=>`<div class="b5-lane ${i%2?'odd':'even'}" style="top:${l.y}px;height:${l.h}px;width:${L.width}px"></div>`).join('');
   // lane labels live in a separate rail outside the scroll body (never covers cards); it follows scrollTop
   lastRail=`<div class="b5-rail-in" style="height:${L.height}px">${L.lanes.map((l,i)=>`<div class="b5-rl ${i%2?'odd':'even'}" style="top:${l.y}px;height:${l.h}px"><span>${esc(l.name)}</span></div>`).join('')}</div>`;lastEras=L.eras;
   lastStrip=`<div class="b4-cs-in" style="width:${L.width}px">${progressStrip(p,civic,L)}</div>`;
-  return `<div class="b5-tree${chain?' has-sel':''}${L.compact?' compact':''}${L.cardH<46?' dense':''}" data-height-budget="${L.budget}" style="width:${L.width}px;height:${L.height}px;--tree-card-height:${L.cardH}px">${eras}${lanes}<svg class="b5-links" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" viewBox="0 0 ${L.width} ${L.height}"><defs><marker id="b5-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>${links}</svg>${cards}</div>`;}
+  return `<div class="b5-tree routed${L.compact?' compact':''}${L.cardH<46?' dense':''}${L.scrollVertically?' tall':''}" data-height-budget="${L.budget}" style="width:${L.width}px;height:${L.height}px;--tree-card-height:${L.cardH}px">${eras}${lanes}<svg class="b5-links" aria-hidden="true" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" viewBox="0 0 ${L.width} ${L.height}"><defs><marker id="b5-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>${links}</svg>${cards}</div>`;}
 let lastStrip='',lastRail='',lastEras=[];
 // Civ progress strip: civs at the same era collapse into one marker (portrait, or a count medallion);
 // markers keep a minimum spacing and a hover/focus popover lists who is there. Rivals expose only their era.
@@ -297,28 +251,21 @@ function progressStrip(p,civic,L){const g=S.game,full=S.view<0,known=g.players.f
     const faces=list.slice(0,3).map((o,i)=>`<i class="b6-f${o.id===p.id?' me':''}" style="--civ:${esc(o.color)};z-index:${4-i}">${portrait(o)}</i>`).join('');
     return `<div class="b4-pm b6 ${me?'me':''} ${n>1?'multi':''}" style="left:${m.x}px" tabindex="0" aria-label="${esc(ERAS[m.era]||'')}：${n} 个文明${me?'（含你）':''}"><span class="b6-plq">${faces}${n>3?`<b>+${n-3}</b>`:n>1?`<b>${n}</b>`:''}${me?'<em class="b6-you">你</em>':''}</span><div class="b4-pm-pop" role="tooltip"><header><small>${ROMAN[m.era]||''} · ${esc(ERA_EN[m.era]||'')} ERA</small><strong>${esc(ERAS[m.era]||'')}</strong><span>${n} 个文明</span></header><ul>${rows}</ul></div></div>`;}).join('');
   return `<div class="b6-track" aria-hidden="true">${segs}</div>${pins}`;}
-// r6 detail panel: identity | direct prerequisites + collapsible full chain (grouped by era) | unlocks | cost + action.
-// Whole-route estimate for a locked target (every unfinished step at the current income), kept apart from the single item.
-function routeTurns(p,civic,key,st){if(st!=='locked')return '';const cat=civic?CIVICS:TECHS,path=researchPath(cat,civic?p.civics:p.techs,key),rate=p.yields?.[civic?'culture':'science']||0;if(!path.length||!(rate>0))return '';
-  const left=path.reduce((n,k)=>{const pr=progressOf(p,k,civic);return n+Math.max(0,(pr?.cost||0)-(pr?.prog||0));},0)-((civic?p.cultureBank:p.scienceBank)||0);return `<div><dt>全路线 ${path.length} 项</dt><dd><b>${Math.max(1,Math.ceil(left/rate))}</b> 周期</dd></div>`;}
-function detailHtml(p,civic){const cat=civic?CIVICS:TECHS,sel=codex?.sel;if(!sel||!cat[sel])return '';const s=cat[sel],done=new Set(civic?p.civics:p.techs),ctl=control(p);
-  const st=nodeState(p,civic,sel),chain=chainOf(cat,sel),order=[],seen=new Set(),v=x=>{if(seen.has(x))return;seen.add(x);for(const r of cat[x].requires||[])if(chain.has(r))v(r);if(!done.has(x)&&x!==sel)order.push(x);};v(sel);
-  const pr=st==='done'?null:progressOf(p,sel,civic),u=unlocks(sel,civic),boost=civic?s.inspiration:s.eureka,unit=civic?'文化':'科技',direct=(s.requires||[]).filter(r=>cat[r]);
-  const glyph=x=>x==='done'?G_CHECK:x==='locked'?G_LOCK:x==='cur'?G_DOT:SV('<path d="M5 8h6M8.5 5.5L11 8l-2.5 2.5"/>','av');
-  const dirDone=direct.filter(r=>done.has(r)).length;
-  const dirHtml=direct.length?`<ul class="b5-dir">${direct.map(r=>{const rs=nodeState(p,civic,r);return `<li><button class="b4-dt-step s-${rs}" data-b4-item="${r}"><i class="b5-ic sm">${ic(itemIcon(r))}</i><span><b>${esc(cat[r].name)}</b><small>${glyph(rs)}${ST_LABEL[rs]}</small></span></button></li>`;}).join('')}</ul>`:'<p class="b5-none">无前置 · 起始项目</p>';
-  // the rest of the chain (beyond direct prerequisites), still unfinished, grouped by era
-  const deeper=order.filter(x=>!direct.includes(x)),byEra=new Map();for(const x of deeper){const e=cat[x].era;if(!byEra.has(e))byEra.set(e,[]);byEra.get(e).push(x);}
-  const open=!!codex.chainOpen&&deeper.length;
-  const chainHtml=deeper.length?`<div class="b5-chain${open?' open':''}"><button class="b5-chain-t" data-b5-chain aria-expanded="${open}">${SV('<path d="M6 4l4 4-4 4"/>','cv')}完整前置链 · 另需 <b>${deeper.length}</b> 项${byEra.size>1?' · 跨 '+byEra.size+' 个时代':''}</button>${open?`<div class="b5-chain-b">${[...byEra.entries()].sort((a,b)=>a[0]-b[0]).map(([e,xs])=>`<div><small>${esc(ERAS[e]||'')}</small><p>${xs.map(x=>`<button class="b4-dt-step s-${nodeState(p,civic,x)}" data-b4-item="${x}">${esc(cat[x].name)}</button>`).join('<i>·</i>')}</p></div>`).join('')}</div>`:''}</div>`:(direct.length&&st!=='done'?`<p class="b5-chain-ok">${dirDone===direct.length?'前置已全部完成':'更早的前置均已完成'}</p>`:'');
-  const action=st==='avail'?`<button class="b5-btn" data-b4-research="${sel}" ${ctl?'':'disabled'}>${ctl?(civic?'开始研究此市政':'开始研究此科技'):'观战只读'}</button>`
-    :st==='locked'?(()=>{const path=researchPath(cat,done,sel),planned=queueOf(p,civic),same=planned.length&&planned[planned.length-1]===sel;return `<p class="b5-act-note s-locked">${G_LOCK}需先完成 ${direct.length-dirDone} 项直接前置${deeper.length?`<small>（全链共 ${order.length} 项）</small>`:''}</p>${same?`<p class="b5-act-note s-cur">${G_DOT}已在研究路线中</p>`:`<button class="b5-btn plan" data-b4-research="${sel}" ${ctl&&path.length?'':'disabled'}>${ctl?`规划研究路线 · 共 ${path.length} 项`:'观战只读'}</button>`}`;})()
-    :st==='cur'?`<p class="b5-act-note s-cur">${G_DOT}正在研究${pr?` · ${Math.round(pr.pct)}%`:''}</p>`:`<p class="b5-act-note s-done">${G_CHECK}已完成</p>`;
-  return `<div class="b5-detail s-${st}">
-   <section class="b5-d-id"><i class="b5-ic big">${ic(itemIcon(sel))}</i><div><small class="b5-eyebrow">${civic?'市政':'科技'} · ${esc(ERAS[s.era]||'')} · ${esc(ERA_EN[s.era]||'')} ERA</small><h3>${esc(s.name)}<span class="b5-pill s-${st}">${glyph(st)}${ST_LABEL[st]}</span></h3><p>${esc(s.description)}</p>${boost?`<p class="b5-boost-line"><i>✦</i>${civic?'灵感':'尤里卡'}：${esc(boost)}${pr?.boost?' <b>已触发</b>':''}</p>`:''}</div></section>
-   <section class="b5-d-pre"><h6>直接前置 <span>${dirDone}/${direct.length}</span></h6>${dirHtml}${chainHtml}</section>
-   <section class="b5-d-unl"><h6>解锁 <span>${u.length}</span></h6>${u.length?`<ul>${u.map(x=>`<li>${chip(x)}<span>${esc(x.n)}</span><small>${esc(UKN[x.k]||'')}</small></li>`).join('')}</ul>`:'<p class="b5-none">无直接解锁</p>'}</section>
-   <section class="b5-d-cost">${pr?`<div class="b5-cost"><small>研究花费</small><strong>${num(Math.ceil(pr.cost))}</strong><em>${unit}</em></div><dl><div><dt>本项预计</dt><dd>${pr.turns?`<b>${pr.turns}</b> 周期`:'—'}</dd></div>${routeTurns(p,civic,sel,st)}${pr.prog>0?`<div><dt>进度</dt><dd><b>${Math.round(pr.pct)}%</b></dd></div>`:''}</dl>`:`<div class="b5-cost done"><small>研究花费</small><strong>—</strong><em>已完成</em></div>`}${action}<button class="b5-x" data-b4-desel aria-label="清除选择"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></section></div>`;}
+// Use the same catalogue, cost quote, and prerequisite route as the authoritative research order.
+let treeTip=null;
+function treeTooltip(key){
+  const p=viewer(),civic=codexTab==='civic',cat=civic?CIVICS:TECHS,s=cat[key];
+  if(!s||!p||!['tech','civic'].includes(codexTab))return '';
+  const done=civic?p.civics:p.techs,st=nodeState(p,civic,key),complete=st==='done',pr=progressOf(p,key,civic),u=unlocks(key,civic),
+    path=st==='locked'?researchPath(cat,done,key):[],bank=(civic?p.cultureBank:p.scienceBank)||0,rate=p.yields?.[civic?'culture':'science']||0;
+  const remaining=path.reduce((sum,k)=>{const x=progressOf(p,k,civic);return sum+Math.max(0,x.cost-x.prog);},0)-bank;
+  const plan=path.length?`全路线 ${path.length} 项${rate>0?' · 约 '+Math.max(1,Math.ceil(remaining/rate))+' 周期':''}`:'';
+  return researchTipHtml({name:s.name,era:ERAS[s.era],status:ST_LABEL[st],boostLabel:civic?'灵感':'尤里卡',condition:civic?s.inspiration:s.eureka,earned:pr.boost,complete,
+    expense:complete?(pr.prog?num(Math.ceil(pr.prog))+' · 已完成':'已完成'):`${num(Math.ceil(pr.cost))}${pr.turns?' · 本项约 '+pr.turns+' 周期':''}`,
+    prerequisites:s.requires.map(r=>({name:cat[r].name,done:done?.includes(r)})),unlocks:u.filter(x=>x.k!=='effect').map(x=>x.n),effects:u.filter(x=>x.k==='effect').map(x=>x.n),
+    plan,icon:ic(itemIcon(key)),unitIcon:ic(civic?'lyre':'flask')});
+}
+function treeToken(){return [S?.game?.id,S?.view,viewer()?.id,codexTab].join(':');}
 
 /* ---------------- codex: government ---------------- */
 function govHtml(p){const g=S.game,ctl=control(p);if(!p.government||!Array.isArray(p.policies))return '<p class="b4-note">他国政体与政策卡属于私人情报。请切换至全知观战或本国视野。</p>';
@@ -350,25 +297,41 @@ function syncScroll(el,b,force){const sl=b.scrollLeft,st=b.scrollTop,i=el.queryS
 const NARROW=matchMedia('(max-width:760px)');NARROW.addEventListener?.('change',()=>{const el=document.getElementById('b4-codex');if(el&&!el.hidden&&el.querySelector('.b4-cx-headwrap'))codexPaint(viewer());});
 let treeResizeObserver=null;
 function treeWheel(e){const el=$('b4-codex'),b=el?.querySelector('.b4-cx-body');
-  if(!on||el.hidden||e.ctrlKey||!['tech','civic'].includes(codexTab)||e.target.closest('.b4-pm-pop,.b4-cx-detail')||!e.target.closest('.b5-mid,.b4-civstrip'))return;
+  if(!on||el.hidden||e.ctrlKey||!['tech','civic'].includes(codexTab)||e.target.closest('.b4-pm-pop,#b5-node-tip')||!e.target.closest('.b5-mid,.b4-civstrip'))return;
+  if(b.scrollHeight>b.clientHeight+2&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.shiftKey)return;
   const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;if(!delta)return;
   e.preventDefault();b.scrollLeft+=delta*(e.deltaMode===1?32:e.deltaMode===2?b.clientWidth:1);}
 function codexPaint(p){const el=$('b4-codex');if(!el||el.hidden||!p)return;const civicTab=codexTab==='civic'||codexTab==='gov',gpTab=codexTab.startsWith('gp');
-  const head=`<header class="b4-cx-head"><small>${codexTab==='tech'?'THE PURSUIT OF KNOWLEDGE':codexTab==='civic'?'THE CIVIC TRADITION':gpTab?'THE PANTHEON OF GREAT MINDS':'THE CHARTER OF GOVERNMENT'}</small><h2>${codexTab==='tech'?'科技树':codexTab==='civic'?'市政树':gpTab?'伟人':'政体与政策'}</h2>${gpTab?`<div class="b4-tabs"><button data-b4-tab="gp" class="${codexTab==='gp'?'on':''}">${ic('star')}伟人</button><button data-b4-tab="gphist" class="${codexTab==='gphist'?'on':''}">${ic('book')}先前招募记录</button><button data-b4-tab="gpover" class="${codexTab==='gpover'?'on':''}">${ic('scales')}概览</button></div>`:''}${civicTab?`<div class="b4-tabs"><button data-b4-tab="civic" class="${codexTab==='civic'?'on':''}">${ic('lyre')}市政树</button><button data-b4-tab="gov" class="${codexTab==='gov'?'on':''}">${ic('card')}政体与政策</button></div>`:''}${codexTab==='tech'||codexTab==='civic'?`<label class="b4-find">${ic('search')}<input id="b4-find" value="${esc(codex?.q||'')}" placeholder="查找名称或解锁内容" aria-label="查找"></label><details class="b4-keyd"${NARROW.matches?'':' open'}><summary>图例</summary><span class="b4-key"><i class="s-done"></i>已完成<i class="s-avail"></i>可研究<i class="s-cur"></i>研究中<i class="s-locked"></i>未解锁<i class="s-sel"></i>选中</span></details>`:''}<button class="b4-x" data-b4-close aria-label="关闭">${ic('menu')}</button></header>`;
+  const head=`<header class="b4-cx-head"><small>${codexTab==='tech'?'THE PURSUIT OF KNOWLEDGE':codexTab==='civic'?'THE CIVIC TRADITION':gpTab?'THE PANTHEON OF GREAT MINDS':'THE CHARTER OF GOVERNMENT'}</small><h2>${codexTab==='tech'?'科技树':codexTab==='civic'?'市政树':gpTab?'伟人':'政体与政策'}</h2>${gpTab?`<div class="b4-tabs"><button data-b4-tab="gp" class="${codexTab==='gp'?'on':''}">${ic('star')}伟人</button><button data-b4-tab="gphist" class="${codexTab==='gphist'?'on':''}">${ic('book')}先前招募记录</button><button data-b4-tab="gpover" class="${codexTab==='gpover'?'on':''}">${ic('scales')}概览</button></div>`:''}${civicTab?`<div class="b4-tabs"><button data-b4-tab="civic" class="${codexTab==='civic'?'on':''}">${ic('lyre')}市政树</button><button data-b4-tab="gov" class="${codexTab==='gov'?'on':''}">${ic('card')}政体与政策</button></div>`:''}${codexTab==='tech'||codexTab==='civic'?`<label class="b4-find">${ic('search')}<input id="b4-find" value="${esc(codex?.q||'')}" placeholder="查找名称或解锁内容" aria-label="查找"></label><details class="b4-keyd"${NARROW.matches?'':' open'}><summary>图例</summary><span class="b4-key"><i class="s-done"></i>已完成<i class="s-avail"></i>可研究<i class="s-cur"></i>研究中<i class="s-locked"></i>未解锁</span></details>`:''}<button class="b4-x" data-b4-close aria-label="关闭">${ic('menu')}</button></header>`;
   const body=gpTab?gpHtml(S,p,codexTab,control(p),portrait):codexTab==='gov'?govHtml(p):treeHtml(p,codexTab==='civic');
-  let h=el.querySelector('.b4-cx-headwrap'),b=el.querySelector('.b4-cx-body'),dt=el.querySelector('.b4-cx-detail');if(!h||!dt){el.innerHTML='<div class="b4-cx-headwrap"></div><div class="b5-mid"><div class="b5-emb" aria-hidden="true"></div><div class="b5-rail" aria-hidden="true"><header>分支</header><div class="b5-rail-clip"></div></div><div class="b4-cx-body" tabindex="0"></div></div><div class="b4-civstrip" aria-label="列国进度"><small><b>列国进度</b><i>仅已相遇</i></small><div class="b4-cs-clip"></div></div><div class="b4-cx-detail"></div>';h=el.querySelector('.b4-cx-headwrap');b=el.querySelector('.b4-cx-body');dt=el.querySelector('.b4-cx-detail');
+  let h=el.querySelector('.b4-cx-headwrap'),b=el.querySelector('.b4-cx-body');if(!h){el.innerHTML='<div class="b4-cx-headwrap"></div><div class="b5-mid"><div class="b5-emb" aria-hidden="true"></div><div class="b5-rail" aria-hidden="true"><header>行位</header><div class="b5-rail-clip"></div></div><div class="b4-cx-body" tabindex="0"></div></div><div class="b4-civstrip" aria-label="列国进度"><small><b>列国进度</b><i>仅已相遇</i></small><div class="b4-cs-clip"></div></div>';h=el.querySelector('.b4-cx-headwrap');b=el.querySelector('.b4-cx-body');treeTip=researchNodeTooltip(el,treeTooltip);
     // the strip lives outside the scroll body (so it never covers cards) and follows its horizontal scroll
     b.addEventListener('scroll',()=>{if(!scrollRaf)scrollRaf=requestAnimationFrame(()=>{scrollRaf=0;syncScroll(el,b);});},{passive:true});
     el.addEventListener('wheel',treeWheel,{passive:false});treeResizeObserver?.disconnect();treeResizeObserver=new ResizeObserver(()=>{
       if(!on||el.hidden||!['tech','civic'].includes(codexTab))return;const t=b.querySelector('.b5-tree');
       if(t&&+t.dataset.heightBudget!==Math.max(140,Math.floor(b.clientHeight)-2)){
-        codexPaint(viewer());const node=codex?.sel&&b.querySelector(`[data-b4-item="${codex.sel}"]`);node?.scrollIntoView({block:'nearest',inline:'nearest'});b.scrollTop=0;}
+        codexPaint(viewer());b.scrollTop=0;}
     });treeResizeObserver.observe(b);}
-  const active=document.activeElement?.id==='b4-find';if(!active)set(h,head);const tree=codexTab==='tech'||codexTab==='civic',cs=el.querySelector('.b4-civstrip');set(b,body);cs.hidden=!tree;const mid=el.querySelector('.b5-mid');mid.classList.toggle('is-tree',tree);
+  const active=document.activeElement?.id==='b4-find';if(!active)set(h,head);const tree=codexTab==='tech'||codexTab==='civic',cs=el.querySelector('.b4-civstrip'),focus=tree&&b.dataset.h!==body?treeTip?.capture():null;set(b,body);cs.hidden=!tree;const mid=el.querySelector('.b5-mid');mid.classList.toggle('is-tree',tree);
   if(tree){set(cs.querySelector('.b4-cs-clip'),lastStrip);set(el.querySelector('.b5-rail-clip'),lastRail);set(el.querySelector('.b5-emb'),lastEras.map(b=>`<i class="b5-emb-i an-sketchbg" data-e="${b.e}" aria-hidden="true" style="opacity:0;--sk:url(/assets/ui/annals/sketch-${codexTab==='civic'?'civic':'tech'}-${b.e+1}.webp)"></i>`).join(''));syncScroll(el,b,true);
-    if(codex.fresh){codex.fresh=false;const t=b.querySelector('.b5-tree');t?.classList.add('fresh');clearTimeout(codexPaint.ft);codexPaint.ft=setTimeout(()=>t?.classList.remove('fresh'),900);}}set(dt,codexTab==='tech'||codexTab==='civic'?detailHtml(p,codexTab==='civic'):'');}
-export function openCodex(tab){const el=$('b4-codex');if(!el)return;codexTab=tab;codex={q:'',sel:null};govDraft=null;el.hidden=false;document.documentElement.classList.add('b4-codex-open');el.dataset.tab=tab;const h=el.querySelector('.b4-cx-headwrap');if(h)h.dataset.h='';codexPaint(viewer());requestAnimationFrame(()=>{const cur=el.querySelector('.b5-node.s-cur')||el.querySelector('.b5-node.s-avail');cur?.scrollIntoView({block:'center',inline:'center'});});}
-function closeCodex(){const el=$('b4-codex');if(!el)return;el.hidden=true;document.documentElement.classList.remove('b4-codex-open');window.__civ?.renderer?.markCameraDirty?.();}
+  }
+  treeTip?.sync(treeToken(),focus);
+}
+let codexOpener=null;
+export function openCodex(tab){
+  const el=$('b4-codex');if(!el)return;
+  if(el.hidden)codexOpener=document.activeElement;
+  treeTip?.dismiss();codexTab=tab;codex={q:''};govDraft=null;el.hidden=false;document.documentElement.classList.add('b4-codex-open');el.dataset.tab=tab;
+  const h=el.querySelector('.b4-cx-headwrap');if(h)h.dataset.h='';
+  codexPaint(viewer());
+  if(!el.contains(document.activeElement))el.querySelector('[data-b4-close]')?.focus({preventScroll:true});
+  requestAnimationFrame(()=>{if(el.hidden)return;const cur=el.querySelector('.b5-node.s-cur')||el.querySelector('.b5-node.s-avail');cur?.scrollIntoView({block:'center',inline:'center'});});
+}
+function closeCodex(){
+  const el=$('b4-codex');if(!el||el.hidden)return;treeTip?.dismiss();el.hidden=true;
+  document.documentElement.classList.remove('b4-codex-open');window.__civ?.renderer?.markCameraDirty?.();
+  const opener=codexOpener;codexOpener=null;opener?.focus({preventScroll:true});
+}
 
 /* ---------------- ages dialog ---------------- */
 const AGE_IC={g_inquiry:'flask',g_monument:'column',g_pax:'scales',g_valor:'swords',g_caravan:'coin',g_abundance:'wheat',n_steady:'gear',n_scholar:'book',n_patron:'lyre',n_treasury:'coin',n_garrison:'shield',d_isolation:'hammer',d_warlords:'sword',d_monastic:'temple',d_hoard:'gem',d_resolve:'shield'};
@@ -400,8 +363,17 @@ function ageDialog(me,mode){const d=$('b4-age');if(!d)return;const g=S.game,a=me
   if(!d.open)d.showModal();}
 
 /* ---------------- events ---------------- */
-// Double-clicking a tree node researches it, or plans the prerequisite path to it (Civ6 behaviour).
-async function onTreeDouble(e){const node=e.target.closest?.('#b4-codex .b5-node[data-b4-item]');if(!node||!codex||!['tech','civic'].includes(codexTab))return;const p=viewer(),civic=codexTab==='civic',k=node.dataset.b4Item,st=p&&nodeState(p,civic,k);if(!p||!control(p)||st==='done'||st==='cur')return;e.preventDefault();e.stopPropagation();try{await UI().act?.({type:civic?'civic':'research',item:k},p.id);}finally{if(codex)codex.sel=null;codexPaint(viewer());}}
+// A click makes one explicit choice: ready research starts now, locked research uses the normal queue.
+const pendingResearch=new Set();
+async function pickTreeNode(node){
+  if(!codex||!['tech','civic'].includes(codexTab))return;
+  const p=viewer(),civic=codexTab==='civic',cat=civic?CIVICS:TECHS,key=node.dataset.b4Item;
+  if(!p||!Object.hasOwn(cat,key)||!control(p))return;
+  const state=nodeState(p,civic,key),token=treeToken();
+  if(state==='done'||state==='cur'||queueOf(p,civic).at(-1)===key||pendingResearch.has(token))return;
+  pendingResearch.add(token);
+  try{await UI().act?.({type:civic?'civic':'research',item:key},p.id);}finally{pendingResearch.delete(token);codexPaint(viewer());}
+}
 function onOpenPanel(e){
   if(!on||!S?.game)return;
   const name=e.detail?.name,tab=e.detail?.archive?null:{tech:'tech',civic:'civic',greatpeople:'gp'}[name],me=viewer();
@@ -413,14 +385,14 @@ function onOpenPanel(e){
 }
 async function onClick(e){const t=e.target;
   const modelError=t.closest?.('.b4-model-error');if(modelError){e.preventDefault();e.stopPropagation();document.dispatchEvent(new CustomEvent('hex:model-observe',{detail:{seat:Number(modelError.closest('[data-b4-leader]').dataset.b4Leader)}}));return;}
+  const seal=t.closest('#b4-codex .b5-node-info');if(seal){treeTip?.toggle(seal);return;}
+  if(t.closest('#b5-node-tip'))return;
+  treeTip?.dismiss();
   const close=t.closest('[data-b4-close]');if(close){closeCodex();return;}
   const rm=t.closest('[data-research-modal]');if(rm){e.preventDefault();e.stopPropagation();UI().openModal?.(rm.dataset.researchModal);return;}
   const cx=t.closest('[data-b4-codex]');if(cx){e.preventDefault();e.stopPropagation();UI().openModal?.(cx.dataset.b4Codex==='gp'?'greatpeople':cx.dataset.b4Codex);return;}
-  const tab=t.closest('[data-b4-tab]');if(tab){codexTab=tab.dataset.b4Tab;if(codex)codex.sel=null;$('b4-codex').dataset.tab=codexTab;govDraft=null;codexPaint(viewer());return;}
-  if(t.closest('[data-b5-chain]')&&codex){codex.chainOpen=!codex.chainOpen;codexPaint(viewer());return;}
-  const item=t.closest('[data-b4-item]');if(item&&codex){const k=item.dataset.b4Item;const was=codex.sel;codex.sel=codex.sel===k&&!item.classList.contains('b4-dt-step')?null:k;if(codex.sel!==was){codex.fresh=!!codex.sel;codex.chainOpen=false;}codexPaint(viewer());if(codex.sel)requestAnimationFrame(()=>$('b4-codex')?.querySelector(`.b5-node[data-b4-item="${CSS.escape(codex.sel)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'}));return;}
-  const rs=t.closest('[data-b4-research]');if(rs){const p=viewer();if(rs.disabled||!p||!control(p))return;rs.disabled=true;try{await UI().act?.({type:codexTab==='tech'?'research':'civic',item:rs.dataset.b4Research},p.id);}finally{if(codex)codex.sel=null;codexPaint(viewer());}return;}
-  if(t.closest('[data-b4-desel]')||(codex?.sel&&t.closest('#b4-codex .b4-cx-body'))){if(codex)codex.sel=null;codexPaint(viewer());return;}
+  const tab=t.closest('[data-b4-tab]');if(tab){codexTab=tab.dataset.b4Tab;$('b4-codex').dataset.tab=codexTab;govDraft=null;codexPaint(viewer());return;}
+  const node=t.closest(RESEARCH_NODE);if(node&&node.closest('#b4-codex')){await pickTreeNode(node);return;}
   const lf=t.closest('[data-b4-libf]');if(lf){govFilter=lf.dataset.b4Libf;codexPaint(viewer());return;}
   const gv=t.closest('[data-b4-gov]');if(gv){if(gv.getAttribute('aria-disabled')==='true')return;govDraft.gov=gv.dataset.b4Gov;codexPaint(viewer());return;}
   const sl=t.closest('[data-b4-slot]');if(sl){const k=sl.dataset.b4Slot,p=viewer();if(!control(p))return;if(govDraft.cards.includes(k))govDraft.cards=govDraft.cards.filter(x=>x!==k);else{const next=[...govDraft.cards,k],asg=assignPolicyCards(S.game,p,next,govDraft.gov);if(!asg.remaining.length)govDraft.cards=next;else UI().toast?.('没有可容纳此卡的空槽。',true);}codexPaint(p);return;}
@@ -446,11 +418,20 @@ async function onClick(e){const t=e.target;
   if(t.closest('[data-b4-ageclose]')){$('b4-age').close();return;}
   if(!t.closest('#b4-mmsearch'))$('b4-mm-results')&&($('b4-mm-results').hidden=true);
 }
-function onInput(e){if(e.target.id==='b4-find'){codex.q=e.target.value;const b=$('b4-codex').querySelector('.b4-cx-body');const p=viewer();set(b,treeHtml(p,codexTab==='civic'));const hit=b.querySelector('.b5-node.hit');hit?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});}}
-function onKey(e){if(e.key==='Escape'&&!$('b4-codex')?.hidden){e.stopPropagation();if(codex?.sel){codex.sel=null;codexPaint(viewer());return;}closeCodex();}}
+function onInput(e){if(e.target.id==='b4-find'){treeTip?.dismiss();codex.q=e.target.value;const b=$('b4-codex').querySelector('.b4-cx-body');const p=viewer();set(b,treeHtml(p,codexTab==='civic'));const hit=b.querySelector('.b5-node.hit');hit?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});}}
+function onKey(e){
+  const el=$('b4-codex');if(!el||el.hidden)return;
+  // This overlay is not a native <dialog>. Keep the world's Tab/Shift+Enter shortcuts
+  // from intercepting normal keyboard navigation or ending a turn from a tree control.
+  if(el.contains(e.target))e.stopPropagation();
+  if(e.key==='Escape'){e.stopPropagation();e.preventDefault();if(!treeTip?.dismiss())closeCodex();}
+  else if(e.key==='Enter'&&e.target.id==='b4-find'){
+    const first=el.querySelector('.b5-node.hit .b5-node-pick');if(first){e.preventDefault();first.focus();}
+  }
+}
 // Hover preview: light up only the hovered card's direct connectors (class toggles, no re-render).
 const TIP_SRC={effect:RESEARCH_EFFECTS,project:PROJECTS,unit:UNITS,building:BUILDINGS,wonder:WONDERS,imp:IMPROVEMENTS,policy:POLICIES,gov:GOVERNMENTS,res:RESOURCES};
-function chipTip(e){const c=e.target.closest?.('.b4-u[data-tip]'),t=$('b4-tip');if(!t)return;if(!c){if(!t.hidden){t.hidden=true;t.dataset.k='';}return;}const k=c.dataset.tip;if(t.dataset.k!==k){t.dataset.k=k;const [kind,id,name]=k.split('|'),spec=TIP_SRC[kind]?.[id]||{},u={k:kind,id,n:name,t:spec.type};
+function chipTip(e){const c=e.target.closest?.(RESEARCH_NODE)?null:e.target.closest?.('.b4-u[data-tip]'),t=$('b4-tip');if(!t)return;if(!c){if(!t.hidden){t.hidden=true;t.dataset.k='';}return;}const k=c.dataset.tip;if(t.dataset.k!==k){t.dataset.k=k;const [kind,id,name]=k.split('|'),spec=TIP_SRC[kind]?.[id]||{},u={k:kind,id,n:name,t:spec.type};
     const extra=kind==='unit'&&spec.strength?`战斗力 ${spec.strength}${spec.moves?' · 移动 '+spec.moves:''}`:kind==='wonder'&&spec.englishName?esc(spec.englishName):kind==='policy'?esc(POLICY_TYPES[spec.type]||''):'';
     t.innerHTML=`${chip(u,'xl')}<div><small>${esc(UKN[kind]||'')}${extra?' · '+extra:''}</small><strong>${esc(name)}</strong>${spec.description?`<p>${esc(spec.description)}</p>`:''}</div>`;}
   t.hidden=false;const r=c.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;let x=r.left+r.width/2-w/2,y=r.top-h-10;if(y<8)y=r.bottom+10;x=Math.max(8,Math.min(innerWidth-w-8,x));t.style.left=x+'px';t.style.top=y+'px';}
@@ -458,7 +439,7 @@ let hovKey=null;function onOver(e){chipTip(e);const c=e.target.closest?.('#b4-co
   if(hovKey)svg.querySelectorAll('path.pv').forEach(x=>x.classList.remove('pv'));hovKey=k;if(k)svg.querySelectorAll(`path[data-t="${k}"],path[data-f="${k}"]`).forEach(x=>x.classList.add('pv'));}
 
 /* ---------------- public ---------------- */
-export function mount(){if(on)return;on=true;try{trackerOpen=localStorage.getItem('hex.uiB.tracker')!=='0';feedOpen=localStorage.getItem('hex.uiB.feed')!=='0';}catch{}document.documentElement.classList.toggle('b4-feed-collapsed',!feedOpen);document.addEventListener('hex:open-panel',onOpenPanel);document.addEventListener('hex:close-panel',()=>{closeCodex();$('b4-age')?.close();});document.addEventListener('click',onClick,true);document.addEventListener('dblclick',onTreeDouble,true);document.addEventListener('input',onInput);document.addEventListener('keydown',onKey,true);document.addEventListener('mouseover',onOver);
+export function mount(){if(on)return;on=true;try{trackerOpen=localStorage.getItem('hex.uiB.tracker')!=='0';feedOpen=localStorage.getItem('hex.uiB.feed')!=='0';}catch{}document.documentElement.classList.toggle('b4-feed-collapsed',!feedOpen);document.addEventListener('hex:open-panel',onOpenPanel);document.addEventListener('hex:close-panel',()=>{closeCodex();$('b4-age')?.close();});document.addEventListener('click',onClick,true);document.addEventListener('input',onInput);document.addEventListener('keydown',onKey,true);document.addEventListener('mouseover',onOver);
 }
 export function paint(state,force){if(!on||!state?.game)return;S=state;build();const me=viewer();if(!me)return;
   const roster=$('b-roster'),rp=$('b4-rpanel');if(roster&&rp&&roster.parentNode!==rp)rp.append(roster);
