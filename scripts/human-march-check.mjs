@@ -17,9 +17,9 @@ function fixture(){
 }
 const pass=(s)=>console.log('PASS '+s);
 {
- const {g,p,u,sim,to}=fixture(),start=u.tile,initial=unitRoute(g,p,u,to),r=g.turn;assert(initial.turns>1);
+ const {g,p,u,sim,to}=fixture(),start=u.tile,initial=unitRoute(g,p,u,to),r=g.turn;assert(initial.turns>2);const initialCountdown=frontend?.marchStops(initial).at(-1)?.remaining;if(frontend)assert.equal(initialCountdown,initial.turns-1);
  sim.command(p,{type:'route',unit:u.id,tile:to});assert.notEqual(u.tile,start);assert.equal(u.tile,initial.path.filter((_,i)=>initial.arrivals[i]===1).at(-1));assert.equal(g.turn,r);
- let turns=1;while(u.moveOrder&&turns<=6){await sim.endTurn(p.id);turns++;const cells=initial.path.filter((_,i)=>initial.arrivals[i]===turns);if(cells.length)assert.equal(u.tile,cells.at(-1));}
+ let turns=1;while(u.moveOrder&&turns<=6){await sim.endTurn(p.id);turns++;const cells=initial.path.filter((_,i)=>initial.arrivals[i]===turns);if(cells.length)assert.equal(u.tile,cells.at(-1));if(frontend&&u.moveOrder){const live=unitRoute(g,p,u,to);assert.equal(frontend.marchStops(live).at(-1)?.remaining,initialCountdown-(g.turn-r),'recomputed labels count down with real End Turn');}}
  assert.equal(u.tile,to);assert.equal(g.turn,r+initial.turns-1);assert.equal(u.moveOrder,undefined);sim.dispose();pass('one order, real serial turns follow preview until arrival');
 }
 for(const stance of ['sleep','alert']){
@@ -34,7 +34,7 @@ for(const stance of ['sleep','alert']){
 }
 {
  const {g,p,q,u,sim,to,tile}=fixture();const before=E.snapshot(g,p.id),start=u.tile;beginWar(g,p,q,E.event);
- const enemy=E.addUnit(g,q.id,'warrior',tile(8,9).id);E.refreshVisibility(g);assert(p.visible.includes(enemy.tile));const warning=unitRoute(g,p,u,to);assert.equal(warning.nearbyHostile,true);if(frontend)assert.match(frontend.marchHint(g.turn,warning),/按当前敌情/);sim.command(p,{type:'route',unit:u.id,tile:to});
+ const enemy=E.addUnit(g,q.id,'warrior',tile(8,9).id);E.refreshVisibility(g);assert(p.visible.includes(enemy.tile));const warning=unitRoute(g,p,u,to);assert.equal(warning.nearbyHostile,true);if(frontend){assert.match(frontend.marchHint(warning),/按当前敌情/);assert.deepEqual(frontend.marchStops(warning),[]);}sim.command(p,{type:'route',unit:u.id,tile:to});
  assert.equal(u.tile,start);assert.equal(u.moveOrder,undefined);const after=E.snapshot(g,p.id),halt=ownerReceipt(before,after,p.id,u.tile);assert.match(halt.text,/敌军/);if(frontend){assert.equal(frontend.markMarchStop(before,after,p.id,u.tile)?.id,halt.id);assert.equal(frontend.markMarchStop(before,after,q.id,u.tile),null);}sim.dispose();pass('visible hostile stops safely; receipt uses new owner event, not false success');
 }
 {
@@ -62,15 +62,29 @@ for(const stance of ['sleep','alert']){
  sim.dispose();pass('waking and restoring cannot revive an abandoned auto-exploration route');
 }
 if(frontend){
- const {paintMoveCell,paintMarch,arrivalRound}=frontend,{PlayerPlanning}=await import('../web/player-planning.js');
+ const {paintMoveCell,paintMarch,marchStops,drawMarchBadges,marchHint,marchArrivalText,remainingMarchTurns}=frontend,{PlayerPlanning}=await import('../web/player-planning.js');
  {
  let resolve;const req=new Promise(r=>resolve=r),renderer={dirty:false},s={game:{id:'a',turn:7,players:[{manual:true}],units:[{id:9,owner:0,tile:7,moves:0,moveOrder:{destination:11}}]},session:{world:1,mode:'turns',revision:1},selection:{type:'unit',id:9},view:0,renderer},hints=[];
- const pp=new PlayerPlanning({state:()=>s,api:()=>req,hint:t=>hints.push(t)});pp.syncMarch();s.view=-1;pp.syncMarch();resolve({world:1,revision:1,route:{destination:11,path:[7,11],arrivals:[2,2],turns:2}});await req;await Promise.resolve();assert(!renderer.marchOrder);assert.equal(arrivalRound(7,2),8);
+ const pp=new PlayerPlanning({state:()=>s,api:()=>req,hint:t=>hints.push(t)});pp.syncMarch();s.view=-1;pp.syncMarch();resolve({world:1,revision:1,route:{destination:11,path:[7,11],arrivals:[2,2],turns:2}});await req;await Promise.resolve();assert(!renderer.marchOrder);
  s.view=0;pp.preview({id:21,hidden:true},{label:'move',actions:[]});assert.match(hints.at(-1),/未探索/);pp.preview({id:22},{label:'move',actions:[{type:'move',tile:22,hint:{}}]});assert.match(hints.at(-1),/不显示具体路线/);assert(!renderer.orderPreview);pass('POV or hidden path cannot paint a stale/private route');
 }
 {
  const stages=[],calls=[],ctx=new Proxy({lineWidth:0,measureText:()=>({width:12})},{get(o,k){if(k in o)return o[k];return (...a)=>calls.push([k,...a]);},set(o,k,v){o[k]=v;return true;}});
  paintMoveCell(ctx,{terrain:'coast',hidden:true},()=>stages.push('invisible'),1);assert.deepEqual(stages,[]);paintMoveCell(ctx,{terrain:'coast'},()=>stages.push('water'),1);assert.deepEqual(stages,['water']);
- paintMarch(ctx,{path:[0,1,2],arrivals:[1,1,2]},i=>[{x:95,y:5},{x:5,y:5},{x:15,y:5}][i],10,100,true);const lines=calls.filter(c=>c[0]==='lineTo');assert(lines.some(c=>c[1]===105)&&lines.some(c=>c[1]===5));assert(calls.some(c=>c[0]==='fillText'&&c[1]==='R10'));assert(calls.some(c=>c[0]==='fillText'&&c[1]==='R11'));pass('water mark, fog exclusion, seam-safe 2D and actual round badges');
+ const route={path:[0,1,2,3,4,5,6,7],arrivals:[1,1,1,2,2,3,3,4],turns:4};
+ const point=i=>({x:i===0?95:i*10-5,y:5});
+ const labels=()=>calls.filter(c=>c[0]==='fillText').map(c=>c[1]);
+ paintMarch(ctx,route,point,10,100,true);const lines=calls.filter(c=>c[0]==='lineTo');assert(lines.some(c=>c[1]===105)&&lines.some(c=>c[1]===5));
+ assert.deepEqual(labels(),['1','2','3']);assert(calls.some(c=>c[0]==='setLineDash'&&!c[1].length));assert(calls.some(c=>c[0]==='setLineDash'&&c[1].length));
+ const stops=marchStops(route);assert.deepEqual(stops.map(({tile,remaining,end})=>[tile,remaining,end]),[[4,1,false],[6,2,false],[7,3,true]],'endpoint of each future segment, not a label on every step');
+ calls.length=0;paintMarch(ctx,route,point,99,100,false,false,true);assert.deepEqual(labels(),[],'3D paints labels in a separate layer');drawMarchBadges(ctx,stops.map(a=>({...a,...point(a.tile)})),99,true);assert.deepEqual(labels(),['1','2','3'],'2D and 3D agree independently of the world round');
+ calls.length=0;paintMarch(ctx,{path:[0,1,2],arrivals:[1,1,1],turns:1},point,10);assert.deepEqual(labels(),[]);
+ calls.length=0;paintMarch(ctx,{path:[0,1,2],arrivals:[2,2,3],turns:3},point,10);assert.deepEqual(labels(),['1','2'],'a currently spent unit starts at 1, not 0');
+ calls.length=0;paintMarch(ctx,{...route,nearbyHostile:true},point,10);assert.deepEqual(labels(),[]);
+ calls.length=0;paintMarch(ctx,route,i=>i===3?null:point(i),10);assert.deepEqual(labels(),[],'a path with unknown geometry cannot paint numbers');
+ assert.deepEqual(marchStops({path:[0,1],arrivals:[1]}),[],'missing ETA is not promised');
+ assert.equal(remainingMarchTurns(4),3);assert.equal(remainingMarchTurns(0),null);assert.equal(marchArrivalText(1),'本回合可到达');
+ assert.equal(marchArrivalText(4),'预计 3 回合后抵达');assert.match(marchHint(route),/预计 3 回合后抵达.*数字：预计剩余回合/);assert.doesNotMatch(marchHint(route),/预计第/);
+ pass('same countdown in both renderers; current turn, fog or known hostiles never get misleading badges');
 }
 }

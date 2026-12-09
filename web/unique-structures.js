@@ -1,3 +1,4 @@
+import {drawConstructionFoundation} from './construction-foundation.js';
 import {colosseumFacadeFrame} from './colosseum-facade-lighting.js';
 import {WORLD_LIGHTING} from './world-lighting.js';
 // Draw authored intact / battle / ruin states using projected state only.
@@ -48,9 +49,11 @@ function scheduleStructureScan(image,renderer){
 }
 export function drawUniqueStructure(renderer,ctx,key,tile,state=0){return drawStructureSprite(renderer,ctx,key,structureArtFile(key),tile,state);}
 export function drawWorldWonder(renderer,ctx,tile){
+ const foundation=drawConstructionFoundation(renderer,ctx,tile);
+ if(foundation&&(tile.construction.kind==='district'||tile.construction.stage==='started'))return true;
  const site=tile?.district?.kind==='wonder'?tile.district:tile?.construction;
  if(site?.kind!=='wonder')return false;
- return drawStructureSprite(renderer,ctx,site.item,WONDER_STRUCTURE_ART[site.item],tile,0,tile.district?.kind==='wonder'?null:site.stage,paintedStructureSize('wonder',site.item,structureDensity(renderer.index,tile)));
+ return drawStructureSprite(renderer,ctx,site.item,WONDER_STRUCTURE_ART[site.item],tile,0,tile.district?.kind==='wonder'?null:site.stage,paintedStructureSize('wonder',site.item,structureDensity(renderer.index,tile)))||foundation;
 }
 function drawStructureSprite(renderer,ctx,key,file,tile,state=0,construction=null,placement=STRUCTURE_SIZE){
  if(!file||!tile||tile.hidden||tile.visible===false)return false;

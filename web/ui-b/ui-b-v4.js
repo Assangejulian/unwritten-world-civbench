@@ -1,3 +1,4 @@
+import {mountNationsDrawer} from '/ui-b/nations-drawer.js';
 import {UNIT_SYMBOLS} from '/map.js';
 import {EXPANSION_SYMBOLS,UNIT_ETCHINGS,insigniaMarkup} from '/unit-etchings.js';
 import {researchUnlocks,researchPath,RESEARCH_EFFECTS,PROJECTS} from '/rules.mjs';
@@ -19,7 +20,7 @@ const sgn=n=>(+n>=0?'+':'')+num(n);
 const set=(el,html)=>{if(el&&el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html;}};
 const ic=(k,cls='')=>`<svg class="b4i ${cls}" aria-hidden="true"><use href="#b4-${k}"/></svg>`;
 const UI=()=>window.__hexUi||{};
-let govFilter='all',rosterOpen=false,on=false,S=null,codex=null,codexTab='tech',govDraft=null,ageDismissed=new Set(),feedOpen=false,chronicleOpen=false,trackerOpen=true,searchIndex=null,searchKey='',lastAgeShown='',ribbonResize=null;
+let govFilter='all',on=false,S=null,codex=null,codexTab='tech',govDraft=null,ageDismissed=new Set(),feedOpen=false,chronicleOpen=false,trackerOpen=true,searchIndex=null,searchKey='',lastAgeShown='',ribbonResize=null;
 
 /* ---------------- icon sprite (inline SVG, engraved line style) ---------------- */
 const P={
@@ -96,12 +97,12 @@ function build(){
   menu.innerHTML=`<div class="b4-dlg"><i class="b4-orn-top"></i><small>THE GRAND COUNCIL</small><h2>返回主菜单？</h2><p>对局将暂停。快速保存会写入一个新的手动存档，不覆盖自动存档。</p><div class="b4-dlg-actions"><button data-b4-menu="back" class="b4-btn">返回游戏</button><button data-b4-menu="save" class="b4-btn gold">快速保存并回到菜单</button><button data-b4-menu="leave" class="b4-btn ghost">回到菜单</button></div><p class="b4-dlg-msg" role="status"></p></div>`;
   const age=document.createElement('dialog');age.id='b4-age';
   const mms=document.createElement('div');mms.id='b4-mmsearch';mms.className='b-layer';mms.innerHTML=`<label>${ic('search')}<input id="b4-mm-input" placeholder="搜索单位、资源、地形、城市" autocomplete="off" aria-label="小地图搜索"></label><ul id="b4-mm-results" role="listbox"></ul>`;
-  const pulse=document.createElement('div');pulse.id='b4-pulse';pulse.hidden=true;const tip=document.createElement('div');tip.id='b4-tip';tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(tip);const rp=document.createElement('aside');rp.id='b4-rpanel';rp.className='b-layer';rp.setAttribute('aria-label','列国');
+  const pulse=document.createElement('div');pulse.id='b4-pulse';pulse.hidden=true;const tip=document.createElement('div');tip.id='b4-tip';tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(tip);const rp=document.createElement('aside');rp.id='b4-rpanel';rp.className='b-layer';rp.setAttribute('aria-labelledby','nations-heading');rp.hidden=true;
   const ageDock=document.createElement('aside');ageDock.id='b4-age-dock';ageDock.className='b-layer';ageDock.setAttribute('aria-label','时代进度');
   const clock=$('b-hud')?.querySelector('.b-clock');if(clock)ageDock.append(clock);
   app.append(left,ribbon,feed,rp,codexEl,mms,pulse,ageDock);document.body.append(menu,age);
   ribbonResize?.disconnect();ribbonResize=new ResizeObserver(()=>{app.style.setProperty('--b4-ribbon-bottom',Math.ceil(ribbon.getBoundingClientRect().bottom-app.getBoundingClientRect().top+10)+'px');});ribbonResize.observe(ribbon);
-  const roster=$('b-roster');if(roster)rp.append(roster);
+  const roster=$('b-roster');if(roster){rp.append(roster);mountNationsDrawer(rp,app.querySelector('[data-b4-roster]'));}
   $('b4-mm-input').addEventListener('input',onSearch);$('b4-mm-input').addEventListener('keydown',e=>{if(e.key==='Enter'){$('b4-mm-results').querySelector('[data-b4-tile]')?.click();}if(e.key==='Escape'){e.target.value='';onSearch();}});
 }
 
@@ -429,7 +430,6 @@ async function onClick(e){const t=e.target;
   const leader=t.closest('[data-b4-leader]');if(leader){e.preventDefault();UI().openLeader?.(+leader.dataset.b4Leader);return;}
   const md=t.closest('[data-b4-modal]');if(md){if(!$('b4-codex')?.hidden)closeCodex();UI().openModal?.(md.dataset.b4Modal,md.dataset.b4Archive?{archive:true}:undefined);return;}
   const tk=t.closest('[data-b4-tracker]');if(tk){trackerOpen=!trackerOpen;try{localStorage.setItem('hex.uiB.tracker',trackerOpen?'1':'0');}catch{}paint(S,true);return;}
-  const rt=t.closest('[data-b4-roster]');if(rt){rosterOpen=!rosterOpen;try{localStorage.setItem('hex.uiB.roster',rosterOpen?'1':'0');}catch{}paint(S,true);return;}
   const fd=t.closest('[data-b4-feed]');if(fd){feedOpen=!feedOpen;document.documentElement.classList.toggle('b4-feed-collapsed',!feedOpen);try{localStorage.setItem('hex.uiB.feed',feedOpen?'1':'0');}catch{}return;}
   const ch=t.closest('[data-b4-chron]');if(ch){chronicleOpen=!chronicleOpen;paint(S,true);return;}
   const of=t.closest('[data-b4-offer]');if(of){UI().openOffer?.(+of.dataset.b4Offer);return;}
@@ -458,10 +458,10 @@ let hovKey=null;function onOver(e){chipTip(e);const c=e.target.closest?.('#b4-co
   if(hovKey)svg.querySelectorAll('path.pv').forEach(x=>x.classList.remove('pv'));hovKey=k;if(k)svg.querySelectorAll(`path[data-t="${k}"],path[data-f="${k}"]`).forEach(x=>x.classList.add('pv'));}
 
 /* ---------------- public ---------------- */
-export function mount(){if(on)return;on=true;try{trackerOpen=localStorage.getItem('hex.uiB.tracker')!=='0';rosterOpen=localStorage.getItem('hex.uiB.roster')==='1';feedOpen=localStorage.getItem('hex.uiB.feed')!=='0';}catch{}document.documentElement.classList.toggle('b4-feed-collapsed',!feedOpen);document.addEventListener('hex:open-panel',onOpenPanel);document.addEventListener('hex:close-panel',()=>{closeCodex();$('b4-age')?.close();});document.addEventListener('click',onClick,true);document.addEventListener('dblclick',onTreeDouble,true);document.addEventListener('input',onInput);document.addEventListener('keydown',onKey,true);document.addEventListener('mouseover',onOver);
+export function mount(){if(on)return;on=true;try{trackerOpen=localStorage.getItem('hex.uiB.tracker')!=='0';feedOpen=localStorage.getItem('hex.uiB.feed')!=='0';}catch{}document.documentElement.classList.toggle('b4-feed-collapsed',!feedOpen);document.addEventListener('hex:open-panel',onOpenPanel);document.addEventListener('hex:close-panel',()=>{closeCodex();$('b4-age')?.close();});document.addEventListener('click',onClick,true);document.addEventListener('dblclick',onTreeDouble,true);document.addEventListener('input',onInput);document.addEventListener('keydown',onKey,true);document.addEventListener('mouseover',onOver);
 }
 export function paint(state,force){if(!on||!state?.game)return;S=state;build();const me=viewer();if(!me)return;
-  const roster=$('b-roster'),rp=$('b4-rpanel');if(roster&&rp&&roster.parentNode!==rp)rp.append(roster);document.documentElement.classList.toggle('b4-roster-open',rosterOpen);
+  const roster=$('b-roster'),rp=$('b4-rpanel');if(roster&&rp&&roster.parentNode!==rp)rp.append(roster);
   set($('b-yields'),yieldsHtml(me));
   let am=$('b4-agemeter');if(!am){const dock=$('b4-age-dock');if(dock){am=document.createElement('div');am.id='b4-agemeter';dock.append(am);}}set(am,ageMeter(me));
   set($('b4-tracker'),tracker(me));set($('b4-ribbon'),ribbon(me));set($('b4-feed'),feed(me));

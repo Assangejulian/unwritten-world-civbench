@@ -38,6 +38,6 @@ export class PlayerPlanning{
   const key=[game.id,session.world,view,game.turn,selection.id,tile.id,session.revision].join(':');if(key===this.hoverKey){if(this.route)this.showRoute(this.route,tile);return;}this.hoverKey=key;this.route=null;clearTimeout(this.timer);const serial=++this.sequence;
   this.timer=setTimeout(async()=>{try{const data=await this.ctx.api('unit-plan?view='+view+'&unit='+selection.id+'&tile='+tile.id);const s=this.ctx.state();if(serial!==this.sequence||this.hoverKey!==key||s.view!==view||s.selection?.id!==selection.id||s.game?.id!==game.id||s.session?.world!==session.world||s.session?.revision!==session.revision||data.world!==session.world||data.revision!==session.revision)return;if(data.route){this.route=data.route;this.showRoute(data.route,tile);}else this.ctx.hint('在已探索的地图上没有可通行路线');}catch{}},180);
  }
- showRoute(route,tile){const {game,renderer}=this.ctx.state();renderer.orderPreview=route;renderer.dirty=true;this.ctx.hint(marchHint(game.turn,route)+(this.siteText(tile)?' · '+this.siteText(tile):''));}
+ showRoute(route,tile){const {renderer}=this.ctx.state();renderer.orderPreview=route;renderer.dirty=true;this.ctx.hint(marchHint(route)+(this.siteText(tile)?' · '+this.siteText(tile):''));}
  cancelPreview(){clearTimeout(this.timer);this.sequence++;this.hoverKey='';this.route=null;}
 }

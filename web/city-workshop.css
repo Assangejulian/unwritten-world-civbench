@@ -38,3 +38,16 @@ html[data-ui="b"] #modal[data-workshop] .cw-enqueue{border:1px solid #8e6b29!imp
 .cw-queue{margin:5px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
 .cw-queue li{display:flex;align-items:center;gap:3px;padding:1px 3px 1px 7px;border:1px solid #8e6b2966;border-radius:9px;font-size:11px;line-height:16px;background:#fff7dd99}
 .cw-dequeue{border:0;background:none;color:#7a3a20;cursor:pointer;font-size:14px;line-height:1;padding:0 3px}
+
+/* A destructive map order gets one small, distinct survey notice, not a second workshop. */
+dialog.construction-consent{box-sizing:border-box;width:min(435px,calc(100vw - 26px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #bda16a;border-radius:8px;background:linear-gradient(138deg,#252e2b,#172524 75%);color:#f3ebd6;box-shadow:0 16px 62px #081412a6,0 0 0 4px #93805830;font-family:system-ui,sans-serif;text-align:left}
+.construction-consent::backdrop{background:#0b19183b}
+.site-confirm-ribbon{padding:13px 22px 8px;color:#ceb681;font-size:11px;letter-spacing:.12em;border-bottom:1px solid #a996684d}
+.site-confirm-content{display:flex;align-items:center;gap:13px;padding:18px 22px 0}
+.site-resource-stamp{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #cbb07b;border-radius:50%;background:#39443a;color:#eed399;font:25px Georgia,serif}
+.site-location{color:#c7bda6;font-size:11px}.construction-consent h2{color:#faeed5;margin:3px 0;font-size:20px;line-height:1.35;letter-spacing:.02em}
+.construction-consent p{padding:0 22px;margin:14px 0 20px;color:#e2decf;font-size:14px;line-height:1.65}
+.site-consent-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 18px;background:#101d1c6b;border-top:1px solid #cabe8c30}
+.site-consent-actions button{border:1px solid #b2a38380;background:#273733;color:#e8e2ca;border-radius:4px;padding:8px 11px;font:inherit;font-size:13px;cursor:pointer}
+.site-consent-actions [data-site-accept]{background:#dec38e;color:#242a23;border-color:#e2cb9b;font-weight:650}
+.site-consent-actions button:focus-visible{outline:2px solid #f3e6b4;outline-offset:2px}
