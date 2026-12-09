@@ -5,6 +5,7 @@ import {TRACKS,PLAYLISTS,SOUND_SETS} from './audio-catalogue.js';
 // audio-catalogue.js so the catalogue scripts never drop them.
 const MENU_CUES=Object.freeze(Object.fromEntries([['stone',.72],['brush',.6],['flash',.62],['heavy',.66],['slr',.6],['digicam',.58],['phone',.55]].map(([k,volume])=>['menu-'+k,{files:['menu-'+k+'.ogg'],cooldown:1200,volume}])));
 export const AUDIO_LIMITS=Object.freeze({voices:6,pending:2,buffers:24,pcmBytes:8*1024*1024,eventsPerSnapshot:2});
+const TITLE_TRACK='lake-aria';
 const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
 const shuffled=items=>{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;};
 export function encounteredMusicPlayers(game,view){
@@ -52,6 +53,12 @@ export class GameAudio {
     if(moodChanged)this.updateMusic(true);else this.updateMusic();
     this.onChange?.();
   }
+  setMenuScene(menuShown){
+    this.menuShown=menuShown;
+    if(this.desired?.menu===menuShown)return;
+    this.desired={mood:this.desired?.mood||'soft',menu:menuShown};
+    this.updateMusic(true);this.onChange?.();
+  }
   sync(game,session,player,menuShown,renderer,view=game.visuals?.view??player){
     this.world=game;this.session=session;this.player=player;this.menuShown=menuShown;this.renderer=renderer;this.view=view;
     if(menuShown||!session?.running)this.stopVoices({ui:false});
@@ -60,7 +67,11 @@ export class GameAudio {
     const mood=this.preferences.mood==='auto'?(war&&!menuShown?'heroic':game.cities.filter(c=>c.owner===p.id).length>=5?'majestic':'soft'):this.preferences.mood;
     const scope=[game.id,session?.world,view].join(':'),nations=encounteredMusicPlayers(game,view);
     const reset=this.musicScope!==scope,previous=new Set(this.nations.map(p=>p.id)),eligible=new Set(nations.map(p=>p.id));
-    if(reset){this.stopPreview({resume:false});this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.music.volume=0;this.track=null;this.musicScope=scope;this.nationBag=[];this.contactQueue=[];this.trackBags.clear();this.failed.clear();}
+    if(reset){
+      const keepTitle=menuShown&&this.desired?.menu;
+      if(!keepTitle){this.stopPreview({resume:false});this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.music.loop=false;this.music.volume=0;this.track=null;}
+      this.musicScope=scope;this.nationBag=[];this.contactQueue=[];this.trackBags.clear();this.failed.clear();
+    }
     else {
       this.contactQueue=this.contactQueue.filter(id=>eligible.has(id));
       this.contactQueue.push(...nations.filter(p=>!previous.has(p.id)).map(p=>p.id));
@@ -169,7 +180,7 @@ export class GameAudio {
   stopVoices({ui=true}={}){for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
   playlist(){
     if(!this.desired)return [];
-    const ids=this.desired.menu?['lake-aria','angevin','a-kind-of-hope']:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));
+    const ids=this.desired.menu?[TITLE_TRACK]:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));
     return [...new Set(ids)].map(id=>TRACKS.find(t=>t.key===id)).filter(t=>t&&!this.failed.has(t.key));
   }
   nationTracks(p){
@@ -200,7 +211,7 @@ export class GameAudio {
     if(this.preferences.muted||!this.preferences.music){this.previewError='请先取消静音，并调高音乐音量。';this.onChange?.();return false;}
     if(!this.preview)this.previewResume={track:this.track,time:this.music.currentTime,scope:this.musicScope,menu:this.desired?.menu,mood:this.desired?.mood};
     const serial=++this.previewSerial;this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);
-    this.preview=track;this.previewError='';this.previewLoading=true;this.music.pause();this.track={...track,preview:true};this.music.src='/assets/audio/music/'+track.key+'.ogg';this.music.volume=this.preferences.music;this.onChange?.();
+    this.preview=track;this.previewError='';this.previewLoading=true;this.music.pause();this.music.loop=false;this.track={...track,preview:true};this.music.src='/assets/audio/music/'+track.key+'.ogg';this.music.volume=this.preferences.music;this.onChange?.();
     try{
       await this.unlock();
       if(serial!==this.previewSerial||!this.preview||this.hidden||this.preferences.muted||!this.preferences.music)return false;
@@ -213,29 +224,40 @@ export class GameAudio {
     const saved=this.previewResume;this.preview=null;this.previewResume=null;this.previewError='';this.previewLoading=false;this.previewSerial++;
     const token=++this.transition;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.track=null;
     if(resume){
-      if(saved?.track&&saved.scope===this.musicScope&&saved.menu===this.desired?.menu&&saved.mood===this.desired?.mood&&!this.failed.has(saved.track.key)){
-        this.track=saved.track;this.music.src='/assets/audio/music/'+saved.track.key+'.ogg';
+      if(saved?.track&&saved.menu===this.desired?.menu&&(saved.menu||saved.scope===this.musicScope&&saved.mood===this.desired?.mood)&&!this.failed.has(saved.track.key)){
+        this.track=saved.track;this.music.loop=!!saved.track.titleMenu;this.music.src='/assets/audio/music/'+saved.track.key+'.ogg';
         this.music.addEventListener('loadedmetadata',()=>{if(token===this.transition&&!this.preview&&this.track?.key===saved.track.key)this.music.currentTime=Math.min(saved.time||0,Math.max(0,(this.music.duration||0)-.1));},{once:true});
         this.updateMusic();
       }else this.updateMusic(true);
     }
     this.onChange?.();return true;
   }
-  nextTrack(){this.stopPreview({resume:false});this.updateMusic(true);}
+  nextTrack(){if(this.desired?.menu){if(!this.stopPreview())this.updateMusic();return;}this.stopPreview({resume:false});this.updateMusic(true);}
   updateMusic(force=false){
     if(!this.unlocked||this.hidden||this.preferences.muted||!this.preferences.music){this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();return;}
     // Manual listening shares the existing decoder and never consumes civilization shuffle bags.
     if(this.preview){this.music.volume=this.preferences.music;if(!this.previewLoading&&!this.previewError&&this.music.paused&&!this.music.ended)void this.music.play().catch(()=>{});return;}
     if(!this.desired)return;
     const list=this.playlist();if(!list.length){this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.track=null;this.onChange?.();return;}
-    if(!force&&this.track&&!this.music.ended&&!this.failed.has(this.track.key)){this.music.volume=this.preferences.music;if(this.music.paused)void this.music.play().catch(()=>{});return;}
+    // One persistent title element across every menu plate and world refresh.
+    if(this.desired.menu){
+      clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);
+      if(!this.track?.titleMenu){
+        this.transition++;this.music.pause();
+        this.track={...list[0],titleMenu:true};this.music.src='/assets/audio/'+this.track.file;
+      }
+      this.music.loop=true;this.music.volume=this.preferences.music;
+      if(this.music.paused)void this.music.play().catch(()=>{});
+      this.onChange?.();return;
+    }
+    if(!force&&this.track&&!this.track.titleMenu&&!this.music.ended&&!this.failed.has(this.track.key)){this.music.volume=this.preferences.music;if(this.music.paused)void this.music.play().catch(()=>{});return;}
     clearTimeout(this.switchTimer);const token=++this.transition;
     // A single media element is faded down and reused; no second decoder/stream.
     this.switchTimer=setTimeout(()=>{
       if(token!==this.transition)return;
       this.fadeTo(0,token,()=>{
         if(token!==this.transition)return;const next=this.chooseTrack();if(!next)return;
-        this.music.pause();this.track=next;this.music.src='/assets/audio/music/'+next.key+'.ogg';
+        this.music.pause();this.music.loop=false;this.track=next;this.music.src='/assets/audio/music/'+next.key+'.ogg';
         void this.music.play().then(()=>{if(token===this.transition)this.fadeTo(this.preferences.music,token);}).catch(()=>{});this.onChange?.();
       });
     },force?180:0);

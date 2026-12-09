@@ -98,7 +98,7 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
 
   @media (prefers-reduced-motion: no-preference) {
     & #start-menu .menu-content > *, & #start-menu .menu-actions > button, & #start-menu .an-chron { animation: none !important; }
-    & #start-menu:not([data-medium="oil"]):not([data-medium="digital"]) .an-grain { animation: r2-grain .8s steps(5) infinite; }
+    & #start-menu:is([data-medium="albumen"], [data-medium="silver"], [data-medium="kodachrome"], [data-medium="digicam"]) .an-grain { animation: r2-grain .8s steps(5) infinite; }
     & #start-menu[data-medium="albumen"] .an-scratch { animation: r2-scratch 1.6s steps(8) infinite; }
     & #start-menu[data-medium="albumen"] .an-slide.on, & #start-menu[data-medium="silver"] .an-slide.on { animation: r2-flicker 3.4s steps(18) infinite; }
     & #start-menu .an-shutter { animation: r2-shutter .9s ease-out both; }

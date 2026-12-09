@@ -34,11 +34,12 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   assert(await right.isChecked(),'Arrow keys change the radio selection');
   await page.locator('#setup-seed').fill('NATIVE-TURN-UI-MOVEMENT');
   await page.locator('#setup-game-speed').selectOption('quick');
-  await page.screenshot({path:path.join(out,'selector-desktop.png')});
+  const screenshots=process.env.CIV_UI_SKIP_SCREENSHOTS!=='1';
+  if(screenshots)await page.screenshot({path:path.join(out,'selector-desktop.png')});
   await page.setViewportSize({width:390,height:844});
   const pick=await page.locator('#setup-mode-switch').boundingBox();
   assert(pick&&pick.x>=0&&pick.x+pick.width<=391,'Selector must fit the small layout');
-  await page.screenshot({path:path.join(out,'selector-mobile.png')});
+  if(screenshots)await page.screenshot({path:path.join(out,'selector-mobile.png')});
   await page.setViewportSize({width:1380,height:965});
   let posted=page.waitForRequest(r=>r.url()===base+'/api/new'&&r.method()==='POST');
   await page.locator('#create-world').click();
@@ -53,23 +54,31 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
    return r.renderedFrames>=4&&r.modelsReady&&!r.targetCam&&Math.abs(r.zoom-r.minimumZoom)<.01;
   },null,{timeout:30000});
   const before=await page.evaluate(()=>({turn:window.__civ.game.turn,epoch:window.__civ.game.visuals.epoch,sequence:window.__civ.game.visuals.sequence}));
-  await page.evaluate(()=>{
-   const renderer=window.__civ.renderer,render=renderer.render.bind(renderer);
+  await page.evaluate(sequence=>{
+   const renderer=window.__civ.renderer,render=renderer.render.bind(renderer);let lastRender=-Infinity;
    renderer.render=()=>{
-    const moving=[...renderer.unitJourneys].some(([id,journey])=>{
-     const unit=renderer.unitsById.get(id),pose=unit&&renderer.unitPose(unit);
-     if(pose?.stage!=='move')return false;
-     const start=journey.points[0],end=journey.points.at(-1);
-     return Math.hypot(pose.position.x-start.x,pose.position.y-start.y)>1&&
-      Math.hypot(pose.position.x-end.x,pose.position.y-end.y)>1;
-    });
-    if(moving){
-     window.__nativeTurnMotionObserved=true;
-     renderer.render=render;
+    // Reproduce a slow device in the real browser: at most six draw attempts
+    // per second during this assertion, using the renderer's real frame clock.
+    if(renderer.time-lastRender<1/6-.001)return;
+    lastRender=renderer.time;
+    const frames=renderer.renderedFrames,clock=renderer.spectatorMotion.clock,result=render();
+    if(renderer.renderedFrames===frames||renderer.spectatorMotion.clock<=clock)return result;
+    for(const [id,track] of renderer.spectatorMotion.tracks){
+     const active=track.active,unit=renderer.unitsById.get(id),pose=unit&&renderer.unitPose(unit);
+     if(!active?.clip.refs.some(([event])=>event>sequence)||pose?.stage!=='move')continue;
+     const sprite=renderer.unitHits.find(h=>h.unit.id===id&&h.kind==='sprite'&&
+       h.x<renderer.width&&h.x+h.width>0&&h.y<renderer.height&&h.y+h.height>0);
+     if(!sprite)continue;
+     const start=active.journey.points[0],end=active.journey.points.at(-1);
+     if(Math.hypot(pose.position.x-start.x,pose.position.y-start.y)<=1||
+        Math.hypot(pose.position.x-end.x,pose.position.y-end.y)<=1)continue;
+     window.__nativeTurnMotionObserved={id,clock:renderer.spectatorMotion.clock,
+       frames:renderer.renderedFrames,position:pose.position,start,end};
+     renderer.render=render;break;
     }
-    return render();
+    return result;
    };
-  });
+  },before.sequence);
   await page.locator('#step').click();
   await page.waitForFunction(turn=>window.__civ.game.turn===turn+1&&!window.__civ.session.busy,before.turn,{timeout:30000});
   assert(await page.evaluate(()=>window.__civ.game.players.every(p=>!p.manual&&p.driver.calls>0)));
@@ -81,17 +90,19 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
    const motion=await page.evaluate(()=>{
     const r=window.__civ.renderer;
     return {reduced:r.reduced,camera:r.cam,zoom:r.zoom,now:r.actionTime,frames:r.renderedFrames,
-     end:r.spectatorActionEnd,visibleMoves:r.game.visuals.events.filter(e=>e.kind==='move'&&r.actionInViewport(r.game,e)).length};
+     playbackClock:r.spectatorMotion.clock,tracks:r.spectatorMotion.stats(),visibleMoves:r.game.visuals.events.filter(e=>e.kind==='move'&&r.actionInViewport(r.game,e)).length};
    });
    throw new Error('A visible native unit must interpolate while marching: '+JSON.stringify(motion),{cause:error});
   }
+  console.log('PASS native movement in an actual frame at ≤6 FPS '+JSON.stringify(await page.evaluate(()=>window.__nativeTurnMotionObserved)));
   await page.locator('#play').click();
   await page.waitForFunction(()=>window.__civ.session?.running===true);
   await page.locator('#play').click();
   await page.waitForFunction(()=>window.__civ.session?.presentationPaused&&!window.__civ.session.busy);
-  const pauseClock=await page.evaluate(()=>window.__civ.renderer.actionTime);
+  const clocks=()=>page.evaluate(()=>{const r=window.__civ.renderer;return [r.actionTime,r.spectatorMotion.clock];});
+  const pauseClocks=await clocks();
   await page.waitForTimeout(180);
-  assert.equal(await page.evaluate(()=>window.__civ.renderer.actionTime),pauseClock,'Pausing freezes the queued movement');
+  assert.deepEqual(await clocks(),pauseClocks,'Pausing freezes both effects and actual queued movement');
   const pausedTurn=await page.evaluate(()=>window.__civ.game.turn);
   await page.locator('#step').click();
   await page.waitForFunction(turn=>window.__civ.game.turn===turn+1&&!window.__civ.session.busy,pausedTurn,{timeout:30000});

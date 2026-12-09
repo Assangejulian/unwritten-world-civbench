@@ -8,17 +8,17 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = id => document.getElementById(id);
 const ART = '/assets/ui/annals/';
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
-// Ordered by age, one plate per era. The cover painting (pyramids, temples and a river city) is the classical
-// plate. Painted ages use oil plates; later ages use the photographic medium of their time (albumen print,
-// silver gelatin, Kodachrome, early digicam, modern HDR), so the reel itself shows how the record of history
-// changed. `medium` keys the grain / stamp overlay styled in annals-r2.css. `cue` is the recorded transition sound
+// Ordered by age, one plate per era. Early plates progress through mineral pigment, fired clay, illuminated
+// tempera and Renaissance oil. Later plates keep their original photographic media. The classical plate
+// also serves as the static cover. `medium` keys the film-grain/stamp styling in annals-r2.css.
+// `cue` is the recorded transition sound
 // of that medium (chisel on stone, brush on canvas, flash powder, a heavy SLR with film advance, a crisp SLR, a digicam
 // with focus beeps, a phone shutter); `lead` is the cue's main transient in ms, so the shutter flash lands on it.
 const SLIDES = [
-  {src: ART + 'menu-ancient.webp', era: 0, name: '远古时代', latin: 'ANCIENT ERA', year: '公元前 4000 年', motto: 'THE FIRST FIRES', medium: 'oil', cue: 'stone', lead: 180},
-  {src: '/assets/branding/cover.webp', era: 1, name: '古典时代', latin: 'CLASSICAL ERA', year: '公元前 500 年', motto: 'AN AGE OF EMPIRES', medium: 'oil', cover: true, cue: 'stone', lead: 180},
-  {src: ART + 'menu-medieval.webp', era: 2, name: '中古时代', latin: 'MEDIEVAL ERA', year: '公元 1100 年', motto: 'CASTLES AND CATHEDRALS', medium: 'oil', cue: 'brush', lead: 0},
-  {src: ART + 'menu-discovery.webp', era: 3, name: '文艺复兴', latin: 'RENAISSANCE', year: '公元 1500 年', motto: 'THE AGE OF DISCOVERY', medium: 'oil', cue: 'brush', lead: 0},
+  {src: ART + 'menu-ancient-period-v2.webp', era: 0, name: '远古时代', latin: 'ANCIENT ERA', year: '公元前 4000 年', motto: 'THE FIRST FIRES', medium: 'mineral', cue: 'stone', lead: 180},
+  {src: ART + 'menu-classical-period-v2.webp', era: 1, name: '古典时代', latin: 'CLASSICAL ERA', year: '公元前 500 年', motto: 'AN AGE OF EMPIRES', medium: 'terracotta', cover: true, cue: 'stone', lead: 180},
+  {src: ART + 'menu-medieval-period-v2.webp', era: 2, name: '中古时代', latin: 'MEDIEVAL ERA', year: '公元 1100 年', motto: 'CASTLES AND CATHEDRALS', medium: 'tempera', cue: 'brush', lead: 0},
+  {src: ART + 'menu-renaissance-period-v2.webp', era: 3, name: '文艺复兴', latin: 'RENAISSANCE', year: '公元 1500 年', motto: 'THE AGE OF DISCOVERY', medium: 'oil', cue: 'brush', lead: 0},
   {src: ART + 'menu-photo-industrial.webp', era: 4, name: '工业时代', latin: 'INDUSTRIAL ERA', year: '公元 1880 年', motto: 'STEAM AND IRON', medium: 'albumen', cue: 'flash', lead: 180},
   {src: ART + 'menu-photo-modern.webp', era: 5, name: '现代', latin: 'MODERN ERA', year: '公元 1942 年', motto: 'STEEL AND SKYLINES', medium: 'silver', cue: 'heavy', lead: 160},
   {src: ART + 'menu-photo-atomic.webp', era: 6, name: '原子能时代', latin: 'ATOMIC ERA', year: '公元 1969 年', motto: 'THE SPACE RACE', medium: 'kodachrome', cue: 'slr', lead: 140},
@@ -128,6 +128,7 @@ function reel() {
   };
   const show = () => {
     const s = slides[index], f = figure(s);
+    void load(s);
     f.classList.add('on'); f.classList.remove('in', 'out');
     caption(s, false);
   };
