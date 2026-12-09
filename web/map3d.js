@@ -1,7 +1,9 @@
+import {drawMarchBadges,marchStops} from './march-presentation.js';
 import {unitShadowCalibration} from './unit-shadow-calibration.js';
 import {UnitGroundShadows} from './unit-ground-shadow.js';
 import {cameraElapsed,cameraEase} from './frame-pacing.js';
 import {drawChartFog} from './chart-fog.js';
+import {LENS_YIELD_ART,lensYieldGlyph,signedYield} from './lens-yield-icons.js';
 import {veteranChoices} from '/rules.mjs';
 import {drawEncounterArt,drawCityStateLabel,encounterArtKind} from './encounter-art.js';
 import {drawRuin} from './ruin-art.js';
@@ -802,14 +804,15 @@ export class MapRenderer extends BaseRenderer{
     if(camMoved){this.marksMovingUntil=performance.now()+135;clearTimeout(this.marksSettle);this.marksSettle=setTimeout(()=>{this.marksMovingUntil=0;this.markCameraDirty();},140);}
     const marksMoving=camMoved||(this.marksMovingUntil||0)>performance.now();
     const ordersKey=this.orders.length?this.orders.map(o=>typeof o==='number'?o:(o.tile+':'+(o.type||''))).join(','):'';
-    const previewKey=this.orderPreview?`${this.orderPreview.path?.join(',')||''}|${this.orderPreview.arrivals?.join(',')||''}|${this.orderPreview.nuclear?.join(',')||''}`:'';
+    const inkRoute=this.orderPreview||this.marchOrder,previewKey=inkRoute?`${inkRoute.path?.join(',')||''}|${inkRoute.arrivals?.join(',')||''}|${inkRoute.nuclear?.join(',')||''}`:'';
     const routesKey=this.game.routes.length?this.game.routes.map(r=>`${r.from}>${r.to}`).join(','):'';
-    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.settlementLens?1:0,this.mapLens||'none',ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
+    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
     const origin=this.groundMarksOrigin,mdx=origin?(origin.camX-this.cam.x)*this.zoom:0,mdy=origin?(origin.camY-this.cam.y)*this.zoom*SY:0;
     const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=128&&Math.abs(mdy)<=128&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
     const ms=this.marksScale=marksMoving?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));
     const groundMarksKey=marksContentKey+'|'+ms+'|'+this.cam.x+'|'+this.cam.y;
     const rebuildMarks=!canShiftMarks&&(rebuildStatic||marks.width!==w||marks.height!==h||this.groundMarksKey!==groundMarksKey||this.visibleCopies.some(cycle=>!this.staticLayers.get(cycle)?.ready));
+    const planningCopies=rebuildMarks&&(this.placementLabels?.length||this.settlementLens?.size)?[]:null;
     let gc=null;
     if(rebuildMarks){if(marks.width!==w||marks.height!==h){marks.width=w;marks.height=h;}gc=marks.getContext('2d',{willReadFrequently:true});gc.setTransform(this.dpr*ms,0,0,this.dpr*ms,0,0);gc.clearRect(0,0,this.width,this.height);}
     if(rebuildStatic)this.worldSprites.begin('static');this.worldSprites.begin('dynamic');this.unitShadows.begin();
@@ -849,19 +852,21 @@ export class MapRenderer extends BaseRenderer{
     this.drawRouteDots(c);
     if(rebuildMarks){
       this.drawLensOverlay(gc,viewport);
-      this.drawPlanning(gc,viewport);
+      if(planningCopies)planningCopies.push({cycle,tiles:viewport});
+      this.drawPlanningBorders(gc,viewport);
       // Unit rings are painted at the interpolated sprite position in drawUnits.
       // A tile outline here would jump ahead to the authoritative destination.
       const selected=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof selected==='number')this.highlight(gc,selected,'#ffe0a0',2.2);
       if(this.hovered!==null&&this.hovered!==selected&&!this.hoveredUnit)this.highlight(gc,this.hovered,'#f1ecd1',1);
-      for(const order of this.orders){const id=typeof order==='number'?order:order.tile;this.highlight(gc,id,order.type==='attack'?'#f49676':'#d8e9af',1.8);}
+      if(!this.placementLabels?.length)for(const order of this.orders){const id=typeof order==='number'?order:order.tile;if(order.type==='move'){this.drawMarchCell(gc,this.game.map.tiles[id]);continue;}this.highlight(gc,id,order.type==='attack'?'#f49676':'#d8e9af',1.8);}
       // Workshop list hover: the legal plots of the hovered district or wonder.
-      for(const id of this.workshopPreview||[])this.highlight(gc,id,'#f3c55b',2.6);
+      if(!this.placementLabels?.length)for(const id of this.workshopPreview||[])this.highlight(gc,id,'#f3c55b',2.6);
     }
     const city=this.selected?.type==='city'?this.citiesById?.get(this.selected.id):null;
     if(city&&this.zoom>.5)for(const id of city.worked||[]){const tile=this.game.map.tiles[id];if(!tile||tile.hidden||!this.inView(tile))continue;const p=this.screen(tile);c.fillStyle='#dbe9b7';c.font='bold 12px sans-serif';c.textAlign='center';c.fillText('●',p.x,p.y-20*this.zoom);}
-    if(rebuildMarks)this.drawOrderPreview(gc);
+    if(rebuildMarks)this.drawMarchPath(gc);
     }this.renderOffset=0;
+    if(planningCopies)this.drawPlanningBands(gc,planningCopies,{behind:true});
     if(rebuildStatic)this.worldSprites.end('static');this.worldSprites.end('dynamic');this.unitShadows.end();
     this.syncPanResolution(!this.reduced&&this.isDragging);
     const depthSceneKey=`${this.terrainRevision}:${this.copyRevision}:${this.showGrid?1:0}:${this.showResources?1:0}:${this._panGpuScale||1}`;
@@ -879,7 +884,7 @@ export class MapRenderer extends BaseRenderer{
     if(rebuildMarks){this.groundMarksKey=groundMarksKey;this.groundMarksOrigin={camX:this.cam.x,camY:this.cam.y,key:marksContentKey};this.contactPass.setGroundMarks(marks);this.contactPass.setGroundMarksTransform(0,0,1,1);}
     else if(canShiftMarks){this.contactPass.setGroundMarksTransform(-mdx/this.width,mdy/this.height,1,1);}
     else if(origin){this.contactPass.setGroundMarksTransform(0,0,1,1);}
-    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawPlacementLabels(c);this.drawMovementReplay(c);this.drawMinimap();
+    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawPlacementLabels(c);this.drawMarchLabels(c);this.drawMovementReplay(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
@@ -919,12 +924,13 @@ export class MapRenderer extends BaseRenderer{
     }
     c.restore();
   }
-  drawOrderPreview(c){
-    const route=this.orderPreview?.path;if(!route?.length)return;
-    c.save();c.strokeStyle='#ffe4a3';c.fillStyle='#ffe4a3';c.lineWidth=2.5;c.setLineDash([6,4]);c.beginPath();
-    let previous;const points=route.map(id=>{const p=previous?this.screenNear(this.game.map.tiles[id],previous):this.screen(this.game.map.tiles[id]);previous=p;return p;});
-    points.forEach((p,i)=>{if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y);});c.stroke();c.setLineDash([]);
-    for(let i=1;i<route.length;i++){const p=points[i];c.beginPath();c.arc(p.x,p.y,9,0,Math.PI*2);c.fill();c.fillStyle='#203b36';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText(String(this.orderPreview.arrivals?.[i]??i),p.x,p.y+3);c.fillStyle='#ffe4a3';}c.restore();
+  drawMarchLabels(c){
+    const stops=marchStops(this.orderPreview||this.marchOrder);if(!stops.length)return;
+    const period=this.game.map.wrapX?this.cameraBounds.period*this.zoom:0,labels=[];
+    for(const stop of stops){const t=this.game.map.tiles[stop.tile];if(!t||t.hidden)continue;const p=this.screen(t);
+      for(const copy of this.visibleCopies){const x=p.x+copy*period;if(x>=-30&&x<=this.width+30&&p.y>=-20&&p.y<=this.height+20)labels.push({...stop,x,y:p.y});}
+    }
+    drawMarchBadges(c,labels,this.game.turn,this.zoom<.7);
   }
   drawCityBorders(c){
     const selected=this.selected?.type==='city'?this.selected.id:null;
@@ -979,15 +985,25 @@ export class MapRenderer extends BaseRenderer{
   // plots in reach that cannot take it. Labels sit on the HUD canvas so they never write into terrain caches.
   drawPlacementLabels(c){
     const labels=this.placementLabels;if(!labels?.length||!this.game)return;
-    const colours={science:'#7fb6e6',faith:'#e9e4c9',production:'#e0a35e',gold:'#f2cf5b',culture:'#c69ad9'},z=Math.max(.7,Math.min(1.25,this.zoom));
+    const z=Math.max(.7,Math.min(1.25,this.zoom));
     c.save();c.textAlign='center';c.textBaseline='middle';
-    for(const label of labels){const t=this.game.map.tiles[label.tile];if(!t||t.hidden||!this.inView(t))continue;const p=this.screen(t);
+    const savedOffset=this.renderOffset;try{for(const cycle of this.visibleCopies||[0]){
+    this.renderOffset=cycle*(this.cameraBounds?.period||0);
+    for(const label of labels){const t=this.game.map.tiles[label.tile];if(!t||t.hidden||t.visible===false||!this.inView(t))continue;const p=this.screen(t);
       if(label.blocked){c.globalAlpha=.75;c.fillStyle='rgba(20,16,14,.55)';c.beginPath();c.arc(p.x,p.y,7*z,0,Math.PI*2);c.fill();c.strokeStyle='#d9806b';c.lineWidth=1.6;c.beginPath();c.moveTo(p.x-3.5*z,p.y-3.5*z);c.lineTo(p.x+3.5*z,p.y+3.5*z);c.moveTo(p.x+3.5*z,p.y-3.5*z);c.lineTo(p.x-3.5*z,p.y+3.5*z);c.stroke();c.globalAlpha=1;continue;}
-      c.font=`700 ${Math.round(12*z)}px "Microsoft YaHei",sans-serif`;const w=c.measureText(label.text).width+14*z,h=20*z,x=p.x-w/2,y=p.y-h/2;
-      c.fillStyle=label.best?'rgba(66,46,12,.92)':'rgba(14,22,30,.86)';c.strokeStyle=label.best?'#f3cf6b':colours[label.yieldKey]||'#d8e9af';c.lineWidth=label.best?2:1.2;
+      const art=Number.isFinite(label.adjacency)&&Object.hasOwn(LENS_YIELD_ART,label.yieldKey)?LENS_YIELD_ART[label.yieldKey]:null;
+      const glyph=art&&lensYieldGlyph(label.yieldKey),value=art?signedYield(label.adjacency):null;
+      const text=art?(glyph?value:art.short+' '+value):label.text||'✓',iconSize=glyph?14*z:0,iconGap=glyph?4*z:0;
+      c.font=`700 ${Math.round(12*z)}px "Microsoft YaHei",sans-serif`;
+      const content=c.measureText(text).width+iconSize+iconGap,w=content+14*z,h=22*z,x=p.x-w/2,y=p.y-h/2;
+      c.fillStyle=label.best?'rgba(66,46,12,.92)':'rgba(14,22,30,.86)';c.strokeStyle=label.best?'#f3cf6b':art?.ink||'#d8e9af';c.lineWidth=label.best?2:1.2;
       c.beginPath();c.roundRect?c.roundRect(x,y,w,h,h/2):c.rect(x,y,w,h);c.fill();c.stroke();
-      c.fillStyle=label.best?'#ffe8a6':colours[label.yieldKey]||'#eef3dc';c.fillText(label.text,p.x,p.y+.5);}
-    c.restore();
+      if(glyph){
+        const scale=iconSize/24;
+        c.save();c.translate(p.x-content/2,p.y-iconSize/2);c.scale(scale,scale);c.lineCap='round';c.lineJoin='round';c.lineWidth=2.1;c.strokeStyle=art.ink;c.stroke(glyph);c.restore();
+      }
+      c.fillStyle=label.best?'#ffe8a6':art?.ink||'#eef3dc';c.fillText(text,p.x+(iconSize+iconGap)/2,p.y+.5);}
+    }}finally{this.renderOffset=savedOffset;c.restore();}
   }
   drawUnitBadges(c){
     for(const {unit,x,y,scale,color,active,ready,promotion} of this.unitBadges){

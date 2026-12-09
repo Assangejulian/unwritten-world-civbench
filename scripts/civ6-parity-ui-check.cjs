@@ -74,16 +74,16 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   // 4a. Civ6 production column: groups, one row per district, every row has an icon.
   p.techs.push('pottery','writing','mining','astrology','currency');p.civics.push('mysticism');revision++;await page.evaluate(()=>window.__civ.refresh(true));await page.waitForTimeout(400);
   await page.evaluate(id=>window.__hexUi.openWorkshop(id,'production'),city);await page.waitForSelector('.cw-group-head');
-  const column=await page.evaluate(()=>{const m=document.getElementById('modal').getBoundingClientRect(),rows=[...document.querySelectorAll('.cw-row')];return {width:Math.round(m.width),left:Math.round(m.left),bg:getComputedStyle(document.getElementById('modal')).backgroundImage,groups:document.querySelectorAll('.cw-group-head').length,rows:rows.length,iconless:rows.filter(r=>!r.querySelector('.cw-ic svg')).length,campus:document.querySelectorAll('.cw-row[data-cw-row^="campus:"]').length,list:document.querySelector('.cw-list').clientHeight};});
-  assert(column.width<=380&&column.left<40,'narrow left column '+JSON.stringify(column));assert.match(column.bg,/rgba\(26, 37, 48/);assert.equal(column.iconless,0);assert.equal(column.campus,1);assert(column.list>150);
+  const column=await page.evaluate(()=>{const m=document.getElementById('modal').getBoundingClientRect(),rows=[...document.querySelectorAll('.cw-row')];return {width:Math.round(m.width),left:Math.round(m.left),right:Math.round(m.right),bg:getComputedStyle(document.getElementById('modal')).backgroundImage,groups:document.querySelectorAll('.cw-group-head').length,rows:rows.length,iconless:rows.filter(r=>!r.querySelector('.cw-ic svg')).length,campus:document.querySelectorAll('.cw-row[data-cw-row^="campus:"]').length,list:document.querySelector('.cw-list').clientHeight};});
+  assert(column.width<=400&&column.right>1240&&column.left>840,'right-side production column '+JSON.stringify(column));assert.match(column.bg,/gradient/);assert.equal(column.iconless,0);assert.equal(column.campus,1);assert(column.list>150);
   await page.screenshot({path:path.join(out,'workshop-column.png')});
   pass('The production column is narrow, dark and grouped, with one row per district and an icon on every row',column);
   // DOM clicks: Playwright can wait forever for 'stable' controls once the map is animating.
-  await page.locator('.cw-row[data-cw-row="campus:place"]').evaluate(el=>el.click());await page.waitForTimeout(300);await page.locator('.cw-submit').evaluate(el=>el.click());
+  await page.locator('.cw-row[data-cw-row="campus:place"]').evaluate(el=>el.click());
   await page.waitForFunction(()=>window.__civ.renderer.placementLabels?.some(l=>!l.blocked),null,{timeout:15000});
   const lens=await page.evaluate(()=>({labels:window.__civ.renderer.placementLabels.filter(l=>!l.blocked).length,blocked:window.__civ.renderer.placementLabels.filter(l=>l.blocked).length,hint:document.getElementById('order-hint').textContent,modal:document.getElementById('modal').open}));
   assert(lens.labels>3&&!lens.modal&&/共 \d+ 处可建/.test(lens.hint),JSON.stringify(lens));
-  await page.screenshot({path:path.join(out,'placement-lens.png')});await page.keyboard.press('Escape');
+  await page.screenshot({path:path.join(out,'placement-lens.png')});await page.keyboard.press('Escape');await page.locator('#modal[open] .cw-close').click();
   pass('A district opens the placement lens with an adjacency label on every legal plot',lens);
   // 4b. Task priority and the end-turn summary.
   for(const c of g.cities.filter(c=>c.owner===0)){c.production=null;delete c.productionQueue;}revision++;await page.evaluate(()=>window.__civ.refresh(true));await page.waitForTimeout(1200);

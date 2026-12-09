@@ -1,0 +1,53 @@
+// Map ink only. Paths and relative entry turns come from the same legal action/planner used to issue the order.
+export const arrivalRound=(round,turns)=>Number.isInteger(round)&&Number.isInteger(turns)&&turns>0?round+turns-1:null;
+export function marchHint(round,route){
+ const arrival=arrivalRound(round,route.turns);
+ if(route.nearbyHostile)return '附近有已发现的敌军，按当前敌情不能自动续走 · 可手动逐格移动';
+ return (route.turns===1?'本回合可到达':'预计第 '+arrival+' 回合抵达')+(route.cost!==undefined?' · 消耗 '+Number(route.cost.toFixed(1))+' 移动力':'')+' · 实线 本回合 / 虚线 后续 · 右键下令 · Esc 关闭预览';
+}
+export function markMarchStop(before,after,owner,tile){
+ if(owner<0||!before||!after||before.id!==after.id||before.visuals?.view!==after.visuals?.view)return null;
+ const top=before.events?.[0]?.id??0;
+ return (after.events||[]).find(e=>e.id>top&&e.player===owner&&e.marchStopped&&(tile===undefined||e.tile===tile))||null;
+}
+// Keep terrain, props, and fog visible. A fine two-tone keyline works on leaves, snow and water without glow.
+export function paintMoveCell(ctx,tile,trace,zoom){
+ if(!tile||tile.hidden)return;
+ const water=tile.terrain==='coast'||tile.terrain==='ocean'||tile.terrain==='lake',z=Math.max(.7,Math.min(1,zoom));
+ ctx.save();trace();ctx.fillStyle=water?'rgba(190,208,203,.10)':'rgba(194,193,153,.09)';ctx.fill();
+ ctx.lineJoin='round';ctx.lineWidth=2.15*z;ctx.strokeStyle='rgba(35,46,42,.52)';ctx.stroke();
+ ctx.lineWidth=.9*z;ctx.strokeStyle=water?'rgba(210,223,218,.75)':'rgba(211,214,177,.76)';ctx.stroke();ctx.restore();
+}
+// Each segment is local across a wrapped seam. 3D paints its usual visible chart copies; the single 2D chart
+// additionally paints a seam-crossing segment at both edges instead of drawing a line through the whole world.
+export function paintMarch(ctx,route,tilePoint,round,period=0,singleChart=false,compact=false,deferBadges=false){
+ if(!route?.path||route.path.length<2)return;
+ const result=route.path.map(tilePoint);if(result.some(p=>!p))return;
+ const arr=route.arrivals||[],r=Number.isInteger(round)?round:1,near=(x,ref)=>period>0?x+Math.round((ref-x)/period)*period:x;
+ let previous=result[0];ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ const badges=[];
+ for(let i=1;i<result.length;i++){
+  const dest=result[i],b={x:near(dest.x,previous.x),y:dest.y},n=arr[i]??1,current=n===1;
+  const segment=(x1,x2)=>{ctx.beginPath();ctx.moveTo(x1,previous.y);ctx.lineTo(x2,b.y);ctx.setLineDash(current?[]:[5,5]);ctx.strokeStyle='rgba(26,37,38,.83)';ctx.lineWidth=current?3.8:3.25;ctx.stroke();ctx.strokeStyle=current?'#e8d9a8':'#b4c8c8';ctx.lineWidth=current?1.8:1.35;ctx.stroke();};
+  segment(previous.x,b.x);
+  if(singleChart&&Math.abs(b.x-dest.x)>.01)segment(previous.x+dest.x-b.x,dest.x);
+  const end=i===result.length-1;
+  if(!deferBadges&&(end||arr[i+1]!=null&&arr[i+1]!==n))badges.push({x:singleChart?dest.x:b.x,y:b.y,end,n});
+  previous=singleChart?dest:b;
+ }
+ if(!deferBadges)drawMarchBadges(ctx,badges,r,compact);ctx.restore();
+}
+const turnStops=new WeakMap();
+export function marchStops(route){
+ if(!route?.path||route.path.length<2)return [];let stops=turnStops.get(route);if(stops)return stops;
+ stops=[];const a=route.arrivals||[],p=route.path;for(let i=1;i<p.length;i++){const end=i===p.length-1,n=a[i]??1;if(end||a[i+1]!=null&&a[i+1]!==n)stops.push({tile:p[i],end,n});}
+ turnStops.set(route,stops);return stops;
+}
+export function drawMarchBadges(ctx,badges,r,compact){
+ if(!badges.length)return;ctx.save();ctx.setLineDash([]);ctx.font='600 '+(compact?'9':'11')+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const {x,y,end,n} of badges){
+  const label='R'+(arrivalRound(r,n)??r),w=Math.max(17,Math.ceil(ctx.measureText(label).width)+8),h=compact?12:15,cy=y+(end?8:6),fg=n===1?'#efdfaf':'#c6d5d3';
+  ctx.fillStyle='#263834';ctx.strokeStyle=fg;ctx.lineWidth=end?1.3:.85;ctx.beginPath();ctx.roundRect(x-w/2,cy-h/2,w,h,3);ctx.fill();ctx.stroke();ctx.fillStyle=fg;ctx.fillText(label,x,cy+.5);
+ }
+ ctx.restore();
+}

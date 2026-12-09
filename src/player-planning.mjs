@@ -1,6 +1,6 @@
 import * as E from './engine.mjs';
 import {UNITS,isWater,dist} from './rules.mjs';
-import {neighbors,indexMap} from './world.mjs';
+import {neighbors,indexMap,tilesInRange} from './world.mjs';
 import {unitDetected,zocField,movementBlocked} from './movement-rules.mjs';
 import {protectedEnvoy} from './warfare.mjs';
 
@@ -10,8 +10,33 @@ function planningWorld(g,p){
  const cities=[...g.cities.filter(c=>c.owner===p.id||visible.has(c.tile)),...Object.values(p.knownCities||{}).filter(c=>c.owner!==p.id&&!visible.has(c.tile)).map(c=>({...c,hp:200,walls:100,buildings:[],districts:[]}))];
  return {...g,map:indexMap({...g.map,tiles}),cities,units:g.units.filter(u=>u.owner===p.id||visible.has(u.tile)&&unitDetected(g,u,p.id)),known};
 }
+// A lens is advice, not an order. Never probe whether a remote fogged city exists.
 export function settlementLens(g,p){
- const world=planningWorld(g,p);return world.map.tiles.filter(t=>world.known.has(t.id)&&t.terrain).map(t=>{const legal=E.settlementValue(world,p,t,world.known,true)>-100;return {tile:t.id,legal,score:legal?E.settlementValue(world,p,t,world.known,true):null,reason:legal?'':isWater(t)?'水面不可建城':t.terrain==='mountain'?'山脉不可建城':t.naturalWonder?'自然奇观不可建城':t.cityState||t.cityStateTerritory?'城邦领地':t.owner!==null&&t.owner!==p.id?'他国领地':t.fort||t.district?'已有设施':'距离已知城市不足四格'};});
+ const world=planningWorld(g,p),visible=new Set(p.visible);
+ // Only met city-states block projected sites. In fog retain their last known centre;
+ // a hidden capture (or a new hidden city) must not change a player's overlay.
+ const states=(g.cityStates?.states||[]).filter(st=>st.met.includes(p.id)&&(!visible.has(st.tile)||st.capturedBy===null));
+ world.cityStates={...g.cityStates,states:states.map(st=>({...st,capturedBy:null}))};
+ const publicFound=new Set(world.units.filter(u=>p.alive&&!g.winner&&u.owner===p.id&&u.type==='settler'&&u.hp>0&&u.moves>0&&!u.acted&&!u.activity&&!E.receivingTreatment(g,u)&&E.canSettle(g,p,g.map.tiles[u.tile])).map(u=>u.tile));
+ const sites=[];
+ for(const t of world.map.tiles){
+  if(!visible.has(t.id)||t.hidden)continue;
+  if(!E.canSettle(world,p,t)){
+   const reason=isWater(t)?'水域不可建城':t.terrain==='mountain'?'山脉不可建城':t.naturalWonder?'自然奇观不可建城':t.cityState||t.cityStateTerritory?'城邦领地不可建城':t.owner!=null&&t.owner!==p.id?'其他文明的领地':t.fort||t.district?'地块已有设施':'与已知城市或城邦不足四格';
+   sites.push({tile:t.id,tier:'blocked',legal:false,score:null,reason});continue;
+  }
+  // A known permanent water/mountain/wonder cannot hide a founded city. For other
+  // fogged sites we withhold a judgment rather than peeking at the real world.
+  // The settler's own offered "Found" action already certifies its current tile.
+  const uncertain=!publicFound.has(t.id)&&tilesInRange(world.map,t,3).some(n=>!visible.has(n.id)&&(!world.known.has(n.id)||n.hidden||!(isWater(n)||n.terrain==='mountain'||n.naturalWonder)));
+  if(uncertain){sites.push({tile:t.id,tier:'unscored',legal:null,score:null,reason:'周边三格仍有未确认地带，尚不能核实城市间距'});continue;}
+  const score=E.settlementValue(world,p,t,world.known);
+  sites.push({tile:t.id,tier:'legal',legal:true,score,reason:''});
+ }
+ const scores=sites.filter(s=>s.legal===true).map(s=>s.score).sort((a,b)=>b-a);
+ // Exact ties share their tier. Scores are the existing engine estimates, not new yields.
+ if(scores.length){const cutoff=scores[Math.ceil(scores.length/4)-1];for(const s of sites)if(s.legal===true&&s.score>=cutoff)s.tier='recommended';}
+ return sites;
 }
 class Queue{
  constructor(){this.nodes=[];}
@@ -20,7 +45,7 @@ class Queue{
 }
 export function unitRoute(g,p,u,destination){
  if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||(u.type==='envoy'&&u.envoy?.state!=='travelling')||!Number.isInteger(destination)||!p.explored.includes(destination))return null;
- const route=routeSearch(g,p,u,tile=>tile===destination);return route&&{...route,destination};
+ const route=routeSearch(g,p,u,tile=>tile===destination);return route&&{...route,destination,...(marchHostileNear(g,p,u)?{nearbyHostile:true}:{})};
 }
 // Shared remembered-geography search: the first (cheapest) tile accepted by goal(tile, world).
 function routeSearch(g,p,u,goal){
@@ -58,12 +83,17 @@ export function advanceExploration(g,p,u,command){
   if(u.tile===before){delete u.moveOrder;break;}
  }
 }
+const marchHostileNear=(g,p,u)=>!protectedEnvoy(u)&&g.units.some(v=>v.hp>0&&v.owner!==p.id&&!UNITS[v.type].civilian&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
+// This flag describes the existing owner-addressed event only; no hidden actor or route is attached.
+function haltMarch(g,p,u,message){
+ const explicit=!u.moveOrder?.explore;delete u.moveOrder;E.event(g,'military',message,p.id,u.tile);if(explicit)g.events[0].marchStopped=true;
+}
 // Each leg is admitted again using the real engine, including new blockers and fog discoveries.
 export function advanceMoveOrder(g,p,u,command){
  if(!u.moveOrder||u.acted||u.moves<=0)return false;
- const enemyNear=()=>!protectedEnvoy(u)&&g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
- if(enemyNear()){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);return false;}
- const route=unitRoute(g,p,u,u.moveOrder.destination);if(!route){delete u.moveOrder;E.event(g,'military','路线已受阻，请重新下达行军命令。',p.id,u.tile);return false;}
- let moved=false;for(let i=1;i<route.path.length;i++){if(u.acted||u.moves<=0||route.arrivals[i]>1)break;if(i>1&&enemyNear()){delete u.moveOrder;E.event(g,'military','自动行军因附近敌军而暂停。',p.id,u.tile);break;}const tile=route.path[i];if(!E.reachable(g,p,u).some(v=>v.tile===tile)){delete u.moveOrder;E.event(g,'military','前方出现新的阻碍，自动行军已停止。',p.id,u.tile);break;}command({type:'move',unit:u.id,tile,continueRoute:true});moved=true;if(u.tile===route.destination){delete u.moveOrder;break;}}
+ const enemyNear=()=>marchHostileNear(g,p,u);
+ if(enemyNear()){haltMarch(g,p,u,'发现附近敌军，连续行军已停止；请重新下令。');return false;}
+ const route=unitRoute(g,p,u,u.moveOrder.destination);if(!route){haltMarch(g,p,u,'已知地形上已无通路，连续行军已停止；请重新下令。');return false;}
+ let moved=false;for(let i=1;i<route.path.length;i++){if(u.acted||u.moves<=0||route.arrivals[i]>1)break;if(i>1&&enemyNear()){haltMarch(g,p,u,'发现附近敌军，连续行军已停止；请重新下令。');break;}const tile=route.path[i];if(!E.reachable(g,p,u).some(v=>v.tile===tile)){haltMarch(g,p,u,'下一步暂时无法通行，连续行军已停止；请重新下令。');break;}command({type:'move',unit:u.id,tile,continueRoute:true});moved=true;if(u.tile===route.destination){delete u.moveOrder;break;}}
  return moved;
 }
