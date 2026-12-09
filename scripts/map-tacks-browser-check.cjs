@@ -93,7 +93,7 @@ async function server(){
     pass('Panel fits 390px; deletion removes both marker and list item');
     // Save through the main menu, start a new world with the *same seed*, then reload old save.
     // The application's menu button is a mapped native UI; browser reload returns to the same menu.
-    await menu();await page.locator('#menu-save').click();await page.locator('#save-label').fill('Cartographer acceptance');await page.locator('#save-now').click();await page.locator('.save-row').filter({hasText:'Cartographer acceptance'}).waitFor();await page.locator('#close-modal').click();
+    await menu();await page.locator('#menu-load').click();await page.locator('#save-label').fill('Cartographer acceptance');await page.locator('#save-now').click();await page.locator('.save-row').filter({hasText:'Cartographer acceptance'}).waitFor();await page.locator('#close-modal').click();
     await create();const nextId=await page.evaluate(()=>window.__civ.game.id);assert.notEqual(nextId,id);await tool.click();assert.equal(await panel.locator('[data-mt-entry]').count(),0);await panel.locator('[data-mt-act=close]').click();
     await menu();await page.locator('#menu-load').click();await page.locator('.save-row').filter({hasText:'Cartographer acceptance'}).locator('[data-load]').first().click();
     await ready();assert.equal(await page.evaluate(()=>window.__civ.game.id),id);await tool.click();assert.equal(await panel.locator('[data-mt-entry]').count(),2);assert.match(await panel.innerText(),/山麓圣地/);pass('Same-seed new world gets a blank notebook; loading the previous save restores its annotations');

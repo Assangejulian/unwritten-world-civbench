@@ -16,4 +16,4 @@
 
 - `node scripts/map-tacks-check.mjs`：对局/席位/观战隔离、载入身份、输入校验。
 - `node scripts/map-tacks-dom-check.cjs`：轻量 Chromium 客户端夹具，验证真实刷新、删除、显隐，以及同种子不同局、不同席位、观战者隔离，不需要加载地图美术。
-- `node scripts/map-tacks-browser-check.cjs`：从主菜单新建人类对局，真实地图点击，验证放置、变更、取消、缩放、隐藏、刷新、同种子新局与读档。需要项目支持的 Playwright/Chromium 和已还原的 Git LFS 运行素材；截图默认保存在临时文件夹，可设置 `CIV_TACKS_OUT`。
+- `node scripts/map-tacks-browser-check.cjs`：从主菜单新建人类对局，真实地图点击，验证放置、变更、取消、缩放、隐藏、刷新、同种子新局与读档。需要项目支持的 Playwright/Chromium 和已还原的 Git LFS 运行素材；截图默认保存在临时文件夹，可设置 `CIV_TACKS_OUT`。软件渲染机器可设 `CIV_TACKS_LOW_FX=1`，用游戏支持的低画质测试；Linux 需 g++ 或指定 `CIV_CPP_COMPILER`。
