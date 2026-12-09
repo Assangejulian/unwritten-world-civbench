@@ -39,6 +39,7 @@ function sheetWindow(cache,r,loose=false){
  if(!loose&&(srcX<1||srcY<1||srcX+srcW>cache.sheetW-1||srcY+srcH>cache.sheetH-1))return null;
  return {x:srcX,y:srcY,w:srcW,h:srcH};
 }
+const insideSheet=(cache,src)=>src.x>=0&&src.y>=0&&src.x+src.w<=cache.sheetW&&src.y+src.h<=cache.sheetH;
 function presentFog(r,c,cache,src){
  const frame=cache.frame;
  if(frame.width!==cache.viewW||frame.height!==cache.viewH){frame.width=cache.viewW;frame.height=cache.viewH;}
@@ -67,8 +68,9 @@ export function drawChartFog(r,c){
  const moved=!r.chartFogCamera||r.chartFogCamera.x!==r.cam.x||r.chartFogCamera.y!==r.cam.y||r.chartFogCamera.zoom!==r.zoom;r.chartFogCamera={x:r.cam.x,y:r.cam.y,zoom:r.zoom};
  if(window){presentFog(r,c,cache,window);return;}
  // While the camera is still moving, stretch the previous sheet instead of rebuilding it every frame (the rebuild
- // reads back two sheets and walks every pixel); one rebuild follows as soon as the camera rests.
- if(moved&&cacheCompatible&&cache.revision===revision){const loose=sheetWindow(cache,r,true);if(loose){presentFog(r,c,cache,loose);clearTimeout(r.chartFogSettle);r.chartFogSettle=setTimeout(()=>r.markCameraDirty?r.markCameraDirty():(r.dirty=true),120);cache.stretched=(cache.stretched||0)+1;return;}}
+ // reads back two sheets and walks every pixel); one rebuild follows as soon as the camera rests. A window that leaves
+ // the sheet would paint parchment over known land (or drop the veil), so it rebuilds around the current camera instead.
+ if(moved&&cacheCompatible&&cache.revision===revision){const loose=sheetWindow(cache,r,true);if(loose&&insideSheet(cache,loose)){presentFog(r,c,cache,loose);clearTimeout(r.chartFogSettle);r.chartFogSettle=setTimeout(()=>r.markCameraDirty?r.markCameraDirty():(r.dirty=true),120);cache.stretched=(cache.stretched||0)+1;return;}}
  const size=sheetSize(viewW,viewH);
  cache=r.chartFog||{frame:document.createElement('canvas'),paper:document.createElement('canvas'),mask:document.createElement('canvas'),memory:document.createElement('canvas'),soft:document.createElement('canvas'),builds:0};
  const {mask,soft,memory}=cache;

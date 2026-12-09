@@ -2,7 +2,7 @@ import {canEnterTerritory} from './warfare.mjs';
 import {ownersAtWar} from './city-states.mjs';
 import {unitHasRanged} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
-import {UNITS,dist,isWater,unitTransport,canonicalTileKey,DIRECTIONS} from './rules.mjs';
+import {UNITS,dist,isWater,unitTransport,canonicalTileKey,DIRECTIONS,oceanTech} from './rules.mjs';
 import {neighbors} from './world.mjs';
 import {heritageAura,heritageEffects} from './heritage.mjs';
 import {religionIntelAllowed,unitReligionSource} from './religion.mjs';
@@ -69,5 +69,5 @@ export function cityUnderSiege(g,c){
 export function retreatDestination(g,u,source){
  if(!source||UNITS[u.type]?.domain!=='sea'||u.activity||UNITS[u.type]?.airCapacity)return null;
  const start=g.map.tiles[u.tile],threat=g.map.tiles[source.tile];if(!threat)return null;
- return neighbors(g.map,start).filter(t=>isWater(t)&&t.terrain!=='mountain'&&(t.terrain!=='ocean'||g.players[u.owner]?.techs.includes('celestial'))&&canEnterTerritory(g,u,t)&&!g.units.some(v=>v.hp>0&&(v.tile===t.id||v.activity?.to===t.id))&&dist(t,threat,g.map)>dist(start,threat,g.map)).sort((a,b)=>dist(b,threat,g.map)-dist(a,threat,g.map)||a.id-b.id)[0]||null;
+ return neighbors(g.map,start).filter(t=>isWater(t)&&t.terrain!=='mountain'&&(t.terrain!=='ocean'||g.players[u.owner]?.techs.includes(oceanTech(g)))&&canEnterTerritory(g,u,t)&&!g.units.some(v=>v.hp>0&&(v.tile===t.id||v.activity?.to===t.id))&&dist(t,threat,g.map)>dist(start,threat,g.map)).sort((a,b)=>dist(b,threat,g.map)-dist(a,threat,g.map)||a.id-b.id)[0]||null;
 }

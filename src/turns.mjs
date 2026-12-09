@@ -5,7 +5,7 @@ import {movementBlocked} from './movement-rules.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {stockShortfall} from './strategic-stock.mjs';
-import {unitRoute,advanceMoveOrder} from './player-planning.mjs';
+import {unitRoute,advanceMoveOrder,advanceExploration} from './player-planning.mjs';
 
 // One native response is chosen from one observation but applied order by order. An earlier order in
 // the same response can kill the target, occupy the landing tile or spend a formation partner. Such an
@@ -87,7 +87,8 @@ export class GameSimulation extends RealtimeSimulation {
     const alerts=g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='alert');
     if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&(e.owner<0||ap.relations[e.owner]?.status==='war')&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else{u.acted=true;u.moves=0;}}}
     for(const c of g.cities.filter(c=>c.owner===this.activePlayer))c.attacked=false;
-    const p=g.players[this.activePlayer];for(const u of g.units.filter(u=>u.owner===p.id&&u.moveOrder))advanceMoveOrder(g,p,u,a=>this.command(p,a));
+    const p=g.players[this.activePlayer];for(const u of g.units.filter(u=>u.owner===p.id&&u.moveOrder&&u.stance!=='explore'))advanceMoveOrder(g,p,u,a=>this.command(p,a));
+    for(const u of g.units.filter(u=>u.owner===p.id&&u.stance==='explore'))advanceExploration(g,p,u,a=>this.command(p,a));
   }
   ready(){return this.turnBased?false:super.ready();}
   advance(seconds){if(!this.turnBased)return super.advance(seconds);}
@@ -99,6 +100,10 @@ export class GameSimulation extends RealtimeSimulation {
     if(p.id!==this.activePlayer||this.game.winner)throw Error('现在不是该文明的回合。');
     const g=this.game,u=g.units.find(u=>u.owner===p.id&&u.id===action?.unit),partner=u&&linkedPartner(g,u);
     if(['alert','sleep','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake')delete u.stance;else if(action.type==='sleep'){if(u.acted)throw Error('此单位不能进入休眠：本回合已行动。');if(!UNITS[u.type].civilian&&u.moves>0&&(UNITS[u.type].domain!=='air'||g.map.tiles[u.tile]?.district?.item==='airport'))try{applyAction(g,p,{type:'fortify',unit:u.id});}catch{}u.stance='sleep';u.acted=true;u.moves=0;delete u.moveOrder;}else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
+    if(action?.type==='explore'){
+      if(!u)throw Error('单位不存在。');const spec=UNITS[u.type];if(spec.domain==='air'||u.type==='envoy'||spec.religious)throw Error('此单位不能自动探索。');if(u.acted||u.moves<=0)throw Error('此单位本回合已行动，下回合开始自动探索。');
+      delete u.moveOrder;u.stance='explore';advanceExploration(g,p,u,a=>this.command(p,a));this.stats.accepted++;this.onChange();return 0;
+    }
     if(['route','cancelRoute'].includes(action?.type)){
       if(!u)throw Error('单位不存在。');if(action.type==='cancelRoute')delete u.moveOrder;
       else{const route=unitRoute(g,p,u,action.tile);if(!route||route.path.length<2)throw Error('已探索地图中没有可通行的路线。');u.moveOrder={destination:action.tile,issuedTurn:g.turn};advanceMoveOrder(g,p,u,a=>this.command(p,a));}

@@ -535,7 +535,13 @@ export const PRODUCTION = {...UNITS,...BUILDINGS,...WONDERS,...PROJECTS};
 export const isWater = t => t && (t.terrain === 'ocean' || t.terrain === 'coast');
 const HEAVY_TRANSPORT_UNITS=new Set(['tank','artillery','ambulance','mechanized','modernarmor','rocketartillery']);
 export function transportKind(type){return ['sea','air'].includes(UNITS[type]?.domain)?null:HEAVY_TRANSPORT_UNITS.has(type)?'cargo':'wood';}
-export function canEmbark(player,type){const techs=player?.techs||[];return UNITS[type]?.domain!=='air'&&!!player&&techs.includes('sailing')&&(!HEAVY_TRANSPORT_UNITS.has(type)||techs.includes('steam'));}
+// Civ6 parity ruleset (new worlds: settings.civ6Rules=1). Old worlds keep their saved behaviour.
+export const civ6Rules=g=>g?.settings?.civ6Rules===1;
+// Civ6: Sailing lets builders embark, Shipbuilding every land unit; heavy equipment still waits for Steam Power.
+// Legacy worlds: Sailing embarks every light land unit.
+export function canEmbark(player,type,g){const techs=player?.techs||[];if(UNITS[type]?.domain==='air'||!player)return false;if(HEAVY_TRANSPORT_UNITS.has(type)&&!techs.includes('steam'))return false;return civ6Rules(g)?techs.includes('shipbuilding')||baseItem(type)==='builder'&&techs.includes('sailing'):techs.includes('sailing');}
+// Civ6: ships and embarked units enter deep ocean with Cartography (legacy worlds: Celestial Navigation).
+export const oceanTech=g=>civ6Rules(g)?'cartography':'celestial';
 // Derive transport state instead of mutating units or introducing independent ships.
 // Existing embarked units can always land, even when a legacy save lacks the new prerequisite.
 export function unitTransport(unit,tile){return isWater(tile)&&!(tile.district?.item==='golden_gate'&&!tile.pillaged)?transportKind(unit.type):null;}
@@ -1577,7 +1583,12 @@ export function cityGrowth(g,city,yields){
 }
 export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}
 export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);const boostKeep=g.settings?.epochRules>=3?.72:.65;if(pace.legacy)return spec.cost*(boosted?boostKeep:1);const age=(g.turn-1)/pace.factor,expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=g.settings?.balanceVersion>=2?1+Math.min(7,Math.max(0,expected-age)/65)**1.5:1,slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*pace.factor*slow*ahead*(boosted?boostKeep:1));}
-export function productionCost(g,key){
+// Civ6 escalation (civ6Rules worlds): every settler / builder already trained or bought raises the next price
+// (Civ6 standard: settler 80 +30 each, builder 50 +4 each). Counted per player in p.unitsTrained.
+export const UNIT_ESCALATION={settler:.375,builder:.08};
+export function unitEscalation(g,key,player){const base=baseItem(key),step=player&&civ6Rules(g)?UNIT_ESCALATION[base]:0;return step?1+step*(player.unitsTrained?.[base]||0):1;}
+export function productionCost(g,key,player){const cost=baseProductionCost(g,key),scale=unitEscalation(g,key,player);return scale===1?cost:Math.ceil(cost*scale);}
+function baseProductionCost(g,key){
   const spec=PRODUCTION[key];if(!spec)return 0;const pace=gamePace(g);if(pace.legacy)return spec.cost;
   const era=Math.max(0,TECHS[spec.tech]?.era||0,CIVICS[spec.civic]?.era||0),kind=spec.kind;
   let curve=kind==='wonder'?2.8+era*.55:kind==='district'?2.2+era*.5:kind==='building'?1.9+era*.4:kind==='project'?2.1+era*.45:1.6+era*.32;
@@ -1585,7 +1596,7 @@ export function productionCost(g,key){
   if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(g.turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
   return Math.ceil(spec.cost*curve*pace.factor);
 }
-export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;return Math.ceil(productionCost(g,key)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
+export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;return Math.ceil(productionCost(g,key,player)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
 export function calendarYear(g){const pace=gamePace(g),turn=(g.turn-1)/pace.factor;if(pace.legacy)return -4000+Math.min(turn,50)*50+Math.max(0,Math.min(turn-50,60))*35+Math.max(0,turn-110)*25;const stops=[[0,-4000],[80,-1000],[140,0],[230,1400],[300,1800],[380,2000],[500,2050]];for(let i=1;i<stops.length;i++)if(turn<=stops[i][0]){const [a,year]=stops[i-1],[b,next]=stops[i];return Math.round((year+(next-year)*(turn-a)/(b-a))/5)*5;}return 2050+Math.floor((turn-500)/4);}
 
 // Ages (时代系统): tiers and dedications. Effects merge into nationalEffects() so every existing yield/combat path applies them symmetrically.
@@ -1634,6 +1645,13 @@ for(const spec of Object.values(GOVERNMENTS))spec.description=describeEpoch(spec
 for(const w of Object.values(WONDERS))if(w.epoch)w.description=(w.description||'')+' 传奇：'+describeEpoch(w.epoch).join('；')+'。';
 for(const person of GREAT_PEOPLE)if(person.epoch&&!person.effectDescription){const p=person.recipeParams||{},parts=[];if(p.eurekaTechs?.length)parts.push('立即获得'+p.eurekaTechs.map(k=>'《'+(TECHS[k]?.name||k)+'》').join('、')+'尤里卡');if(p.instantScienceBurst)parts.push(p.instantScienceBurst+' 科技储备');if(p.instantCityProduction)parts.push('所在城市 '+p.instantCityProduction+' 生产力');if(p.instantGold)parts.push(p.instantGold+' 金币');if(p.works)parts.push('创作'+p.works.map(w=>w.title).join('、'));person.effectDescription=(parts.length?parts.join('；')+'。':'')+'永久传承：'+describeEpoch(person.epoch).join('；')+'。';}
 const researchRewardCache=new Map();
+// Civ6-style research path: the unfinished prerequisites of `target` and the target itself, ordered so that every
+// step only needs finished items or earlier steps (cheaper branches first). Keys outside the catalogue are skipped.
+export function researchPath(catalog,done,target){
+ const finished=done instanceof Set?done:new Set(done||[]);if(!catalog[target]||finished.has(target))return [];
+ const out=[],seen=new Set(),visit=k=>{if(seen.has(k)||finished.has(k)||!catalog[k])return;seen.add(k);for(const r of [...(catalog[k].requires||[])].sort((a,b)=>(catalog[a]?.cost||0)-(catalog[b]?.cost||0)))visit(r);out.push(k);};
+ visit(target);return out;
+}
 export function researchUnlocks(key,civic=false){const cacheKey=(civic?'c:':'t:')+key;if(researchRewardCache.has(cacheKey))return researchRewardCache.get(cacheKey);const field=civic?'civic':'tech',out=[];
  for(const [kind,cat]of [['unit',UNITS],['building',BUILDINGS],['wonder',WONDERS],['project',PROJECTS]])for(const [id,s]of Object.entries(cat))if(s[field]===key&&!s.unique&&!s.replaces)out.push({k:kind,id,n:s.name,description:s.description});
  if(civic){for(const [kind,cat]of [['policy',POLICIES],['gov',GOVERNMENTS]])for(const [id,s]of Object.entries(cat))if(s.civic===key)out.push({k:kind,id,n:s.name,t:s.type,description:s.description});}

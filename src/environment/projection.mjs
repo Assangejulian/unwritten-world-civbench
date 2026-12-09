@@ -38,7 +38,7 @@ export const HUMAN_PREVIEW_KEYS = new Set([
 ]);
 
 const PRIVATE_PLAYER_KEYS = [
-  'gold', 'faith', 'techs', 'civics', 'research', 'civic', 'researchProgress', 'civicProgress', 'strategy', 'doctrine',
+  'gold', 'faith', 'techs', 'civics', 'research', 'civic', 'researchProgress', 'civicProgress', 'researchQueue', 'civicQueue', 'strategy', 'doctrine',
   'memory', 'beliefs', 'pantheon', 'religion', 'government', 'policies', 'focus', 'scienceTotal', 'cultureTotal',
   'tourism', 'nuclearStockpile', 'envoys', 'planRevision', 'plan', 'strategicStock'
 ];
@@ -180,7 +180,8 @@ function researchStatus(game,player,civic){
  const key=player[civic?'civic':'research'],catalogue=civic?CIVICS:TECHS,income=player.yields?.[civic?'culture':'science']||0;
  if(!key||!catalogue[key])return {current:null,income,needsChoice:true};
  const boosted=(player[civic?'inspirations':'boosts']||[]).includes(key),cost=researchCost(game,key,civic,boosted),progress=player[civic?'civicProgress':'researchProgress']?.[key]||0,remaining=Math.max(0,cost-progress);
- return {current:key,name:catalogue[key].name,progress,cost,remaining,income,boosted,turns:income>0?Math.ceil(remaining/income):null,needsChoice:false};
+ const queue=player[civic?'civicQueue':'researchQueue'];
+ return {current:key,name:catalogue[key].name,progress,cost,remaining,income,boosted,turns:income>0?Math.ceil(remaining/income):null,needsChoice:false,...(queue?.length?{queue:[...queue]}:{})};
 }
 
 export function cleanActions(game, player, options={}) {
@@ -196,8 +197,10 @@ export function cleanActions(game, player, options={}) {
     if (sleepListed.has(unit.id)) continue;
     sleepListed.add(unit.id);
     actions.push({type: 'sleep', unit: unit.id, hint: {name: '休眠待命', description: '跳过本回合及后续待办直到手动唤醒。'}});
+    const spec = UNITS[unit.type];
+    if (spec.domain !== 'air' && unit.type !== 'envoy' && !spec.religious && unit.stance !== 'explore') actions.push({type: 'explore', unit: unit.id, hint: {name: '自动探索', description: '每回合自动走向最近的未探索区域；发现敌对单位或无处可探索时停止。'}});
   }
-  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.hp > 0 && (unit.stance === 'alert' || unit.stance === 'sleep'))) actions.push({type: 'wake', unit: unit.id, hint: {name: unit.stance === 'sleep' ? '唤醒单位' : '解除警戒'}});
+  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.hp > 0 && ['alert', 'sleep', 'explore'].includes(unit.stance))) actions.push({type: 'wake', unit: unit.id, hint: {name: unit.stance === 'sleep' ? '唤醒单位' : unit.stance === 'explore' ? '停止探索' : '解除警戒'}});
   const productionKeys = new Set(actions.filter(action => action.type === 'produce').map(action => `${action.city}:${action.item}:${action.tile ?? ''}`));
   // Native queue-switch heuristics are not the player's legal production menu.
   // Supplement from the same authoritative options shown in the city workshop.

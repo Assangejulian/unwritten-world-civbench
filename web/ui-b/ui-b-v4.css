@@ -942,6 +942,10 @@ html[data-ui="b"] .b5-node.s-locked:hover{background-color:#1a2a31}
 html[data-ui="b"] .b5-selring{position:absolute;inset:-6px;border-radius:6px;pointer-events:none;opacity:0;box-shadow:0 0 0 1.5px var(--n5-sel),0 0 0 4px rgba(14,22,26,.9)}
 html[data-ui="b"] .b5-selring::after{content:"";position:absolute;left:50%;top:-4px;width:6px;height:6px;margin-left:-3px;transform:rotate(45deg);background:var(--n5-sel)}
 html[data-ui="b"] .b5-node.sel .b5-selring{opacity:1}
+/* Civ6-style research path: the order of each queued step (the current item is step 1). */
+html[data-ui="b"] .b5-node .b5-plan{position:absolute;left:-9px;top:-9px;z-index:3;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;display:grid;place-items:center;border-radius:10px;font:700 11px/1 var(--n5-num,inherit);font-style:normal;color:#1b1407;background:linear-gradient(#f3d98f,#c9a24e);box-shadow:0 0 0 1.5px rgba(14,22,26,.92),0 2px 6px rgba(0,0,0,.45);pointer-events:none}
+html[data-ui="b"] .b4-tr .b4-plan-goal{font-style:normal;white-space:nowrap}
+html[data-ui="b"] .b5-btn.plan{background:linear-gradient(#3a4f63,#24323f);color:#f3ead2}
 html[data-ui="b"] .b5-tree.fresh .b5-node.sel .b5-selring{animation:b5-ring .32s var(--n5-ease) both}
 html[data-ui="b"] .b5-tree.fresh .b5-links path.chain{stroke-dasharray:1 1;animation:b5-draw .7s var(--n5-ease) both}
 html[data-ui="b"] .b5-tree.fresh .b5-node.chain{animation:b5-lift .45s var(--n5-ease) both}

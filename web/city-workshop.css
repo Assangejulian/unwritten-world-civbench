@@ -31,3 +31,10 @@ html[data-ui="b"] #modal[data-workshop] .cw-submit{border:1px solid #8e6b29!impo
 .cw .cw-row.current{background:#d1d6cc;color:#47574b;box-shadow:inset 3px 0 #6e8d73}
 .cw .cw-row.current>b{font-size:12px;color:#385d43}
 .cw .cw-submit:disabled{cursor:default;filter:saturate(.35);opacity:.65}
+/* Civ6 production queue (2026-12-09): secondary "enqueue" control and the queued orders under the current item. */
+.cw-enqueue{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 7px;margin:6px 0 0;border:1px solid #8e6b29;background:#f1e3bb;color:#4a381a;font:12px Georgia,serif;cursor:pointer;flex-shrink:0}
+.cw-enqueue svg{width:16px;height:16px}.cw-enqueue b{font-size:11px;font-weight:500}.cw-enqueue:disabled{opacity:.5;cursor:not-allowed}
+html[data-ui="b"] #modal[data-workshop] .cw-enqueue{border:1px solid #8e6b29!important;background:#efe2bd!important;color:#4a381a!important}
+.cw-queue{margin:5px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.cw-queue li{display:flex;align-items:center;gap:3px;padding:1px 3px 1px 7px;border:1px solid #8e6b2966;border-radius:9px;font-size:11px;line-height:16px;background:#fff7dd99}
+.cw-dequeue{border:0;background:none;color:#7a3a20;cursor:pointer;font-size:14px;line-height:1;padding:0 3px}

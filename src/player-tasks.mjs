@@ -26,6 +26,7 @@ export function playerTasks(g,view){
   if(ready&&!u.moveOrder){
    if(!s.civilian)actions.push({label:'警戒待命',icon:'alert',action:{type:'alert',unit:u.id}});
    actions.push({label:'休眠待命',icon:'sleep',action:{type:'sleep',unit:u.id}});
+   if(s.domain!=='air'&&u.type!=='envoy'&&!s.religious)actions.push({label:'自动探索',icon:'explore',action:{type:'explore',unit:u.id}});
    if(u.type==='settler'&&!unitTransport(u,t)&&E.canSettle(g,p,t))actions.push({label:'建造城市',icon:'capture',action:{type:'found',unit:u.id}});
    for(const op of E.unitUpgradeOptions(g,p,u).filter(o=>o.available))actions.push({label:'升级为'+UNITS[op.item].name,icon:'upgrade',action:{type:'upgrade',unit:u.id,item:op.item,expectedCost:op.goldCost}});
    for(const key of veteranChoices(u))if(E.canTrainVeteran(g,p,u,key))actions.push({label:'专长晋升',icon:'promotion',command:'trainVeteran',item:key});
@@ -38,7 +39,7 @@ export function playerTasks(g,view){
    if(s.jumpTech&&p.techs.includes(s.jumpTech)&&E.jumpTargets(g,p,u).length)actions.push({label:'动力跳跃',icon:'jump',command:'jump'});
    result.tasks.push({id:'unit:'+u.id,kind:'unit',unit:u.id,tile:u.tile,title:'单位需要命令',subtitle:s.name,moves:u.moves,actions});
   }
-  if(u.moveOrder)actions.push({label:'取消行军',icon:'unit',action:{type:'cancelRoute',unit:u.id}});if(u.stance==='alert'||u.stance==='sleep')actions.push({label:u.stance==='sleep'?'唤醒单位':'解除警戒',icon:'unit',action:{type:'wake',unit:u.id}});result.unitActions[u.id]=actions;
+  if(u.moveOrder)actions.push({label:'取消行军',icon:'unit',action:{type:'cancelRoute',unit:u.id}});if(['alert','sleep','explore'].includes(u.stance))actions.push({label:u.stance==='sleep'?'唤醒单位':u.stance==='explore'?'停止探索':'解除警戒',icon:'unit',action:{type:'wake',unit:u.id}});result.unitActions[u.id]=actions;
  }
  if(!p.research)result.tasks.push({id:'research',kind:'research',title:'选择科技',modal:'tech'});
  if(!p.civic)result.tasks.push({id:'civic',kind:'civic',title:'选择市政',modal:'civic'});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {createGame,addUnit,foundCity,refreshVisibility,observation,applyAction,finishTurn,serialize,snapshot,event,legalActions} from '../src/engine.mjs';
+import {createGame,addUnit,foundCity,refreshVisibility,observation,applyAction,finishTurn,serialize,snapshot,event,legalActions,shelvedProgress} from '../src/engine.mjs';
 import {UNITS,CIVS,TECHS,CIVICS,dist,productionCost,improvementName} from '../src/rules.mjs';
 import {defenseSituation,campaignPosture,routeGuidance} from '../src/campaign.mjs';
 import {NativeDriverPool} from '../src/driver-pool.mjs';
@@ -13,7 +13,7 @@ try{
  {
   const {g,p,c,tile}=field();c.population=6;p.techs=['animal','archery','pottery'];c.production={item:'settler',progress:20,tile:null};addUnit(g,-1,'warrior',tile(13,12).id);addUnit(g,-1,'warrior',tile(14,11).id);addUnit(g,0,'herbalist',tile(15,12).id);refreshVisibility(g);assert(defenseSituation(g,p,c).urgency>=1);
   const selections=[];for(const civ of CIVS){p.driver.file=civ.file;const response=await pool.execute(p,observation(g,p));const production=response.orders.find(a=>a.type==='produce'&&a.city===c.id);assert(production&&UNITS[production.item]&&!UNITS[production.item].civilian&&!UNITS[production.item].ranged,'Emergency frontline defender missing for '+civ.file);selections.push({driver:civ.file,item:production.item});}metrics.emergencyDrivers=selections;pass('All eight actual native C++ drivers interrupt an unsafe settler order to recruit frontline combat defenders against two nearby barbarians');
-  const command=(await pool.execute(p,observation(g,p))).orders.find(a=>a.type==='produce');applyAction(g,p,command);assert.equal(c.production.progress,10);assert.equal(c.production.item,command.item);pass('Emergency switching uses existing half-progress carryover and real city production, without instant spawning');
+  const command=(await pool.execute(p,observation(g,p))).orders.find(a=>a.type==='produce');applyAction(g,p,command);if(g.settings.civ6Rules){assert.equal(c.production.progress,0);assert.equal(shelvedProgress(c,'settler'),20);}else assert.equal(c.production.progress,10);assert.equal(c.production.item,command.item);pass('Emergency switching keeps the settler progress (shelved in Civ6-rule worlds, half carried in legacy worlds) and uses real city production, without instant spawning');
   const guard=addUnit(g,0,'warrior',c.tile);refreshVisibility(g);const responseObs=observation(g,p);responseObs.legalActions=responseObs.legalActions.filter(a=>a.unit===guard.id&&['attack','move','fortify'].includes(a.type));const fight=(await pool.execute(p,responseObs)).orders.find(a=>a.unit===guard.id);assert.equal(fight.type,'attack');assert.equal(g.units.find(u=>u.id===fight.targetUnit).owner,-1);applyAction(g,p,fight);pass('A healthy recruited frontline defender actually attacks a nearby barbarian rather than wandering or fortifying');
  }
  {

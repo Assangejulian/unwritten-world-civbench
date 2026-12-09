@@ -1,5 +1,5 @@
 import {unitDetected} from './movement-rules.mjs';
-import {UNITS,DIRECTIONS,canonicalTileKey,dist,isWater,canEmbark,leaderFor} from './rules.mjs';
+import {UNITS,DIRECTIONS,canonicalTileKey,dist,isWater,canEmbark,oceanTech,leaderFor} from './rules.mjs';
 import {canEnterTerritory,protectedEnvoy} from './warfare.mjs';
 
 const hostile=(p,owner)=>owner===-1||p.relations[owner]?.status==='war';
@@ -62,10 +62,10 @@ export function routeGuidance(g,p,u,goals,{explore=true,avoidOccupied=false}={})
   let cache=nations.get(p.id);if(!cache||cache.revision!==revision||cache.visible!==p.visible||cache.known!==p.knownTiles){cache={revision,visible:p.visible,known:p.knownTiles,fields:new Map()};nations.set(p.id,cache);}
   const visibleTiles=cache.visibleSet||(cache.visibleSet=new Set(p.visible));
   const occupancy=avoidOccupied?g.units.filter(v=>v.hp>0&&(v.owner===p.id||visibleTiles.has(v.tile))).map(v=>v.id+','+v.owner+','+v.tile).join(';'):'';
-  const embark=canEmbark(p,u.type),sea=UNITS[u.type].domain==='sea';
+  const embark=canEmbark(p,u.type,g),sea=UNITS[u.type].domain==='sea',deepSea=p.techs.includes(oceanTech(g));
   const key=[UNITS[u.type].domain||'land',embark,u.veteranTraits?.includes('terrain'),u.borderExitOwner,u.envoy?.capital,explore,avoidOccupied,occupancy,goals.map(t=>t.tile+','+(t.range||0)+','+(t.cost||0)+','+!!t.capture).sort().join(';')].join(':');
   if(cache.fields.has(key))return cache.fields.get(key);
-  const captureGoals=new Set(goals.filter(goal=>goal.capture).map(goal=>goal.tile)),tiles=p.knownTiles||{},neighbors=routeNeighbors(g.map),blocked=avoidOccupied?new Set(g.units.filter(v=>v.hp>0&&(v.owner===p.id||visibleTiles.has(v.tile))&&!captureGoals.has(v.tile)).map(v=>v.tile)):new Set(),pass=t=>!!t&&!blocked.has(t.id)&&t.terrain!=='mountain'&&canEnterTerritory(g,u,t)&&(sea?isWater(t)||t.cityId!=null&&neighbors[t.id].some(id=>isWater(tiles[id])):!isWater(t)||embark)&&(t.terrain!=='ocean'||p.techs.includes('celestial'))&&(t.cityId==null||t.owner===p.id||captureGoals.has(t.id)||sea&&p.relations[t.owner]?.status==='war'||u.type==='envoy'&&u.envoy?.capital===t.cityId);
+  const captureGoals=new Set(goals.filter(goal=>goal.capture).map(goal=>goal.tile)),tiles=p.knownTiles||{},neighbors=routeNeighbors(g.map),blocked=avoidOccupied?new Set(g.units.filter(v=>v.hp>0&&(v.owner===p.id||visibleTiles.has(v.tile))&&!captureGoals.has(v.tile)).map(v=>v.tile)):new Set(),pass=t=>!!t&&!blocked.has(t.id)&&t.terrain!=='mountain'&&canEnterTerritory(g,u,t)&&(sea?isWater(t)||t.cityId!=null&&neighbors[t.id].some(id=>isWater(tiles[id])):!isWater(t)||embark)&&(t.terrain!=='ocean'||deepSea)&&(t.cityId==null||t.owner===p.id||captureGoals.has(t.id)||sea&&p.relations[t.owner]?.status==='war'||u.type==='envoy'&&u.envoy?.capital===t.cityId);
   const adjacent=t=>neighbors[t.id].map(id=>tiles[id]).filter(Boolean);
   const costs=new Float64Array(g.map.tiles.length).fill(Infinity),targets=new Int32Array(g.map.tiles.length).fill(-1),heap=[];
   const push=(id,cost,target)=>{costs[id]=cost;targets[id]=target;let i=heap.length;heap.push({id,cost,target});while(i){const parent=(i-1)>>1;if(heap[parent].cost<=cost)break;heap[i]=heap[parent];i=parent;}heap[i]={id,cost,target};};

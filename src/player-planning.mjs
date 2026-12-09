@@ -20,12 +20,16 @@ class Queue{
 }
 export function unitRoute(g,p,u,destination){
  if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||(u.type==='envoy'&&u.envoy?.state!=='travelling')||!Number.isInteger(destination)||!p.explored.includes(destination))return null;
+ const route=routeSearch(g,p,u,tile=>tile===destination);return route&&{...route,destination};
+}
+// Shared remembered-geography search: the first (cheapest) tile accepted by goal(tile, world).
+function routeSearch(g,p,u,goal){
  const w=planningWorld(g,p),actor=w.units.find(v=>v.id===u.id),partner=E.linkedPartner(w,actor),escort=partner?.tile===actor.tile,limit=Math.min(E.movementAllowance(w,actor),escort?E.movementAllowance(w,partner):Infinity),controls=zocField(w,actor),otherControls=escort?zocField(w,partner):new Set();
  if(!Number.isFinite(limit)||limit<=0)return null;
  const remaining=u.acted||movementBlocked(g,u)?0:Math.min(u.moves,escort?partner.moves:Infinity,limit),round=remaining>0?0:1,start={tile:u.tile,round,remaining:remaining||limit,steps:0,parent:null,rank:round*(limit+1)},queue=new Queue(),best=new Map();queue.push(start);let reached;
  const key=n=>n.tile+':'+n.steps+':'+Math.round(n.remaining*1000);best.set(key(start),start.rank);
  for(let visited=0;queue.nodes.length&&visited<Math.min(120000,g.map.tiles.length*40);visited++){
-  const n=queue.pop();if(n.rank>best.get(key(n))+1e-9)continue;if(n.tile===destination){reached=n;break;}if(n.round>=100)continue;
+  const n=queue.pop();if(n.rank>best.get(key(n))+1e-9)continue;if(n.tile!==u.tile&&goal(n.tile,w)){reached=n;break;}if(n.round>=100)continue;
   const from=w.map.tiles[n.tile];if(n.tile!==u.tile&&from.cityId!==null&&from.owner!==p.id)continue;
   for(const raw of neighbors(w.map,from)){const to=w.map.tiles[raw.id];if(!w.known.has(to.id))continue;const step=Math.max(E.movementCost(w,p,actor,from,to),escort?E.movementCost(w,p,partner,from,to):0);if(!Number.isFinite(step)||step>limit+1e-9)continue;
    let turn=n.round,left=n.remaining,steps=n.steps;if(step>left+1e-9||steps>=limit){turn++;left=limit;steps=0;}
@@ -33,9 +37,27 @@ export function unitRoute(g,p,u,destination){
    const next={tile:to.id,round:turn,remaining:left,steps,parent:n,rank:turn*(limit+1)+limit-left+steps*.00001},k=key(next);if(next.rank>=(best.get(k)??Infinity)-1e-9)continue;best.set(k,next.rank);queue.push(next);
   }
  }
- if(!reached)return null;const nodes=[];for(let n=reached;n;n=n.parent)nodes.unshift(n);return {path:nodes.map(n=>n.tile),arrivals:nodes.map(n=>n.round+1),turns:reached.round+1,destination,knownOnly:true};
+ if(!reached)return null;const nodes=[];for(let n=reached;n;n=n.parent)nodes.unshift(n);return {path:nodes.map(n=>n.tile),arrivals:nodes.map(n=>n.round+1),turns:reached.round+1,destination:reached.tile,knownOnly:true};
 }
 
+// Civ6 automated exploration: the cheapest reachable remembered tile that borders unexplored ground and is free of
+// visible units. Only explored geography and visible occupancy are read.
+export function explorationRoute(g,p,u){
+ if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||u.type==='envoy')return null;
+ const explored=new Set(p.explored),frontier=id=>neighbors(g.map,g.map.tiles[id]).some(n=>!explored.has(n.id));
+ return routeSearch(g,p,u,(tile,w)=>frontier(tile)&&!w.units.some(v=>v.tile===tile&&v.hp>0&&v.id!==u.id)&&w.map.tiles[tile].cityId==null);
+}
+const hostileNear=(g,p,u)=>!protectedEnvoy(u)&&g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&v.hp>0&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&(v.owner<0||E.atWar(g,p.id,v.owner))&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
+// Spends the unit's movement on successive frontier legs; stops (and hands the unit back) when nothing is left to
+// explore, the way is blocked or a hostile unit is close.
+export function advanceExploration(g,p,u,command){
+ for(let leg=0;leg<6&&u.stance==='explore'&&!u.acted&&u.moves>0&&g.units.includes(u);leg++){
+  if(hostileNear(g,p,u)){delete u.stance;delete u.moveOrder;E.event(g,'military','附近发现敌对单位，自动探索已停止。',p.id,u.tile);return;}
+  if(!u.moveOrder){const route=explorationRoute(g,p,u);if(!route){delete u.stance;E.event(g,'explore',UNITS[u.type].name+' 附近已没有可抵达的未探索区域，等待新命令。',p.id,u.tile);return;}u.moveOrder={destination:route.destination,issuedTurn:g.turn,explore:true};}
+  const before=u.tile;advanceMoveOrder(g,p,u,command);
+  if(u.tile===before){delete u.moveOrder;break;}
+ }
+}
 // Each leg is admitted again using the real engine, including new blockers and fog discoveries.
 export function advanceMoveOrder(g,p,u,command){
  if(!u.moveOrder||u.acted||u.moves<=0)return false;

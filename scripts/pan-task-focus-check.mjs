@@ -106,9 +106,11 @@ try{
  assert.equal(fog.afterPan.width,800);
  assert.equal(fog.afterPan.offset,12);
  assert.equal(fog.mildZoom,1);
- assert.equal(fog.hardZoom,2);
- assert.equal(fog.farPan,3);
- assert.equal(fog.revealed,4);
+ // While the camera moves a larger zoom step stretches the cached sheet (one rebuild follows at rest); a pan that
+ // leaves the sheet rebuilds at once instead of painting parchment over known land (2026-12-09).
+ assert.equal(fog.hardZoom,1);
+ assert.equal(fog.farPan,2);
+ assert.equal(fog.revealed,3);
  assert.ok(fog.reuseMs*2<fog.rebuildMs, 'reuse '+fog.reuseMs+' rebuild '+fog.rebuildMs);
  assert.deepEqual(errors,[]);
  await writeFile(join(out,'fog-metrics.json'),JSON.stringify(fog,null,2));

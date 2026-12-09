@@ -1,6 +1,6 @@
 import {unitDetected} from './movement-rules.mjs';
 import {neighbors} from './world.mjs';
-import {CIVS,dist,isWater,canonicalTileKey,DIRECTIONS,RESOURCES,UNITS,TECHS,GOVERNMENTS,NATIONAL_POLICIES,NATIONAL_STRATEGIES,leaderFor,nationalEffects,gamePace} from './rules.mjs';
+import {CIVS,dist,isWater,canonicalTileKey,DIRECTIONS,RESOURCES,UNITS,TECHS,GOVERNMENTS,NATIONAL_POLICIES,NATIONAL_STRATEGIES,leaderFor,nationalEffects,gamePace,civ6Rules,oceanTech} from './rules.mjs';
 
 import {geopoliticalContext,geopoliticalPressure} from './geopolitics.mjs';
 import {personality} from './ai.mjs';
@@ -59,7 +59,7 @@ export function militaryAssessment(g,p,other,strength){
   let routes=landRoutes.get(g);if(!routes){routes=new Map();landRoutes.set(g,routes);}
   const routeKey=[g.turn,p.explored.length,p.planRevision||0,p.techs.length,bases.map(t=>t.id).join(',')].join(':');let reach=routes.get(p.id);
   if(reach?.key!==routeKey){
-    const knownTiles=p.knownTiles||{},hasSailing=p.techs.includes('sailing'),hasCelestial=p.techs.includes('celestial');
+    const knownTiles=p.knownTiles||{},hasSailing=civ6Rules(g)?p.techs.includes('shipbuilding'):p.techs.includes('sailing'),hasCelestial=p.techs.includes(oceanTech(g));
     const connected=sea=>{const reached=new Set(bases.map(t=>t.id)),queue=[...bases];for(let i=0;i<queue.length;i++)for(const nt of neighbors(g.map,queue[i])){const t=knownTiles[nt.id];if(t&&t.terrain!=='mountain'&&(!isWater(t)||(sea&&hasSailing&&(t.terrain!=='ocean'||hasCelestial)))&&!reached.has(t.id)){reached.add(t.id);queue.push(t);}}return reached;};
     reach={key:routeKey,reached:connected(false),seaReached:connected(true)};routes.set(p.id,reach);
   }

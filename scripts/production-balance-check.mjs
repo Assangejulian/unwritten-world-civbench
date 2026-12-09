@@ -42,7 +42,9 @@ try{
  {
   const {g,p,cities,sim}=field();army(g,18);for(const c of cities){E.applyAction(g,p,{type:'produce',city:c.id,item:'modernarmor'});c.production.progress=E.orderCost(g,c)*.2;}cities[1].production.funded=true;cities[2].production.progress=E.orderCost(g,cities[2])*.8;
   let obs=E.observation(g,p);assert(obs.legalActions.some(a=>a.city===cities[0].id&&a.hint?.surplusMilitary));assert(!obs.legalActions.some(a=>a.type==='produce'&&a.city===cities[1].id));assert(!obs.legalActions.some(a=>a.type==='produce'&&a.city===cities[2].id));
-  const before=cities[0].production.progress,orders=await decide(g,p,R.CIVS[0].file);const next=orders.find(a=>a.city===cities[0].id);assert(next&&!R.UNITS[next.item]?.strength&&!R.UNITS[next.item]?.ranged);E.applyAction(g,p,next);assert(cities[0].production.progress>=before*.5);
+  const before=cities[0].production.progress,old={...cities[0].production},orders=await decide(g,p,R.CIVS[0].file);const next=orders.find(a=>a.city===cities[0].id);assert(next&&!R.UNITS[next.item]?.strength&&!R.UNITS[next.item]?.ranged);E.applyAction(g,p,next);
+  // Civ6-rule worlds shelve the old order's full progress; legacy worlds carry half into the new order.
+  assert(g.settings.civ6Rules?E.shelvedProgress(cities[0],old.item,old.tile)>=before:cities[0].production.progress>=before*.5);
   p.manual=true;cities[0].production={item:'modernarmor',progress:0,cost:R.productionCost(g,'modernarmor')};assert(!E.observation(g,p).legalActions.some(a=>a.type==='produce'&&a.city===cities[0].id));sim.dispose();
   pass('Early unfunded surplus military queues recover normal carryover; manual, funded and nearly finished orders remain protected');
  }

@@ -12,8 +12,8 @@ const out='output/city-research-20261019',checks=[];
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 const setup=()=>{const f=field();f.home.population=12;return f;};
 {
- const {g,p,home:c}=setup();E.applyAction(g,p,{type:'produce',city:c.id,item:'monument'});c.production.progress=7;const work=structuredClone(c.production),stored=c.storedProduction,gold=p.gold;
- E.applyAction(g,p,{type:'purchase',city:c.id,item:'builder'});assert.equal(g.units.filter(u=>u.type==='builder').length,1);assert.equal(p.gold,gold-R.purchaseCost(g,'builder',p,c));assert.deepEqual(c.production,work);assert.equal(c.storedProduction,stored);assert.equal(g.units[0].moves,0);
+ const {g,p,home:c}=setup();E.applyAction(g,p,{type:'produce',city:c.id,item:'monument'});c.production.progress=7;const work=structuredClone(c.production),stored=c.storedProduction,gold=p.gold,price=R.purchaseCost(g,'builder',p,c);
+ E.applyAction(g,p,{type:'purchase',city:c.id,item:'builder'});assert.equal(g.units.filter(u=>u.type==='builder').length,1);assert.equal(p.gold,gold-price);assert.deepEqual(c.production,work);assert.equal(c.storedProduction,stored);assert.equal(g.units[0].moves,0);
  pass('Gold immediately deploys one unit, charges exact quoted cost, and preserves production progress/reserves');
  const gold2=p.gold;E.applyAction(g,p,{type:'purchase',city:c.id,item:'monument'});assert(c.buildings.includes('monument'));assert.equal(c.production,null);assert(p.gold<gold2);assert.throws(()=>E.applyAction(g,p,{type:'purchase',city:c.id,item:'monument'}));pass('Ordinary buildings complete immediately; duplicate buildings cannot charge twice');
 }
