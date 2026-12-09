@@ -1,0 +1,97 @@
+/* Small illustrated frontispieces. Their print treatment and the list hierarchy change per currency;
+   the right-side shell, tab positions, selection, tooltips and filter keep the same interaction model. */
+#modal[data-workshop] .cw6[data-cw-scene] {
+  --ws-sheet:#1a302e; --ws-sheet-hi:#293d37; --ws-fade:#203430;
+  --ws-ink:#a7c8b5; --ws-metal:#bc9363; --ws-glint:#f0d9ae;
+  --ws-rule:#91b09a; --ws-legend:#c7d0be; --ws-wash:#273b34; --ws-band:#203432;
+}
+#modal[data-workshop] .cw6[data-cw-scene="gold"] {
+  --ws-sheet:#342a24; --ws-sheet-hi:#503a29; --ws-fade:#453427;
+  --ws-ink:#d8b483; --ws-metal:#d6a34d; --ws-glint:#ffe099;
+  --ws-rule:#c1a06d; --ws-legend:#e2c69d; --ws-wash:#362e25; --ws-band:#322b23;
+}
+#modal[data-workshop] .cw6[data-cw-scene="faith"] {
+  --ws-sheet:#24253a; --ws-sheet-hi:#39354b; --ws-fade:#302e43;
+  --ws-ink:#b9b4cf; --ws-metal:#c5a78e; --ws-glint:#f3dcb6;
+  --ws-rule:#b0a4c2; --ws-legend:#d6cadd; --ws-wash:#302d3d; --ws-band:#2c2a38;
+}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-scene {
+  position:relative; isolation:isolate; flex:0 0 75px; box-sizing:border-box; min-height:0;
+  display:flex; align-items:center; padding:3px 16px; overflow:hidden;
+  background:linear-gradient(100deg,var(--ws-sheet),var(--ws-fade) 58%,var(--ws-sheet-hi));
+  color:#f4e8d0; text-align:left; pointer-events:none;
+}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-caption {
+  position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start;
+  gap:5px; min-width:0; max-width:46%;
+}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-name {
+  display:block; margin:0; color:#fbedd2; font:650 23px/1.1 "STSong","Songti SC","SimSun",serif;
+  letter-spacing:.12em; white-space:nowrap;
+}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-stat {
+  display:flex; align-items:baseline; gap:7px; max-width:100%; white-space:nowrap;
+}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-stat-label {color:var(--ws-legend);font:500 11px/1.3 "Microsoft YaHei","PingFang SC",sans-serif}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-amount {color:var(--ws-glint);font:700 16px/1 Georgia,"Times New Roman",serif;font-variant-numeric:tabular-nums}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-plate {
+  position:absolute; display:block; top:0; bottom:0; right:3px; height:100%; width:56%;
+  pointer-events:none; overflow:hidden; stroke-linecap:round; stroke-linejoin:round;
+}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-distance {fill:none;stroke:var(--ws-ink);stroke-width:1;opacity:.31}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-guide {fill:none;stroke:var(--ws-ink);stroke-width:.7;opacity:.39}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-mass {fill:var(--ws-ink);fill-opacity:.21;stroke:var(--ws-ink);stroke-opacity:.44;stroke-width:.7}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-stroke {fill:none;stroke:var(--ws-ink);stroke-width:1.25}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-metal {fill:var(--ws-metal);fill-opacity:.53;stroke:var(--ws-glint);stroke-width:.9}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-glint {fill:none;stroke:var(--ws-glint);stroke-width:1.25}
+#modal[data-workshop] .cw6[data-cw-scene] .ws-moon {fill:var(--ws-glint);fill-opacity:.9}
+#modal[data-workshop] .cw6[data-cw-scene="production"] .ws-scene {
+  background:linear-gradient(90deg,var(--ws-sheet) 0%,transparent 55%),
+    repeating-linear-gradient(0deg,transparent 0 11px,#bfcb9c0b 11px 12px),
+    repeating-linear-gradient(90deg,transparent 0 11px,#bfcb9c0b 11px 12px),
+    linear-gradient(110deg,var(--ws-sheet),var(--ws-sheet-hi));
+}
+#modal[data-workshop] .cw6[data-cw-scene="gold"] .ws-scene {
+  background:radial-gradient(ellipse at 84% 98%,#bd8b4938,transparent 58%),
+    linear-gradient(102deg,var(--ws-sheet) 14%,var(--ws-sheet-hi) 95%);
+}
+#modal[data-workshop] .cw6[data-cw-scene="faith"] .ws-scene {
+  background:radial-gradient(ellipse at 73% 12%,#ccc1e52e,transparent 53%),
+    linear-gradient(105deg,var(--ws-sheet),var(--ws-sheet-hi) 91%);
+}
+#modal[data-workshop] .cw6[data-cw-scene="gold"] .ws-name {letter-spacing:.08em}
+#modal[data-workshop] .cw6[data-cw-scene="faith"] .ws-name {letter-spacing:.19em}
+
+/* Match the existing workshop's ID weight only for its inherited !important paint rules.
+   Keep inputs, focus rings, sticky groups and action hit areas untouched. */
+html #modal[data-workshop]:not(#w6a):not(#w6b):not(#w6c):not(#w6d):not(#w6e):not(#w6f):not(#w6g):not(#w6h) .cw6[data-cw-scene] {
+  & .cw-content { border-top:0; }
+  & .cw-heading {border-bottom:0!important}
+  & .cw-yields {border-bottom:0!important}
+  & .cw-current {border-bottom:0!important;background:linear-gradient(90deg,var(--ws-sheet),transparent)!important}
+  & .cw-tabs button[aria-selected="true"] {border-bottom-color:var(--ws-glint)!important;background:linear-gradient(0deg,var(--ws-wash),transparent)!important}
+  & .cw-group-head { padding:7px 13px 5px!important; border:0!important; background:linear-gradient(90deg,var(--ws-band),#19242c 90%)!important; }
+  & .cw-group-head span { color:var(--ws-legend)!important; }
+  & .cw-group-head small { letter-spacing:.07em }
+  & .cw-entry {border:0!important}
+  & .cw-entry .cw-row:not(.selected):not(:hover) { background:transparent!important; }
+  & .cw-entry .cw-ic {border:0!important;box-shadow:none!important}
+  & .cw-entry .cw-row.selected {border-left-color:var(--ws-glint)!important;background:linear-gradient(90deg,var(--ws-wash),transparent)!important}
+  & .cw-entry .cw-row:not(.current):not(.blocked) > b {font-variant-numeric:tabular-nums}
+  & .cw-entry.cw-entry-place .cw-row > b {color:#ade3c3!important}
+  &[data-cw-scene="production"] .cw-entry .cw-ic {border-radius:2px!important;background:linear-gradient(125deg,#58716750,#293c3880 50%,transparent)!important}
+  &[data-cw-scene="gold"] .cw-entry .cw-ic {border-radius:48% 40% 48% 35%!important;background:linear-gradient(140deg,#89683860,#382c22a6)!important;color:var(--ws-glint)!important}
+  &[data-cw-scene="gold"] .cw-entry .cw-row:not(.current):not(.blocked) > b {color:#edd08e!important}
+  &[data-cw-scene="gold"] .cw-entry .cw-row > b {font-family:Georgia,"Microsoft YaHei",serif!important}
+  &[data-cw-scene="faith"] .cw-entry .cw-ic {border-radius:50% 50% 5% 5%!important;background:linear-gradient(0deg,#72658344,transparent 95%)!important}
+  &[data-cw-scene="faith"] .cw-entry .cw-row:not(.current):not(.blocked) > b {color:#d9cbe3!important}
+  &[data-cw-scene="faith"] .cw-group-head {letter-spacing:.22em}
+}
+@media (max-width:700px), (max-height:670px) {
+  #modal[data-workshop] .cw6[data-cw-scene] .ws-scene {flex-basis:50px;padding:2px 13px}
+  #modal[data-workshop] .cw6[data-cw-scene] .ws-caption {gap:2px;max-width:51%}
+  #modal[data-workshop] .cw6[data-cw-scene] .ws-name {font-size:18px}
+  #modal[data-workshop] .cw6[data-cw-scene] .ws-amount {font-size:13px}
+  #modal[data-workshop] .cw6[data-cw-scene] .ws-stat-label {font-size:10px}
+  #modal[data-workshop] .cw6[data-cw-scene] .ws-plate {width:49%;right:4px}
+}

@@ -24,6 +24,8 @@ export function relocateCapital(g,playerId){
   if(next)p.capital=next.id;
 }
 export function transferCityTerritory(g,city,newOwner){
+  // An incoming owner keeps the city, not the former owner's work orders or per-item investments.
+  city.production=null;delete city.productionQueue;delete city.partialProduction;
   delete city.loyaltyStatus;
   delete city.capturePending;
   if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;}delete city.activity;city.attacked=false;

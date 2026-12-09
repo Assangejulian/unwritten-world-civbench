@@ -99,14 +99,14 @@ export class GameSimulation extends RealtimeSimulation {
     if(!this.turnBased)return this.enqueue(p,[action],{manual:true});
     if(p.id!==this.activePlayer||this.game.winner)throw Error('现在不是该文明的回合。');
     const g=this.game,u=g.units.find(u=>u.owner===p.id&&u.id===action?.unit),partner=u&&linkedPartner(g,u);
-    if(['alert','sleep','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake')delete u.stance;else if(action.type==='sleep'){if(u.acted)throw Error('此单位不能进入休眠：本回合已行动。');if(!UNITS[u.type].civilian&&u.moves>0&&(UNITS[u.type].domain!=='air'||g.map.tiles[u.tile]?.district?.item==='airport'))try{applyAction(g,p,{type:'fortify',unit:u.id});}catch{}u.stance='sleep';u.acted=true;u.moves=0;delete u.moveOrder;}else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
+    if(['alert','sleep','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake'){if(u.moveOrder?.explore===true)delete u.moveOrder;delete u.stance;}else if(action.type==='sleep'){if(u.acted)throw Error('此单位不能进入休眠：本回合已行动。');if(!UNITS[u.type].civilian&&u.moves>0&&(UNITS[u.type].domain!=='air'||g.map.tiles[u.tile]?.district?.item==='airport'))try{applyAction(g,p,{type:'fortify',unit:u.id});}catch{}u.stance='sleep';u.acted=true;u.moves=0;delete u.moveOrder;}else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
     if(action?.type==='explore'){
       if(!u)throw Error('单位不存在。');const spec=UNITS[u.type];if(spec.domain==='air'||u.type==='envoy'||spec.religious)throw Error('此单位不能自动探索。');if(u.acted||u.moves<=0)throw Error('此单位本回合已行动，下回合开始自动探索。');
       delete u.moveOrder;u.stance='explore';advanceExploration(g,p,u,a=>this.command(p,a));this.stats.accepted++;this.onChange();return 0;
     }
     if(['route','cancelRoute'].includes(action?.type)){
-      if(!u)throw Error('单位不存在。');if(action.type==='cancelRoute')delete u.moveOrder;
-      else{const route=unitRoute(g,p,u,action.tile);if(!route||route.path.length<2)throw Error('已探索地图中没有可通行的路线。');u.moveOrder={destination:action.tile,issuedTurn:g.turn};advanceMoveOrder(g,p,u,a=>this.command(p,a));}
+      if(!u)throw Error('单位不存在。');if(action.type==='cancelRoute'){delete u.moveOrder;if(u.stance==='explore')delete u.stance;}
+      else{const route=unitRoute(g,p,u,action.tile);if(!route||route.path.length<2)throw Error('已探索地图中没有可通行的路线。');delete u.stance;u.moveOrder={destination:action.tile,issuedTurn:g.turn};advanceMoveOrder(g,p,u,a=>this.command(p,a));}
       this.stats.accepted++;this.onChange();return 0;
     }
     applyAction(g,p,action);

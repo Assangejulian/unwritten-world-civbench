@@ -532,6 +532,12 @@ export const RELIGIONS = {harvest:{name:'丰收信条',yield:'food',description:
 for(const [k,v]of Object.entries(NEW_BUILDINGS))BUILDINGS[k]={...v};
 registerUniqueBuildings(BUILDINGS);
 export const PRODUCTION = {...UNITS,...BUILDINGS,...WONDERS,...PROJECTS};
+// Ordinary units and repeatable projects are distinct orders; unique construction is keyed by item, not site.
+export function productionQueueConflict(city,item){
+  if(UNITS[item]||PROJECTS[item]&&!PROJECTS[item].stage)return false;
+  const family=baseItem(item),same=order=>!!order&&baseItem(order.item)===family;
+  return same(city.production)||!!(city.productionQueue?.owner===city.owner&&city.productionQueue.items.some(same));
+}
 export const isWater = t => t && (t.terrain === 'ocean' || t.terrain === 'coast');
 const HEAVY_TRANSPORT_UNITS=new Set(['tank','artillery','ambulance','mechanized','modernarmor','rocketartillery']);
 export function transportKind(type){return ['sea','air'].includes(UNITS[type]?.domain)?null:HEAVY_TRANSPORT_UNITS.has(type)?'cargo':'wood';}
