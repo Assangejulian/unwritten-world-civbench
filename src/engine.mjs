@@ -147,14 +147,66 @@ export function leaderAbilityUtility(g,p){
 const visualJournals=new WeakMap();
 let visualEpoch=0;
 function visualJournal(g){if(!visualJournals.has(g))visualJournals.set(g,{epoch:++visualEpoch,sequence:0,events:[]});return visualJournals.get(g);}
+const seesVisualActor=(g,actor,view,visible)=>actor.owner===view||visible.has(actor.tile)&&unitDetected(g,actor,view);
+function validRecordedPath(g,actor,{from,path}){
+  return Array.isArray(path)&&path.length>1&&path[0]===from&&path.at(-1)===actor.tile&&
+    path.every(id=>Number.isInteger(id)&&g.map.tiles[id]?.id===id);
+}
+function visibleMoveStart(g,actor,path,view,visible,first=0){
+  let index=path.length-1;
+  // Walk back from the seen destination. A fogged/undetected waypoint breaks
+  // the route; never reconnect the visible parts across that break.
+  while(index>first){
+    const tile=path[index-1];
+    if(!visible.has(tile)||dist(g.map.tiles[tile],g.map.tiles[path[index]],g.map)!==1||UNITS[actor.type]?.submarine&&!unitDetected(g,{...actor,tile},view))break;
+    index--;
+  }
+  return index;
+}
 export function visual(g,kind,actor,details={}){
-  const journal=visualJournal(g),entities=[actor,details.target].filter(Boolean);
-  const audience=g.players.filter(p=>entities.every(e=>e.owner===p.id||p.visible.includes(e.tile)&&unitDetected(g,e,p.id))&&(kind!=='move'||actor.owner===p.id||[details.from,...(details.path||[])].every(id=>p.visible.includes(id)))).map(p=>p.id);
-  const {activity:ignoredActorActivity,...safeActor}=actor;const safeDetails={...details};if(details.target){const {activity:ignoredTargetActivity,...target}=details.target;safeDetails.target=target;}
-  journal.events.push({id:++journal.sequence,kind,actor:{...safeActor,...(UNITS[actor.type]?.rangedTech?{ranged:unitHasRanged(g.players[actor.owner],actor.type)}:{})},turn:g.turn,time:g.realtime?.time,...safeDetails,audience});
+  const journal=visualJournal(g),audience=[],moveVisibleFrom={};
+  const move=kind==='move',recorded=move&&validRecordedPath(g,actor,details);
+  for(const p of g.players){
+    const view=p.id,visible=visibleSet(p);
+    if(!seesVisualActor(g,actor,view,visible)||details.target&&!seesVisualActor(g,details.target,view,visible))continue;
+    if(move&&actor.owner!==view){
+      if(!recorded)continue;
+      const first=visibleMoveStart(g,actor,details.path,view,visible);
+      if(first===details.path.length-1)continue;
+      moveVisibleFrom[view]=first;
+    }
+    audience.push(view);
+  }
+  const {activity:ignoredActorActivity,...safeActor}=actor,safeDetails={...details};
+  if(recorded)safeDetails.path=details.path.slice();
+  if(details.target){const {activity:ignoredTargetActivity,...target}=details.target;safeDetails.target=target;}
+  journal.events.push({id:++journal.sequence,kind,actor:{...safeActor,...(UNITS[actor.type]?.rangedTech?{ranged:unitHasRanged(g.players[actor.owner],actor.type)}:{})},turn:g.turn,time:g.realtime?.time,...safeDetails,audience,moveVisibleFrom});
   journal.events=journal.events.slice(-1024);
 }
-function visualSnapshot(g,view,visible,journal){return {...journal,view,events:journal.events.filter(e=>view<0||e.audience.includes(view)&&[e.actor,e.target].filter(Boolean).every(u=>u.owner===view||visible.has(u.tile)&&unitDetected(g,u,view))).map(({audience,...e})=>({...e,actor:projectUnit(g,e.actor,view),...(e.target?{target:projectUnit(g,e.target,view)}:{})}))};}
+function visualSnapshot(g,view,visible,journal){
+  const events=[];
+  for(const entry of journal.events){
+    if(view>=0&&(!entry.audience.includes(view)||!seesVisualActor(g,entry.actor,view,visible)||
+      entry.target&&!seesVisualActor(g,entry.target,view,visible)))continue;
+    const {audience,moveVisibleFrom,...e}=entry;
+    const enemyMove=view>=0&&e.kind==='move'&&e.actor.owner!==view;
+    if(enemyMove){
+      const first=moveVisibleFrom[view];
+      if(!Number.isInteger(first))continue;
+      const current=visibleMoveStart(g,e.actor,e.path,view,visible,first);
+      if(current===e.path.length-1)continue;
+      e.path=e.path.slice(current);e.from=e.path[0];
+      if(current>0)e.partial=true;
+      // A formation event does not itself authorize disclosure of a companion.
+      delete e.linkedWith;
+    }
+    e.actor=projectUnit(g,e.actor,view);
+    if(enemyMove)delete e.actor.linkedUnit;
+    if(e.target)e.target=projectUnit(g,e.target,view);
+    events.push(e);
+  }
+  return {...journal,view,events};
+}
 export function event(g,type,text,player=null,tile=null,involved=null){migrateLegacyAges(g);
   const p=player===null?null:g.players[player];
   const goal=type==='city'?'city':type==='greatperson'&&/加入了/.test(text)?'greatperson':type==='conquest'&&/占领了/.test(text)?'conquest':type==='wonder'&&/建成了世界奇观/.test(text)?'wonder':type==='religion'&&/创立了/.test(text)?'religion':null;

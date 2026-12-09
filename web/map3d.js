@@ -10,7 +10,7 @@ import {drawWorldWonder,drawUniqueDistrictStructure,drawUniqueCityStructures,uni
 import {cityLabelSize,drawCityLabel,drawCityPressure} from './city-label.js';
 import * as THREE from './vendor/three/three.module.js';
 import {MapRenderer as BaseRenderer,R,SQ,SY,DEFAULT_ZOOM,UNIT_ATLAS_TYPES,EXTRA_UNIT_TYPES,UNIT_SYMBOLS,unitGlyph,drawUnitBadge} from './map.js';
-import {TERRAINS,RESOURCES,UNITS,TECHS,DIRECTIONS,civilizationEra,isWater,unitTransport,cityWallTier} from '/rules.mjs';
+import {TERRAINS,RESOURCES,UNITS,TECHS,DIRECTIONS,civilizationEra,isWater,unitTransport,cityWallTier,dist} from '/rules.mjs';
 import {UNIT_MOTIONS,RESOURCE_MARKS,drawResource} from './visuals.js';
 import {ModelLibrary} from './model-library.js';
 import {pineGeometry,leafGeometry,groundMaterial,surfaceWeights,surfaceDetail,TERRAIN_MATERIALS,ContactPass,waterways,shoreProfile} from './terrain-art.js';
@@ -29,6 +29,7 @@ import {worldBounds,wholeWorldZoom,constrainCamera,visibleWorldCopies,canonicalC
 import {drawAttack,attackTiming,meleeApproach} from './unit-combat.js';
 import {PaintedCombatAtlas,PAINTED_UNITS} from './painted-actions.js';
 import {scheduleActions,spectatorActionDuration} from './action-schedule.js';
+import {SpectatorMotion,continuousPoints,motionInViewport,pointAtStep} from './spectator-motion.js';
 import {spatialMeshes,addSpatialMeshes} from './spatial-meshes.js';
 import {WorldSprites} from './world-sprites.js';
 import {structureShadowCasterKind,structureShadowCasterKey} from './structure-shadow.js';
@@ -92,7 +93,7 @@ export class MapRenderer extends BaseRenderer{
     this.waterTexture=new THREE.TextureLoader().load('/assets/water-normal.jpg',()=>{this.waterReady=true;this.dirty=true;});this.waterTexture.wrapS=this.waterTexture.wrapT=THREE.RepeatWrapping;
     this.resourceTexture=new THREE.TextureLoader().load('/assets/resource-atlas.png',()=>{this.resourceBounds=resourceBounds(this.resourceTexture.image);this.resourceReady=true;if(this.game)this.buildResources();this.dirty=true;});this.resourceTexture.colorSpace=THREE.SRGBColorSpace;
     this.models=new ModelLibrary();this.models.load().then(()=>{this.modelsReady=true;if(this.game)this.buildStructures();this.dirty=true;});
-    this.unitSprites=new UnitSpriteLibrary(!this.reduced);this.unitSprites.onReady=()=>{this.dirty=true;};this.unitJourneys=new Map();this.unitFacings=new Map();this.unitTurns=new Map();
+    this.unitSprites=new UnitSpriteLibrary(!this.reduced);this.unitSprites.onReady=()=>{this.dirty=true;};this.unitJourneys=new Map();this.unitFacings=new Map();this.unitTurns=new Map();this.spectatorMotion=new SpectatorMotion();
     this.unitSprites.painted.load(type=>{for(const [key,frame]of this.unitSprites.frames)if(key.startsWith(type+':')&&!frame.transport)this.unitSprites.frames.delete(key);this.dirty=true;});this.unitSprites.transports.load(()=>{this.dirty=true;});this.combatSprites=new PaintedCombatAtlas();this.combatSprites.load(()=>{this.dirty=true;});
     this.atlas=new Image();this.atlas.onload=()=>{this.unitSprites.register(this.atlas,UNIT_ATLAS_TYPES,5,4);this.artReady=true;this.dirty=true;};this.atlas.onerror=()=>{this.artError=true;console.error('The generated unit atlas could not be loaded.');};this.atlas.src='/assets/unit-atlas.png';
     this.extraAtlas=new Image();this.extraAtlas.onload=()=>{this.unitSprites.register(this.extraAtlas,EXTRA_UNIT_TYPES,4,2);this.extraArtReady=true;this.dirty=true;};this.extraAtlas.src='/assets/unit-extra-atlas.png';
@@ -409,7 +410,8 @@ export class MapRenderer extends BaseRenderer{
     const now=performance.now()/1000,autonomous=mode&&session.autonomous===true,presentationPaused=autonomous&&session.presentationPaused===true;
     const presentationTime=mode&&this.turnPresentation&&prev?prev.presentationTime+(prev.presentationPaused?0:now-prev.received):now;
     const changed=this.turnPresentation!==mode||!prev||prev.time!==time||prev.rate!==rate||prev.running!==running||prev.presentationPaused!==presentationPaused;
-    this.turnPresentation=mode;this.simulationClock={time,rate,running,received:now,autonomous,presentationPaused,presentationTime};
+    if(prev&&prev.autonomous!==autonomous)this.clearMovementPresentation();
+    this.turnPresentation=mode;this.simulationClock={time,rate,running,received:now,autonomous,presentationPaused,presentationTime,world:session.world};
     if(changed||running)this.unitFrame=true;
   }
   indexFogRanges(){
@@ -446,6 +448,48 @@ export class MapRenderer extends BaseRenderer{
     else if(raw>this._rtClockMax)this._rtClockMax=raw;
     return this._rtClockMax;
   }
+  clearMovementPresentation(expectedView){
+    if(expectedView!==undefined){this.waitingMovementView=expectedView;this.worldSprites.clear?.('dynamic');}
+    this.spectatorMotion.clear();this.unitJourneys.clear();this.unitTurns.clear();this.unitFacings.clear();
+    this.effects=[];this.spectatorActionEnd=0;this.visualKey=null;this.visualSequence=0;this._rtClockMax=undefined;
+    this.setMovementReplay(null);this.unitFrame=true;
+  }
+  movementContext(game){
+    const period=game.map.wrapX?R*SQ*game.map.width:0,
+      camera={...this.cam,width:this.width,height:this.height,zoom:this.zoom,sy:SY,period};
+    return {period,point:id=>this.position(game.map.tiles[id]),adjacent:(a,b)=>dist(a,b,game.map)===1,
+      isAir:type=>UNITS[type]?.domain==='air',
+      visible:points=>motionInViewport(points,camera),heading:id=>this.unitFacings.get(id),
+      finish:(id,heading)=>this.unitFacings.set(id,heading),paused:!!this.simulationClock?.presentationPaused,
+      priority:(id,p)=>{
+        if(this.selected?.type==='unit'&&this.selected.id===id)return -20;
+        let dx=p.x-camera.x;if(period)dx-=Math.round(dx/period)*period;
+        return Math.hypot(dx*camera.zoom/Math.max(1,camera.width/2),
+          (p.y-camera.y)*camera.zoom*SY/Math.max(1,camera.height/2));
+      }};
+  }
+  setMovementReplay(replay){
+    if(!replay&&!this.movementReplay)return;
+    this.movementReplay=replay;this.unitFrame=true;
+  }
+  drawMovementReplay(c){
+    const replay=this.movementReplay,map=this.game.map;
+    if(!replay||replay.path.length<2||replay.path.some(id=>!map.tiles[id]||map.tiles[id].hidden))return;
+    const period=map.wrapX?R*SQ*map.width:0,points=continuousPoints(replay.path,id=>this.position(map.tiles[id]),period);
+    const pose=pointAtStep(points,replay.progress),offset=period?Math.round((this.cam.x-pose.x)/period)*period:0;
+    const marker=this.projectGround(pose.x+offset,pose.y),xy=points.map(p=>this.projectGround(p.x+offset,p.y));
+    c.save();c.strokeStyle='#f5d88e';c.fillStyle='#18302de6';c.lineWidth=2;c.setLineDash([5,5]);c.beginPath();
+    for(const [i,p]of xy.entries())(i?c.lineTo:c.moveTo).call(c,p.x,p.y);
+    c.stroke();c.setLineDash([]);
+    for(const p of xy){c.beginPath();c.arc(p.x,p.y,4,0,Math.PI*2);c.fill();c.stroke();}
+    if(marker.x>=-40&&marker.x<=this.width+40&&marker.y>=-40&&marker.y<=this.height+40){
+      if(UNIT_SYMBOLS[replay.type])drawUnitBadge(c,replay.type,marker.x,marker.y-12,replay.color||'#c0a65d',{scale:.75,active:true,ready:true});
+      c.font='600 12px sans-serif';c.textAlign='center';c.lineWidth=3;c.strokeStyle='#192e29';c.fillStyle='#ffdf94';
+      const label='回放 '+(Math.floor(replay.progress)+1)+'/'+replay.path.length;
+      c.strokeText(label,marker.x,marker.y+25);c.fillText(label,marker.x,marker.y+25);
+    }
+    c.restore();
+  }
   actionInViewport(game,event){
     const ids=[event.actor.tile,event.from,event.target?.tile,...(event.path||[])];
     const period=game.map.wrapX?R*SQ*game.map.width:0;
@@ -462,11 +506,14 @@ export class MapRenderer extends BaseRenderer{
     const oldTiles=this.game?.map.tiles;
     const isNew=this.game?.id!==game.id||this.game?.map.wrapX!==game.map.wrapX;
     const tilesChanged=this.game?.id!==game.id||oldTiles!==game.map.tiles;
-    const journal=game.visuals,journalKey=game.id+'|'+journal?.epoch+'|'+journal?.view;
-    const pending=this.visualKey===journalKey?(journal?.events||[]).filter(e=>e.id>this.visualSequence):[];
+    const journal=game.visuals;if(journal?.view===this.waitingMovementView)this.waitingMovementView=undefined;
+    const journalKey=JSON.stringify([game.id,this.simulationClock?.world,journal?.epoch,journal?.view]);
+    const sequence=journal?.sequence||0;
+    const reset=this.visualKey!==journalKey||sequence<this.visualSequence||sequence-this.visualSequence>1024;
+    const pending=reset?[]:(journal?.events||[]).filter(e=>e.id>this.visualSequence);
     // A newly seen casualty can disappear before the lazy living sheet is loaded.
     for(const event of pending)if(!this.reduced&&event.kind==='death'&&PAINTED_UNITS[event.actor.type]?.deathPrepared)this.unitSprites.painted.ensure(event.actor.type,()=>{this.dirty=true;});
-    const reset=this.visualKey!==journalKey,previous=new Map((this.game?.units||[]).map(u=>[u.id,u])),now=game.realtime?this.actionTime:performance.now()/1000,poses=new Map();
+    const previous=new Map((this.game?.units||[]).map(u=>[u.id,u])),now=game.realtime?this.actionTime:performance.now()/1000,poses=new Map();
     const returned=new Set(game.units.filter(u=>previous.has(u.id)&&(u.returnSequence||0)!==(previous.get(u.id).returnSequence||0)).map(u=>u.id));
     for(const id of returned){this.unitJourneys.delete(id);this.unitTurns.delete(id);}
     for(let i=pending.length-1;i>=0;i--)if(returned.has(pending[i].actor.id)&&pending[i].kind==='move')pending.splice(i,1);
@@ -480,33 +527,23 @@ export class MapRenderer extends BaseRenderer{
     }
     for(const [id,journey]of this.unitJourneys)poses.set(id,sampleJourney(journey,now));
     for(const u of previous.values())if(this.unitTurns.has(u.id)&&!poses.has(u.id))poses.set(u.id,this.unitPose(u,now));
-    if(reset){this.effects=[];this.unitJourneys.clear();this.unitFacings.clear();this.unitTurns.clear();this.spectatorActionEnd=0;this._rtClockMax=undefined;}
-    const spectator=this.simulationClock?.autonomous===true,isRealtime=!!(game.realtime&&game.settings?.playMode!=='turns');
+    if(reset)this.clearMovementPresentation();
+    const isRealtime=!!(game.realtime&&game.settings?.playMode!=='turns'),spectator=this.simulationClock?.autonomous===true&&!isRealtime;
+    if(spectator&&!this.reduced)this.spectatorMotion.sync(game,previous,pending,this.movementContext(game));else this.spectatorMotion.clear();
     const occupied=[...[...this.unitJourneys.values()].map(j=>j.started+j.duration),...this.effects.filter(e=>['attack','work'].includes(e.kind)).map(e=>e.started+(spectator?spectatorActionDuration(e):e.kind==='attack'?1.95:1.25))];
     if(spectator&&!occupied.length)occupied.push(this.spectatorActionEnd||0);
     const explicit=new Set(pending.filter(e=>e.kind==='move'||e.kind==='attack').map(e=>e.actor.id));
-    const inferred=reset?[]:game.units.filter(u=>!returned.has(u.id)&&UNITS[u.type].domain!=='air'&&previous.has(u.id)&&previous.get(u.id).tile!==u.tile&&!explicit.has(u.id)&&(journal?.view<0||journal?.view===undefined||u.owner===journal.view)).map(u=>({id:-u.id,kind:'move',actor:u,from:previous.get(u.id).tile}));
-    let actions=[...pending,...inferred];
-    if(spectator){
-      const moving=new Set();
-      actions=actions.filter(e=>{
-        if(!this.actionInViewport(game,e))return false;
-        if(e.kind!=='move')return true;
-        // Linked formation companions inherit their escort's exact schedule instead of consuming an extra slot.
-        if(e.linkedWith!==undefined)return false;
-        const id=e.actor.id,journey=this.unitJourneys.get(id);
-        if(moving.has(id)||journey&&journey.started+journey.duration>now)return false;
-        moving.add(id);return true;
-      });
-    }
-    // Allow staggered concurrent animation waves in spectator mode so batches glide instead of snapping/teleporting.
+    const inferred=reset||spectator?[]:game.units.filter(u=>!returned.has(u.id)&&UNITS[u.type].domain!=='air'&&previous.has(u.id)&&previous.get(u.id).tile!==u.tile&&!explicit.has(u.id)&&(journal?.view<0||journal?.view===undefined||u.owner===journal.view)).map(u=>({id:-u.id,kind:'move',actor:u,from:previous.get(u.id).tile}));
+    // Full/cheap movement share a separate bounded renderer queue. Existing
+    // combat/work effects and manual/realtime presentation retain their clock.
+    const actions=spectator?pending.filter(e=>e.kind!=='move'&&this.actionInViewport(game,e)):[...pending,...inferred];
     const pacing=spectator?{limit:5,gap:.06,rest:.04,latest:now+2.4,duration:spectatorActionDuration}:undefined;
     const starts=isRealtime?new Map(pending.map(e=>[e.id,e.time??now])):this.reduced?new Map():scheduleActions(actions,now,occupied,pacing);
     if(spectator&&starts.size){
       const last=actions.findLast(event=>starts.has(event.id));
       this.spectatorActionEnd=starts.get(last.id)+spectatorActionDuration(last);
     }
-    this.visualKey=journalKey;this.visualSequence=journal?.sequence||0;
+    this.visualKey=journalKey;this.visualSequence=sequence;
     if(isNew)this.worldSprites.clear?.('dynamic');
     this.citiesById=new Map(game.cities.map(c=>[c.id,c]));
     super.setState(game);
@@ -515,12 +552,11 @@ export class MapRenderer extends BaseRenderer{
     if(tilesChanged)this.updateFog(oldTiles);
     this.animations.clear();
     const alive=new Set(game.units.map(u=>u.id));for(const map of [this.unitJourneys,this.unitFacings,this.unitTurns])for(const id of map.keys())if(!alive.has(id))map.delete(id);
-    const linkedCompanions=[];
     for(const u of game.units){
       if(!this.unitFacings.has(u.id))this.unitFacings.set(u.id,initialHeading(u.type));
       const old=previous.get(u.id);
       if(isRealtime&&['move','rebase'].includes(u.activity?.action.type)){this.unitJourneys.delete(u.id);continue;}
-      if(reset||returned.has(u.id)||!old||old.tile===u.tile)continue;
+      if(spectator||reset||returned.has(u.id)||!old||old.tile===u.tile)continue;
       if(journal?.view>=0&&u.owner!==journal.view&&!pending.some(e=>e.kind==='move'&&e.actor.id===u.id))continue;
       const events=pending.filter(e=>e.kind==='move'&&e.actor.id===u.id),ids=[old.tile];
       for(const event of events){const path=event.path||[event.from,event.actor.tile];if(ids.at(-1)===path[0])ids.push(...path.slice(1));}
@@ -528,10 +564,7 @@ export class MapRenderer extends BaseRenderer{
       let points=ids.map(id=>this.position(game.map.tiles[id]));if(poses.has(u.id)){const pose=poses.get(u.id),oldJourney=this.unitJourneys.get(u.id);points=[pose.position,...(oldJourney&&['turn','move'].includes(pose.stage)?oldJourney.points.slice(pose.segment+1):[]),...points.slice(1)];}
       if(game.map.wrapX){const period=R*SQ*game.map.width;for(let i=1;i<points.length;i++)points[i].x+=Math.round((points[i-1].x-points[i].x)/period)*period;}
       const heading=poses.get(u.id)?.heading??this.unitFacings.get(u.id),attackEvent=pending.find(e=>e.kind==='attack'&&e.actor.id===u.id);
-      const prior=this.unitJourneys.get(u.id),priorEnd=prior?prior.started+prior.duration:now;
-      const moveEvent=spectator?(events.find(e=>starts.has(e.id))??events[0]):events[0];
-      const linkedWith=events.find(e=>e.linkedWith!==undefined)?.linkedWith;
-      const start=isRealtime?now:spectator&&priorEnd>now?Math.max(now,prior.started):starts.get(moveEvent?.id??attackEvent?.id??-u.id);
+      const start=isRealtime?now:starts.get(events[0]?.id??attackEvent?.id??-u.id);
       const journey=createJourney(u.type,points,heading,start??now);
       if(!journey)continue;journey.jump=events.some(e=>e.jump);this.unitTurns.delete(u.id);
       if(this.reduced){
@@ -542,40 +575,7 @@ export class MapRenderer extends BaseRenderer{
         const speed=Math.min(1,targetDuration/journey.duration);
         journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
         this.unitJourneys.set(u.id,journey);
-      }else if(spectator&&linkedWith!==undefined){
-        linkedCompanions.push({id:u.id,leader:linkedWith,journey,visible:this.actionInViewport(game,{actor:u,from:old.tile,path:ids})});
-      }else if(spectator&&start===undefined){
-        // Overflowed visible moves glide smoothly instead of snapping/teleporting; off-screen moves still snap.
-        if(this.actionInViewport(game,{actor:u,from:old.tile,path:ids})){
-          const targetDuration=Math.min(.48,Math.max(.28,journey.duration*.55));
-          const speed=Math.min(1,targetDuration/journey.duration);
-          journey.started=now;journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
-          this.unitJourneys.set(u.id,journey);
-        }else{
-          this.unitFacings.set(u.id,journey.headings.at(-1));this.unitJourneys.delete(u.id);
-        }
-      }else{
-        if(spectator){
-          const minExtend=priorEnd>now?Math.max(priorEnd-journey.started,Math.min(spectatorActionDuration({kind:'move'}),.38+Math.max(0,points.length-2)*.16)):spectatorActionDuration({kind:'move'});
-          const speed=Math.min(1,minExtend/journey.duration);
-          journey.turn*=speed;journey.travel*=speed;journey.stop*=speed;journey.duration*=speed;
-        }
-        this.unitJourneys.set(u.id,journey);
-      }
-    }
-    for(const item of linkedCompanions){
-      const lead=this.unitJourneys.get(item.leader);
-      if(lead){
-        const scale=lead.duration/Math.max(.001,item.journey.duration);
-        item.journey.started=lead.started;item.journey.turn*=scale;item.journey.travel*=scale;item.journey.stop*=scale;item.journey.duration=lead.duration;
-        this.unitJourneys.set(item.id,item.journey);
-      }else if(item.visible){
-        const speed=Math.min(1,.42/item.journey.duration);
-        item.journey.started=now;item.journey.turn*=speed;item.journey.travel*=speed;item.journey.stop*=speed;item.journey.duration*=speed;
-        this.unitJourneys.set(item.id,item.journey);
-      }else{
-        this.unitFacings.set(item.id,item.journey.headings.at(-1));this.unitJourneys.delete(item.id);
-      }
+      }else this.unitJourneys.set(u.id,journey);
     }
     const lastAttack=new Map(),droppedTargets=new Set();for(const event of pending){
       const scheduled=starts.get(event.id);
@@ -750,6 +750,10 @@ export class MapRenderer extends BaseRenderer{
     const oldEffects=this.effects.length;this.effects=this.effects.filter(e=>actionTime-e.started<e.duration);if(oldEffects!==this.effects.length||!autonomous&&oldEffects)this.unitFrame=true;
     if(this.targetCam){this.applyCameraBounds();this.targetZoom=Math.max(this.minimumZoom,Math.min(2.8,this.targetZoom));this.targetCam=constrainCamera(this.targetCam,this.targetZoom,this.width,this.height,this.cameraBounds,this.wrapWorld,SY,this.chartInsets);if(this.wrapWorld)this.targetCam.x+=Math.round((this.cam.x-this.targetCam.x)/this.cameraBounds.period)*this.cameraBounds.period;}
     if(this.targetCam){const f=this.reduced?1:cameraEase(delta);this.cam.x+=(this.targetCam.x-this.cam.x)*f;this.cam.y+=(this.targetCam.y-this.cam.y)*f;this.zoom+=(this.targetZoom-this.zoom)*f;if(Math.abs(this.cam.x-this.targetCam.x)+Math.abs(this.cam.y-this.targetCam.y)<.7&&Math.abs(this.zoom-this.targetZoom)<.002){this.cam={...this.targetCam};this.zoom=this.targetZoom;this.targetCam=null;}this.markCameraDirty();}
+    if(autonomous&&this.spectatorMotion.size&&(this.dirty||this.unitFrame||this.time-(this.lastSpectatorFrame??-Infinity)>=motionInterval)){
+      this.lastSpectatorFrame=this.time;
+      if(this.spectatorMotion.tick(this.time,this.movementContext(this.game)))this.unitFrame=true;
+    }
     if(!this.reduced&&(this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/this.waterRate()){this.waterFrame=true;this.lastRiverFrame=this.time;}
     if(this.game.routes.length&&!this.reduced&&this.time-(this.lastRouteFrame||0)>=(this.zoom>=IDLE_MIN_ZOOM?1/ROUTE_FPS:2/ROUTE_FPS)){this.lastRouteFrame=this.time;this.unitFrame=true;}
     if(!this.dirty&&!this.unitFrame&&!this.waterFrame)return;
@@ -814,6 +818,8 @@ export class MapRenderer extends BaseRenderer{
       // Trade routes and nuclear previews form a light animated layer above the cached overlay.
       this.drawRouteOverlay(gc);
     }
+    let candidates=0;
+    if(this.waitingMovementView===undefined){
     const unitTiles=new Set(viewport.map(t=>t.id));
     // Elevated idle aircraft can be visible above an off-screen ground tile.
     for(const u of this.airUnits||[])unitTiles.add(u.tile);
@@ -822,10 +828,12 @@ export class MapRenderer extends BaseRenderer{
     // Legacy multi-tile journeys can cross the viewport while their logical
     // destination lies outside it. Keep these moving groups as candidates.
     for(const id of this.unitJourneys.keys()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
-    let candidates=0;for(const tile of unitTiles){const units=this.unitIndex.get(tile);if(units){candidates+=units.length;this.drawUnits(c,tile,units);}}
-    this.unitCullingStats={total:this.game.units.length,candidates};
+    for(const id of this.spectatorMotion.ids()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
+    for(const tile of unitTiles){const units=this.unitIndex.get(tile);if(units){candidates+=units.length;this.drawUnits(c,tile,units);}}
     for(const effect of this.effects)if((!autonomous||effect.started<=actionTime)&&(effect.kind==='death'||effect.kind==='work'&&effect.retired))this.drawUnits(c,effect.actor.tile,[effect.actor],effect);
     this.drawActionEffects(c);
+    }
+    this.unitCullingStats={total:this.game.units.length,candidates};
     this.drawRouteDots(c);
     if(rebuildMarks){
       this.drawLensOverlay(gc,viewport);
@@ -857,7 +865,7 @@ export class MapRenderer extends BaseRenderer{
     if(rebuildMarks){this.groundMarksKey=groundMarksKey;this.groundMarksOrigin={camX:this.cam.x,camY:this.cam.y,key:marksContentKey};this.contactPass.setGroundMarks(marks);this.contactPass.setGroundMarksTransform(0,0,1,1);}
     else if(canShiftMarks){this.contactPass.setGroundMarksTransform(-mdx/this.width,mdy/this.height,1,1);}
     else if(origin){this.contactPass.setGroundMarksTransform(0,0,1,1);}
-    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawMinimap();
+    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawMovementReplay(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
@@ -981,6 +989,7 @@ export class MapRenderer extends BaseRenderer{
       if(this.game.map.wrapX)to.x+=Math.round((from.x-to.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;
       this.unitFacings.set(unit.id,heading);return {position:{x:from.x+(to.x-from.x)*f,y:from.y+(to.y-from.y)*f},heading,stage:f<1?'move':'idle',weight:f<1?1:0,phase:Math.max(0,time-a.started)*Math.PI*3.4,settle:0,done:f===1};
     }
+    const spectatorPose=this.spectatorMotion.sample(unit.id,id=>this.position(this.game.map.tiles[id]));if(spectatorPose)return spectatorPose;
     const journey=this.unitJourneys.get(unit.id);if(journey)return sampleJourney(journey,time);
     const turn=this.unitTurns.get(unit.id),f=turn?Math.max(0,Math.min(1,(time-turn.started)/turn.duration)):1;
     return {position:this.position(this.game.map.tiles[unit.tile]),heading:turn?turn.from+angleDelta(turn.from,turn.to)*f*f*(3-2*f):this.unitFacings.get(unit.id)??initialHeading(unit.type),stage:turn&&f<1?'turn':'idle',weight:0,phase:0,settle:0,done:!turn||f===1};
@@ -1010,7 +1019,7 @@ export class MapRenderer extends BaseRenderer{
       }
       if(hasPainted){dy=0;rotation=0;}
       if(attack){const attackF=Math.max(0,Math.min(1,(this.actionTime-attack.started)/attack.duration)),target=this.screenNear(this.game.map.tiles[attack.target.tile],p),direction=Math.sign(target.x-p.x)||1,pulse=Math.sin(attackF*Math.PI);if(['melee','cavalry','naval'].includes(profile.family)){const reach=meleeApproach(attackF)*.52;dx=(target.x-p.x)*reach;dy+=(target.y-p.y)*reach;rotation=hasPainted?0:direction*pulse*profile.swing*.35;}else {dx=-direction*pulse*(hasPainted?1.5:4)*scale;rotation=hasPainted?0:-direction*pulse*profile.swing;}}
-      const jump=this.unitJourneys.get(u.id);if(jump?.jump&&!this.reduced)dy-=Math.sin(Math.max(0,Math.min(1,(this.actionTime-jump.started)/jump.duration))*Math.PI)*48*scale;
+      const jump=this.unitJourneys.get(u.id),jumpProgress=pose.jumpProgress??(jump?.jump?(this.actionTime-jump.started)/jump.duration:null);if(jumpProgress!==null&&!this.reduced)dy-=Math.sin(Math.max(0,Math.min(1,jumpProgress))*Math.PI)*48*scale;
       if(work&&!hasPainted){const workF=Math.max(0,(this.actionTime-work.started)/work.duration);dy-=Math.abs(Math.sin(workF*Math.PI*4))*2*scale;rotation+=Math.sin(workF*Math.PI*4)*.08;}
       if(hurt){const hurtF=Math.max(0,(this.actionTime-hurt.started)/hurt.duration);dx+=Math.sin(hurtF*32)*3*(1-hurtF);}
       const paintedDeath=ghost?.kind==='death'&&!!this.unitSprites.painted.sheets.get(u.type)?.death;
@@ -1020,7 +1029,7 @@ export class MapRenderer extends BaseRenderer{
       const action=paintedDeath&&!transport?'death':attack&&!transport?'attack':!transport&&(work||envoyPhase!==null&&envoyPhase<1)?'work':pose.stage==='move'&&pose.weight>.12?'move':'idle';
       const phase=action==='death'?Math.max(0,Math.min(.999,(this.actionTime-ghost.started)/ghost.duration)):action==='attack'?Math.max(0,Math.min(.999,(this.actionTime-attack.started)/attack.duration)):action==='work'?work?Math.max(0,Math.min(.999,(this.actionTime-work.started)/work.duration)):envoyPhase:action==='move'?pose.phase/(Math.PI*2):((this.actionTime*.24+u.id*.173)%1);
       const fc=this.unitSprites.frameCount,rawIndex=Math.floor(phase*fc)%fc,idleStride=Math.max(1,Math.floor(fc/4));
-      const frameIndex=this.reduced||ghost&&!paintedDeath?-1:action==='idle'?Math.floor(rawIndex/idleStride)*idleStride:rawIndex;
+      const frameIndex=this.reduced||pose.cheap&&!attack&&!work||ghost&&!paintedDeath?-1:action==='idle'?Math.floor(rawIndex/idleStride)*idleStride:rawIndex;
       const promoAvailable=!ghost&&this.game.players[u.owner]?.manual&&this.game.visuals?.view===u.owner&&(u.upgradeOptions?.some(o=>o.available)||veteranChoices(u).length)?1:0;
       const hurtStep=hurt&&this.actionTime-hurt.started<.35?Math.round((this.actionTime-hurt.started)*20):0;
       // Project from the same interpolated pose/formation as the painted unit.
@@ -1041,7 +1050,7 @@ export class MapRenderer extends BaseRenderer{
           const alternate=shadowKind==='land'?null:{kind:shadowKind,height:flightHeight*.86,heading:pose.heading,hull:calibration?.hull||0};
           this.unitShadows.add(u.id,x,z,large,this.renderOffset||0,rig.kind==='tracked'&&shadowKind==='land',alternate,calibration?.contact||0);
         }
-        const motionKey=pose.stage==='idle'?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
+        const motionKey=pose.stage==='idle'||pose.cheap&&!attack&&!work?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
         const facingKey=hasPainted?(Math.cos(pose.heading)<0?-1:1):pose.heading.toFixed(2);
         const preKey=[u.type,u.owner,this.game.players[u.owner]?.secondaryColor||'',u.greatPersonClass||'',scale.toFixed(4),color,ready?1:0,active?1:0,u.hp,u.maxHp,transport||'',Math.round(altitude),Math.round(dx*2)/2,Math.round(dy*2)/2,rotation.toFixed(3),alpha.toFixed(2),hurtStep,u.envoy?.protected?1:0,frameIndex,action,facingKey,hasPainted?1:0,paintedDeath?1:0,this.artReady?1:0,this.extraArtReady?1:0,this.unitSprites.transports.ready?1:0,window.__noRelight?1:0,this.mapSurfaceLight?1:0,unitProjection?1:0,motionKey].join(',');
         const left=Math.min(p.x,p.x+dx)-110*scale,top=Math.min(p.y,p.y+dy-altitude)-135*scale;
@@ -1070,7 +1079,7 @@ export class MapRenderer extends BaseRenderer{
         this.worldSprites.draw('dynamic',(ghost?'ghost:'+ghost.kind+':':'unit:')+u.id,flightGround,{x:left,y:top,width:220*scale+Math.abs(dx),height:185*scale+Math.abs(dy)+altitude},sc=>this.drawUnits(sc,tile,units,ghost,index),{bottom:unitBottom,lift:unitLift,minDepth,preKey,onHit});
         continue;
       }
-      c.save();c.globalAlpha=alpha;if(!ghost)drawTravelEffects(c,p,u.type,pose,scale,naval||isWater(t),this.combatSprites);if(u.type==='drone'&&!unitProjection){c.fillStyle='#142f3575';c.beginPath();c.save();c.translate(p.x,p.y+4*scale);c.transform(Math.cos(pose.heading)*scale,Math.sin(pose.heading)*SY*scale,-Math.sin(pose.heading)*scale,Math.cos(pose.heading)*SY*scale,0,0);for(const [x,y]of [[-9,-9],[9,-9],[-9,9],[9,9]]){c.moveTo(x+5,y);c.arc(x,y,5,0,Math.PI*2);}c.rect(-4,-4,8,8);c.fill();c.restore();}else if(!unitProjection){c.save();c.translate(p.x,p.y+4*scale);c.scale(14*scale,4.6*scale);const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(14,24,26,0.34)');g.addColorStop(0.55,'rgba(14,24,26,0.16)');g.addColorStop(1,'rgba(14,24,26,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,Math.PI*2);c.fill();c.restore();}if(active){c.strokeStyle='#ffe4a3';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y+4*scale,20*scale,7*scale,0,0,Math.PI*2);c.stroke();}
+      c.save();c.globalAlpha=alpha;if(!ghost&&!pose.cheap)drawTravelEffects(c,p,u.type,pose,scale,naval||isWater(t),this.combatSprites);if(u.type==='drone'&&!unitProjection){c.fillStyle='#142f3575';c.beginPath();c.save();c.translate(p.x,p.y+4*scale);c.transform(Math.cos(pose.heading)*scale,Math.sin(pose.heading)*SY*scale,-Math.sin(pose.heading)*scale,Math.cos(pose.heading)*SY*scale,0,0);for(const [x,y]of [[-9,-9],[9,-9],[-9,9],[9,9]]){c.moveTo(x+5,y);c.arc(x,y,5,0,Math.PI*2);}c.rect(-4,-4,8,8);c.fill();c.restore();}else if(!unitProjection){c.save();c.translate(p.x,p.y+4*scale);c.scale(14*scale,4.6*scale);const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(14,24,26,0.34)');g.addColorStop(0.55,'rgba(14,24,26,0.16)');g.addColorStop(1,'rgba(14,24,26,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,Math.PI*2);c.fill();c.restore();}if(active){c.strokeStyle='#ffe4a3';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y+4*scale,20*scale,7*scale,0,0,Math.PI*2);c.stroke();}
       let art=null;
       const frame=this.unitSprites.frame(u.type,frameIndex,u.type==='giantdeathrobot'&&!u.ranged&&action==='attack'?'move':action,transport,u);
       if(frame&&this.zoom>.25){const size=(transport==='cargo'?70:transport?57:frame.displaySize||frame.size||(naval?57:48))*scale,facing=frame.painted?{scaleX:(Math.cos(pose.heading)<0?-1:1)*frame.baseSign,shear:0}:facingTransform(u.type,pose.heading,transport?1:frame.baseSign??rig.baseSign),{scaleX,shear}=facing;art={frame,size,rotation,scaleX,shear,left:-size/2,top:frame.baseline?-size*frame.baseline:-size+11*scale,anchor:{x:p.x+dx,y:p.y+dy-altitude}};if(!unitProjection&&!window.__noRelight&&!altitude&&u.type!=='drone')drawSunShadow(c,frame.canvas,art,scale);c.save();c.translate(art.anchor.x,art.anchor.y);c.rotate(rotation);c.transform(scaleX,0,shear,1,0,0);if(hurt&&this.actionTime-hurt.started<.35)c.filter='brightness(1.7)';if(u.type==='envoy'&&u.envoy?.protected){c.shadowColor='#ffd35e';c.shadowBlur=20*scale;c.filter='brightness(1.25) sepia(.2)';}c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0,this.mapSurfaceLight),art.left,art.top,size,size);c.restore();}
@@ -1082,8 +1091,8 @@ export class MapRenderer extends BaseRenderer{
         if(art){const corners=[];for(const x of [art.left,art.left+art.size])for(const y of [art.top,art.top+art.size]){const xx=art.scaleX*x+art.shear*y;corners.push({x:art.anchor.x+xx*Math.cos(rotation)-y*Math.sin(rotation),y:art.anchor.y+xx*Math.sin(rotation)+y*Math.cos(rotation)});}const xs=corners.map(v=>v.x),ys=corners.map(v=>v.y),left=Math.min(...xs)-1,top=Math.min(...ys)-1;bounds={x:left,y:top,width:Math.max(...xs)-left+1,height:Math.max(...ys)-top+1};}
       }
       if(onlyIndex!==null){
-        const motionKey=pose.stage==='idle'?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
-        const cropMotion=pose.stage==='idle'?0:`${frameIndex}:${action}`;
+        const motionKey=pose.stage==='idle'||pose.cheap&&!attack&&!work?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
+        const cropMotion=pose.stage==='idle'||pose.cheap&&!attack&&!work?0:`${frameIndex}:${action}`;
         const meta=ghost?null:{bx:bounds.x-p.x,by:bounds.y-p.y,bw:bounds.width,bh:bounds.height,art:art?{frame:art.frame,size:art.size,rotation:art.rotation,scaleX:art.scaleX,shear:art.shear,left:art.left,top:art.top,adx:art.anchor.x-p.x,ady:art.anchor.y-p.y}:null,pose:{stage:pose.stage,heading:pose.heading,frame:frameIndex,action,transport},shadow:u.type==='drone'?{x:-18*scale,y:-3*scale,w:36*scale,h:14*scale}:null,badgeOffset};
         return {source:frame?.canvas,key:[scale,color,ready,active,u.hp,u.maxHp,transport,altitude,art?.scaleX,art?.shear,rotation,dx,dy,alpha,hurt?this.actionTime:0,u.envoy?.protected,this.mapSurfaceLight?1:0,unitProjection?1:0,motionKey].join(','),cropKey:[ready,active,u.hp<(u.maxHp||100),transport,Math.round(altitude/scale),art?.scaleX?.toFixed(2),art?.shear?.toFixed(2),rotation.toFixed(2),Math.round(dx/scale),Math.round(dy/scale),hurt?this.actionTime:0,u.envoy?.protected,cropMotion].join(','),meta};
       }

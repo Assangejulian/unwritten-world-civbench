@@ -72,7 +72,7 @@
   </defs></svg>
   <main id="app" class="menu-open">
     <section id="start-menu" class="start-menu" aria-label="游戏主菜单">
-      <div class="menu-cover-frame" aria-hidden="true"><img class="menu-cover" src="/assets/branding/cover.webp" alt="" width="1672" height="941" fetchpriority="high"></div>
+      <div class="menu-cover-frame" aria-hidden="true"><img class="menu-cover" src="/assets/ui/annals/menu-classical-period-v2.webp" alt="" width="1920" height="1080" fetchpriority="high"></div>
       <div class="an-reel" aria-hidden="true"></div>
       <i class="menu-vignette" aria-hidden="true"></i>
       <div class="menu-content"><div class="menu-crest"><img class="menu-emblem" src="/assets/branding/game-icon.png" width="80" height="80" alt=""></div><span class="menu-kicker">HEX · CIVILIZATIONS</span><h1>诸文明<span>六角纪元</span></h1><p class="menu-intro">在这片世界，写下你的文明。</p>
@@ -122,7 +122,22 @@
     </section>
     <footer class="turnbar">
       <div id="research-status" class="research-status"></div>
-      <div class="transport"><label for="speed">模拟速度</label><select id="speed"><option value="0.5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select><button id="play" class="play-button"><svg><use href="#i-play"/></svg><span>继续模拟</span></button><button id="step" class="step-button"><svg><use href="#i-step"/></svg><span>推进 1 秒</span></button></div>
+      <div class="transport"><label for="speed">模拟速度</label><select id="speed"><option value="0.5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select><button id="play" class="play-button"><svg><use href="#i-play"/></svg><span>继续模拟</span></button><button id="step" class="step-button"><svg><use href="#i-step"/></svg><span>推进 1 秒</span></button>
+        <div id="movement-replay">
+          <button type="button" id="movement-replay-toggle" class="step-button" aria-controls="movement-replay-panel" aria-expanded="false" hidden>移动回放</button>
+          <section id="movement-replay-panel" class="panel" aria-label="历史移动回放" hidden>
+            <label for="movement-replay-record">近期移动记录</label>
+            <select id="movement-replay-record" disabled></select>
+            <div class="movement-replay-actions">
+              <button type="button" id="movement-replay-play" disabled>慢放</button>
+              <button type="button" id="movement-replay-prev" disabled>上一步</button>
+              <button type="button" id="movement-replay-next" disabled>下一步</button>
+              <button type="button" id="movement-replay-stop" disabled>结束回放</button>
+            </div>
+            <p id="movement-replay-status" role="status"></p>
+          </section>
+        </div>
+      </div>
       <div class="run-status"><span id="status-dot"></span><span id="run-status">暂停中 · 等待命令</span><small>空格 暂停 / 继续 · N 推进 1 秒</small></div>
     </footer>
     <div id="order-hint" class="order-hint" hidden></div>

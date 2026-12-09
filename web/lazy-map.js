@@ -18,13 +18,17 @@ export class LazyMapRenderer {
       Object.assign(real,this.options);
       if(this.session)real.setSimulationState(this.session);
       if(this.game)real.setState(this.game);
+      if(this.movementReplay)real.setMovementReplay(this.movementReplay);
+      if(this.waitingMovementView!==undefined)real.clearMovementPresentation(this.waitingMovementView);
       if(this.yieldPlayer)real.setYieldPlayer(this.yieldPlayer,this.yieldView);
       if(this.cameraIntent)real[this.cameraIntent.method](...this.cameraIntent.args);
       this.cameraIntent=null;this.instance=real;return real;
     })();
     try{return await this.loading;}finally{this.loading=null;}
   }
-  setState(game){this.game=game;this.instance?.setState(game);}
+  setState(game){this.game=game;if(game.visuals?.view===this.waitingMovementView)this.waitingMovementView=undefined;this.instance?.setState(game);}
+  setMovementReplay(replay){this.movementReplay=replay;this.instance?.setMovementReplay(replay);}
+  clearMovementPresentation(expectedView){this.movementReplay=null;this.waitingMovementView=expectedView;this.instance?.clearMovementPresentation(expectedView);}
   setSimulationState(session){this.session=session;this.instance?.setSimulationState(session);}
   setYieldPlayer(player,view=player?.id??-1){this.yieldPlayer=player;this.yieldView=view;this.instance?.setYieldPlayer(player,view);}
   tileYields(tile){return this.instance?.tileYields(tile)??tileYield(tile,tileYieldPerspective(this.game,tile,this.yieldView??-1,this.yieldPlayer).player);}

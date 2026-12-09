@@ -26,6 +26,7 @@
     "check:water-depth": "node scripts/water-depth-check.mjs",
     "check:coastal-scenery": "node scripts/coastal-scenery-check.mjs",
     "check:lake-connections": "node scripts/lake-connections-check.cjs",
+    "check:spectator-motion": "node scripts/spectator-motion-projection-check.mjs && node scripts/spectator-motion-check.mjs",
     "check:unit-animation": "node scripts/unit-animation-check.mjs",
     "check:transport-boundaries": "node scripts/transport-boundary-check.mjs",
     "check:queued-performance": "node scripts/queued-performance-check.mjs",
