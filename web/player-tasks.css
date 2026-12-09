@@ -18,3 +18,5 @@
 @media(max-width:760px){.pt-dock{right:12px;bottom:119px;max-width:calc(100vw - 24px)}.pt-main{min-width:168px;min-height:58px;padding:8px 11px}.pt-main span{font-size:15px}.pt-quick button{padding:6px 8px}.pt-quick button span{max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#app.player-controls .minimap-wrap{bottom:12px!important}.pt-end{padding:4px 10px}}
 
 #settlement-legend{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);z-index:24;padding:8px 14px;background:#10292de8;color:#ead7a1;border:1px solid #a98d5680;pointer-events:none;font-size:12px;max-width:calc(100vw - 28px);text-align:center}#settlement-legend[hidden]{display:none}
+/* End-turn badge: how many decisions are still open (2026-12-09). */
+html #app .pt-dock:not([hidden]) .pt-end .pt-end-count{position:absolute;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;display:grid;place-items:center;border-radius:9px;background:linear-gradient(#f3d58c,#c49a45);color:#22170a;font:700 10px/1 "Microsoft YaHei",sans-serif;box-shadow:0 0 0 1.5px rgba(14,22,26,.9);pointer-events:none}

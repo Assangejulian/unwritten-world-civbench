@@ -8,6 +8,7 @@ import {fieldActions} from './warfare.mjs';
 import {civilianMissionActions} from './civilian-missions.mjs';
 
 // Owner-scoped, derived UI work. There is no saved task queue and no foreign army scan.
+export const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,unit:7};
 export function playerTasks(g,view){
  return (E.evaluate||((_,fn)=>fn()))(g,()=>{
  const p=g.players[view],time=g.realtime?.time??g.turn*20;
@@ -44,6 +45,8 @@ export function playerTasks(g,view){
  if(!p.research)result.tasks.push({id:'research',kind:'research',title:'选择科技',modal:'tech'});
  if(!p.civic)result.tasks.push({id:'civic',kind:'civic',title:'选择市政',modal:'civic'});
  const congress=g.congress?.current;if(congress?.participants.includes(view)&&congress.agenda.some(a=>a.ballots[view]===undefined))result.tasks.push({id:'congress:'+congress.id,kind:'congress',title:'大会等待投票',subtitle:'第 '+congress.closesTurn+' 回合截止',modal:'congress'});
+ // Decisions that block the empire come before ordinary idle units (stable within each kind).
+ result.tasks=result.tasks.map((t,i)=>[TASK_RANK[t.kind]??9,i,t]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(e=>e[2]);
  return result;
  });
 }

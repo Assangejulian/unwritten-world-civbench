@@ -804,7 +804,7 @@ export class MapRenderer extends BaseRenderer{
     const ordersKey=this.orders.length?this.orders.map(o=>typeof o==='number'?o:(o.tile+':'+(o.type||''))).join(','):'';
     const previewKey=this.orderPreview?`${this.orderPreview.path?.join(',')||''}|${this.orderPreview.arrivals?.join(',')||''}|${this.orderPreview.nuclear?.join(',')||''}`:'';
     const routesKey=this.game.routes.length?this.game.routes.map(r=>`${r.from}>${r.to}`).join(','):'';
-    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.settlementLens?1:0,this.mapLens||'none',ordersKey,previewKey,routesKey].join('|');
+    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.settlementLens?1:0,this.mapLens||'none',ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
     const origin=this.groundMarksOrigin,mdx=origin?(origin.camX-this.cam.x)*this.zoom:0,mdy=origin?(origin.camY-this.cam.y)*this.zoom*SY:0;
     const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=128&&Math.abs(mdy)<=128&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
     const ms=this.marksScale=marksMoving?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));
@@ -855,6 +855,8 @@ export class MapRenderer extends BaseRenderer{
       const selected=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof selected==='number')this.highlight(gc,selected,'#ffe0a0',2.2);
       if(this.hovered!==null&&this.hovered!==selected&&!this.hoveredUnit)this.highlight(gc,this.hovered,'#f1ecd1',1);
       for(const order of this.orders){const id=typeof order==='number'?order:order.tile;this.highlight(gc,id,order.type==='attack'?'#f49676':'#d8e9af',1.8);}
+      // Workshop list hover: the legal plots of the hovered district or wonder.
+      for(const id of this.workshopPreview||[])this.highlight(gc,id,'#f3c55b',2.6);
     }
     const city=this.selected?.type==='city'?this.citiesById?.get(this.selected.id):null;
     if(city&&this.zoom>.5)for(const id of city.worked||[]){const tile=this.game.map.tiles[id];if(!tile||tile.hidden||!this.inView(tile))continue;const p=this.screen(tile);c.fillStyle='#dbe9b7';c.font='bold 12px sans-serif';c.textAlign='center';c.fillText('●',p.x,p.y-20*this.zoom);}
@@ -877,7 +879,7 @@ export class MapRenderer extends BaseRenderer{
     if(rebuildMarks){this.groundMarksKey=groundMarksKey;this.groundMarksOrigin={camX:this.cam.x,camY:this.cam.y,key:marksContentKey};this.contactPass.setGroundMarks(marks);this.contactPass.setGroundMarksTransform(0,0,1,1);}
     else if(canShiftMarks){this.contactPass.setGroundMarksTransform(-mdx/this.width,mdy/this.height,1,1);}
     else if(origin){this.contactPass.setGroundMarksTransform(0,0,1,1);}
-    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawMovementReplay(c);this.drawMinimap();
+    this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);this.drawTraders(c);this.drawUnitBadges(c);this.drawUnitLabels(c);this.drawPlacementLabels(c);this.drawMovementReplay(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
@@ -971,6 +973,20 @@ export class MapRenderer extends BaseRenderer{
         c.restore();
       }
     }
+    c.restore();
+  }
+  // District / wonder placement lens: the adjacency yield on every legal plot (best plots gilded) and a muted mark on
+  // plots in reach that cannot take it. Labels sit on the HUD canvas so they never write into terrain caches.
+  drawPlacementLabels(c){
+    const labels=this.placementLabels;if(!labels?.length||!this.game)return;
+    const colours={science:'#7fb6e6',faith:'#e9e4c9',production:'#e0a35e',gold:'#f2cf5b',culture:'#c69ad9'},z=Math.max(.7,Math.min(1.25,this.zoom));
+    c.save();c.textAlign='center';c.textBaseline='middle';
+    for(const label of labels){const t=this.game.map.tiles[label.tile];if(!t||t.hidden||!this.inView(t))continue;const p=this.screen(t);
+      if(label.blocked){c.globalAlpha=.75;c.fillStyle='rgba(20,16,14,.55)';c.beginPath();c.arc(p.x,p.y,7*z,0,Math.PI*2);c.fill();c.strokeStyle='#d9806b';c.lineWidth=1.6;c.beginPath();c.moveTo(p.x-3.5*z,p.y-3.5*z);c.lineTo(p.x+3.5*z,p.y+3.5*z);c.moveTo(p.x+3.5*z,p.y-3.5*z);c.lineTo(p.x-3.5*z,p.y+3.5*z);c.stroke();c.globalAlpha=1;continue;}
+      c.font=`700 ${Math.round(12*z)}px "Microsoft YaHei",sans-serif`;const w=c.measureText(label.text).width+14*z,h=20*z,x=p.x-w/2,y=p.y-h/2;
+      c.fillStyle=label.best?'rgba(66,46,12,.92)':'rgba(14,22,30,.86)';c.strokeStyle=label.best?'#f3cf6b':colours[label.yieldKey]||'#d8e9af';c.lineWidth=label.best?2:1.2;
+      c.beginPath();c.roundRect?c.roundRect(x,y,w,h,h/2):c.rect(x,y,w,h);c.fill();c.stroke();
+      c.fillStyle=label.best?'#ffe8a6':colours[label.yieldKey]||'#eef3dc';c.fillText(label.text,p.x,p.y+.5);}
     c.restore();
   }
   drawUnitBadges(c){

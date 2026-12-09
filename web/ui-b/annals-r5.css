@@ -1,0 +1,9 @@
+/* Annals r5 (2026-12-09, Hope 80-turn playtest): the congress dialog keeps its title and close button on screen while
+   the resolutions scroll, and the research-route button may wrap instead of being clipped. Eight id-level :not(). */
+html #modal[data-page="congress"]:not(#r5a):not(#r5b):not(#r5c):not(#r5d):not(#r5e):not(#r5f):not(#r5g):not(#r5h){
+  max-height:calc(100vh - 28px)!important;overflow:hidden!important;
+  & > .modal-shell{max-height:calc(100vh - 30px)!important;display:flex!important;flex-direction:column!important;min-height:0!important;overflow:hidden!important}
+  & > .modal-shell > header{flex:0 0 auto!important;position:sticky!important;top:0!important;z-index:6!important}
+  & #modal-body{flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain}
+}
+html[data-ui="b"]:not(#r5a):not(#r5b):not(#r5c):not(#r5d):not(#r5e):not(#r5f):not(#r5g):not(#r5h) .b5-btn.plan{white-space:normal!important;height:auto!important;min-height:36px;line-height:1.25!important;text-overflow:clip!important;overflow:visible!important}
