@@ -60,7 +60,7 @@ const movementReplay=createSpectatorReplay({root:$('movement-replay'),renderer,d
   const player=game.players.find(p=>p.id===actor.owner),name=actor.greatPersonName||UNITS[actor.type]?.name||'单位';
   return {color:safeColor(player?.color),label:`R${turn} · ${player?.short||'单位'} ${name} #${actor.id}`};
 }});
-let viewGeneration=0;
+let viewGeneration=0,spectatorVisibilityGeneration=0;
 function setGameView(next){
   if(view!==next){view=next;viewGeneration++;movementReplay.invalidate();renderer.clearMovementPresentation(next);}
   return viewGeneration;
@@ -103,11 +103,13 @@ const modelObserver=createModelObserver({onOpen:()=>setPanel('right',false),api,
 function renderManagedPlay(){modelObserver.update({game,session,view});}
 function canControl(owner){return session?.role!=='observer'&&session?.role!=='host'&&view>=0&&owner===view&&owner===selectedPlayer&&currentPlayer()?.manual&&!session?.busy&&(session?.mode!=='turns'||session.activePlayer===owner&&session.phase!=='ai');}
 async function refresh(force=false){
-  if(polling){if(force){await refreshWaiter;return refresh(true);}return refreshWaiter;}
+  const resumeSpectator=renderer.liveSpectatorSuspended&&!document.hidden&&!menuShown;
+  if(polling){if(force||resumeSpectator){await refreshWaiter;return refresh(force);}return refreshWaiter;}
   const requestView=view,generation=viewGeneration,currentRequest=()=>generation===viewGeneration&&requestView===view;
+  const visibilityGeneration=spectatorVisibilityGeneration;
   polling=true;let finishRefresh;refreshWaiter=new Promise(resolve=>{finishRefresh=resolve;});
   try{
-    const route='state?view='+requestView,deltaOk=!force&&game?.visuals?.view===requestView&&session;
+    const route='state?view='+requestView,deltaOk=!force&&!resumeSpectator&&game?.visuals?.view===requestView&&session;
     let response=await api(route+(deltaOk?'&since='+session.revision+'&game='+encodeURIComponent(game.id):''));
     if(!currentRequest())return;
     const oldGame=game,wasBusy=session?.busy,oldClock=session?.time||0;
@@ -116,9 +118,13 @@ async function refresh(force=false){
     }}
     const servedView=response.session?.role==='seat'&&Number.isInteger(response.session.seat)?response.session.seat:requestView;
     if(response.game?.visuals&&response.game.visuals.view!==servedView)return;
-    if(response.idle){if(!menuShown&&!sessionStorage.getItem('hex-civ-access')){menuShown=true;renderer.menuOpen=true;$('start-menu').hidden=false;$('app').classList.add('menu-open');}audio.setMenuScene(menuShown);if(new URLSearchParams(location.search).get('lobby')==='1'&&!window.__lobbyOpened){window.__lobbyOpened=true;openModal('setup');}return;}
+    if(response.idle){if(!menuShown&&!sessionStorage.getItem('hex-civ-access')){movementReplay.pausePlayback();menuShown=true;renderer.menuOpen=true;$('start-menu').hidden=false;$('app').classList.add('menu-open');}audio.setMenuScene(menuShown);if(new URLSearchParams(location.search).get('lobby')==='1'&&!window.__lobbyOpened){window.__lobbyOpened=true;openModal('setup');}return;}
     const changed=!!response.game&&(!response.delta||Object.keys(response.delta.fields).length>0||response.delta.tiles.length>0);if(response.game)game=response.game;if(oldGame&&(oldGame.id!==game.id||oldGame.visuals?.view!==game.visuals?.view))cancelOrder();session=response.session;if(session?.role==='seat'&&Number.isInteger(session.seat)&&view!==session.seat){setGameView(session.seat);selectedPlayer=session.seat;}renderer.setSimulationState(session);movementReplay.sync(game,session,view);renderManagedPlay();if(selectedPlayer>=game.players.length)selectedPlayer=0;forcePanel.sync();
-    if(changed){if(window.__matchHost&&session?.role&&isOperator()&&oldGame)envMatchUnsaved=true;renderer.setState(game);climatePanel.update(game);followBattles(oldGame,game);if(selection?.type==='city'&&!game.cities.some(c=>c.id===selection.id)){const memory=(game.rememberedCities||[]).find(c=>c.id===selection.id);selection=memory?{type:'rememberedCity',id:memory.id,tile:memory.tile}:null;}if(selection?.type==='unit'){const unit=game.units.find(u=>u.id===selection.id);selection=unit?{type:'unit',id:unit.id,tile:unit.tile}:null;}if(!oldGame||oldGame.id!==game.id||force){renderAll();if(force&&['greatpeople','wonders'].includes(activeModal))renderModal();}else renderUpdatedPanels(oldGame,wasBusy);}else if(wasBusy!==session.busy)renderAll();refreshMemoryHover();
+    if(changed){if(window.__matchHost&&session?.role&&isOperator()&&oldGame)envMatchUnsaved=true;renderer.setState(game);
+      // A foreground snapshot is a new live baseline, not a catch-up reel.
+      // Earlier polls or a second hide/show cannot re-enable stale playback.
+      if(resumeSpectator&&!response.delta&&visibilityGeneration===spectatorVisibilityGeneration&&!document.hidden&&!menuShown)renderer.setLiveSpectatorSuspended(false);
+      climatePanel.update(game);followBattles(oldGame,game);if(selection?.type==='city'&&!game.cities.some(c=>c.id===selection.id)){const memory=(game.rememberedCities||[]).find(c=>c.id===selection.id);selection=memory?{type:'rememberedCity',id:memory.id,tile:memory.tile}:null;}if(selection?.type==='unit'){const unit=game.units.find(u=>u.id===selection.id);selection=unit?{type:'unit',id:unit.id,tile:unit.tile}:null;}if(!oldGame||oldGame.id!==game.id||force){renderAll();if(force&&['greatpeople','wonders'].includes(activeModal))renderModal();}else renderUpdatedPanels(oldGame,wasBusy);}else if(wasBusy!==session.busy)renderAll();refreshMemoryHover();
   if(selection?.type==='unit'){const unit=game.units.find(u=>u.id===selection.id);if(unit&&[unit.cooldownUntil,unit.moveUntil,unit.attackUntil,unit.supportUntil,['trainVeteran','heal','upgrade'].includes(unit.activity?.action.type)?unit.activity.ends:0].some(end=>end>oldClock&&Math.ceil(Math.max(0,end-oldClock))!==Math.ceil(Math.max(0,end-(session.time||0)))))renderInspector();}
     if(oldGame&&oldGame.id===game.id&&game.congress?.current&&oldGame.congress?.current?.id!==game.congress.current.id&&!menuShown)toast('国际大会召开，点击顶部「大会」查看议题和投票。');
     if((changed||!oldGame)&&activeModal==='congress'&&oldGame&&JSON.stringify(oldGame.congress)!==JSON.stringify(game.congress))renderCongress();
@@ -790,8 +796,8 @@ function updateLeaderClock(){
   if(!$('leader-cooldown'))return;const p=currentPlayer(),time=session.time||0,active=Math.max(0,Math.ceil((p.leaderAbility?.activeUntil||0)-time)),remaining=Math.max(0,Math.ceil((p.leaderAbility?.readyAt||0)-time));
   $('leader-cooldown').textContent=p.leaderAbility===undefined&&view>=0&&p.id!==view?'技能状态受迷雾保护':active?'技能生效 · 剩余 '+active+' 秒':remaining?'冷却 '+remaining+' 秒':p.manual?'技能就绪':'自动决策 · 技能就绪';$('leader-activate').disabled=!p.alive||!canControl(p.id)||remaining>0||!!game.winner;if($('national-cooldown')){const cooldown=Math.max(0,Math.ceil((p.doctrineReadyAt||0)-time));$('national-cooldown').textContent=cooldown?'议题更替冷却 '+cooldown+' 秒':'';$('national-apply').disabled=!p.alive||!!game.winner||$('national-doctrine').value===agendaKey(p)||cooldown>0;}
 }
-async function showStartMenu(){if(!game)return;if(!window.__matchHost&&!await mutate('pause'))return;menuShown=true;renderer.menuOpen=true;renderer.dirty=true;$('start-menu').hidden=false;$('app').classList.add('menu-open');cancelOrder();updateMenu();syncAudio();$('menu-continue').focus();}
-async function hideStartMenu(){if(!game||!session)return;if(session.mode==='turns'&&view<0){const human=game.players.find(p=>p.id===session.activePlayer&&p.manual)||game.players.find(p=>p.manual&&p.alive);if(human){setGameView(human.id);selectedPlayer=human.id;await refresh(true);}}const button=$('menu-continue');button.disabled=true;$('menu-loading').hidden=false;try{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await renderer.ensure();menuShown=false;renderer.menuOpen=false;renderer.keys.clear();renderer.dirty=true;$('start-menu').hidden=true;$('app').classList.remove('menu-open');syncAudio();}catch(error){toast('地图载入失败：'+error.message,true);}finally{button.disabled=false;$('menu-loading').hidden=true;}}
+async function showStartMenu(){if(!game)return;if(!window.__matchHost&&!await mutate('pause'))return;movementReplay.pausePlayback();menuShown=true;renderer.menuOpen=true;renderer.dirty=true;$('start-menu').hidden=false;$('app').classList.add('menu-open');cancelOrder();updateMenu();syncAudio();$('menu-continue').focus();}
+async function hideStartMenu(){if(!game||!session)return;if(session.mode==='turns'&&view<0){const human=game.players.find(p=>p.id===session.activePlayer&&p.manual)||game.players.find(p=>p.manual&&p.alive);if(human){setGameView(human.id);selectedPlayer=human.id;await refresh(true);}}const button=$('menu-continue');button.disabled=true;$('menu-loading').hidden=false;try{await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await renderer.ensure();menuShown=false;renderer.menuOpen=false;renderer.keys.clear();renderer.dirty=true;$('start-menu').hidden=true;$('app').classList.remove('menu-open');if(renderer.liveSpectatorSuspended)schedulePoll(0);syncAudio();}catch(error){toast('地图载入失败：'+error.message,true);}finally{button.disabled=false;$('menu-loading').hidden=true;}}
 function updateMenu(){if(!game||!menuShown)return;$('menu-turn').textContent='第 '+game.turn+' 周期';$('menu-world').textContent=seedLabel()+' · '+worldScaleLabel()+' · '+game.cities.length+' 座城市';}
 // Player views with fog reveal only the discovered-tile count; observers (or fully revealed maps) keep full dimensions.
 function worldScaleLabel(){const tiles=game.map.tiles,known=tiles.filter(t=>!t.hidden).length;return view>=0&&known<tiles.length?`已探索 ${fmt(known)} 格`:`${game.map.width} × ${game.map.height} · ${fmt(tiles.length)} 格`;}
@@ -939,7 +945,11 @@ async function poll(){
   schedulePoll(document.hidden?2000:interval);
 }
 schedulePoll(800);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedulePoll(0);});
+document.addEventListener('visibilitychange',()=>{
+  spectatorVisibilityGeneration++;
+  if(session?.autonomous)renderer.setLiveSpectatorSuspended(true);
+  if(!document.hidden)schedulePoll(0);
+});
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('button'))commandTrigger=null;void audio.unlock();},{capture:true});
 document.addEventListener('keydown',event=>{if(!event.repeat)audio.unlock();},{capture:true});
 document.addEventListener('click',event=>{const button=event.target.closest('button:not(:disabled)');if(button&&button.getClientRects().length){commandTrigger={button,at:performance.now()};if(button.id!=='audio-preview')void audio.feedback('click');}},{capture:true});

@@ -3,7 +3,7 @@
 import {createJourney,initialHeading,sampleJourney,UNIT_RIGS} from './unit-animation.js';
 
 export const SPECTATOR_MOTION_BUDGET=10; // full pose costs 2, static-pose glide costs 1
-const LONG_FRAME=.125,MAX_FRAME=.05;
+const STALL=.4,MAX_FRAME=.05;
 const sig=path=>path.join(',');
 const last=a=>a.at(-1);
 
@@ -61,10 +61,18 @@ function timeJourney(journey,started,duration){
 }
 
 export class SpectatorMotion {
-  constructor(){this.tracks=new Map();this.clock=0;this.lastFrame=null;this.nextOrder=0;}
+  constructor(){
+    this.tracks=new Map();this.clock=0;this.nextOrder=0;this.paused=false;
+    this.resetFrameTiming();
+  }
+  resetFrameTiming(){this.lastFrame=null;this.lastFrameWasStall=false;}
+  setPaused(paused){
+    if(this.paused===paused)return;
+    this.paused=paused;this.resetFrameTiming();
+  }
   clear(){
     const changed=this.tracks.size>0;
-    this.tracks.clear();this.clock=0;this.lastFrame=null;this.nextOrder=0;return changed;
+    this.tracks.clear();this.clock=0;this.nextOrder=0;this.resetFrameTiming();return changed;
   }
   get size(){return this.tracks.size;}
   ids(){return this.tracks.keys();}
@@ -134,10 +142,15 @@ export class SpectatorMotion {
     for(const [id,t]of this.tracks)if(tail(t)!==units.get(id)?.tile)this.tracks.delete(id);
   }
   tick(frame,ctx){
+    this.setPaused(ctx.paused===true);
+    if(!this.tracks.size)return false;
     const elapsed=this.lastFrame===null?0:frame-this.lastFrame;this.lastFrame=frame;
-    const before=this.tracks.size;
-    if(!before)return false;
-    const {waiting}=this.stats(),delta=!ctx.paused&&elapsed>0&&elapsed<=LONG_FRAME?Math.min(MAX_FRAME,elapsed)*(waiting>6?1.30:1):0;
+    // Slow frames still advance the presentation a little. Only the first
+    // isolated long gap holds the last pose; repeated long frames must not
+    // freeze the map either. Discard all excess time instead of paying it back.
+    const stall=elapsed>STALL,skip=stall&&!this.lastFrameWasStall;
+    this.lastFrameWasStall=stall;
+    const {waiting}=this.stats(),delta=!this.paused&&elapsed>0&&!skip?Math.min(MAX_FRAME,elapsed*(waiting>6?1.30:1)):0;
     this.clock+=delta;
     let changed=false;
     for(const track of this.tracks.values()){

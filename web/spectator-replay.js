@@ -141,5 +141,5 @@ export function createSpectatorReplay({root,renderer,describe}){
     record.value=selected;record.disabled=!choices.size;
     updateButtons();
   }
-  return {sync,invalidate};
+  return {sync,invalidate,pausePlayback:()=>{pause();updateButtons();}};
 }

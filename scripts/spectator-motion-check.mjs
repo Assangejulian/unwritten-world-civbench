@@ -40,11 +40,47 @@ pass('recorded corner waypoints are followed; a 700 ms gap and explicit pause ne
   const p=samples.at(-1);
   q.tick(22/60+.7,options);assert(equal(q.sample(1,position).position,p));
   q.tick(22/60+.72,{...options,paused:true});assert(equal(q.sample(1,position).position,p));
-  q.tick(22/60+.74,options);assert(!equal(q.sample(1,position).position,p));
+  q.tick(22/60+.74,options);assert(equal(q.sample(1,position).position,p),'First frame after pause must not count any paused time');
+  q.tick(22/60+.76,options);assert(!equal(q.sample(1,position).position,p));
   assert(samples.every(p=>[[a,b],[b,c],[c,d]].some(([a,b])=>segmentDistance(p,position(a),position(b))<1e-7)));
   assert.equal(next.tile,d,'Visual position must not write into the snapshot');
   for(let i=45;i<140;i++)q.tick(.4+i/60,options);
   assert.equal(q.size,0);
+});
+
+pass('a visible scout reaches its real destination under sustained 6 FPS, without capped frames storing debt',()=>{
+  const q=new SpectatorMotion(),a=at(7,8),b=at(8,8),u=entity(1,b),e=event(1,u,[a,b]),options=ctx();
+  q.sync(state([u],[e]),byId([entity(1,a)]),[e],options);
+  const dx=position(b).x-position(a).x,positions=[];let frame=0,previous=0;
+  for(;frame<=60&&q.size;frame++){
+    q.tick(frame/6,options);
+    assert(q.clock-previous<=.05000001,'Excess elapsed time must never be paid back');
+    previous=q.clock;
+    const pose=q.sample(1,position);
+    positions.push(pose?.position??position(u.tile));
+  }
+  assert.equal(q.size,0);assert(frame/6<3.2);
+  assert(positions.some(p=>p.x>position(a).x+dx*.2&&p.x<position(b).x-dx*.2));
+  assert(positions.every((p,i)=>!i||p.x>=positions[i-1].x-1e-8));
+  assert(equal(positions.at(-1),position(b)));
+  console.log(JSON.stringify({fixture:'sustained-6fps',finishWallSeconds:(frame-1)/6,presentationClock:q.clock}));
+});
+
+pass('a single 700 ms stall stays still, repeated very long frames progress and frame-less pause carries no debt',()=>{
+  const q=new SpectatorMotion(),a=at(7,8),b=at(8,8),u=entity(1,b),e=event(1,u,[a,b]),options=ctx();
+  q.sync(state([u],[e]),byId([entity(1,a)]),[e],options);
+  for(let i=0;i<=6;i++)q.tick(i/6,options);
+  const p=q.sample(1,position).position,t=q.clock;
+  q.tick(1.7,options);assert.equal(q.clock,t);assert(equal(q.sample(1,position).position,p));
+  q.tick(1.7+1/6,options);assert(Math.abs(q.clock-t-.05)<1e-8);
+  const resumePose=q.sample(1,position).position,pausedTime=q.clock;
+  q.setPaused(true);q.setPaused(false);
+  // Pause/unpause can happen between rendered frames, including sub-stall gaps.
+  q.tick(2.07,options);assert.equal(q.clock,pausedTime);assert(equal(q.sample(1,position).position,resumePose));
+  q.tick(2.72,options);assert.equal(q.clock,pausedTime);
+  q.tick(3.37,options);assert(Math.abs(q.clock-pausedTime-.05)<1e-8);
+  for(let i=1;i<=12&&q.size;i++)q.tick(3.37+.65*i,options);
+  assert.equal(q.size,0,'Sustained crawl cannot become a permanent freeze');
 });
 
 pass('wrap uses the nearest physical copy and retires exactly at the canonical destination',()=>{
@@ -117,7 +153,11 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
   assert.equal(simulation.autonomousTurns,true);
   const root=resolve(import.meta.dirname,'..'),webRoot=resolve(root,'web'),srcRoot=resolve(root,'src'),
     types={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.glb':'model/gltf-binary','.ogg':'audio/ogg','.mp3':'audio/mpeg'};
-  let revision=1,mutations=0;
+  let revision=1,mutations=0,heldVisibleSnapshot;
+  const holdNextFullSnapshot=()=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('Foreground full snapshot was not requested')),10000);
+    timer.unref();heldVisibleSnapshot=release=>{clearTimeout(timer);resolve(release);};
+  });
   const server=createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,'http://127.0.0.1'),path=decodeURIComponent(url.pathname);
@@ -127,8 +167,12 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
         const view=Number(url.searchParams.get('view')??-1),world='spectator-motion-test';
         const session={...simulation.state(view),revision,world,busy:false,controllers:[],rate:1};
         if(Number(url.searchParams.get('since'))===revision){json({unchanged:true,session});return;}
-        json({...transport.response(g.id,revision,view,Number(url.searchParams.get('since')),url.searchParams.get('game'),
-          ()=>snapshot(g,view,{manualOptionsOnly:true,isolateWorld:true})),session});return;
+        const result={...transport.response(g.id,revision,view,Number(url.searchParams.get('since')),url.searchParams.get('game'),
+          ()=>snapshot(g,view,{manualOptionsOnly:true,isolateWorld:true})),session};
+        if(heldVisibleSnapshot&&view===-1&&!url.searchParams.has('since')){
+          const hold=heldVisibleSnapshot;heldVisibleSnapshot=null;hold(()=>json(result));return;
+        }
+        json(result);return;
       }
       if(path.startsWith('/api/')){if(req.method==='POST'&&path!=='/api/pause')mutations++;json({drivers:[],files:[]});return;}
       const rel=path==='/'?'/index.html':path,home=extname(rel)==='.mjs'?srcRoot:webRoot,file=resolve(home,'.'+rel);
@@ -149,13 +193,18 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
     await page.locator('#menu-continue').click();
     await page.waitForFunction(()=>window.__civ?.renderer?.gpu&&window.__civ.menuShown===false,{timeout:45000});
     await page.evaluate(({from})=>{
-      const r=window.__civ.renderer;r.menuOpen=true;r.zoom=1.55;r.cam=r.position(r.game.map.tiles[from]);r.targetCam=null;r.reduced=false;r.dirty=true;
-      let t=r.time||1;window.__spectatorStep=(dt=.036)=>{t+=dt;r.time=t;r.menuOpen=false;try{r.render();}finally{r.menuOpen=true;}};
+      const r=window.__civ.renderer;r.zoom=1.55;r.cam=r.position(r.game.map.tiles[from]);r.targetCam=null;r.reduced=false;r.dirty=true;
+      // Control only the map cadence; the real menu and replay visibility still apply.
+      const raf=window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame=callback=>callback===r.tick?0:raf(callback);
+      let t=r.time||1;window.__spectatorStep=(dt=.036)=>{t+=dt;r.time=t;r.render();};
+      let hidden=false;Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+      window.__spectatorHidden=value=>{hidden=value;document.dispatchEvent(new Event('visibilitychange'));};
       window.__spectatorText=[];const text=r.ctx.fillText.bind(r.ctx);r.ctx.fillText=(label,...args)=>{if(String(label).startsWith('回放 '))window.__spectatorText.push(label);return text(label,...args);};
     },{from:nearStart});
 
     function move(owner,unit){
-      unit.moves=7;const legal=reachable(g,owner,unit,true).find(r=>r.path.length===3);assert(legal);
+      unit.moves=7;unit.acted=false;const legal=reachable(g,owner,unit,true).find(r=>r.path.length===3);assert(legal);
       applyAction(g,owner,{type:'move',unit:unit.id,tile:legal.tile});return legal.path;
     }
     const nearPath=move(p,near),farPath=move(q,far),baseline=serialize(g);revision++;
@@ -163,7 +212,7 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
     const movement=await page.evaluate(({near,far,nStart,fEnd})=>{
       const r=window.__civ.renderer,unit=id=>r.unitsById.get(id),sample=id=>r.unitPose(unit(id)).position;
       const first=sample(near),expected=r.position(r.game.map.tiles[nStart]),queued=[...r.spectatorMotion.ids()],samples=[];
-      for(let i=0;i<18;i++){window.__spectatorStep();samples.push(sample(near));}
+      for(let i=0;i<14;i++){window.__spectatorStep(1/6);samples.push(sample(near));}
       const beforeGap=sample(near);window.__spectatorStep(.7);const afterGap=sample(near);
       r.cam=r.position(r.game.map.tiles[fEnd]);r.targetCam=null;r.markCameraDirty();window.__spectatorStep();
       return {first,expected,queued,samples,beforeGap,afterGap,far:sample(far),farExpected:r.position(r.game.map.tiles[fEnd]),
@@ -190,12 +239,77 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
     await page.locator('#movement-replay-prev').click();assert.equal(await page.evaluate(()=>window.__civ.renderer.movementReplay.progress),0);
     await page.locator('#movement-replay-play').click();
     await page.waitForFunction(()=>window.__civ.renderer.movementReplay?.progress>.05&&window.__civ.renderer.movementReplay.progress<1.9);
+    assert.equal(serialize(g),baseline);
+    const replayProgress=()=>page.evaluate(()=>window.__civ.renderer.movementReplay?.progress);
+    await page.locator('[data-b4-mainmenu]:visible').first().click();
+    await page.locator('#b4-mainmenu-dlg [data-b4-menu=leave]').click();
+    await page.waitForFunction(()=>window.__civ.menuShown);
+    const enteredMenu=await replayProgress();await page.waitForTimeout(360);
+    const behindMenu=await replayProgress();
+    await page.locator('#menu-continue').click();
+    await page.waitForFunction(()=>!window.__civ.menuShown);
+    await page.waitForTimeout(220);const afterMenu=await replayProgress();
+    console.log(JSON.stringify({fixture:'title-menu-replay',enteredMenu,behindMenu,afterMenu}));
+    assert.equal(behindMenu,enteredMenu,'Title menu should pause explicit historical playback');
+    assert.equal(afterMenu,enteredMenu,'Returning to the map must not auto-start historical playback');
+    await page.locator('#movement-replay-play').click();
+    await page.waitForFunction(progress=>window.__civ.renderer.movementReplay?.progress>progress+.02,afterMenu);
+    await page.locator('#movement-replay-stop').click();
+
+    const showNear=()=>page.evaluate(({id})=>{
+      const r=window.__civ.renderer;r.cam=r.position(r.game.map.tiles[r.unitsById.get(id).tile]);r.targetCam=null;r.markCameraDirty();
+    },{id:near.id});
+    const stateOfNear=()=>page.evaluate(({id})=>{
+      const r=window.__civ.renderer,u=r.unitsById.get(id);
+      return {tracking:r.spectatorMotion.tracks.has(id),pose:r.unitPose(u).position,expected:r.position(r.game.map.tiles[u.tile])};
+    },{id:near.id});
+    await showNear();
+    await page.evaluate(()=>window.__spectatorHidden(true));
+    const inBackground=move(p,near);revision++;
+    await page.evaluate(()=>window.__civ.refresh(true));
+    const hiddenPoll=await stateOfNear();
+    await showNear();
+    const beforeForeground=move(p,near);revision++;
+    await page.evaluate(()=>window.__spectatorHidden(false));
+    await page.waitForFunction(rev=>window.__civ.session.revision===rev,revision);
+    const onForeground=await stateOfNear();
+    await showNear();
+    const fresh=move(p,near);revision++;
+    await page.evaluate(()=>window.__civ.refresh());
+    const liveAgain=await stateOfNear();
+    const observed=await page.evaluate(paths=>paths.map(path=>window.__civ.game.visuals.events.some(e=>JSON.stringify(e.path)===JSON.stringify(path))),
+      [inBackground,beforeForeground,fresh]);
+    console.log(JSON.stringify({fixture:'background-rebase',hiddenPoll,onForeground,liveAgain,observed}));
+    assert.equal(hiddenPoll.tracking,false,'A background snapshot must not queue live spectator movement');
+    assert.equal(onForeground.tracking,false,'No automatic backlog on the first foreground snapshot');
+    assert.deepEqual(onForeground.pose,onForeground.expected);
+    assert.equal(liveAgain.tracking,true,'The next on-camera move still plays normally');
+    assert.notDeepEqual(liveAgain.pose,liveAgain.expected);
+    assert.deepEqual(observed,[true,true,true],'Dormant transitions do not erase the authorized movement journal');
+
+    // A foreground request held across another hide/show may acknowledge the
+    // old cursor, but it must not turn live playback back on for the new visit.
+    const firstPending=holdNextFullSnapshot();
+    await page.evaluate(()=>{window.__spectatorHidden(true);window.__spectatorHidden(false);});
+    const releaseFirst=await firstPending;
+    await page.evaluate(()=>window.__spectatorHidden(true));
+    move(p,near);const afterTransitions=serialize(g);revision++;
+    const secondPending=holdNextFullSnapshot();
+    await page.evaluate(()=>window.__spectatorHidden(false));
+    releaseFirst();
+    const releaseSecond=await secondPending;
+    assert.equal(await page.evaluate(()=>window.__civ.renderer.liveSpectatorSuspended),true);
+    releaseSecond();
+    await page.waitForFunction(rev=>window.__civ.session.revision===rev&&!window.__civ.renderer.liveSpectatorSuspended,revision);
+    const afterSecond=await stateOfNear();
+    assert.equal(afterSecond.tracking,false);assert.deepEqual(afterSecond.pose,afterSecond.expected);
+
     await page.locator('#perspective').selectOption('0',{force:true});
     await page.waitForFunction(()=>window.__civ.game.visuals.view===0);
     assert.equal(await page.evaluate(({id})=>{const r=window.__civ.renderer;return !r.movementReplay&&r.spectatorMotion.size===0&&!r.game.visuals.events.some(e=>e.actor.id===id);},{id:far.id}),true);
     await page.evaluate(()=>window.__civ.refresh(true));
     assert.equal(await page.evaluate(()=>window.__civ.renderer.spectatorMotion.size),0);
-    assert.equal(serialize(g),baseline);assert.equal(mutations,0);
+    assert.equal(serialize(g),afterTransitions);assert.equal(mutations,0);
     assert.deepEqual(errors,[]);
     console.log('PASS production app/actual software WebGL: moving sprite, delayed frame, off-camera re-entry, Canvas historical marker, slow/step controls, fog/POV and reconnect');
   }finally{

@@ -411,6 +411,7 @@ export class MapRenderer extends BaseRenderer{
     const presentationTime=mode&&this.turnPresentation&&prev?prev.presentationTime+(prev.presentationPaused?0:now-prev.received):now;
     const changed=this.turnPresentation!==mode||!prev||prev.time!==time||prev.rate!==rate||prev.running!==running||prev.presentationPaused!==presentationPaused;
     if(prev&&prev.autonomous!==autonomous)this.clearMovementPresentation();
+    this.spectatorMotion.setPaused(presentationPaused);
     this.turnPresentation=mode;this.simulationClock={time,rate,running,received:now,autonomous,presentationPaused,presentationTime,world:session.world};
     if(changed||running)this.unitFrame=true;
   }
@@ -447,6 +448,14 @@ export class MapRenderer extends BaseRenderer{
     if(this._rtClockMax===undefined||raw<this._rtClockMax-1.5||raw>this._rtClockMax+2)this._rtClockMax=raw;
     else if(raw>this._rtClockMax)this._rtClockMax=raw;
     return this._rtClockMax;
+  }
+  setLiveSpectatorSuspended(value){
+    if(!!this.liveSpectatorSuspended===value)return;
+    this.liveSpectatorSuspended=value;
+    if(value&&this.simulationClock?.autonomous){
+      this.spectatorMotion.clear();this.lastSpectatorFrame=undefined;
+      this.effects=[];this.unitTurns.clear();this.spectatorActionEnd=0;this.unitFrame=true;
+    }
   }
   clearMovementPresentation(expectedView){
     if(expectedView!==undefined){this.waitingMovementView=expectedView;this.worldSprites.clear?.('dynamic');}
@@ -510,7 +519,11 @@ export class MapRenderer extends BaseRenderer{
     const journalKey=JSON.stringify([game.id,this.simulationClock?.world,journal?.epoch,journal?.view]);
     const sequence=journal?.sequence||0;
     const reset=this.visualKey!==journalKey||sequence<this.visualSequence||sequence-this.visualSequence>1024;
-    const pending=reset?[]:(journal?.events||[]).filter(e=>e.id>this.visualSequence);
+    const isRealtime=!!(game.realtime&&game.settings?.playMode!=='turns'),spectator=this.simulationClock?.autonomous===true&&!isRealtime;
+    // Advance the journal cursor even when the map was not being watched.
+    // Offscreen records remain available to explicit historical replay.
+    const skipSpectatorPlayback=spectator&&(this.liveSpectatorSuspended||document.hidden);
+    const pending=reset||skipSpectatorPlayback?[]:(journal?.events||[]).filter(e=>e.id>this.visualSequence);
     // A newly seen casualty can disappear before the lazy living sheet is loaded.
     for(const event of pending)if(!this.reduced&&event.kind==='death'&&PAINTED_UNITS[event.actor.type]?.deathPrepared)this.unitSprites.painted.ensure(event.actor.type,()=>{this.dirty=true;});
     const previous=new Map((this.game?.units||[]).map(u=>[u.id,u])),now=game.realtime?this.actionTime:performance.now()/1000,poses=new Map();
@@ -528,8 +541,7 @@ export class MapRenderer extends BaseRenderer{
     for(const [id,journey]of this.unitJourneys)poses.set(id,sampleJourney(journey,now));
     for(const u of previous.values())if(this.unitTurns.has(u.id)&&!poses.has(u.id))poses.set(u.id,this.unitPose(u,now));
     if(reset)this.clearMovementPresentation();
-    const isRealtime=!!(game.realtime&&game.settings?.playMode!=='turns'),spectator=this.simulationClock?.autonomous===true&&!isRealtime;
-    if(spectator&&!this.reduced)this.spectatorMotion.sync(game,previous,pending,this.movementContext(game));else this.spectatorMotion.clear();
+    if(spectator&&!this.reduced&&!skipSpectatorPlayback)this.spectatorMotion.sync(game,previous,pending,this.movementContext(game));else this.spectatorMotion.clear();
     const occupied=[...[...this.unitJourneys.values()].map(j=>j.started+j.duration),...this.effects.filter(e=>['attack','work'].includes(e.kind)).map(e=>e.started+(spectator?spectatorActionDuration(e):e.kind==='attack'?1.95:1.25))];
     if(spectator&&!occupied.length)occupied.push(this.spectatorActionEnd||0);
     const explicit=new Set(pending.filter(e=>e.kind==='move'||e.kind==='attack').map(e=>e.actor.id));
