@@ -41,7 +41,8 @@ export function mountNationsDrawer(panel, opener) {
       if (dismissedPointer === null || (e.target !== map && e.target !== minimap)) return;
       if (e.pointerId != null && e.pointerId !== dismissedPointer) return;
       stop(e);
-      if (type === 'pointercancel' || type === 'click' || type === 'auxclick') dismissedPointer = null;
+      // Chromium can dispatch contextmenu after auxclick for the same right press.
+      if (type === 'pointercancel') dismissedPointer = null;
     }, true);
   }
   document.addEventListener('keydown', e => {
