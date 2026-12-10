@@ -1,4 +1,6 @@
 import {UNIT_ETCHINGS,UNIT_ANIMATION_HINTS} from './unit-etchings.js';
+import {PREPARED_UNIT_ATLAS_URL} from './prepared-unit-config.js';
+import {preparedEntry} from './prepared-unit-atlas.js';
 // Real ImageGen pose sheets. Original portrait atlases remain available as fallbacks.
 export const PAINTED_UNITS={
   knight:{file:'knight-painted-v2.png',baseSign:1,size:64},
@@ -188,7 +190,26 @@ function normalizeBody(sheet,spec,resolution){
   sheet.normalization={metric,reference,factors,fit};
 }
 export class PaintedUnitAtlas{
-  constructor(){this.sheets=new Map();this.frames=new Map();this.errors=[];this.resolution=128;this.pending=new Map();this.casualties=new Map();}
+  constructor({preparedUrl=PREPARED_UNIT_ATLAS_URL}={}){
+    this.sheets=new Map();this.frames=new Map();this.errors=[];this.resolution=128;this.pending=new Map();this.casualties=new Map();
+    this.preparedUrl=preparedUrl;this.preparedManifest=null;
+  }
+  async loadPrepared(type,spec){
+    const url=new URL(this.preparedUrl,document.baseURI),n=this.resolution;
+    this.preparedManifest??=fetch(url).then(response=>{
+      if(!response.ok)throw Error('Prepared unit manifest unavailable');
+      return response.json();
+    });
+    const manifest=await this.preparedManifest;
+    if(!manifest?.units||!Object.hasOwn(manifest.units,type))return null;
+    const entry=preparedEntry(manifest,type,n);
+    if(entry.death!==Boolean(spec.deathFile))throw Error('Prepared unit death catalogue differs');
+    const image=await loadImage(new URL(entry.file,url).href);
+    const rows=Math.ceil((Math.max(...Object.values(entry.frames).map(frame=>frame.cell))+1)/4);
+    if(image.width!==4*n||image.height!==rows*n)throw Error('Incorrect prepared unit atlas dimensions');
+    const {size,displaySize,topRatio}=entry.frames.L0.meta;
+    return {spec:{...spec,size},displaySize,topRatio,prepared:{image,frames:entry.frames},death:entry.death?{prepared:true}:null};
+  }
   async load(onReady=()=>{}){
     await Promise.allSettled(Object.entries(PAINTED_UNITS).filter(([,spec])=>!spec.lazy).map(([type])=>this.ensure(type,onReady)));
     this.loaded=true;
@@ -197,6 +218,10 @@ export class PaintedUnitAtlas{
     if(this.sheets.has(type))return Promise.resolve();if(this.pending.has(type))return this.pending.get(type);const spec=PAINTED_UNITS[type];if(!spec)return Promise.resolve();
     const task=(async()=>{
       try{
+        if(this.preparedUrl){
+          const sheet=await this.loadPrepared(type,spec).catch(()=>null);
+          if(sheet){this.sheets.set(type,sheet);onReady(type);return;}
+        }
         const images=await Promise.all([loadImage('/assets/'+spec.file),spec.attackFile?loadImage('/assets/'+spec.attackFile):null,spec.deathFile?loadImage('/assets/'+spec.deathFile):null]);
         // The legacy bomber retains its calibrated GPU crop path and exact living pixels.
         const split=spec.grid?splitGridPoses:(image,count,columns,resolution,usedCount=count,rowSplits=null)=>splitPoses(image,count,columns,resolution,usedCount,type!=='bomber',rowSplits);
@@ -253,6 +278,15 @@ export class PaintedUnitAtlas{
     const sheet=this.sheets.get(type);if(!sheet)return null;
     const dying=action==='death'&&sheet.death,pose=dying?index<0?7:Math.min(7,Math.floor(Math.max(0,index)/slots*8)):paintedFrameIndex(type,action,index,slots),key=type+':'+(dying?'death:':'')+pose;
     if(!this.frames.has(key)){
+      if(sheet.prepared&&(!dying||sheet.death.prepared)){
+        const prepared=sheet.prepared.frames[(dying?'D':'L')+pose];
+        if(!prepared)throw Error('Missing prepared unit action pose: '+key);
+        const {cell,meta}=prepared,n=this.resolution,result=canvas(n),c=result.getContext('2d',{willReadFrequently:true});
+        c.drawImage(sheet.prepared.image,cell%4*n,Math.floor(cell/4)*n,n,n,0,0,n,n);
+        const pixels=c.getImageData(0,0,n,n).data,alpha=new Uint8Array(n*n);
+        for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
+        this.frames.set(key,{canvas:result,alpha,...meta});
+      }else{
       const {spec}=sheet,source=dying?sheet.death:pose>=12&&sheet.attack?sheet.attack:sheet,n=this.resolution,result=canvas(n),c=result.getContext('2d',{willReadFrequently:true});
       const prepared=dying&&source.image,sourcePose=prepared?{}:source.poses[source===sheet||dying?pose:pose-12];
       if(prepared)c.drawImage(source.image,pose%4*n,Math.floor(pose/4)*n,n,n,0,0,n,n);
@@ -268,6 +302,7 @@ export class PaintedUnitAtlas{
         if(total)muzzle=[(right+1)/n,sumY/total/n];
       }
       this.frames.set(key,{canvas:result,alpha,resolution:n,painted:true,paintedIndex:pose,baseSign:spec.baseSign,size:spec.size,displaySize:sheet.displaySize,topRatio:sheet.topRatio,muzzle,bodyMetric:sourcePose.bodyMetric,bodyHeight:sourcePose.bodyHeight,baseline:.88,asset:dying?spec.deathFile||spec.casualtyFile:source===sheet?spec.file:spec.attackFile});
+      }
       if(this.frames.size>256)this.frames.delete(this.frames.keys().next().value);
     }
     const cached=this.frames.get(key);this.frames.delete(key);this.frames.set(key,cached);
