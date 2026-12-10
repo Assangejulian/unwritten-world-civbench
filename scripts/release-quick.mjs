@@ -31,7 +31,7 @@ for(const target of [
   'purchase-tempo-check.mjs','city-work-focus-check.mjs','city-focus-environment-check.mjs','great-work-placement-check.mjs','transport-boundary-check.mjs',
   'map-render-cache-check.mjs','unit-ground-shadow-check.mjs','road-art-check.mjs','river-art-check.mjs','soft-coast-check.mjs','dam-placement-check.mjs','facility-sprites-check.mjs','facility-condition-check.mjs','space-race-check.mjs','espionage-capacity-check.mjs','research-estimate-parity-check.mjs','environment-summary-cache-check.mjs',
   'spectator-motion-projection-check.mjs','spectator-motion-check.mjs','visual-append-transport-check.mjs',
-  'release-asset-integrity-check.mjs','release-save-smoke.mjs','veteran-formation-save-check.mjs','soak-engine-regressions-check.mjs',
+  'release-asset-integrity-check.mjs','prepared-unit-atlas-check.mjs','release-save-smoke.mjs','veteran-formation-save-check.mjs','soak-engine-regressions-check.mjs',
 ])run(target);
 run('release-assets.mjs',['--inventory']);
 console.log('PASS clean-checkout release quick gate (no real binary asset hydration or native compilation)');

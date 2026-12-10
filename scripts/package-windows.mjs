@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import {existsSync,statSync} from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -10,6 +11,7 @@ import {CIVS} from '../src/rules.mjs';
 import {driverInfo} from '../src/drivers.mjs';
 import {publicationExclusion} from './publication-policy.mjs';
 import {RELEASE_INPUTS,releaseCopyPath,readReleaseAssetInventory,verifyReleaseAssets,hashReleaseAsset} from './release-assets.mjs';
+import {stagePreparedUnitAtlases} from './prepared-unit-release.mjs';
 const exec=promisify(execFile),root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 if(process.platform!=='win32')throw Error('This packager requires Windows x64 runtimes.');
 const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
@@ -50,6 +52,16 @@ for(let i=0;i<CIVS.length;i+=2)await Promise.all(CIVS.slice(i,i+2).map(async civ
   const stagedPackage=JSON.parse(await fs.readFile(path.join(dest,'package.json'),'utf8'));stagedPackage.license=pkg.license;await fs.writeFile(path.join(dest,'package.json'),JSON.stringify(stagedPackage,null,2)+'\n');
   await fs.writeFile(path.join(dest,'READ_THIS_FIRST.md'),(await fs.readFile(path.join(root,'docs/PLAYABLE_PREVIEW.md'),'utf8')).replace('](MCP_QUICKSTART.md)','](docs/MCP_QUICKSTART.md)'));
 }
+// Bake against the packaged Chromium version. Non-equivalent or larger
+// conversions retain their original art in the generated distribution.
+const generatedAtlases=await fs.mkdtemp(path.join(os.tmpdir(),'civbench-unit-release-'));
+try{
+  const baked=await exec(process.execPath,[path.join(root,'scripts/bake-painted-unit-atlases.cjs'),
+    '--electron',path.join(root,'tools/electron/electron.exe'),'--output',generatedAtlases],
+    {cwd:root,windowsHide:true,timeout:450000,maxBuffer:4*1024*1024});
+  if(baked.stdout.trim())console.log(baked.stdout.trim());
+  console.log('PACK prepared units: '+JSON.stringify(await stagePreparedUnitAtlases(root,dest,generatedAtlases,runtimeAssets)));
+}finally{await fs.rm(generatedAtlases,{recursive:true,force:true});}
 // Remove legacy documents only from this generated staging tree; local originals stay intact.
 for(const entry of await fs.readdir(dest,{withFileTypes:true}))if(entry.isFile()&&publicationExclusion(entry.name,{distribution:true})==='legacy root development or review document')await fs.unlink(path.join(dest,entry.name));
 const files=[];
