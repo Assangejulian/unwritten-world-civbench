@@ -17,6 +17,8 @@ export function actionReceipt(action,before,after,player,queued=false){
   return {message:markMarchStop(before,after,player,u?.tile)?.text||'行军未继续，请检查路线后重新下令。',tone:'decline'};
  }
  if(action.type==='produce'&&action.queue)return {message:`已加入生产队列：${name}`,tone:'confirm'};
+ if(action.type==='joinDisasterRelief')return {message:action.choice==='join'?'已参加灾后援助':'已谢绝本次灾后援助',tone:'confirm'};
+ if(action.type==='donateDisasterRelief')return {message:`已捐助 ${action.amount} 金币`,tone:'confirm'};
  if(action.type==='dequeue')return {message:'已移出生产队列',tone:'confirm'};
  if(['research','civic'].includes(action.type)){const cat=action.type==='research'?TECHS:CIVICS,me=after.players.find(p=>p.id===player),current=me?.[action.type],queue=me?.[action.type==='research'?'researchQueue':'civicQueue'];if(current&&current!==action.item&&queue?.length)return {message:`研究路线：${cat[action.item]?.name||action.item}（共 ${queue.length+1} 项），先研究${cat[current]?.name||current}`,tone:'confirm'};}
  if(['acceptCourt','rejectCourt'].includes(action.type))return {message:action.type==='acceptCourt'?'已接受外交提议':'已拒绝外交提议',tone:'confirm'};

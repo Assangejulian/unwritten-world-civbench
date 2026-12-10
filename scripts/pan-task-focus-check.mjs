@@ -115,6 +115,39 @@ try{
  assert.deepEqual(errors,[]);
  await writeFile(join(out,'fog-metrics.json'),JSON.stringify(fog,null,2));
  pass('A padded fog sheet is reused for small pans and mild zoom, then rebuilt for a large move, a zoom step, or a new visibility array');
+ const water=await page.evaluate(async()=>{
+  const {drawChartFog}=await import('/chart-fog.js');
+  const tiles=[
+   {id:0,terrain:'coast',visible:true,x:-256,y:-140},
+   {id:1,terrain:'coast',visible:false,x:-168,y:-140},
+   {id:2,terrain:'grass',visible:true,x:-256,y:12},
+   {id:3,terrain:'grass',visible:false,x:-168,y:12},
+   {id:4,hidden:true,x:-68,y:-140,get terrain(){throw new Error('hidden terrain was inspected');}},
+  ];
+  function sample(softWaterMemory){
+   const r={game:{id:'water-fog',map:{tiles}},width:600,height:400,zoom:1,cam:{x:0,y:0},visibleCopies:[0,1],cameraBounds:{period:280},softWaterMemory};
+   r.viewportTiles=()=>tiles;
+   r.fillTile=function(ctx,id){
+    const {x,y}=tiles[id];
+    ctx.fillStyle='#fff';ctx.fillRect(this.width/2+x+this.renderOffset,this.height/2+y,88,135);
+   };
+   const sheet=document.createElement('canvas');sheet.width=r.width;sheet.height=r.height;
+   drawChartFog(r,sheet.getContext('2d'));
+   const ctx=r.chartFog.frame.getContext('2d',{willReadFrequently:true}),alpha=(x,y)=>ctx.getImageData(x,y,1,1).data[3];
+   // Sample the same visible/remembered boundary in both cylindrical copies.
+   function edge(y,copy=0){return Array.from({length:21},(_,i)=>alpha(56+i+copy*140,y));}
+   return {water:edge(64),wrapped:edge(64,1),land:edge(140),unknown:alpha(138,64),landInterior:alpha(80,140)};
+  }
+  return {original:sample(false),soft:sample(true)};
+ });
+ assert(water.original.water.includes(0)&&water.original.water.includes(97));
+ assert(!water.original.water.some(a=>a>0&&a<97),'control has the hard remembered hex boundary');
+ assert(water.soft.water.filter(a=>a>0&&a<97).length>=8,'water grades across the remembered boundary');
+ assert.deepEqual(water.soft.water,water.soft.wrapped,'map copies have identical transition');
+ assert.deepEqual(water.soft.land,water.original.land,'land memory remains unchanged');
+ assert.equal(water.soft.landInterior,97);
+ assert.equal(water.soft.unknown,255,'undiscovered area remains opaque');
+ pass('Discovered water fades through memory without exposing hidden terrain; land and map wraps retain their behavior');
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 await writeFile(join(out,'checks.json'),JSON.stringify({passed:true,checks,at:new Date().toISOString()},null,2));
 console.log('ALL PASS');

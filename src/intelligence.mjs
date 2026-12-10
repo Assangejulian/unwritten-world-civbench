@@ -1,3 +1,4 @@
+import {FREE_CITY_OWNER} from './free-city-owner.mjs';
 import {DIRECTIONS,canonicalTileKey,civilizationEra,cityWallTier,WALL_TIERS,cityWallCapacity} from './rules.mjs';
 
 // Repair only contacts stamped at a legacy congress, without erasing actual exploration.
@@ -13,7 +14,7 @@ export function repairCongressContacts(g){
 
 export function rememberCityAppearance(g,p,c){
  p.cityAppearances??={};
- p.cityAppearances[c.id]={population:c.population,visualEra:civilizationEra(g.players[c.owner]),wallLevel:Math.max(0,WALL_TIERS.indexOf(cityWallTier(c))),wallIntegrity:cityWallCapacity(c)?Math.max(0,Math.min(1,c.walls/cityWallCapacity(c))):0,lastSeenTurn:g.turn};
+ p.cityAppearances[c.id]={population:c.population,visualEra:c.freeCity?.era??civilizationEra(g.players[c.owner]),wallLevel:Math.max(0,WALL_TIERS.indexOf(cityWallTier(c))),wallIntegrity:cityWallCapacity(c)?Math.max(0,Math.min(1,c.walls/cityWallCapacity(c))):0,lastSeenTurn:g.turn};
 }
 export function validateCityAppearances(g){
  for(const p of g.players){const records=p.cityAppearances;if(records===undefined)continue;

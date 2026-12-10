@@ -7,7 +7,7 @@ import {TECHS, CIVICS, UNITS, GOVERNMENTS, POLICIES, BUILDINGS, PROJECTS, RESOUR
 import {PANTHEONS, BELIEFS} from '../religion-data.mjs';
 import {assignController, isDecisionSeat, publicControllers, validateModelName} from './controllers.mjs';
 import {PLAYER_ACTIONS, NOT_IN_GAME, actionSpec} from './catalog.mjs';
-import {projectSeat, summarize, readSection, cleanActions, observationToken, publicPreview} from './projection.mjs';
+import {captureSeatProjection, projectCapturedSeat, projectSeat, summarize, readSection, readSummaryPage, cleanActions, observationToken, publicPreview} from './projection.mjs';
 import {playerTasks} from '../player-tasks.mjs';
 
 const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -89,6 +89,8 @@ function compactPlacements(actions) {
 }
 
 export class MatchRuntime {
+  #summaryReads = new Map();
+
   static async create(options = {}) {
     if(options.naturalWondersEnabled!==undefined&&typeof options.naturalWondersEnabled!=='boolean')throw new EnvironmentError('invalid_match','自然奇观选项必须是布尔值。');
     const runtime = new MatchRuntime();
@@ -290,13 +292,36 @@ export class MatchRuntime {
     return this.#exclusive(() => work());
   }
 
+  #projectionSession(view) {
+    const session = this.simulation.state(view);
+    session.canAct = view >= 0 && !!this.game.players[view]?.alive && session.activePlayer === view && session.phase !== 'ai' && !this.game.winner;
+    return session;
+  }
+
   #projected(view) {
-    const grantView = view;
-    const session = this.simulation.state(grantView);
-    session.canAct = grantView >= 0 && !!this.game.players[grantView]?.alive && session.activePlayer === grantView && session.phase !== 'ai' && !this.game.winner;
-    const projected = projectSeat(this.game, grantView, {profile: this.profile, session});
-    if(grantView>=0)projected.playerTasks=playerTasks(this.game,grantView);
+    const session = this.#projectionSession(view);
+    const projected = projectSeat(this.game, view, {profile: this.profile, session});
+    if (view >= 0) projected.playerTasks = playerTasks(this.game, view);
     return {projected, token: observationToken(projected)};
+  }
+
+  #summary(view) {
+    const captured = captureSeatProjection(this.game, view, {profile: this.profile, session: this.#projectionSession(view)});
+    const tasks = view >= 0 ? playerTasks(this.game, view) : undefined;
+    // Compare what the public projection actually consumes, not a mutation counter.
+    // Retain only the witness and small summary, not the whole pre-redaction snapshot.
+    const witness = createHash('sha256').update(captured.snapshotJson).update('\0')
+      .update(JSON.stringify([this.epoch, captured.environment, captured.met, captured.controllers, tasks])).digest('hex');
+    const cached = this.#summaryReads.get(view);
+    if (cached?.witness === witness) return cached;
+
+    const projected = projectCapturedSeat(captured);
+    if (view >= 0) projected.playerTasks = tasks;
+    const entry = {witness, summary: summarize(projected), token: observationToken(projected)};
+    this.#summaryReads.delete(view);
+    this.#summaryReads.set(view, entry);
+    if (this.#summaryReads.size > 2) this.#summaryReads.delete(this.#summaryReads.keys().next().value);
+    return entry;
   }
 
   connectionCard() {
@@ -331,12 +356,16 @@ export class MatchRuntime {
       const view = grant.role === 'seat' ? grant.seat : Number.isInteger(query.view) ? query.view : -1;
       if (grant.role === 'seat' && query.view !== undefined && query.view !== grant.seat) throw new EnvironmentError('forbidden', '不能改用其他座位的视野。', 403);
       if (view < -1 || view >= this.game.players.length) throw new EnvironmentError('invalid_action', '视野无效。');
-      const {projected, token: observation} = this.#projected(view);
-      if (query.observation_token && query.observation_token !== observation) throw new EnvironmentError('stale_observation', '观察已经过期，请重新获取。', 409);
       const section = query.section || 'summary';
+      // A bare observe is normally a fresh decision after an action. Don't pay
+      // for a cache witness unless the caller explicitly stays on one observation.
+      const reuse = section === 'summary' && typeof query.observation_token === 'string' && query.observation_token.length > 0;
+      const {projected, summary, token: observation} = reuse ? this.#summary(view) : this.#projected(view);
+      if (query.observation_token && query.observation_token !== observation) throw new EnvironmentError('stale_observation', '观察已经过期，请重新获取。', 409);
       let page;
       try {
-        page = readSection(projected, section, query.cursor || 0, query.limit || (section === 'summary' ? 12 : 40));
+        const cursor = query.cursor || 0, limit = query.limit || (section === 'summary' ? 12 : 40);
+        page = reuse ? structuredClone(readSummaryPage(summary, cursor, limit)) : readSection(projected, section, cursor, limit);
       } catch (error) {
         throw new EnvironmentError('invalid_action', error.message || '未知的观察分区。');
       }

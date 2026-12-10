@@ -84,7 +84,7 @@ function cityCondition(x,w){
   case 'loyal':return c.loyalty>=75;case 'unrest':return c.loyalty<50;case 'big':return c.population>=10;case 'small':return c.population<=6;
   case 'frontier':return g.cities.some(o=>o.owner!==p.id&&dist(g.map.tiles[o.tile],t,g.map)<=4);
   case 'core':return !!n.capital&&dist(g.map.tiles[n.capital.tile],t,g.map)<=6;case 'remote':return !!n.capital&&dist(g.map.tiles[n.capital.tile],t,g.map)>=9;
-  case 'wonder':return Object.values(g.wonders||{}).some(v=>v.city===c.id);case 'greatWork':return (g.heritage?.works||[]).some(v=>v.city===c.id&&!v.transfer);
+  case 'wonder':return Object.values(g.wonders||{}).some(v=>v.city===c.id);case 'greatWork':return (g.heritage?.works||[]).some(v=>v.city===c.id&&v.slot!=null&&!v.transfer);
   case 'powered':return POWER_PLANTS.some(k=>buildingOperational(g,c,k,BUILDINGS));case 'renewable':return RENEWABLE.some(k=>buildingOperational(g,c,k,BUILDINGS));
   case 'garrison':return g.units.some(u=>u.owner===p.id&&u.hp>0&&u.tile===c.tile&&!UNITS[u.type]?.civilian);
   case 'governor':return Object.values(p.governors?.roster||{}).some(r=>r?.city===c.id&&(r.establishedAt??0)<=time(g));
@@ -105,7 +105,7 @@ function scalar(x,per){
  if(per.startsWith('cards:'))return n.cards[per.slice(6)]||0;
  switch(per){
   case 'population':return c.population;case 'districts':return c.districts.filter(d=>!g.map.tiles[d.tile].pillaged).length;case 'buildings':return c.buildings.length;
-  case 'wonders':return Object.values(g.wonders||{}).filter(v=>v.city===c.id).length;case 'greatWorks':return (g.heritage?.works||[]).filter(v=>v.city===c.id&&!v.transfer).length;
+  case 'wonders':return Object.values(g.wonders||{}).filter(v=>v.city===c.id).length;case 'greatWorks':return (g.heritage?.works||[]).filter(v=>v.city===c.id&&v.slot!=null&&!v.transfer).length;
   case 'routes':case 'domesticRoutes':case 'foreignRoutes':return g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&(per==='routes'||(o.owner===p.id)===(per==='domesticRoutes')))).length;
   case 'adjMountains':return neighbors(g.map,t).filter(v=>v.terrain==='mountain').length;
   case 'specialists':return Object.values(c.specialistsAssigned||{}).reduce((a,b)=>a+(b||0),0);

@@ -113,10 +113,20 @@ export function nationalEffects(player,time){const effects={...NATIONAL_POLICIES
 // cards and combos, government and legacies, leader signature, active timed states) plus the persisted
 // wonder share (p.epochWonder, refreshed by src/epoch.mjs). Always current after direct state edits.
 const EPOCH_GP=new Map(NEW_GREAT_PEOPLE.filter(v=>v.epoch).map(v=>[v.key,v.epoch])),epochSpecCache=new WeakMap();
+let observationEpochSpecs;
+// Only static (no-time) effects, during synchronous native observation/candidate generation.
+// Mutators outside that scope still run the advanced-state signature checks on every access.
+export function withObservedEpochSpecs(work){
+ if(observationEpochSpecs)return work();
+ observationEpochSpecs=new WeakMap();
+ try{return work();}finally{observationEpochSpecs=undefined;}
+}
 export function epochPlayerSpecs(p,time=0){
+ const scoped=!time&&p?observationEpochSpecs:null,stable=scoped?.get(p);
+ if(stable)return stable;
  const s=p?.epochState,buffs=time&&s?.buffs?s.buffs.filter(b=>b.until>time):[],techs=p?.techs||[],civics=p?.civics||[],policies=p?.policies||[];
  const mpm=militaryPolicyMultiplier(p),sig=[techs.join(),civics.join(),policies.join(),p?.government,s?.legacies?.join(),buffs.map(b=>b.id).join(),p?.leaderKey,p?.leaderRulesVersion,p?.epochWonder?.sig,mpm].join('|');
- const hit=p&&epochSpecCache.get(p);if(hit&&hit.sig===sig)return hit;
+ const hit=p&&epochSpecCache.get(p);if(hit&&hit.sig===sig){scoped?.set(p,hit);return hit;}
  const national={},tiles=[],add=(spec,scale=1)=>{if(!spec)return;for(const k in spec.national||{})national[k]=Math.round(((national[k]||0)+spec.national[k]*scale)*1000)/1000;for(const t of spec.tiles||[])tiles.push(t);};
  for(const k of techs)add(TECHS[k]?.epoch);for(const k of civics)add(CIVICS[k]?.epoch);
  for(const k of policies){const c=POLICIES[k];if(!c)continue;const scale=c.type==='military'?mpm:1;add(c.epoch,scale);if(c.combo&&c.combo.with.every(w=>policies.includes(w)))add(c.combo.epoch,scale);}
@@ -124,7 +134,7 @@ export function epochPlayerSpecs(p,time=0){
  for(const legacy of s?.legacies||[]){const [kind,id]=legacy.split(':');add(kind==='gov'?GOVERNMENTS[id]?.legacy?.epoch:kind==='gp'?EPOCH_GP.get(id):null);}
  if(p?.leaderRulesVersion===2)add(LEADER_SIGNATURES[p.leaderKey]?.e);
  for(const b of buffs)add(b.spec);if(p?.epochWonder)add(p.epochWonder);
- const out={sig,national,tiles};if(p)epochSpecCache.set(p,out);return out;
+ const out={sig,national,tiles};if(p){epochSpecCache.set(p,out);scoped?.set(p,out);}return out;
 }
 export const TERRAINS = {
   ocean:{name:'深海',color:'#193e53',food:1,production:0,gold:0},
@@ -142,6 +152,7 @@ export const RESOURCES = {
   deer:{name:'鹿群',icon:'♧',food:1,production:1,improvement:'camp',category:'bonus'},
   fish:{name:'鱼群',icon:'≈',food:2,improvement:'fishery',category:'bonus'},
   stone:{name:'石材',icon:'▰',production:1,improvement:'quarry',category:'bonus'},
+  copper:{name:'铜矿',icon:'◒',gold:2,improvement:'mine',category:'bonus'},
   iron:{name:'铁矿',icon:'⬡',production:1,improvement:'mine',category:'strategic',tech:'bronze'},
   horses:{name:'马匹',icon:'♞',food:1,production:1,improvement:'pasture',category:'strategic',tech:'animal'},
   gold:{name:'黄金',icon:'◆',gold:3,improvement:'mine',category:'luxury'},
@@ -201,7 +212,7 @@ export const TECHS = {
   rocketry:tech('火箭学',280,6,['flight','refining'],'解锁火箭炮与航天中心；卫星项目还需卫星技术。','拥有研究实验室'),
   atomic:tech('原子理论',285,6,['electricity','scientifictheory'],'揭示铀矿，解锁核能实验室。','拥有三个研究实验室'),
   computers:tech('计算机',310,6,['radio','mathematics'],'科技 +20%，旅游 +50%，解锁机械化步兵。','文化每经济周期达到 50'),
-  nanotech:tech('纳米技术',360,8,['rocketry','atomic','computers','robotics'],'解锁外星殖民项目。','完成登月项目'),
+  nanotech:tech('纳米技术',360,8,['rocketry','atomic','computers','robotics'],'解锁系外远征。','完成登月项目'),
   astrology:{...tech('占星术',28,0,[],'每座城市 +1 信仰。',''),effects:{faith:1}},
   wheel:{...tech('轮子',38,0,['mining'],'每座城市 +1 生产力。',''),effects:{production:1}},
   mathematics:{...tech('数学',65,1,['currency'],'每座城市 +1 科技，解锁水磨。',''),effects:{science:1}},
@@ -246,7 +257,7 @@ export const CIVICS = {
   state:civic('政治哲学',65,1,['workforce','empire'],'解锁三种政府。'),
   drama:civic('戏剧诗歌',62,1,['empire'],'解锁剧院、圆形剧场。'),
   theology:civic('神学',88,1,['drama','mysticism'],'解锁寺庙、传教士。'),
-  feudalism:civic('封建主义',98,2,['state','drama'],'农场 +1 食物，解锁农奴制政策。'),
+  feudalism:civic('封建主义',98,2,['state','drama'],'农场每相邻两座本国完好农场 +1 食物，解锁农奴制政策。'),
   civilservice:civic('行政制度',110,2,['state','trade'],'解锁联盟、专家政策。'),
   exploration:civic('探索',135,3,['feudalism','civilservice'],'解锁商人共和国。'),
   humanism:civic('人文主义',150,3,['drama','civilservice'],'解锁艺术馆、旅游项目。'),
@@ -376,12 +387,13 @@ Object.assign(UNITS,{
   ironclad:{name:'铁甲舰',cost:145,moves:4,strength:66,domain:'sea',tech:'steam',resource:'coal',icon:'⚓',description:'工业蒸汽装甲近战舰，升级为驱逐舰。'},
   batteringram:{name:'攻城锤',cost:45,moves:2,strength:0,civilian:true,support:'ram',tech:'masonry',icon:'♜',description:'相邻己方近战和反骑兵攻击远古城墙时，恢复正常破墙伤害；不叠加。'},
   siegetower:{name:'攻城塔',cost:75,moves:2,strength:0,civilian:true,support:'tower',tech:'construction',icon:'♜',description:'相邻己方近战和反骑兵可绕过一、二级城墙，直接攻击城内；不能绕过三级以上城墙。'},
+  trader:{name:'商人',cost:40,moves:2,strength:0,civilian:true,tech:'trade',icon:'¤',description:'在所属城市建立商路，或先更换所属城市。完成往返可在目的地建立贸易站。'},
   militaryengineer:{name:'军工兵',cost:85,moves:2,strength:0,civilian:true,engineer:true,charges:3,tech:'apprenticeship',building:'barracks',icon:'⚒',description:'三次工务次数：修复、铺路、建造堡垒、蒸汽时代铺设铁路、钢铁时代开凿穿山隧道。'},
   balloon:{name:'观察气球',cost:120,moves:2,strength:0,civilian:true,support:'spotter',vision:3,tech:'flight',icon:'⌖',description:'一格内己方陆地攻城炮兵 +1 射程，取最高不叠加。'},
   observationdrone:{name:'侦察无人机',cost:180,moves:3,strength:0,civilian:true,support:'spotter',vision:4,tech:'robotics',icon:'⌖',description:'数字化炮兵侦校：一格内陆地攻城炮兵 +1 射程，视野 4；与攻击无人机分属不同单位。'},
   helicopter:{name:'直升机',cost:265,moves:6,strength:96,class:'cavalry',ignoreTerrain:true,tech:'composites',resource:'aluminum',icon:'✈',description:'轻骑兵终代，低空伴随地面部队，忽略崎岖地形；属于陆地战斗单位，仍受国境与水域规则约束。'},
   giantdeathrobot:{name:'巨型战斗机甲',cost:650,moves:4,strength:135,ranged:135,range:3,rangedTech:'futuretech',jumpTech:'futuretech',canCapture:true,tech:'fusion',resource:'uranium',icon:'▰',description:'核聚变解锁重型近战机甲；未来科技解锁三格远程火炮与动力跳跃。跳跃消耗 2 移动力，可跨越山水但只能落在合法陆地；远程攻击不能占城。'},
-  archaeologist:{name:'考古学家',cost:150,moves:3,strength:0,civilian:true,charges:3,civic:'naturalhistory',building:'museum',icon:'⚒',description:'在本国或无主古代遗迹发掘文物，放入有空位的本国艺术馆；消耗一次次数。'},
+  archaeologist:{name:'考古学家',cost:150,moves:3,strength:0,civilian:true,charges:3,civic:'naturalhistory',building:'archaeological_museum',icon:'⚒',description:'在本国或无主考古遗址发掘文物，放入考古博物馆；消耗一次次数。'},
   naturalist:{name:'自然学家',cost:180,moves:3,strength:0,civilian:true,charges:1,faithOnly:true,civic:'conservation',icon:'♧',description:'以信仰招募，在本国合法空地建立国家公园，消耗此单位。公园沿用本项目单格区域规则。'},
   rockband:{name:'摇滚乐队',cost:200,moves:3,strength:0,civilian:true,charges:3,faithOnly:true,civic:'coldwar',icon:'♫',description:'以信仰招募，在已知非交战外邦城市或其剧院、娱乐区、奇观举办演出；每场向该国提供定向旅游影响。'},
   guru:{name:'上师',cost:90,moves:3,strength:0,civilian:true,religious:true,religiousHealer:true,charges:3,civic:'theology',icon:'☼',description:'以信仰招募，消耗一次次数为相邻同信仰宗教单位恢复 40 生命；两秒施术，十二秒治疗间隔。'},
@@ -433,7 +445,7 @@ export const BUILDINGS = {
   commercial:district('商业中心',58,{gold:4},{tech:'currency'},'河流相邻 +2 金币，贸易容量 +1。'),
   harbor:district('港口',60,{food:1,gold:3},{tech:'celestial',water:true},'必须建在海岸，贸易容量 +1。'),
   industrial:district('工业区',68,{production:3},{tech:'apprenticeship'},'矿山、采石场相邻 +1 生产力。'),
-  aqueduct:district('水渠',54,{food:1},{tech:'engineering',housing:4},'增加 4 住房。'),
+  aqueduct:district('水渠',54,{food:1},{tech:'engineering',housing:4},'紧贴市中心，另一侧接河、淡水湖、绿洲或山脉。已有淡水时 +2 住房；否则把基础住房补到 6。'),
   spaceport:district('航天中心',160,{science:3},{tech:'rocketry'},'建造太空任务的必备区域。'),
   airport:district('机场',105,{tourism:6},{tech:'flight'},'每经济周期 +6 旅游；可驻扎一架轰炸机，训练、转场和出击需要未被掠夺的机场。'),
   library:building('图书馆',36,{science:3},{building:'campus'},'学院建筑，+3 科技。'),
@@ -444,6 +456,7 @@ export const BUILDINGS = {
   temple:building('寺庙',56,{faith:5,culture:2},{civic:'theology',building:'shrine'},'+5 信仰，+2 文化。'),
   amphitheater:building('圆形剧场',40,{culture:4,tourism:2},{building:'theater'},'+4 文化，+2 旅游。'),
   museum:building('艺术馆',75,{culture:5,tourism:6},{civic:'humanism',building:'amphitheater'},'+5 文化，+6 旅游。'),
+  archaeological_museum:building('考古博物馆',75,{culture:5,tourism:6},{civic:'humanism',building:'amphitheater'},'3 个文物槽，可训练考古学家（自然历史）。与艺术馆二选一。'),
   market:building('市场',42,{gold:5},{building:'commercial'},'+5 金币。'),
   bank:building('银行',72,{gold:8},{tech:'banking',building:'market'},'+8 金币。'),
   lighthouse:building('灯塔',38,{food:2,gold:2},{building:'harbor',housing:2},'+2 食物，+2 金币，+2 住房。'),
@@ -457,15 +470,15 @@ export const BUILDINGS = {
   exchange:building('证券交易所',110,{gold:12},{tech:'economics',building:'bank'},'+12 金币。'),
   steelwalls:building('混凝土军事化城墙',170,{production:2},{tech:'combinedarms',building:'renaissancewalls',defense:150,wallLevel:4},'四级城墙，累计 450 生命；轰炸机同级特攻，+2 生产力。旧档已建防御保留。'),
   broadcast:building('广播中心',110,{culture:8,tourism:8},{tech:'radio',building:'museum'},'+8 文化、+8 旅游。'),
-  powerplant:building('核电站',160,{production:12},{tech:'nuclearfission',building:'factory'},'+12 生产力，无发电排放；替代旧发电站收益。'),
-  coalplant:building('燃煤发电站',115,{production:8},{tech:'steam',building:'factory',resource:'coal'},'+8 生产力，为 6 格内城市供电（每回合消耗 1 煤炭，排放 8 指数）；同城仅最高级发电站生效。'),
-  oilplant:building('燃油发电站',135,{production:10},{tech:'combustion',building:'factory',resource:'oil'},'+10 生产力，为 6 格内城市供电（每回合消耗 1 石油，排放 5 指数）；替代旧发电站收益。'),
-  dam:building('水坝',100,{food:1},{tech:'buttress',housing:3},'需要本城范围内的河流。保护本城管理的河流地块免受洪灾，缓解干旱，+3 住房。'),
+  powerplant:building('核电站',160,{production:12},{tech:'nuclearfission',building:'factory'},'+12 生产力，为 6 格内城市最多供应 24 电力，每 1 铀最多供应 8。无发电碳排放；同城仅最高级电站生效。'),
+  coalplant:building('燃煤发电站',115,{production:8},{tech:'steam',building:'factory',resource:'coal'},'+8 生产力，为 6 格内城市供电（最多 12 电力，每 1 煤炭最多供应 4，每单位燃料排放 8 指数）；同城仅最高级发电站生效。'),
+  oilplant:building('燃油发电站',135,{production:10},{tech:'combustion',building:'factory',resource:'oil'},'+10 生产力，为 6 格内城市供电（最多 16 电力，每 1 石油最多供应 4，每单位燃料排放 5 指数）；替代旧发电站收益。'),
+  dam:district('水坝',100,{food:1},{tech:'buttress',housing:3,industrialAdjacency:2},'至少两边同属一条河的泛滥平原可建；一条河只允许一座水坝。保护这条河免受洪灾，缓解本城干旱。'),
   reservoir:building('蓄水库',70,{food:2},{tech:'engineering',housing:2},'需要本城范围内的河流。保护本城地块免受干旱减产，+2 住房、+2 食物。'),
   floodbarrier:building('防洪屏障',150,{}, {tech:'computers'},'需要本城范围内的低洼海岸。阻止海平面上升对本城地块的侵袭；已有设施仍需建造者维修。'),
-  hydroplant:building('水力发电站',175,{production:14},{tech:'electricity',building:'factory'},'需要完好的水坝和工厂。+14 生产力，替代旧发电站收益，无发电排放。'),
-  windplant:building('风力发电站',185,{production:14},{tech:'computers',building:'factory'},'+14 生产力，替代旧发电站收益，无发电排放。'),
-  solarplant:building('太阳能发电站',195,{production:15},{tech:'satellites',building:'factory'},'+15 生产力，替代旧发电站收益，无发电排放。'),
+  hydroplant:building('水力发电站',175,{production:14},{tech:'electricity',building:'dam'},'需要完好的水坝。+14 生产力；为 6 格内城市最多供应 7 电力，无发电排放。'),
+  windplant:building('风力发电站',185,{production:14},{tech:'computers',building:'factory'},'+14 生产力；为 6 格内城市最多供应 4 电力，无发电排放。'),
+  solarplant:building('太阳能发电站',195,{production:15},{tech:'satellites',building:'factory'},'+15 生产力；为 6 格内城市最多供应 6 电力，无发电排放。'),
   seaport:building('海港码头',125,{gold:6,production:3},{tech:'electricity',building:'shipyard'},'+6 金币、+3 生产力。港口第四级建筑。'),
   entertainment:district('娱乐中心',65,{culture:3},{civic:'games'},'+3 文化。'),
   opera:building('歌剧院',90,{culture:7,tourism:5},{civic:'opera',building:'amphitheater'},'+7 文化、+5 旅游。'),
@@ -482,7 +495,7 @@ export const BUILDINGS = {
   preserve:district('保护区',65,{culture:2},{civic:'mysticism',housing:3},'不可紧邻城市中心；+3 住房。不单独增加周边地块产出，林地与自然圣所按地块魅力提供奖励。'),
   grove:building('林地',85,{food:1,faith:2},{civic:'mysticism',building:'preserve'},'相邻未改良地块：魅力 2–3 时 +1 食物、+1 信仰；魅力 4 以上时改为 +2 食物、+2 信仰、+2 文化。'),
   sanctuary:building('自然圣所',145,{culture:2,tourism:4},{civic:'conservation',building:'grove'},'相邻未改良地块：魅力 2–3 时 +1 科技、+1 金币；魅力 4 以上时改为 +2 科技、+2 金币、+2 生产力。'),
-  canal:district('运河',110,{gold:2},{tech:'steam',industrialAdjacency:2},'建在靠近水域的平地：允许海军舰艇直接穿行！相邻工业区 +2 生产力，经本城商路 +2 金币。')
+  canal:district('运河',110,{gold:2},{tech:'steam',industrialAdjacency:2},'在平地连接两片水域，或连接水域和市中心；船只可从两端通行。相邻工业区 +2 生产力。')
 };
 export const POWER_DEMAND={factory:2,lab:2,nuclear:2,exchange:2,broadcast:2,stadium:2,seaport:2,airport:2,spaceport:3};
 export const PLANT_FUEL={coalplant:'coal',oilplant:'oil',powerplant:'uranium'};
@@ -527,7 +540,11 @@ export const PROJECTS = {
   prayer:{name:'朝圣仪式',cost:40,kind:'project',building:'holy',description:'完成获得 65 信仰。'},
   satellite:{name:'发射人造卫星',cost:150,kind:'project',tech:'satellites',building:'spaceport',stage:1,description:'科技胜利第一步；实际完成发射后无人机射程提升至 24 格。'},
   moon:{name:'载人登月',cost:220,kind:'project',tech:'satellites',building:'spaceport',stage:2,description:'科技胜利第二步；必须先实际发射人造卫星。'},
-  colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'完成后赢得科技胜利。'}
+  colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'旧版第三阶段。星际远征制的旧档由此启航，早期规则的旧档在完成时直接结算科技胜利。'},
+  mars_colony:{name:'火星殖民',cost:120,kind:'project',tech:'robotics',building:'spaceport',stage:3,description:'在火星建立前哨。完工后可继续建造系外远征项目，本阶段不开始星际航程。'},
+  exoplanet:{name:'发射系外远征',cost:210,kind:'project',tech:'nanotech',building:'spaceport',stage:4,description:'从航天港发射系外远征队。航程 50 光年，抵达后结算科技胜利；可继续建造地面或轨道站提速。'},
+  ground_laser:{name:'地面激光站',cost:265,kind:'project',tech:'lasers',building:'spaceport',accelerator:'ground',description:'需在完全供电的航天港建造。给已启航的远征增加一档速度，全国限一次。'},
+  orbital_laser:{name:'轨道激光站',cost:290,kind:'project',tech:'fusion',building:'spaceport',resource:'aluminum',accelerator:'orbital',description:'消耗铝，为已启航的远征增加一档速度，不要求航天港供电，全国限两次。'}
 };
 export const RELIGIONS = {harvest:{name:'丰收信条',yield:'food',description:'主流信仰城市 +3 食物。'},wisdom:{name:'智慧信条',yield:'science',description:'主流信仰城市 +3 科技。'},art:{name:'艺术信条',yield:'culture',description:'主流信仰城市 +3 文化。'},industry:{name:'勤勉信条',yield:'production',description:'主流信仰城市 +3 生产力。'},sea:{name:'海洋信条',yield:'gold',description:'主流信仰城市 +3 金币。'},healing:{name:'仁爱信条',yield:'faith',description:'主流信仰城市 +3 信仰。'},ancestors:{name:'先祖信条',yield:'culture',description:'主流信仰城市 +3 文化。'},stars:{name:'群星信条',yield:'science',description:'主流信仰城市 +3 科技。'},harmony:{name:'和合信条',yield:'food',description:'主流信仰城市 +3 食物。'},craft:{name:'匠心信条',yield:'production',description:'主流信仰城市 +3 生产力。'}};
 for(const [k,v]of Object.entries(NEW_BUILDINGS))BUILDINGS[k]={...v};
@@ -1557,7 +1574,18 @@ export function applyClimateTileYield(tile, base) {
   return y;
 }
 
-export function tileYield(tile,player={techs:[],civics:[],id:-1}) {
+function adjacentOwnFarms(tile,player,map){
+ if(!map?.tiles||tile.owner!==player.id||!Number.isInteger(tile.q)||!Number.isInteger(tile.r))return 0;
+ let count=0;
+ for(const [dq,dr]of DIRECTIONS){
+  const q=tile.q+dq,r=tile.r+dr;if(r<0||r>=map.height)continue;
+  let col=q+Math.floor(r/2);if(map.wrapX)col=((col%map.width)+map.width)%map.width;else if(col<0||col>=map.width)continue;
+  const n=map.tiles[r*map.width+col];
+  if(n?.owner===player.id&&n.improvement==='farm'&&!n.pillaged)count++;
+ }
+ return count;
+}
+export function tileYield(tile,player={techs:[],civics:[],id:-1},game=null) {
   const techs=player.techs||[],civics=player.civics||[];
   const y=Object.fromEntries(YIELD_KEYS.map(k=>[k,TERRAINS[tile.terrain]?.[k]||0]));
   if(tile.hill)y.production++;
@@ -1569,7 +1597,7 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1}) {
   if(imp){for(const k of YIELD_KEYS)y[k]+=imp[k]||0;y.tourism=improvementTourism(tile,player);}
   if(!tile.pillaged&&tile.improvement==='farm'&&traditionIndex(player)===2)y.food++;
   if(!tile.pillaged&&tile.improvement==='mine'&&traditionIndex(player)===7)y.production++;
-  for(const r of epochPlayerSpecs(player).tiles){if(r.imp&&(tile.pillaged||tile.improvement!==r.imp)||r.resource&&(tile.pillaged||tile.resource!==r.resource||!tile.improvement||!resourceRevealed(tile.resource,player))||r.feature&&tile.feature!==r.feature||r.terrain&&tile.terrain!==r.terrain||r.hill&&!tile.hill||r.river&&!tile.river)continue;for(const k in r.flat)y[k]=(y[k]||0)+r.flat[k];}
+  for(const r of epochPlayerSpecs(player).tiles){if(r.imp&&(tile.pillaged||tile.improvement!==r.imp)||r.resource&&(tile.pillaged||tile.resource!==r.resource||!tile.improvement||!resourceRevealed(tile.resource,player))||r.feature&&tile.feature!==r.feature||r.terrain&&tile.terrain!==r.terrain||r.hill&&!tile.hill||r.river&&!tile.river)continue;const n=r.adjacentFarms&&civ6Rules(game)?Math.floor(adjacentOwnFarms(tile,player,game.map)/r.adjacentFarms):1;for(const k in r.flat)y[k]=(y[k]||0)+r.flat[k]*n;}
   if(player.leaderRulesVersion===2&&tile.terrain==='tundra'){const n=leaderFor(player).passive?.effects?.tundraBonus||0;y.production+=n;y.faith+=n;}
   const natural=NATURAL_WONDERS[tile.naturalWonder];
   if(natural&&!natural.workable)return Object.fromEntries(YIELD_KEYS.map(key=>[key,0]));
@@ -1599,7 +1627,7 @@ function baseProductionCost(g,key){
   const spec=PRODUCTION[key];if(!spec)return 0;const pace=gamePace(g);if(pace.legacy)return spec.cost;
   const era=Math.max(0,TECHS[spec.tech]?.era||0,CIVICS[spec.civic]?.era||0),kind=spec.kind;
   let curve=kind==='wonder'?2.8+era*.55:kind==='district'?2.2+era*.5:kind==='building'?1.9+era*.4:kind==='project'?2.1+era*.45:1.6+era*.32;
-  if(PROJECTS[key]?.stage)curve={satellite:9,moon:10,colony:12}[key];
+  if(PROJECTS[key]?.stage)curve={satellite:9,moon:10,colony:12,mars_colony:10,exoplanet:12}[key]??curve;
   if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(g.turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
   return Math.ceil(spec.cost*curve*pace.factor);
 }

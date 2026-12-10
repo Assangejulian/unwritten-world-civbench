@@ -219,3 +219,10 @@
 .clp-head{grid-template-columns:1fr auto}.clp-head-plaque{display:none}.clp-sub:empty{display:none}
 
 .climate-tile-notice{margin:6px 0;font:inherit;line-height:1.5;color:inherit}
+
+/* Existing climate bronze binding; reasons stay in the common help seal. */
+.clp-relief{margin:0 0 12px;padding:12px 20px;flex:none}
+.clp-relief h3{display:flex;align-items:center;gap:7px;color:#ecd6a0;margin:0 0 5px}
+.clp-relief-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:6px 0;border-top:1px solid #b99a5755}
+.clp-relief-row span,.clp-relief-options small{color:#c9b988;font-size:11px}
+.clp-relief-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px}

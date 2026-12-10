@@ -24,6 +24,11 @@ export function playerTasks(g,view){
  }
  for(const u of g.units.filter(u=>u.owner===view&&u.hp>0)){
   const s=UNITS[u.type],t=g.map.tiles[u.tile],ready=!u.activity&&!u.acted&&u.moves>0&&(u.cooldownUntil||0)<=time&&!movementBlocked(g,u),actions=[];
+  if(u.type==='trader'){
+   if(ready){actions.push({label:'商路与驻地',icon:'trade',command:'trader'});
+      result.tasks.push({id:'unit:'+u.id,kind:'unit',unit:u.id,tile:u.tile,title:'商人待命',subtitle:'建立贸易路线',moves:u.moves,actions});}
+   result.unitActions[u.id]=actions;continue;
+  }
   if(ready&&!u.moveOrder){
    if(!s.civilian)actions.push({label:'警戒待命',icon:'alert',action:{type:'alert',unit:u.id}});
    actions.push({label:'休眠待命',icon:'sleep',action:{type:'sleep',unit:u.id}});
@@ -34,7 +39,7 @@ export function playerTasks(g,view){
    if(u.type==='builder'&&!unitTransport(u,t)&&t.owner===view&&!coastalWorkBlocked(g,t)){const item=improvementFor(p,t);if(item)actions.push({label:'修建改良',icon:'production',action:{type:'improve',unit:u.id,item}});if(canChop(p,t)&&own.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3))actions.push({label:'清理地貌',icon:'work',command:'chop'});}
    for(const a of fieldActions(g,p,u))if(a.type!=='repair'||!coastalWorkBlocked(g,t))actions.push({label:{buildFort:'建造堡垒',buildRoad:'铺设道路',buildRailroad:'铺设铁路',buildTunnel:'开凿穿山隧道',repair:'修复设施',pillage:'掠夺',destroyRoad:'拆除道路',destroyFort:'拆除堡垒'}[a.type]||a.type,icon:'work',action:{type:a.type,unit:u.id}});
    const mergeMate=g.units.find(v=>E.canMergeCorps(g,p,u,v));if(mergeMate)actions.push({label:u.formation==='corps'||mergeMate.formation==='corps'?'整编为军队':'整编为军团',icon:'promotion',action:{type:'mergeCorps',unit:u.id,targetUnit:mergeMate.id}});
-   for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{excavate:'发掘文物',establishPark:'建立国家公园',concert:'举办巡演',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
+   for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{excavate:'发掘文物',establishPark:'建立国家公园',concert:'举办巡演',theologicalDuel:'神学辩论',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
    if(s.religious&&!s.religiousHealer&&religionTargets(g,p,u).length)actions.push({label:'传播信仰',icon:'pantheon',command:'spread'});
    if(s.medical&&E.healingTargets(g,p,u).length)actions.push({label:'治疗伤员',icon:'work',command:'heal'});
    if(s.jumpTech&&p.techs.includes(s.jumpTech)&&E.jumpTargets(g,p,u).length)actions.push({label:'动力跳跃',icon:'jump',command:'jump'});

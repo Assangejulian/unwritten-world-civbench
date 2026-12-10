@@ -21,12 +21,31 @@ function cloneJson(v){
   if(typeof v==='object'){if(typeof v.toJSON==='function')return cloneJson(v.toJSON());const out={};for(const k in v){if(!Object.hasOwn(v,k))continue;const val=v[k];if(!isOmitted(val))out[k]=cloneJson(val);}return out;}
   return undefined;
 }
+// Omniscient visual history is a bounded, ordered window. A player projection
+// can redact a previously sent path when fog changes; always send it whole.
+function appendVisualWindow(previous,current){
+  if(previous?.view!==-1||current?.view!==-1||previous.epoch!==current.epoch)return null;
+  if(!Number.isSafeInteger(current.epoch)||!Number.isSafeInteger(previous.sequence)||previous.sequence<0||
+    !Number.isSafeInteger(current.sequence)||current.sequence<=previous.sequence)return null;
+  const {events:old,sequence:baseSequence,...oldMeta}=previous;
+  const {events:next,sequence,...meta}=current;
+  if(!sameValue(oldMeta,meta)||!Array.isArray(old)||!Array.isArray(next)||!next.length)return null;
+  const contiguous=(events,last)=>events.every((event,i)=>event?.id===last-events.length+i+1)
+    &&(events.length?events[0].id>0:last===0);
+  if(!contiguous(old,baseSequence)||!contiguous(next,sequence))return null;
+  const appendCount=sequence-baseSequence, retained=next.length-appendCount;
+  // An evicted base gives us no retained overlap to validate. Reset instead.
+  if(appendCount>next.length||(old.length>0&&retained<=0)||retained>old.length)return null;
+  const drop=old.length-retained;
+  for(let i=0;i<retained;i++)if(!sameValue(old[drop+i],next[i]))return null;
+  return {epoch:current.epoch,baseSequence,sequence,drop,events:next.slice(retained)};
+}
 export class StateTransport{
   constructor(limit=4){this.limit=limit;this.views=new Map();this.generation=0;}
   // generation changes on every history reset so callers can detect stale paced revisions.
   clear(){this.views.clear();this.generation++;}
   has(gameId,view,revision){const history=this.views.get(String(view));return !!history&&history[0]?.game.id===gameId&&history.some(entry=>entry.revision===revision);}
-  response(gameId,revision,view,since,clientGame,makeSnapshot){
+  response(gameId,revision,view,since,clientGame,makeSnapshot,{visualAppend=false}={}){
     const key=String(view);let history=this.views.get(key);
     if(!history){history=[];this.views.set(key,history);}
     if(history[0]?.game.id!==gameId)history.length=0;
@@ -52,16 +71,21 @@ export class StateTransport{
     }
     const previous=clientGame===gameId?history.find(entry=>entry.revision===since):null;
     if(!previous||!sameValue(previous.metadata,current.metadata)||previous.game.map.tiles.length!==current.game.map.tiles.length)return {game:current.game};
-    const fields={},tiles=[];
+    const fields={},tiles=[];let visualChange=null;
     for(const name of current.fieldNames){
       const cur=current.game[name],prev=previous.game[name];
-      if(cur!==prev&&(!Object.hasOwn(previous.game,name)||!sameValue(cur,prev)))fields[name]=cur;
+      if(cur===prev||Object.hasOwn(previous.game,name)&&sameValue(cur,prev))continue;
+      if(visualAppend&&view===-1&&name==='visuals'){
+        visualChange=appendVisualWindow(prev,cur);
+        if(visualChange)continue;
+      }
+      fields[name]=cur;
     }
     const curTiles=current.game.map.tiles,prevTiles=previous.game.map.tiles;
     for(let index=0;index<curTiles.length;index++){
       const cur=curTiles[index],prev=prevTiles[index];
       if(cur!==prev&&!sameValue(cur,prev))tiles.push(cur);
     }
-    return {delta:{baseRevision:since,id:gameId,view,fields,tiles}};
+    return {delta:{baseRevision:since,id:gameId,view,fields,tiles,...(visualChange?{visualAppend:visualChange}:{})}};
   }
 }

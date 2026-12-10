@@ -51,3 +51,23 @@ dialog.construction-consent [data-site-cancel]:hover{background:#2b3b35;border-c
 dialog.construction-consent .site-consent-actions [data-site-accept]{background:linear-gradient(#ead3a0,#d8b879);color:#242a23;border-color:#e2cb9b;font-weight:650}
 dialog.construction-consent [data-site-accept]:hover{background:#edcf94;border-color:#f2ddaf}
 dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outline-offset:2px}
+
+/* City workforce focus: compact enough to leave the production list visible. */
+#modal[data-workshop] .cw-work-focus{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 15px;border-bottom:1px solid #987b3f55}
+#modal[data-workshop] .cw-work-focus span{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+#modal[data-workshop] .cw-work-focus b{font-size:12px;font-weight:600}
+#modal[data-workshop] .cw-work-focus small{font-size:10px;opacity:.85}
+#modal[data-workshop] .cw-work-focus em{font-style:normal;color:#9d3e28;font-weight:700}
+#modal[data-workshop] .cw-work-focus select{max-width:50%;font:inherit;font-size:12px;border:1px solid #9f815777;border-radius:4px;padding:4px 6px;color:inherit;background:#d2ba8144}
+#modal[data-workshop] .cw-work-focus option{background:#e8ddc2;color:#3f3426}
+#modal[data-workshop] .cw-work-focus select:focus-visible{outline:2px solid #b69064;outline-offset:2px}
+
+/* Compact work-tile ledger, following the city's existing parchment and brass rules. */
+#modal[data-workshop] .cw-worker-controls{display:flex;align-items:flex-start;gap:6px;padding:5px 15px 6px;border-bottom:1px solid #987b3f55}
+#modal[data-workshop] .cw-worker-locks{min-width:0;flex:1;color:inherit;font-size:12px}
+#modal[data-workshop] .cw-worker-locks summary{cursor:pointer;padding:2px 0}
+#modal[data-workshop] .cw-worker-locks summary b{margin-left:3px;padding:0 5px;border:1px solid #9f815777;border-radius:8px;font-size:10px}
+#modal[data-workshop] .cw-worker-locks>div{display:flex;gap:6px;align-items:center;margin-top:5px}
+#modal[data-workshop] .cw-worker-locks select{min-width:0;flex:1;font:inherit;padding:3px 6px;border:1px solid #9f815777;border-radius:4px;color:inherit;background:#d2ba8144}
+#modal[data-workshop] .cw-worker-locks option{background:#e8ddc2;color:#3f3426}
+#modal[data-workshop] .cw-worker-locks button{white-space:nowrap;padding:4px 7px}

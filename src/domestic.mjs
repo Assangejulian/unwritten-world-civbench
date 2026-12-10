@@ -1,5 +1,5 @@
 import {governorLoyalty,governorHas} from './governors.mjs';
-import {operationalWonder} from './heritage.mjs';
+import {operationalWonder} from './wonder-status.mjs';
 import {nationalEffects} from './rules.mjs';
 import {hasBuilding} from './unique-content.mjs';
 import {UNITS,dist,isWater} from './rules.mjs';

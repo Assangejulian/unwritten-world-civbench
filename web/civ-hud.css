@@ -201,6 +201,10 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 #civ-rankings .cr-next strong{font-size:13px;letter-spacing:.04em}
 #civ-rankings .cr-milestones{position:relative;margin:0 0 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #civ-rankings .cr-milestones::before{content:'';position:absolute;left:16%;right:16%;top:19px;height:1px;background:#a2b9c84a}
+#civ-rankings .cr-milestones[data-space-version="2"]{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#civ-rankings .cr-milestones[data-space-version="2"]::before{left:12.5%;right:12.5%}
+#civ-rankings .cr-milestones[data-space-version="2"]>span{letter-spacing:.04em;font-size:10px}
+.cr-req h3>.rule-help{margin-inline-start:8px;vertical-align:middle}
 #civ-rankings .cr-milestones>span{position:relative;display:flex;flex-direction:column;gap:8px;z-index:1;font-size:11px;letter-spacing:.15em}
 #civ-rankings .cr-milestones i{width:38px;height:38px;background:#112331;box-shadow:0 0 0 4px #122635;border:1px solid #a3b9ca55}
 #civ-rankings .cr-milestones svg{width:22px;height:22px;stroke-width:1.35}
@@ -255,3 +259,15 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
  #civ-unit-dock{right:14px;max-width:calc(100vw - 28px)}#civ-unit-dock .cud-medal{width:62px;height:62px;flex-basis:62px}#civ-unit-dock .cud-medal svg.unit-art{width:48px!important;height:48px!important}#civ-unit-dock .cud-body{min-width:0;max-width:calc(100vw - 76px);padding-left:30px}#civ-unit-dock .cud-stats{gap:9px}#civ-unit-dock .cud-actions{gap:8px}#civ-unit-dock .cud-act{width:34px;height:34px}
 }
 @media(prefers-reduced-motion:reduce){#civ-rankings *,#civ-unit-dock *{transition:none!important}}
+
+/* Active science race: countdown comes before the archival list of completed projects. */
+.cr-space-race{margin:14px 0;padding:14px 16px 12px;border:1px solid #8ab4d845;background:linear-gradient(110deg,#19314390,#10202c98);color:#c8d4dc}
+.cr-space-race h3{font-size:15px;margin:0 0 6px;color:#e4effb}
+.cr-space-race ol{list-style:none;margin:0;padding:0}
+.cr-space-race li{padding:9px 0;border-bottom:1px solid #8ab4d829}
+.cr-space-race li>div{display:flex;gap:9px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;font-size:12px}
+.cr-space-race li strong{color:#bbd6ef;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.cr-space-race meter{display:block;min-width:100%;height:6px;margin-top:6px;accent-color:#8ab4d8}
+.cr-space-race meter::-webkit-meter-bar{background:#0b1823;border:1px solid #8ab4d82e;border-radius:3px}
+.cr-space-race meter::-webkit-meter-optimum-value{background:#8ab4d8}
+.cr-space-race p{margin:10px 0 0;font-size:11px;line-height:1.5}

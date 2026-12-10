@@ -1,3 +1,4 @@
+import {navalTile,navalStepAllowed} from './waterworks.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {UNITS,DIRECTIONS,canonicalTileKey,dist,isWater,canEmbark,oceanTech,leaderFor} from './rules.mjs';
 import {canEnterTerritory,protectedEnvoy} from './warfare.mjs';
@@ -65,13 +66,20 @@ export function routeGuidance(g,p,u,goals,{explore=true,avoidOccupied=false}={})
   const embark=canEmbark(p,u.type,g),sea=UNITS[u.type].domain==='sea',deepSea=p.techs.includes(oceanTech(g));
   const key=[UNITS[u.type].domain||'land',embark,u.veteranTraits?.includes('terrain'),u.borderExitOwner,u.envoy?.capital,explore,avoidOccupied,occupancy,goals.map(t=>t.tile+','+(t.range||0)+','+(t.cost||0)+','+!!t.capture).sort().join(';')].join(':');
   if(cache.fields.has(key))return cache.fields.get(key);
-  const captureGoals=new Set(goals.filter(goal=>goal.capture).map(goal=>goal.tile)),tiles=p.knownTiles||{},neighbors=routeNeighbors(g.map),blocked=avoidOccupied?new Set(g.units.filter(v=>v.hp>0&&(v.owner===p.id||visibleTiles.has(v.tile))&&!captureGoals.has(v.tile)).map(v=>v.tile)):new Set(),pass=t=>!!t&&!blocked.has(t.id)&&t.terrain!=='mountain'&&canEnterTerritory(g,u,t)&&(sea?isWater(t)||t.cityId!=null&&neighbors[t.id].some(id=>isWater(tiles[id])):!isWater(t)||embark)&&(t.terrain!=='ocean'||deepSea)&&(t.cityId==null||t.owner===p.id||captureGoals.has(t.id)||sea&&p.relations[t.owner]?.status==='war'||u.type==='envoy'&&u.envoy?.capital===t.cityId);
+  const captureGoals=new Set(goals.filter(goal=>goal.capture).map(goal=>goal.tile)),tiles=p.knownTiles||{},neighbors=routeNeighbors(g.map),observed=t=>tiles[t.id],shipEdge=(from,to)=>!sea||navalStepAllowed(g,from,to,observed),blocked=avoidOccupied?new Set(g.units.filter(v=>v.hp>0&&(v.owner===p.id||visibleTiles.has(v.tile))&&!captureGoals.has(v.tile)).map(v=>v.tile)):new Set(),pass=t=>!!t&&!blocked.has(t.id)&&t.terrain!=='mountain'&&canEnterTerritory(g,u,t)&&(sea?navalTile(g,t,observed):!isWater(t)||embark)&&(t.terrain!=='ocean'||deepSea)&&(t.cityId==null||t.owner===p.id||captureGoals.has(t.id)||sea&&p.relations[t.owner]?.status==='war'||u.type==='envoy'&&u.envoy?.capital===t.cityId);
   const adjacent=t=>neighbors[t.id].map(id=>tiles[id]).filter(Boolean);
+  // Traversability is invariant for a field build; evaluate each known tile once.
+  // Keep the public closure's pass() uncached because cached fields can outlive this call.
+  const passDuringBuild=new Uint8Array(g.map.tiles.length);
+  const traversable=t=>{const entry=passDuringBuild[t.id];if(entry)return entry===1;const result=pass(t);passDuringBuild[t.id]=result?1:2;return result;};
+  const terrainTrained=u.veteranTraits?.includes('terrain'),engineering=p.techs.includes('engineering');
   const costs=new Float64Array(g.map.tiles.length).fill(Infinity),targets=new Int32Array(g.map.tiles.length).fill(-1),heap=[];
   const push=(id,cost,target)=>{costs[id]=cost;targets[id]=target;let i=heap.length;heap.push({id,cost,target});while(i){const parent=(i-1)>>1;if(heap[parent].cost<=cost)break;heap[i]=heap[parent];i=parent;}heap[i]={id,cost,target};};
   const pop=()=>{const first=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let child=i*2+1;if(child+1<heap.length&&heap[child+1].cost<heap[child].cost)child++;if(heap[child].cost>=last.cost)break;heap[i]=heap[child];i=child;}heap[i]=last;}return first;};
-  for(const goal of goals){const center=tiles[goal.tile];if(!center)continue;const seeds=[center],seen=new Set([center.id]);for(let i=0;i<seeds.length;i++)if(dist(center,seeds[i],g.map)<(goal.range||0))for(const t of adjacent(seeds[i]))if(!seen.has(t.id)){seen.add(t.id);seeds.push(t);}for(const t of seeds)if(pass(t)&&(goal.cost||0)<costs[t.id])push(t.id,goal.cost||0,goal.tile);}
-  while(heap.length){const node=pop();if(node.cost!==costs[node.id])continue;const to=tiles[node.id];for(const from of adjacent(to)){if(!pass(from))continue;let step=isWater(to)?1:1+((to.hill||to.feature)&&!u.veteranTraits?.includes('terrain')?1:0)+(to.river&&!from.river&&!p.techs.includes('engineering')?1:0);if(to.road&&from.road&&!to.roadPillaged&&!from.roadPillaged)step*=.6;const next=node.cost+step;if(next<costs[from.id])push(from.id,next,node.target);}}
+  for(const goal of goals){const center=tiles[goal.tile];if(!center)continue;const seeds=[center],seen=new Set([center.id]);for(let i=0;i<seeds.length;i++)if(dist(center,seeds[i],g.map)<(goal.range||0))for(const t of adjacent(seeds[i]))if(!seen.has(t.id)){seen.add(t.id);seeds.push(t);}for(const t of seeds)if(traversable(t)&&(goal.cost||0)<costs[t.id])push(t.id,goal.cost||0,goal.tile);}
+  while(heap.length){const node=pop();if(node.cost!==costs[node.id])continue;const to=tiles[node.id],water=isWater(to),base=1+(!water&&(to.hill||to.feature)&&!terrainTrained?1:0),river=!water&&to.river&&!engineering,road=to.road&&!to.roadPillaged;
+    for(const id of neighbors[to.id]){const from=tiles[id];if(!from||!traversable(from)||!shipEdge(from,to))continue;let step=base+(river&&!from.river?1:0);if(road&&from.road&&!from.roadPillaged)step*=.6;const next=node.cost+step;if(next<costs[from.id])push(from.id,next,node.target);}
+  }
   let frontier,frontierChecked=false;
   // Occupancy must not turn an already reached attack ring into another move goal.
   const reachedGoal=id=>avoidOccupied&&blocked.has(id)&&tiles[id]&&canEnterTerritory(g,u,tiles[id])?goals.filter(goal=>(goal.range||0)>0&&tiles[goal.tile]&&dist(tiles[id],tiles[goal.tile],g.map)<=goal.range).reduce((best,goal)=>!best||(goal.cost||0)<(best.cost||0)?goal:best,null):null;
@@ -80,12 +88,12 @@ export function routeGuidance(g,p,u,goals,{explore=true,avoidOccupied=false}={})
     const reached=reachedGoal(id);if(reached)return reached.cost||0;
     // A shared field excludes occupied transit tiles; each unit reads its source
     // through a free neighboring cell without a separate field per unit.
-    if(avoidOccupied&&blocked.has(id)){const best=Math.min(999,...adjacent(tiles[id]).filter(pass).map(to=>costs[to.id]+(isWater(to)?1:1+((to.hill||to.feature)&&!u.veteranTraits?.includes('terrain')?1:0))));if(best<999)return best;}
+    if(avoidOccupied&&blocked.has(id)){const best=Math.min(999,...adjacent(tiles[id]).filter(t=>pass(t)&&shipEdge(tiles[id],t)).map(to=>costs[to.id]+(isWater(to)?1:1+((to.hill||to.feature)&&!u.veteranTraits?.includes('terrain')?1:0))));if(best<999)return best;}
     // A remembered capital can be separated by unexplored terrain. Approach a
     // reachable exploration frontier instead of reading live hidden geography.
     if(explore&&!frontierChecked){frontierChecked=true;const frontiers=Object.values(tiles).filter(t=>pass(t)&&DIRECTIONS.some(([dq,dr])=>{const next=g.map.index[canonicalTileKey(t.q+dq,t.r+dr,g.map)];return next&&!tiles[next.id];})).map(t=>({tile:t.id,cost:Math.min(...goals.map(goal=>dist(t,g.map.tiles[goal.tile],g.map)))*1.4}));frontier=frontiers.length?routeGuidance(g,p,u,frontiers,{explore:false,avoidOccupied}):null;}
     return frontier?.distance(id)??999;
   };
-  const result={distance,progress:(from,to)=>distance(from)-distance(to),target:id=>{if(targets[id]>=0)return targets[id];const reached=reachedGoal(id);if(reached)return reached.tile;if(avoidOccupied&&blocked.has(id)){const best=adjacent(tiles[id]).filter(pass).reduce((a,t)=>!a||costs[t.id]<costs[a.id]?t:a,null);if(best&&Number.isFinite(costs[best.id]))return targets[best.id];}return undefined;}};
+  const result={distance,progress:(from,to)=>distance(from)-distance(to),target:id=>{if(targets[id]>=0)return targets[id];const reached=reachedGoal(id);if(reached)return reached.tile;if(avoidOccupied&&blocked.has(id)){const best=adjacent(tiles[id]).filter(t=>pass(t)&&shipEdge(tiles[id],t)).reduce((a,t)=>!a||costs[t.id]<costs[a.id]?t:a,null);if(best&&Number.isFinite(costs[best.id]))return targets[best.id];}return undefined;}};
   if(cache.fields.size>=CAMPAIGN_LIMITS.fieldsPerNation)cache.fields.delete(cache.fields.keys().next().value);cache.fields.set(key,result);return result;
 }

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {addUnit, applyAction, cityPower, finishTurn, restore, serialize, snapshot} from '../src/engine.mjs';
+import {stockCost} from '../src/strategic-stock.mjs';
+import {field} from './imperial-fixture.mjs';
+
+const {g,p,home,tile}=field();
+for(const t of g.map.tiles)if(t.resource==='oil')t.resource=null;
+g.settings.victories=['score'];
+p.techs.push('combustion');
+home.buildings.push('factory','lab','oilplant');
+const tank=addUnit(g,p.id,'tank',tile(4,3).id);
+const cost=stockCost('tank');
+p.strategicStock={oil:cost+2};
+applyAction(g,p,{type:'produce',city:home.id,item:'tank'});
+assert.equal(cityPower(g,home).needed,4);
+assert.equal(cityPower(g,home).supplied,4,'forecast counts the fleet and reserves construction before dispatch');
+assert.equal(p.strategicStock.oil,cost+2,'preview does not consume supplies');
+finishTurn(g,{actions:false});
+assert.equal(tank.supplyShortage,undefined);
+assert.equal(p.strategicStock.oil,cost,'one for the tank, one for the grid, and the construction reserve untouched');
+assert.equal(cityPower(g,home).supplied,0,'no free oil remains available to the next grid forecast');
+assert.equal(snapshot(g,1).cities.find(c=>c.id===home.id)?.power,undefined);
+const raw=serialize(g);
+assert.deepEqual(JSON.parse(serialize(restore(raw))),JSON.parse(raw));
+console.log('PASS integrated military fuel plus grid forecast, construction reserves, foreign privacy, save readback');

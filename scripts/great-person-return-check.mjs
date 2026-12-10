@@ -9,7 +9,7 @@ import {initializeWarfare} from '../src/warfare.mjs';
 const out=new URL('../output/great-person-return-20261016/',import.meta.url),checks=[];await fs.mkdir(out,{recursive:true});
 function field(){
  const g=E.createGame({players:2,size:'small',seed:'GREAT-PERSON-RETURN',barbarians:false});g.units=[];g.cities=[];
- g.map=indexMap({width:28,height:20,wrapX:false,roadRules:1,tiles:Array.from({length:560},(_,id)=>({id,col:id%28,row:Math.floor(id/28),q:id%28-Math.floor(Math.floor(id/28)/2),r:Math.floor(id/28),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]}))});
+ g.archaeology={version:1,sites:{}};g.map=indexMap({width:28,height:20,wrapX:false,roadRules:1,tiles:Array.from({length:560},(_,id)=>({id,col:id%28,row:Math.floor(id/28),q:id%28-Math.floor(Math.floor(id/28)/2),r:Math.floor(id/28),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]}))});
  const p=g.players[0],q=g.players[1],capital=E.foundCity(g,p,E.addUnit(g,0,'settler',87)),home=E.foundCity(g,p,E.addUnit(g,0,'settler',108));E.foundCity(g,q,E.addUnit(g,1,'settler',451));g.units=[];
  for(const player of g.players){player.manual=true;player.visible=g.map.tiles.map(t=>t.id);player.explored=player.visible.slice();player.met=[1-player.id];player.relations[1-player.id].status='war';}
  const clock=new RealtimeSimulation(g);clock.dispose();initializeWarfare(g);

@@ -1469,6 +1469,7 @@ export const HERITAGE_DESIGN = {
         "music": 0,
         "relic": 0
       },
+      "archaeological_museum": {"artifact":3},
       "opera": {
         "wildcard": 0,
         "writing": 0,

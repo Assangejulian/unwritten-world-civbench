@@ -16,6 +16,7 @@ export function staleOrder(g,p,a){
   if(!a||typeof a!=='object')return '';
   const u=a.unit!==undefined?g.units.find(x=>x.id===a.unit&&x.owner===p.id):null;
   if(a.unit!==undefined&&!u)return '单位已不存在。';
+  if(a.type==='trade'&&g.routes.some(r=>r.owner===p.id&&r.from===a.city))return '该城已由同批先前指令开通商路。';
   if(a.type==='attack'||a.type==='cityAttack'){
     if(a.targetUnit!==undefined){const t=g.units.find(x=>x.id===a.targetUnit);if(!t||t.hp<=0)return `目标单位（#${a.targetUnit}）已被同批先前指令消灭。`;if(t.owner===p.id)return '目标单位已被本方俘获。';}
     if(a.targetCity!==undefined){const c=g.cities.find(x=>x.id===a.targetCity);if(!c)return '目标城市已不存在。';if(c.owner===p.id)return '目标城市已被本方占领。';}

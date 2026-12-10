@@ -18,7 +18,7 @@ import {UNIT_MOTIONS} from '../web/visuals.js';
 import {unitCooldown,ACTION_LIMITS,fortConstructionSeconds,maintainFortresses,protectedEnvoy} from './warfare.mjs';
 
 export const ECONOMY_PERIOD=20,STEP=.05;
-export const timed=new Set(['excavate','establishPark','concert','religiousHeal','report','nuke','move','rebase','attack','cityAttack','found','improve','chop','fortify','upgrade','spread','buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
+export const timed=new Set(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report','nuke','move','rebase','attack','cityAttack','found','improve','chop','fortify','upgrade','spread','buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
 const entityKey=a=>a.type==='cyberOp'?'cyber:'+a.op+':'+a.player+':'+(a.city??''):a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.type==='assignGovernor'&&a.governor!==undefined?'gov'+a.governor:a.city!==undefined?(a.type==='cityAttack'?'ca'+a.city:a.type==='nuke'?'cn'+a.city:a.type==='trade'?'ct'+a.city:['keepCity','razeCity'].includes(a.type)?'cd'+a.city:['produce','purchase','recruitFaith'].includes(a.type)?'c'+a.city:'c:'+a.type+':'+a.city):['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
 const cooldown=a=>['move','attack','cityAttack','fortify'].includes(a.type)?.4:2;
 const NATIVE_UNIT_QUEUE_LIMIT=112;
@@ -156,7 +156,7 @@ export class RealtimeSimulation{
     if(a.type==='attack'&&!attackTargets(g,p,u).some(t=>a.targetUnit!==undefined?t.targetUnit===a.targetUnit:t.targetCity===a.targetCity))throw new Error('目标不在射程内或尚未宣战。');
     if(a.type==='attack'&&UNITS[u.type].domain==='air'){const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);if(!flightAllowed(g,p,u,g.map.tiles[target.tile]))throw new Error('飞行路线经过未开放的中立领空。');}
     if(a.type==='cityAttack'&&!canCityAttackUnit(g,p,c,g.units.find(target=>target.id===a.targetUnit)))throw new Error('城市无法攻击。');
-    if(['excavate','establishPark','concert','religiousHeal','report'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>v.type===a.type&&(v.targetUnit===undefined||v.targetUnit===a.targetUnit)&&(v.city===undefined||v.city===a.city)&&(v.targetCity===undefined||v.targetCity===a.targetCity)))throw Error('平民任务条件已变化。');
+    if(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>v.type===a.type&&(v.targetUnit===undefined||v.targetUnit===a.targetUnit)&&(v.city===undefined||v.city===a.city)&&(v.targetCity===undefined||v.targetCity===a.targetCity)))throw Error('平民任务条件已变化。');
     if(a.type==='heal'&&!healingTargets(g,p,u).some(t=>t.targetUnit===a.targetUnit))throw Error('伤员无法接受治疗。');
     if(a.type==='trainVeteran'&&!canTrainVeteran(g,p,u,a.item))throw new Error('训练需要可用专长名额、空闲部队及本国领土。');
     if(a.type==='upgrade'){const op=unitUpgradeOptions(g,p,u).find(o=>o.item===a.item);if(!op?.available)throw Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(a.expectedCost!==undefined&&a.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');a={...a,expectedCost:op.goldCost};}
@@ -165,7 +165,7 @@ export class RealtimeSimulation{
     const queued=r.queues[p.id]?.find(q=>q.action===a);entity.activity={owner:p.id,manual:queued?.manual??true,...(a.type==='nuke'?{nuclearReserved:true}:{}),action:a,started:r.time,ends:r.time+(['heal','religiousHeal'].includes(a.type)?2:a.type==='trainVeteran'?VETERAN_TRAINING_SECONDS:a.type==='buildFort'?fortConstructionSeconds(g,p,u):a.type==='destroyFort'?6:impactDuration(a,u?.type==='giantdeathrobot'&&!unitHasRanged(p,u.type)?'warrior':u?.type||'city'))};
     if(u){u.acted=true;u.moves=0;}else c.attacked=true;
     const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);
-    if(a.type==='attack'||a.type==='cityAttack'){if(target)visual(g,'attack',u||{...c,type:'city'},{target:{...target},duration:1.1});}
+    if(a.type==='attack'||a.type==='cityAttack'||a.type==='theologicalDuel'){if(target)visual(g,'attack',u||{...c,type:'city'},{target:{...target},duration:1.1});}
     else visual(g,'work',u||{...c,type:'city'},{action:a.type,duration:['heal','religiousHeal'].includes(a.type)?2:impactDuration(a,u?.type||'city'),...(a.type==='heal'?{target:{...target}}:{})});
     return true;
   }

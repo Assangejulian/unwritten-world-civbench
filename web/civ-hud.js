@@ -1,3 +1,5 @@
+import {ruleHelp} from './rule-help.js';
+import {flightText,scienceClock,spaceRacePanel,raceSignalName} from '/space-race.js';
 // Civ-style HUD additions: selected-unit command dock and World Rankings drawer.
 // The dock never issues gameplay itself: every round icon proxies the authoritative
 // inspector button that app.js already rendered (and gated) for the selected unit.
@@ -93,7 +95,7 @@ export function updateUnitDock(u,options={}){
 /* ---------------- World Rankings: one readable ledger, details on demand ---------------- */
 const TABS=[['overview','总览','laurel'],['science','科技','flask'],['culture','文化','lyre'],['domination','征服','swords'],['religion','宗教','faith'],['diplomacy','外交','scales'],['score','分数','crown']];
 const ACCENT={science:'#8ab4d8',culture:'#c299c0',domination:'#d9917c',religion:'#d4c599',diplomacy:'#87bdb4',score:'#d3b882'};
-const REQ={science:'依次完成发射人造卫星、载人登月、外星殖民三阶段太空计划。',culture:'入境游客达到当前胜利目标，超过其他文明的国内游客；实际胜利还需满足本局的回合门槛。',domination:'控制全部文明的原始首都，并保有自己的首都。',religion:'让每个存活文明中超过半数的城市信仰你的宗教。',diplomacy:`获得 ${DIPLOMATIC_TARGET} 点外交胜利积分，在完整结算后判定胜利。`,score:'在分数截止回合完整结算后总分最高；其他已启用胜利优先判定。'};
+const REQ={culture:'入境游客达到当前胜利目标，超过其他文明的国内游客；实际胜利还需满足本局的回合门槛。',domination:'控制全部文明的原始首都，并保有自己的首都。',religion:'让每个存活文明中超过半数的城市信仰你的宗教。',diplomacy:`获得 ${DIPLOMATIC_TARGET} 点外交胜利积分，在完整结算后判定胜利。`,score:'在分数截止回合完整结算后总分最高；其他已启用胜利优先判定。'};
 const SCORE_LABELS={cities:'城市',population:'人口',districts:'区域',uniqueDistricts:'特色区域',buildings:'建筑',technologies:'科技',civics:'市政',wonders:'奇观',greatPeople:'伟人',religion:'创立宗教',foreignReligion:'外国信教城市',era:'时代得分'};
 const METRIC={score:o=>[o.score??0,null],science:o=>[o.victory.science.stage,o.victory.science.total||3],culture:o=>[o.victory.culture.tourism,o.victory.culture.target],domination:o=>[o.victory.domination.owned,o.victory.domination.total],religion:o=>[o.victory.religion.converted,o.victory.religion.total],diplomacy:o=>o.victory.diplomacy?[o.victory.diplomacy.points,DIPLOMATIC_TARGET]:null};
 const rankIcon=(key,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="${key==='chevron'?'#i-arrow':'#b4-'+key}"/></svg>`;
@@ -108,8 +110,11 @@ const VICTORY_GLYPHS={
 const STAGE_GLYPHS=[
  '<path d="M9 8L16 15 12 19 5 12ZM5 3L9 7 5 11 1 7ZM19 13L23 17 19 21 15 17M11 6L17 1M16 3L21 8M14 7Q19 7 19 12"/>',
  '<path d="M16 2A10 10 0 1 0 22 17A10 10 0 0 1 16 2Z"/><path d="M16 11L18 9 20 11 18 13Z"/>',
- '<path d="M2 20H22M4 20V13A8 8 0 0 1 20 13V20M4 13H20M10 20V15H14V20M12 5V1L19 3 12 5"/>'
+ '<path d="M2 20H22M4 20V13A8 8 0 0 1 20 13V20M4 13H20M10 20V15H14V20M12 5V1L19 3 12 5"/>',
+ '<path d="M2 18Q13 15 21 4M14 4H21V11M16 17L18 19L16 21L14 19ZM6 5L8 7L6 9L4 7Z"/>'
 ];
+const spaceSteps=total=>total===4?['satellite','moon','mars_colony','exoplanet']:['satellite','moon','colony'];
+const spaceName=(i,total)=>PROJECTS[spaceSteps(total)[i]]?.name||'太空阶段';
 const stageIcon=i=>`<svg viewBox="0 0 24 24" aria-hidden="true">${STAGE_GLYPHS[i]||STAGE_GLYPHS[2]}</svg>`;
 const victoryGlyph=key=>`<svg class="cr-crest-icon" viewBox="0 0 24 24" aria-hidden="true">${VICTORY_GLYPHS[key]||''}</svg>`;
 function victoryMedal(key){
@@ -119,11 +124,11 @@ function victoryMedal(key){
 const rankNumber=n=>Number(n??0).toLocaleString('zh-CN',{maximumFractionDigits:0});
 const shortVictory=key=>VICTORY_NAMES[key]?.replace('胜利','')||key;
 const metricRatio=m=>m?.[1]?m[0]/m[1]:m?.[0]??0;
-function rankingRows(g,key){return g.players.filter(o=>o.victory).map(o=>({o,m:METRIC[key](o)})).filter(r=>r.m).sort((a,b)=>metricRatio(b.m)-metricRatio(a.m)||(b.o.score??0)-(a.o.score??0)||a.o.id-b.o.id);}
+function rankingRows(g,key){return g.players.filter(o=>o.victory).map(o=>({o,m:METRIC[key](o)})).filter(r=>r.m).sort((a,b)=>metricRatio(b.m)-metricRatio(a.m)||(key==='science'?(a.o.victory.science.expedition?.remaining??Infinity)-(b.o.victory.science.expedition?.remaining??Infinity):0)||(b.o.score??0)-(a.o.score??0)||a.o.id-b.o.id);}
 function rankPortrait(o,esc){return LEADERS.some(l=>l.key===o.leaderKey)?`<img class="cr-face" src="/assets/leaders/${esc(o.leaderKey)}-small.webp" alt="${esc(leaderFor(o).name)}" decoding="async">`:`<span class="cr-face cr-sigil" aria-hidden="true">${rankIcon('crown')}</span>`;}
 function nextStep(k,p){
  const v=p?.victory;if(!v)return '选择一种胜利，查看各文明进度';
- if(k==='science'){const stage=v.science.stage;return stage>=3?'太空计划已完成':Object.values(PROJECTS).find(s=>s.stage===stage+1)?.name||'推进太空计划';}
+ if(k==='science'){const {stage,total=3,expedition}=v.science;return expedition?flightText(expedition,scienceClock(drawerCtx.g)):stage>=total?'太空计划已完成':spaceName(stage,total);}
  if(k==='culture')return `还需 ${rankNumber(Math.max(0,Math.ceil(v.culture.target-v.culture.tourism)))} 名入境游客`;
  if(k==='domination')return `还需控制 ${Math.max(0,v.domination.total-v.domination.owned)} 座原始首都`;
  if(k==='religion')return `还需影响 ${Math.max(0,v.religion.total-v.religion.converted)} 个文明`;
@@ -131,15 +136,25 @@ function nextStep(k,p){
  return v.scoreLimit?.enabled?`距离结算还有 ${v.scoreLimit.remaining} 个${drawerCtx?.g.settings.playMode==='turns'?'回合':'经济周期'}`:'本局未启用分数截止';
 }
 function rankTrack(m,key){
- if(key==='science')return `<span class="cr-stage-line" aria-label="已完成 ${m[0]} / ${m[1]} 阶段">${Array.from({length:m[1]},(_,i)=>`<i class="${i<m[0]?'complete':''}" title="${Object.values(PROJECTS).find(s=>s.stage===i+1)?.name||'太空阶段'}">${stageIcon(i)}</i>`).join('')}</span>`;
+ if(key==='science')return `<span class="cr-stage-line" aria-label="已完成 ${m[0]} / ${m[1]} 阶段">${Array.from({length:m[1]},(_,i)=>`<i class="${i<m[0]?'complete':''}" title="${spaceName(i,m[1])}">${stageIcon(i)}</i>`).join('')}</span>`;
  if(!m[1])return '';
  const pct=Math.max(0,Math.min(100,metricRatio(m)*100));return `<span class="cr-track" role="progressbar" aria-valuemin="0" aria-valuemax="${m[1]}" aria-valuenow="${Math.max(0,m[0])}"><i style="width:${pct}%"></i></span>`;
 }
+function scienceRankValue(g,s){
+ if(!s)return null;
+ return s.arrived?'已抵达':`${rankNumber(s.remaining)} <small>${scienceClock(g)}抵达</small>`;
+}
+function scienceHelp(g,p){
+  const total=p?.victory?.science?.total||(g.settings.spaceRace===2?4:3);
+  const flow=spaceSteps(total).map(item=>PROJECTS[item].name).join(' → ');
+  const rule=g.settings.spaceRace?'远征抵达 50 光年外目的地后结算科技胜利。':'本局完成最终项目即结算科技胜利。';
+  return ruleHelp('科技胜利条件',flow+'。需要可用的航天港。'+rule);
+ }
 function rulesMarkup(key,p,esc){
+ if(key==='science')return '';
  let extra='';
  if(key==='score')extra='<p>金币与信仰储备不计入总分。同分依次比较市政、城市、区域、人口、伟人、宗教、科技与奇观。</p>';
  if(key==='diplomacy')extra='<p>积分来自世界大会、指定奇观及首次完成未来科技／市政。外交支持用于大会投票，不等同于胜利积分。</p>';
- if(key==='science')extra='<p>需要航天中心。项目解锁与执行条件以城市生产列表为准。</p>';
  return `<details class="cr-rules" data-cr-disclosure="rules"><summary>胜利条件${rankIcon('chevron')}</summary><div><p>${esc(REQ[key])}</p>${extra}${key==='culture'&&p?.victory?`<p>当前目标：${rankNumber(p.victory.culture.target)} 名入境游客。</p>`:''}</div></details>`;
 }
 function breakdownMarkup(key,p,esc){
@@ -165,17 +180,17 @@ function bindDisclosures(body){for(const detail of body.querySelectorAll('[data-
 function renderDrawer(force=false){
  const d=drawerEl(),body=d.querySelector('.cr-body');if(!drawerCtx)return;
  const {g,p,esc,observer,openCongress}=drawerCtx,enabled=g.settings.victories||Object.keys(VICTORY_NAMES);
- const sig=JSON.stringify([drawerTab,observer,p?.id,enabled,g.settings.playMode,p?.diplomaticFavor,p?.diplomaticLedger,g.players.map(o=>[o.id,o.alive,o.score,o.victory,o.leaderKey,o.name,o.controller?.displayName])]);
+ const sig=JSON.stringify([drawerTab,observer,p?.id,enabled,g.settings.playMode,g.settings.spaceRace,g.scienceRace,p?.diplomaticFavor,p?.diplomaticLedger,g.players.map(o=>[o.id,o.alive,o.score,o.victory,o.leaderKey,o.name,o.controller?.displayName])]);
  if(!force&&d.dataset.sig===sig)return;d.dataset.sig=sig;const scroll=body.scrollTop,same=d.dataset.tab===drawerTab;
  d.querySelectorAll('.cr-tabs button').forEach(b=>{const selected=b.dataset.crTab===drawerTab,off=b.dataset.crTab!=='overview'&&!enabled.includes(b.dataset.crTab);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;b.classList.toggle('cr-off',off);b.title=b.getAttribute('aria-label')+(off?' · 本局未启用':'');});
  d.dataset.tab=drawerTab;d.style.setProperty('--cr-accent',ACCENT[drawerTab]||'#c6ae7d');
  const unknown=g.players.filter(o=>!o.victory).length;
 
  if(drawerTab==='overview'){
-  body.innerHTML=`<div class="cr-overview">${TABS.filter(([k])=>k!=='overview'&&enabled.includes(k)).map(([key,label,icon])=>{const rows=rankingRows(g,key),leading=rows[0]?.m?.[0]>0?rows[0]:null,front=leading?.o,m=leading?.m||(p?.victory?METRIC[key](p):null);return `<button type="button" class="cr-race" data-cr-tab="${key}" style="--race:${ACCENT[key]}">${victoryMedal(key)}<span class="cr-race-main"><strong>${label}</strong><small title="${unknown?'已知文明中的领先者':'当前领先者'}">${front?esc(front.short||front.name):'—'}</small>${m?rankTrack(m,key):''}</span><span class="cr-race-value">${m?rankNumber(m[0]):'—'}${m?.[1]?`<small> / ${rankNumber(m[1])}</small>`:'<small> 分</small>'}</span>${front?rankPortrait(front,esc):''}<span class="cr-race-arrow">›</span></button>`;}).join('')}</div>${unknown?`<p class="cr-unmet-note">未相遇文明 × ${unknown}</p>`:''}`;
+  body.innerHTML=`<div class="cr-overview">${TABS.filter(([k])=>k!=='overview'&&enabled.includes(k)).map(([key,label,icon])=>{const rows=rankingRows(g,key),leading=rows[0]?.m?.[0]>0?rows[0]:null,flight=key==='science'?g.scienceRace?.signals[0]:null,front=flight?(flight.player==null?null:g.players.find(p=>p.id===flight.player)):leading?.o,m=leading?.m||(p?.victory?METRIC[key](p):null);return `<button type="button" class="cr-race" data-cr-tab="${key}" style="--race:${ACCENT[key]}">${victoryMedal(key)}<span class="cr-race-main"><strong>${label}</strong><small title="${unknown?'已知文明中的领先者':'当前领先者'}">${flight?esc(raceSignalName(g,flight)):front?esc(front.short||front.name):'—'}</small>${m?rankTrack(m,key):''}</span><span class="cr-race-value">${scienceRankValue(g,flight)??(m?rankNumber(m[0]):'—')}${flight?'':m?.[1]?`<small> / ${rankNumber(m[1])}</small>`:'<small> 分</small>'}</span>${front?rankPortrait(front,esc):''}<span class="cr-race-arrow">›</span></button>`;}).join('')}</div>${unknown?`<p class="cr-unmet-note">未相遇文明 × ${unknown}</p>`:''}`;
  }else{
   const key=drawerTab,rows=rankingRows(g,key),own=p?.victory?METRIC[key](p):null,off=!enabled.includes(key),icon=TABS.find(t=>t[0]===key)[2];
-  body.innerHTML=`<section class="cr-req"><div class="cr-req-top">${victoryMedal(key)}<div>${off?'<small>本局未启用</small>':''}<h3>${shortVictory(key)}</h3></div><b title="${esc(p?.short||p?.name||'所选文明')}的进度">${own?rankNumber(own[0]):'—'}<small>${own?.[1]?` / ${rankNumber(own[1])}`:key==='score'?' 分':''}</small></b></div><p class="cr-next" aria-label="下一步"><span aria-hidden="true">↗</span><strong>${esc(nextStep(key,p))}</strong></p></section>${key==='science'?`<div class="cr-milestones">${Object.values(PROJECTS).filter(s=>s.stage).sort((a,b)=>a.stage-b.stage).map(s=>`<span class="${s.stage<=(own?.[0]??0)?'complete':''}"><i>${stageIcon(s.stage-1)}</i>${esc(s.name.replace('发射人造卫星','卫星').replace('载人登月','登月').replace('外星殖民','殖民'))}</span>`).join('')}</div>`:''}<div class="cr-section-title"><h4>文明</h4><span>${key==='score'?'分数':'进度'}</span></div><ol class="cr-rank">${rows.map(({o,m},i)=>`<li style="--civ:${esc(o.color)}" class="${o.id===p?.id?'cr-self':''}${o.alive?'':' cr-gone'}"><i class="cr-place">${String(i+1).padStart(2,'0')}</i>${rankPortrait(o,esc)}<div class="cr-identity" title="${esc(LEADERS.some(l=>l.key===o.leaderKey)?leaderFor(o).name:'')}${o.controller?.displayName?' · '+esc(o.controller.displayName):''}"><strong><span>${esc(o.short||o.name)}</span>${o.id===p?.id?`<small>${observer?'所选':'你'}</small>`:''}</strong>${o.controller?.displayName||!o.alive?`<span>${esc(o.controller?.displayName||'')}${o.alive?'':' · 已退场'}</span>`:''}${rankTrack(m,key)}</div><b class="cr-value">${rankNumber(m[0])}${m[1]?`<small> / ${rankNumber(m[1])}</small>`:''}</b></li>`).join('')}${unknown?`<li class="cr-unknown" data-count="${unknown}"><span class="cr-unknown-seal">${rankIcon('compass')}</span><div><strong>未相遇文明 × ${unknown}</strong></div><b>—</b></li>`:''}</ol>${rulesMarkup(key,p,esc)}${breakdownMarkup(key,p,esc)}${key==='diplomacy'&&!observer?`<button type="button" class="cr-congress" data-cr-congress>${rankIcon('scales')}前往世界大会<span>↗</span></button>`:''}`;
+  body.innerHTML=`<section class="cr-req"><div class="cr-req-top">${victoryMedal(key)}<div>${off?'<small>本局未启用</small>':''}<h3>${shortVictory(key)}${key==='science'?scienceHelp(g,p):''}</h3></div><b title="${esc(p?.short||p?.name||'所选文明')}的进度">${own?rankNumber(own[0]):'—'}<small>${own?.[1]?` / ${rankNumber(own[1])}`:key==='score'?' 分':''}</small></b></div><p class="cr-next" aria-label="下一步"><span aria-hidden="true">↗</span><strong>${esc(nextStep(key,p))}</strong></p></section>${key==='science'?spaceRacePanel(g,esc):''}${key==='science'?`<div class="cr-milestones" data-space-version="${(own?.[1]||(g.settings.spaceRace===2?4:3))===4?2:1}">${spaceSteps(own?.[1]||(g.settings.spaceRace===2?4:3)).map((item,i)=>`<span data-space-item="${item}" class="${i<(own?.[0]??0)?'complete':''}"><i>${stageIcon(i)}</i>${esc(PROJECTS[item].name.replace('发射人造卫星','卫星').replace('载人登月','登月').replace('发射系外远征','系外远征').replace('外星殖民','殖民'))}</span>`).join('')}</div>`:''}<div class="cr-section-title"><h4>文明</h4><span>${key==='score'?'分数':'进度'}</span></div><ol class="cr-rank">${rows.map(({o,m},i)=>{const flight=key==='science'?o.victory.science.expedition:null;return `<li style="--civ:${esc(o.color)}" class="${o.id===p?.id?'cr-self':''}${o.alive?'':' cr-gone'}"><i class="cr-place">${String(i+1).padStart(2,'0')}</i>${rankPortrait(o,esc)}<div class="cr-identity" title="${esc(LEADERS.some(l=>l.key===o.leaderKey)?leaderFor(o).name:'')}${o.controller?.displayName?' · '+esc(o.controller.displayName):''}"><strong><span>${esc(o.short||o.name)}</span>${o.id===p?.id?`<small>${observer?'所选':'你'}</small>`:''}</strong>${o.controller?.displayName||!o.alive?`<span>${esc(o.controller?.displayName||'')}${o.alive?'':' · 已退场'}</span>`:''}${rankTrack(m,key)}</div><b class="cr-value">${scienceRankValue(g,flight)??rankNumber(m[0])}${!flight&&m[1]?`<small> / ${rankNumber(m[1])}</small>`:''}</b></li>`;}).join('')}${unknown?`<li class="cr-unknown" data-count="${unknown}"><span class="cr-unknown-seal">${rankIcon('compass')}</span><div><strong>未相遇文明 × ${unknown}</strong></div><b>—</b></li>`:''}</ol>${rulesMarkup(key,p,esc)}${breakdownMarkup(key,p,esc)}${key==='diplomacy'&&!observer?`<button type="button" class="cr-congress" data-cr-congress>${rankIcon('scales')}前往世界大会<span>↗</span></button>`:''}`;
  }
  bindDisclosures(body);body.querySelector('[data-cr-congress]')?.addEventListener('click',()=>{closeRankings();openCongress();});body.scrollTop=same?scroll:0;
 }

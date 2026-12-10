@@ -19,7 +19,7 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],metrics={},pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(n=2){
  const g=E.createGame({players:n,size:'small',seed:'WORLD-SYSTEMS',barbarians:false});g.units=[];g.cities=[];g.cityStates={version:1,seeded:true,states:[]};
- const width=36,height=24;g.map=indexMap({width,height,wrapX:false,roadRules:1,tiles:Array.from({length:width*height},(_,id)=>{const row=Math.floor(id/width),col=id%width;return {id,col,row,q:col-Math.floor(row/2),r:row,terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]};})});
+ const width=36,height=24;g.archaeology={version:1,sites:{}};g.map=indexMap({width,height,wrapX:false,roadRules:1,tiles:Array.from({length:width*height},(_,id)=>{const row=Math.floor(id/width),col=id%width;return {id,col,row,q:col-Math.floor(row/2),r:row,terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]};})});
  for(const p of g.players){p.manual=true;p.gold=100000;p.faith=5000;p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.met=g.players.filter(o=>o!==p).map(o=>o.id);p.capital=null;E.foundCity(g,p,E.addUnit(g,p.id,'settler',(5+Math.floor(p.id/4)*7)*width+6+(p.id%4)*6));g.map.tiles[g.cities.at(-1).tile].territoryCity=g.cities.at(-1).id;}
  g.units=[];see(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0],enemy:g.cities[1]};
 }
@@ -110,9 +110,9 @@ try{
  }
  {
   const {g,p,c}=field();assert(!E.buildable(g,p,c,'satellite'));const pad=neighbors(g.map,g.map.tiles[c.tile])[0];pad.owner=0;pad.district={item:'spaceport',city:c.id};c.districts.push({item:'spaceport',tile:pad.id});c.buildings.push('spaceport');assert(E.buildable(g,p,c,'satellite'));pad.pillaged=true;assert(!E.buildable(g,p,c,'satellite'));pad.pillaged=false;
-  for(const item of ['satellite','moon','colony']){E.applyAction(g,p,{type:'produce',city:c.id,item});c.production.progress=E.orderCost(g,c);E.finishTurn(g,{actions:false});}
-  assert.equal(p.spaceStage,3);assert.equal(E.snapshot(g).visuals.events.filter(e=>e.kind==='launch').length,1);assert(p.spaceLaunchDone);assert(E.restore(E.serialize(g)).players[0].spaceLaunchDone);const legacy=JSON.parse(E.serialize(g));delete legacy.players[0].spaceLaunchDone;assert(E.restore(JSON.stringify(legacy)).players[0].spaceLaunchDone);
-  pass('Only a functioning owned spaceport enables projects; all three milestones progress but the nation launches exactly once, including after save/load');
+  for(const item of ['satellite','moon','mars_colony','exoplanet']){E.applyAction(g,p,{type:'produce',city:c.id,item});c.production.progress=E.orderCost(g,c);E.finishTurn(g,{actions:false});}
+  assert.equal(p.spaceStage,4);assert.equal(g.winner,null);assert.deepEqual(E.snapshot(g).visuals.events.filter(e=>e.kind==='launch').map(e=>e.project),['satellite','mars_colony','exoplanet']);assert(p.spaceLaunchDone);assert(E.restore(E.serialize(g)).players[0].spaceLaunchDone);const legacy=JSON.parse(E.serialize(g));delete legacy.players[0].spaceLaunchDone;assert(E.restore(JSON.stringify(legacy)).players[0].spaceLaunchDone);
+  pass('Only a functioning owned spaceport enables projects; all four milestones progress with distinct satellite, Mars and expedition launches, including after save/load');
  }
  {
   const g=E.restore(before.toString());assert.equal(g.turn,JSON.parse(before).turn);assert.equal(g.players.length,JSON.parse(before).players.length);assert.equal(g.maxTurns,JSON.parse(before).maxTurns);assert(g.players.every(p=>Object.values(p.relations).filter(r=>r.status==='alliance').length<=5));assert.equal(g.units.length,JSON.parse(before).units.length);assert.equal(g.map.tiles.length,JSON.parse(before).map.tiles.length);assert.equal(E.serialize(E.restore(E.serialize(g))),E.serialize(g));const bad=JSON.parse(E.serialize(g));bad.players[0].spaceLaunchDone='yes';assert.throws(()=>E.restore(JSON.stringify(bad)));bad.players[0].spaceLaunchDone=false;bad.cities[0].faithPressure={secular:-1};assert.throws(()=>E.restore(JSON.stringify(bad)));bad.cities[0].faithPressure={secular:0};bad.players[0].religion='invalid';assert.throws(()=>E.restore(JSON.stringify(bad)));

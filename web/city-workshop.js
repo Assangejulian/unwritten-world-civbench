@@ -1,6 +1,7 @@
+import {ruleHelp} from './rule-help.js';
 import {unitBadgeSvg} from './map.js';
 import {workshopScene} from './workshop-scenes.js';
-import {UNITS,BUILDINGS,WONDERS,PROJECTS,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,productionQueueConflict} from '/rules.mjs';
+import {UNITS,BUILDINGS,WONDERS,PROJECTS,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,TERRAINS,dist,tileYield,productionQueueConflict} from '/rules.mjs';
 import {etchingSvg} from './unit-etchings.js';
 import {PICTO_SYMBOLS,pictoId} from './ui-b/ui-b-picto.js';
 // Civ6-style production panel (2026-12-09): a narrow dark column with the current order, its queue, three modes,
@@ -14,6 +15,7 @@ export const DISTRICT_YIELD={campus:'science',holy:'faith',industrial:'productio
 let draft={city:null,query:'',category:'all',selected:null,collapsed:new Set()};
 const category=k=>k==='spy'||UNITS[k]?'unit':WONDERS[k]?'wonder':PROJECTS[k]?'project':BUILDINGS[k]?.kind==='district'?'district':BUILDINGS[k]?'building':'project';
 const EFFECT_DWELL=450,tooltipCleanup=new WeakMap(),yieldLabels={...YIELD_LABELS,tourism:'旅游',housing:'住房',amenities:'宜居度'};
+const WORK_FOCUS=[['auto','自动平衡'],['food','优先成长'],['production','优先制造'],['gold','优先商务']];
 const GROUPS=[['district','区域'],['building','建筑'],['wonder','奇观'],['unit','单位'],['project','项目']];
 function title(row){return row.item==='spy'?'间谍':PRODUCTION[row.item]?.name||row.name||row.item;}
 // Every producible entity has an icon: unit insignia, engraved etchings, then the shared pictogram set.
@@ -23,7 +25,7 @@ function effectDetails(row){
   const item=row.item,spec=PRODUCTION[item]||{},u=UNITS[item],w=WONDERS[item],cat=category(item),metrics=[];
   const yields=spec.recurringYields||spec.yields;
   if(yields)for(const [key,value] of Object.entries(yields))if(Number.isFinite(value)&&value)metrics.push((value>0?'+':'')+num(value)+' '+(yieldLabels[key]||key));
-  for(const [key,label] of [['housing','住房'],['amenities','宜居度'],['defense','城防']])if(spec[key]&&!yields?.[key])metrics.push('+'+num(spec[key])+' '+label);
+  for(const [key,label] of [['housing','住房'],['amenities','宜居度'],['defense','城防']])if(spec[key]&&!yields?.[key]&&!(item==='aqueduct'&&key==='housing'))metrics.push('+'+num(spec[key])+' '+label);
   if(u){
     if(u.strength)metrics.push('战斗力 '+u.strength);
     if(u.ranged)metrics.push('远程 '+u.ranged+' / 射程 '+u.range);
@@ -55,6 +57,7 @@ function effectDetails(row){
 }
 function effectMarkup(row){
   const {metrics,descriptions,requires,restrictions}=effectDetails(row);
+  if(row.rushFee)metrics.push('本回合追加招募 +' + num(row.rushFee) + (row.currency==='gold'?' 金币':' 信仰'));
   return `<header><i class="cw-ic">${workshopGlyph(row.item)}</i><div><small>${GROUPS.find(([k])=>k===category(row.item))?.[1]||'项目'}效果</small><strong>${esc(title(row))}</strong></div></header>`+
     (metrics.length?`<div class="cw-tip-metrics">${metrics.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:'')+
     descriptions.map(d=>`<p>${esc(d)}</p>`).join('')+
@@ -113,9 +116,22 @@ function mountEffectTooltip(root,rows){
 export function mountCityWorkshop(root,ctx){
  const {game,player:p,city:c,control,mode='production',onMode,act,redraw,close,takeControl,place}=ctx;if(!c)return;
  tooltipCleanup.get(root)?.();
- if(draft.city!==c.id)draft={city:c.id,query:'',category:'all',selected:null,collapsed:new Set()};
+ if(draft.city!==c.id)draft={city:c.id,query:'',category:'all',selected:null,collapsed:new Set(),workersOpen:false,workerTile:null};
  const old=root.querySelector('.cw-list'),scroll=old?.scrollTop||0,focused=root.querySelector('.cw-search')===document.activeElement,caret=focused?document.activeElement.selectionStart:null;
  const work=c.production,status=c.productionStatus,queue=c.productionQueue?.owner===c.owner?c.productionQueue.items:[];
+ const power=c.power,powerSources=power?.sources?.map(row=>`${game.cities.find(city=>city.id===row.city)?.name||''} ${BUILDINGS[row.plant]?.name||'电站'} +${row.supplied}`).join('、');
+ const powerHint=power?.needed>0?` · <span data-cw-power="${power.powered?'full':'limited'}">供电 ${power.supplied}/${power.needed}</span> ${ruleHelp('供电说明',`缺电时电力加成按比例降低。
+${powerSources||'当前没有可用电源。'}`) }`:'';
+ const workFocus=c.workFocus||'auto',lowFood=Number(c.yields?.netFood)<0;
+ const center=game.map.tiles[c.tile],locks=new Set(c.workLocks||[]);
+ const workerTiles=control&&mode==='production'?game.map.tiles.filter(t=>!t.hidden&&t.owner===c.owner&&t.id!==c.tile&&t.terrain!=='mountain'&&t.cityId==null&&!t.district&&!t.fort&&(t.territoryCity!=null||locks.has(t.id))&&dist(t,center,game.map)<=3).sort((a,b)=>Number(locks.has(b.id))-Number(locks.has(a.id))||Number(b.territoryCity===c.id)-Number(a.territoryCity===c.id)||dist(a,center,game.map)-dist(b,center,game.map)||a.id-b.id):[];
+ if(!workerTiles.some(t=>t.id===draft.workerTile))draft.workerTile=workerTiles[0]?.id??null;
+ const workerMode=t=>locks.has(t?.id)?'unlock':t?.territoryCity===c.id?'lock':'swap';
+ const workerText=t=>({unlock:'解锁',lock:'锁定',swap:'划归本城'})[workerMode(t)];
+ const workerLabel=t=>{const y=tileYield(t,p,game),name=RESOURCES[t.resource]?.name||TERRAINS[t.terrain]?.name||'地块';return (locks.has(t.id)?'◆ ':t.territoryCity!==c.id?'⇆ ':'')+name+' '+(t.col+1)+','+(t.row+1)+' · '+['food','production','gold'].filter(k=>y[k]).map(k=>y[k]+YIELD_LABELS[k]).join(' ');};
+ const selectedWorker=workerTiles.find(t=>t.id===draft.workerTile);
+ const workerMarkup=workerTiles.length?`<div class="cw-worker-controls"><details class="cw-worker-locks" ${draft.workersOpen?'open':''}><summary>工作地块 <b>${locks.size}</b></summary><div><select data-cw-worker-tile aria-label="工作地块">${workerTiles.map(t=>`<option value="${t.id}" ${t.id===draft.workerTile?'selected':''}>${esc(workerLabel(t))}</option>`).join('')}</select><button type="button" class="quiet-button" data-cw-worker-action>${workerText(selectedWorker)}</button></div></details><button class="rule-help" type="button" aria-pressed="false" aria-label="工作地块说明" data-rule-help="锁定地块优先占用一名市民。重叠三环内的地块可划归本城；建设中的地块不能划转。"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button></div>`:'';
+
  // One row per item: placement items aggregate their legal sites (best adjacency first).
  let rows;
  if(mode==='production'){
@@ -138,7 +154,7 @@ export function mountCityWorkshop(root,ctx){
  const canShowQueue=row=>mode==='production'&&!!work&&!!row&&!productionQueueConflict(c,row.item);
  const showQueue=canShowQueue(selected)&&!selected.placement;
  const queueable=showQueue&&control&&selected.available&&queue.length<5;
- const meta=r=>{if(!r.available)return esc(r.reasons?.join('；')||'暂不可建');if(mode!=='production')return '立即'+(UNITS[r.item]?'部署':'完成');
+ const meta=r=>{if(!r.available)return esc(r.reasons?.join('；')||'暂不可建');if(mode!=='production')return '立即'+(UNITS[r.item]?'部署':'完成')+(r.rushFee?' · 加急 +'+num(r.rushFee):'');
   const parts=[];if(r.placement){parts.push(r.sites.length+' 处可选');const adj=adjacencyText(r.item,r.best);if(adj)parts.push('最佳'+adj);}
   if(r.obsolete)parts.push('旧式装备');if(r.shelved)parts.push('已存进度 '+num(r.shelved));parts.push(num(r.cost)+' 生产力');
   if(r.stockCost)parts.push(esc(RESOURCES[PRODUCTION[r.item]?.resource]?.name||'')+' '+r.stockCost);return parts.join(' · ');};
@@ -151,15 +167,17 @@ export function mountCityWorkshop(root,ctx){
  const pct=work&&status?.cost?Math.min(100,work.progress/status.cost*100):0;
  const sitesHtml=selected?.placement?`<p class="cw-sites"><span>${selected.sites.length} 处可选</span>${selected.best?`<span>最佳${esc(adjacencyText(selected.item,selected.best))}</span>`:''}</p>`:'';
  const submitLabel=selected&&current(selected)?'✓ 当前生产':mode==='production'?(selected?.placement?'在地图上选择位置':work?'改为生产此项':'选择生产'):mode==='gold'?'金币购买':'信仰招募';
- root.innerHTML=`<section class="cw cw6" data-cw-scene="${mode}" aria-label="城市生产与购买" style="--civ:${esc(p.color||'#b48a3c')}"><header class="cw-heading"><div class="cw-seal">${workshopIcon('building')}</div><div><small>城市管理</small><h2>${esc(c.name)}</h2><p>${esc(p.name)} · 人口 ${c.population}</p></div><button class="cw-close" aria-label="关闭城市生产">×</button></header>
+ root.innerHTML=`<section class="cw cw6" data-cw-scene="${mode}" aria-label="城市生产与购买" style="--civ:${esc(p.color||'#b48a3c')}"><header class="cw-heading"><div class="cw-seal">${workshopIcon('building')}</div><div><small>城市管理</small><h2>${esc(c.name)}</h2><p>${esc(p.name)} · 人口 ${c.population}${powerHint}</p></div><button class="cw-close" aria-label="关闭城市生产">×</button></header>
  ${workshopScene(mode,{city:c,player:p})}
  ${mode==='production'?`<div class="cw-yields">${['food','production','gold','science','culture','faith'].map(k=>`<span class="y-${k}" title="${YIELD_LABELS[k]} / 周期"><small>${YIELD_LABELS[k]}</small><b>${num(c.yields?.[k])}</b></span>`).join('')}</div>
+ <label class="cw-work-focus"><span><b>市民侧重</b><small>${Number.isInteger(c.worked?.length)?'已耕作 '+c.worked.length+' 格 · ':''}${lowFood?'<em>食物不足</em>':'调整工作地块'}</small></span><select data-cw-work-focus aria-label="市民侧重" title="影响自动挑选的工作地块与专家，不额外增加产出；仍保留手动指定的专家。" ${control?'':'disabled'}>${WORK_FOCUS.map(([key,label])=>`<option value="${key}" ${key===workFocus?'selected':''}>${label}</option>`).join('')}</select></label>
+ ${workerMarkup}
  <div class="cw-current"${work?' data-cw-effect="active-order" tabindex="0"':''}><span class="cw-ring" style="--pct:${pct.toFixed(1)}">${work?workshopGlyph(work.item):workshopIcon('production')}</span><div><small>当前生产</small><strong>${work?esc(PRODUCTION[work.item]?.name):'等待安排'}</strong><progress max="${status?.cost||1}" value="${work?.progress||0}"></progress><small>${work?`${num(work.progress)} / ${num(status?.cost||work.cost)} · ${status?.turns||'—'} 周期${work.tile!=null?' · 地块 '+work.tile:''}${work.funded?' · 已有资助订单':''}`:'选择下方项目开始生产'}</small></div></div>
  ${queue.length?`<ol class="cw-queue" aria-label="生产队列">${queue.map((qi,i)=>`<li data-cw-effect="queue-${i}" tabindex="0"><i class="cw-ic">${workshopGlyph(qi.item)}</i><span>${i+1}. ${esc(PRODUCTION[qi.item]?.name||qi.item)}</span>${control?`<button class="cw-dequeue" data-cw-dequeue="${i}" aria-label="移出队列：${esc(PRODUCTION[qi.item]?.name||qi.item)}">×</button>`:''}</li>`).join('')}</ol>`:''}`:''}
  <div class="cw-tabs" role="tablist" aria-label="生产与购买方式">${[['production','生产'],['gold','金币'],['faith','信仰']].map(([k,label])=>`<button role="tab" id="cw-tab-${k}" aria-selected="${mode===k}" aria-controls="cw-content" tabindex="${mode===k?0:-1}" data-cw-mode="${k}">${workshopIcon(k)}<span>${label}<small>${k==='gold'?num(p.gold):k==='faith'?num(p.faith):num(c.yields?.production)+'/周期'}</small></span></button>`).join('')}</div>
  <div class="cw-tools"><label><span aria-hidden="true">⌕</span><input class="cw-search" type="search" placeholder="查找生产项目" aria-label="查找生产项目" value="${esc(draft.query)}"></label><select aria-label="筛选项目类型" class="cw-filter">${[['all','全部'],...GROUPS].map(([k,n])=>`<option value="${k}" ${draft.category===k?'selected':''}>${n}</option>`).join('')}</select></div>
  <div id="cw-content" class="cw-content" role="tabpanel" aria-labelledby="cw-tab-${mode}"><div class="cw-list" tabindex="0" aria-label="可选项目">${groups||'<p class="cw-empty">没有符合筛选条件的项目。<br>完成研究、建设前置设施，或调整筛选。</p>'}</div>
- <div class="cw-detail">${selected?`<div class="cw-description"><div class="cw-detail-title"><i class="cw-ic">${workshopGlyph(selected.item)}</i><div><small>${{unit:'单位',building:'建筑',district:'区域',wonder:'世界奇观',project:'项目'}[category(selected.item)]}</small><h3>${esc(title(selected))}</h3></div></div><p>${esc(selected.item==='spy'?'战略情报人员，在情报部门安排任务与反间谍。':spec?.description||'训练此单位以执行对应任务。')}</p>${spec?.strength?`<p class="cw-stats">战斗 ${spec.strength}${spec.ranged?' · 远程 '+spec.ranged:''} · 移动 ${spec.moves}${spec.range?' · 射程 '+spec.range:''}${spec.antiCavalry?' · 反骑兵 +'+spec.antiCavalry:''}</p>`:''}${sitesHtml}${spec?.resource?(selected.stockCost?`<p class="cw-stock">战略储备：每个消耗 <b>${selected.stockCost}</b> ${esc(RESOURCES[spec.resource]?.name)} · 当前储备 ${num(p.strategicStock?.items?.[spec.resource]?.stock??0)}，可用 ${num(p.strategicStock?.items?.[spec.resource]?.available??0)}</p>`:`<p>资源需求：${esc(RESOURCES[spec.resource]?.name)}供应</p>`):''}${selected.reasons?.length?`<p class="cw-reasons" role="status">${esc(selected.reasons.join('；'))}</p>`:''}</div><div class="cw-actions"><button class="cw-submit" ${!control||!selected.available||current(selected)?'disabled':''}>${workshopIcon(selected.placement&&!current(selected)?'map':mode)}<span>${submitLabel}</span><b>${cost(selected)}</b></button>${showQueue?`<button class="cw-enqueue" ${queueable?'':'disabled'} title="当前项目完成后自动开始">${workshopIcon('queue')}<span>${selected.placement?'选位并加入队列':'加入生产队列'}</span><b>${queue.length}/5</b></button>`:''}</div>`:'<p class="cw-empty">选择项目查看能力和价格。</p>'}${!control?'<p class="cw-readonly">当前为只读视角。</p><button class="cw-take-control">切换本国视野并接管</button>':''}<p class="cw-error" role="alert" hidden></p></div></div><aside id="cw-effect-tooltip" class="cw-tip" role="tooltip" hidden></aside></section>`;
+ <div class="cw-detail">${selected?`<div class="cw-description"><div class="cw-detail-title"><i class="cw-ic">${workshopGlyph(selected.item)}</i><div><small>${{unit:'单位',building:'建筑',district:'区域',wonder:'世界奇观',project:'项目'}[category(selected.item)]}</small><h3>${esc(title(selected))}</h3></div></div> ${spec?.accelerator?ruleHelp(title(selected)+'说明',spec.description):`<p>${esc(selected.item==='spy'?'战略情报人员，在情报部门安排任务与反间谍。':spec?.description||'训练此单位以执行对应任务。')}</p>`}${spec?.strength?`<p class="cw-stats">战斗 ${spec.strength}${spec.ranged?' · 远程 '+spec.ranged:''} · 移动 ${spec.moves}${spec.range?' · 射程 '+spec.range:''}${spec.antiCavalry?' · 反骑兵 +'+spec.antiCavalry:''}</p>`:''}${sitesHtml}${spec?.resource?(selected.stockCost?`<p class="cw-stock">战略储备：每个消耗 <b>${selected.stockCost}</b> ${esc(RESOURCES[spec.resource]?.name)} · 当前储备 ${num(p.strategicStock?.items?.[spec.resource]?.stock??0)}，可用 ${num(p.strategicStock?.items?.[spec.resource]?.available??0)}</p>`:`<p>资源需求：${esc(RESOURCES[spec.resource]?.name)}供应</p>`):''}${selected.reasons?.length?`<p class="cw-reasons" role="status">${esc(selected.reasons.join('；'))}</p>`:''}</div><div class="cw-actions"><button class="cw-submit" ${!control||!selected.available||current(selected)?'disabled':''}>${workshopIcon(selected.placement&&!current(selected)?'map':mode)}<span>${submitLabel}</span><b>${cost(selected)}</b></button>${showQueue?`<button class="cw-enqueue" ${queueable?'':'disabled'} title="当前项目完成后自动开始">${workshopIcon('queue')}<span>${selected.placement?'选位并加入队列':'加入生产队列'}</span><b>${queue.length}/5</b></button>`:''}</div>`:'<p class="cw-empty">选择项目查看能力和价格。</p>'}${!control?'<p class="cw-readonly">当前为只读视角。</p><button class="cw-take-control">切换本国视野并接管</button>':''}<p class="cw-error" role="alert" hidden></p></div></div><aside id="cw-effect-tooltip" class="cw-tip" role="tooltip" hidden></aside></section>`;
  const fail=e=>{const error=root.querySelector('.cw-error');if(error){error.hidden=false;error.textContent=e.message;}};
  root.querySelector('.cw-close').onclick=close;const takeover=root.querySelector('.cw-take-control');if(takeover)takeover.onclick=async()=>{takeover.disabled=true;try{await takeControl?.();}catch(e){fail(e);takeover.disabled=false;}};
  root.querySelectorAll('[data-cw-mode]').forEach(b=>{b.onclick=()=>{draft.selected=null;onMode(b.dataset.cwMode);};b.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const tabs=[...root.querySelectorAll('[data-cw-mode]')],i=tabs.indexOf(b),n=e.key==='Home'?0:e.key==='End'?2:(i+(e.key==='ArrowRight'?1:2))%3;onMode(tabs[n].dataset.cwMode);root.querySelectorAll('[data-cw-mode]')[n]?.focus();};});
@@ -185,6 +203,16 @@ export function mountCityWorkshop(root,ctx){
    draft.selected=row.id;tooltipCleanup.get(root)?.();try{await submitRow(row,true);}catch(e){fail(e);}
  };});
  mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item}))]);
+ const focusInput=root.querySelector('[data-cw-work-focus]');
+ if(focusInput)focusInput.onchange=async()=>{
+  focusInput.disabled=true;
+  try{await act({type:'setCityWorkFocus',city:c.id,focus:focusInput.value},p.id,{rethrow:true});redraw();}
+  catch(e){focusInput.value=workFocus;focusInput.disabled=!control;fail(e);}
+ };
+ const workerDetails=root.querySelector('.cw-worker-locks'),workerSelect=root.querySelector('[data-cw-worker-tile]'),workerButton=root.querySelector('[data-cw-worker-action]');
+ if(workerDetails)workerDetails.ontoggle=()=>{draft.workersOpen=workerDetails.open;};
+ if(workerSelect)workerSelect.onchange=()=>{draft.workerTile=Number(workerSelect.value);workerButton.textContent=workerText(workerTiles.find(t=>t.id===draft.workerTile));};
+ if(workerButton)workerButton.onclick=async()=>{if(!control)return;workerButton.disabled=true;try{await act({type:'setCityWorkTile',city:c.id,tile:draft.workerTile,mode:workerMode(workerTiles.find(t=>t.id===draft.workerTile))},p.id,{rethrow:true});draft.workersOpen=true;redraw();}catch(e){workerButton.disabled=false;fail(e);}};
  const submit=root.querySelector('.cw-submit');if(submit)submit.onclick=async()=>{if(!control||!selected.available||current(selected))return;submit.disabled=true;submit.setAttribute('aria-busy','true');try{await submitRow(selected);}catch(e){fail(e);submit.disabled=false;}};
  const enqueue=root.querySelector('.cw-enqueue');if(enqueue)enqueue.onclick=async()=>{if(!queueable)return;enqueue.disabled=true;try{await submitRow(selected,true);}catch(e){fail(e);enqueue.disabled=false;}};
  root.querySelectorAll('[data-cw-dequeue]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await act({type:'dequeue',city:c.id,index:Number(b.dataset.cwDequeue)},p.id,{rethrow:true});redraw();}catch(e){fail(e);b.disabled=false;}});

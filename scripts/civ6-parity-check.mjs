@@ -8,7 +8,7 @@ import {cleanActions} from '../src/environment/projection.mjs';
 import {actionSpec} from '../src/environment/catalog.mjs';
 import {playerTasks} from '../src/player-tasks.mjs';
 import {neighbors} from '../src/world.mjs';
-import {applyGovernorAction,governorTitles,governorsTurn} from '../src/governors.mjs';
+import {applyGovernorAction,grantGovernorPlazaTitle,governorTitles,governorsTurn} from '../src/governors.mjs';
 
 const checks=[];
 const check=async(name,fn)=>{await fn();checks.push(name);console.log('PASS '+name);};
@@ -138,7 +138,7 @@ await check('the production queue starts the next order on completion, drops sta
 
 await check('a governor appointed with the Government Plaza title no longer crashes the next governor turn or reload',()=>{
  const {g,p,c}=world();const t=neighbors(g.map,g.map.tiles[c.tile]).find(n=>!isWater(n)&&n.terrain!=='mountain');
- t.district={kind:'district',item:'govplaza',city:c.id};c.districts.push({item:'govplaza',tile:t.id});c.buildings.push('govplaza');
+ t.district={kind:'district',item:'govplaza',city:c.id};c.districts.push({item:'govplaza',tile:t.id});c.buildings.push('govplaza');grantGovernorPlazaTitle(g,p,c);
  assert.equal(governorTitles(p,g),1);applyGovernorAction(g,p,{type:'appointGovernor',governor:'gov_warlord'},()=>{});
  assert.equal(governorTitles(p,g),0);governorsTurn(g,()=>{});finishTurn(g);restore(serialize(g));
  t.pillaged=true;finishTurn(g);restore(serialize(g));

@@ -4,7 +4,8 @@
 const hash=(x,y)=>{let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
 const mix=(a,b,t)=>a+(b-a)*t;
 let fogRevisionSeq=0;
-const tileFogState=t=>t.hidden?'0':t.visible===false?'2':'1';
+const isWaterSurface=tile=>tile.terrain==='coast'||tile.terrain==='ocean';
+const tileFogState=t=>t.hidden?'0':t.visible===false?(isWaterSurface(t)?'3':'2'):'1';
 function sheetVisibilityMatches(cache,tiles){
  if(!cache?.sheetIds||cache.tileCount!==tiles.length)return false;
  const ids=cache.sheetIds,rev=cache.sheetRev;
@@ -78,15 +79,30 @@ export function drawChartFog(r,c){
  const m=mask.getContext('2d',{willReadFrequently:true}),s=soft.getContext('2d',{willReadFrequently:true}),mc=memory.getContext('2d',{willReadFrequently:true});
  const savedWidth=r.width,savedHeight=r.height,savedOffset=r.renderOffset||0;
  r.width=savedWidth+size.padX/SCALE*2;r.height=savedHeight+size.padY/SCALE*2;
- const sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false;
+ const sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false,hasWaterMemory=false;
  try{
   m.setTransform(SCALE,0,0,SCALE,0,0);m.clearRect(0,0,r.width,r.height);m.fillStyle='#fff';mc.setTransform(SCALE,0,0,SCALE,0,0);mc.clearRect(0,0,r.width,r.height);
+  s.setTransform(SCALE,0,0,SCALE,0,0);s.clearRect(0,0,r.width,r.height);
   for(const cycle of r.visibleCopies||[0]){r.renderOffset=cycle*(r.cameraBounds?.period||0);for(const t of r.viewportTiles()){
    if(!seenIds.has(t.id)){seenIds.add(t.id);sheetIds.push(t.id);sheetRev+=tileFogState(t);}
    if(t.hidden)continue;
    if(t.visible===false)hasMemory=true;
-   if(r.fillTile){r.fillTile(m,t.id,'#fff');if(t.visible===false)r.fillTile(mc,t.id,'#fff');}else{const a=r.screen(t);m.beginPath();for(let k=0;k<6;k++){const angle=(k*60-30)*Math.PI/180,x=a.x+Math.cos(angle)*35*r.zoom,y=a.y+Math.sin(angle)*35*r.zoom*SY;(k?m.lineTo:m.moveTo).call(m,x,y);}m.closePath();m.fill();}
+   if(r.fillTile){
+    r.fillTile(m,t.id,'#fff');
+    if(t.visible===false){
+     const wet=r.softWaterMemory&&isWaterSurface(t);
+     r.fillTile(wet?s:mc,t.id,'#fff');if(wet)hasWaterMemory=true;
+    }
+   }else{const a=r.screen(t);m.beginPath();for(let k=0;k<6;k++){const angle=(k*60-30)*Math.PI/180,x=a.x+Math.cos(angle)*35*r.zoom,y=a.y+Math.sin(angle)*35*r.zoom*SY;(k?m.lineTo:m.moveTo).call(m,x,y);}m.closePath();m.fill();}
   }}
+  // Reuse the soft canvas as the temporary remembered-water mask. Blur into
+  // the ordinary memory mask without a fourth canvas or another pixel readback.
+  // Water fades through memory; land and the opaque undiscovered mask are untouched.
+  if(hasWaterMemory){
+   mc.setTransform(1,0,0,1,0,0);mc.filter=`blur(${Math.max(2,Math.min(11,10*r.zoom*SCALE))}px)`;
+   mc.globalCompositeOperation='destination-over';mc.drawImage(soft,0,0);
+   mc.globalCompositeOperation='source-over';mc.filter='none';
+  }
   const blur=Math.max(3,Math.min(32,24*r.zoom))*SCALE;s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,size.sheetW,size.sheetH);s.filter=`blur(${blur}px)`;s.drawImage(mask,0,0);s.filter='none';
   const image=s.getImageData(0,0,size.sheetW,size.sheetH),d=image.data,remembered=hasMemory?mc.getImageData(0,0,size.sheetW,size.sheetH).data:null;
   const invScaleZoom=1/(SCALE*r.zoom),invScaleZoomY=1/(SCALE*r.zoom*SY),wx0=r.cam.x-r.width/(2*r.zoom),wy0=r.cam.y-r.height/(2*r.zoom*SY);

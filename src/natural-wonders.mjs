@@ -6,6 +6,8 @@ const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const fail=()=>{throw Error('Invalid natural wonder state.');};
 const sourceKnown=(p,key)=>!p||(p.naturalDiscoveries||[]).includes(key);
 const land=t=>!isWater(t)&&t.terrain!=='mountain';
+export const canBuildTransportOn=t=>!!t&&!t.naturalWonder;
+const WONDER_VERSION=2;
 
 function rebuild(g){
   const landmarks=g.map.tiles.filter(t=>NATURAL_WONDERS[t.naturalWonder]),plots=new Map();
@@ -41,7 +43,7 @@ function eligible(g,key,t){
 // Host-side generation/test primitive; never registered as a player action.
 export function placeNaturalWonder(g,key,id){
   const t=g.map.tiles[id];
-  if(!g.naturalWonders?.enabled||!t||!eligible(g,key,t)||geometry(g).landmarks.some(n=>n.naturalWonder===key)||t.naturalWonder||t.cityId!=null||t.district||t.construction||t.improvement||t.fort||t.road||t.resource||t.camp||t.village||t.ruin||t.cityState||t.cityStateTerritory)throw Error('Invalid natural wonder placement.');
+  if(!g.naturalWonders?.enabled||!t||!eligible(g,key,t)||geometry(g).landmarks.some(n=>n.naturalWonder===key)||t.naturalWonder||t.cityId!=null||t.district||t.construction||t.improvement||t.fort||t.road||t.railroad||t.tunnel||t.roadPillaged||t.resource||t.camp||t.village||t.ruin||t.cityState||t.cityStateTerritory)throw Error('Invalid natural wonder placement.');
   t.naturalWonder=key;
   if(g.climate?.geography){const origins=g.climate.geography.volcanoes;if(NATURAL_WONDERS[key].volcano){if(!origins.includes(id))origins.push(id);}else g.climate.geography.volcanoes=origins.filter(value=>value!==id);}
   rebuild(g);return t;
@@ -51,7 +53,7 @@ export function initializeNaturalWonders(g,{populate=false,legacy=false}={}){
   if(g.naturalWonders){rebuild(g);return g.naturalWonders;}
   if(legacy)return undefined;
   const enabled=!legacy&&g.settings.naturalWondersEnabled!==false;
-  g.naturalWonders={version:1,enabled};
+  g.naturalWonders={version:WONDER_VERSION,enabled};
   for(const p of g.players)p.naturalDiscoveries=[];
   if(populate&&enabled){
     const rng=random(g.seed+':natural-wonders:real35:v1'),keys=Object.keys(NATURAL_WONDERS);
@@ -110,11 +112,18 @@ export function naturalWonderView(g,view=-1){
 export function validateNaturalWonders(g){
   if(g.settings.naturalWondersEnabled!==undefined&&typeof g.settings.naturalWondersEnabled!=='boolean')fail();
   const state=g.naturalWonders,seen=new Set();
-  if(state!==undefined&&(!plain(state)||state.version!==1||typeof state.enabled!=='boolean'))fail();
+  if(state!==undefined&&(!plain(state)||![1,WONDER_VERSION].includes(state.version)||typeof state.enabled!=='boolean'))fail();
   for(const t of g.map.tiles){
     if(Object.hasOwn(t,'naturalYield')||Object.getOwnPropertyDescriptor(t,'naturalAuras')?.enumerable)fail();
     if(t.naturalWonder==null)continue;
-    if(!state?.enabled||!NATURAL_WONDERS[t.naturalWonder]||seen.has(t.naturalWonder)||!NATURAL_WONDERS[t.naturalWonder].terrains.includes(t.terrain)||t.cityId!=null||t.district||t.construction||t.improvement||t.fort||t.road||t.resource||t.camp||t.village||t.ruin||t.cityState)fail();
+    if(!state?.enabled||!NATURAL_WONDERS[t.naturalWonder]||seen.has(t.naturalWonder)||!NATURAL_WONDERS[t.naturalWonder].terrains.includes(t.terrain)||t.cityId!=null||t.district||t.construction||t.improvement||t.fort||t.resource||t.camp||t.village||t.ruin||t.cityState)fail();
+    if(t.road||t.railroad||t.tunnel||t.roadPillaged){
+      // V1 merchants could pave land landmarks and engineers could tunnel into mountain
+      // landmarks from adjacent plots. Repair only shapes those two writers could produce.
+      if(state.version!==1||t.road!==true||t.railroad||t.roadPillaged||!(land(t)&&!t.tunnel||t.terrain==='mountain'&&t.tunnel===true))fail();
+      delete t.road;delete t.roadPillaged;delete t.tunnel;
+      for(const p of g.players){const known=p.knownTiles?.[t.id];if(known){known.road=false;known.roadPillaged=false;delete known.tunnel;}}
+    }
     seen.add(t.naturalWonder);
   }
   for(const p of g.players){
@@ -122,5 +131,5 @@ export function validateNaturalWonders(g){
     if(!Array.isArray(p.naturalDiscoveries)||new Set(p.naturalDiscoveries).size!==p.naturalDiscoveries.length||p.naturalDiscoveries.some(key=>!seen.has(key)))fail();
   }
   if(state?.enabled&&g.settings.naturalWondersEnabled===false)fail();
-  if(state){rebuild(g);for(const p of g.players)refreshNaturalKnowledge(g,p);}
+  if(state){state.version=WONDER_VERSION;rebuild(g);for(const p of g.players)refreshNaturalKnowledge(g,p);}
 }

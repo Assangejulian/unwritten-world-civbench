@@ -55,6 +55,10 @@ for(const type of ['infantry','mechanized','modernarmor','rocketartillery','miss
 // Both drone roles use the approved new airframe; the attack role retains its real bomb projectile.
 PAINTED_UNITS.drone={...PAINTED_UNITS.observationdrone,muzzle:[.5,.75],workFrames:[0,1,2,3,2,1,0,1]};
 PAINTED_UNITS.camelrider.size=70;PAINTED_UNITS.swarmdrone.size=70;
+// The first-generation living sheets contain no casualty cells. Keep the prepared,
+// ground-anchored 4×2 atlas separate and decode it only for an actual casualty.
+const legacyCasualties='knight archer tank battleship settler builder scout warrior spearman swordsman crossbow musket missionary rifleman slinger pikeman manatarms horseman courser cuirassier cavalry catapult cannon bombard artillery galley frigate destroyer trebuchet'.split(' ');
+for(const type of legacyCasualties)PAINTED_UNITS[type].casualtyFile='unit-casualties/'+type+'.webp';
 // Target rendered map size at DEFAULT_ZOOM (unitScale = 1.29) without altering normalized 128x128 frame pixels or spec.size.
 const UNIT_SIZE_TARGETS={
   ...Object.fromEntries(['settler','builder','scout','warrior','spearman','swordsman','crossbow','musket','missionary','rifleman','slinger','pikeman','manatarms','envoy','archer','herbalist','surgeon','fieldmedic','infantry','apostle','inquisitor','skirmisher','ranger','specops','pikeandshot','militaryengineer','archaeologist','naturalist','rockband','guru','warriormonk','roman_legion','qin_crossbow','wuju_guard','hatamoto_samurai','praetorian_guard','persian_immortal','janissary','zulu_impi','warakaq'].map(t=>[t,{h:41.4}])),
@@ -120,11 +124,16 @@ export function splitPoses(image,count,columns,resolution,usedCount=count,softwa
     }
     components.push({id,left,right,top,bottom,count:tail});
   }
-  const ordered=[];
+  const ordered=[],alternates=[];
   if(bandOf){
     const rows=count/columns,byRow=Array.from({length:rows},()=>[]);
     for(const c of components.filter(c=>c.count>2000)){const r=bandOf((c.top+c.bottom)>>1);if(r>=0&&r<rows)byRow[r].push(c);}
-    for(let row=0;row<rows;row++)ordered.push(...byRow[row].sort((a,b)=>a.left-b.left).slice(0,columns));
+    for(const row of byRow){
+      row.sort((a,b)=>a.left-b.left);ordered.push(...row.slice(0,columns));
+      // Some reviewed source rows contain extra full-sized alternate paintings.
+      // They aren't detached kit belonging to the last selected pose.
+      alternates.push(...row.slice(columns));
+    }
     if(ordered.length!==count)throw new Error(`Expected ${count} complete poses across split rows, found ${ordered.length}`);
   }else{
     const bodies=components.filter(c=>c.count>2000).sort((a,b)=>b.count-a.count).slice(0,count).sort((a,b)=>(a.top+a.bottom)-(b.top+b.bottom));
@@ -143,7 +152,11 @@ export function splitPoses(image,count,columns,resolution,usedCount=count,softwa
   }
   const bounds=ordered.map(b=>({...b,visibleLeft:b.left,visibleRight:b.right,visibleTop:b.top,coreTop:b.top,coreBottom:b.bottom,anchorX:0,anchorY:b.bottom+1}));
   // Unconnected flecks belong to the nearest silhouette, rather than the next row.
-  for(let p=0;p<total;p++)if((alpha32[p]>>>24)>0&&!owners[p]){const y=(p/w)|0,x=p-y*w,rb=bandOf?bandOf(y):-1;let best=-1,distance=Infinity;for(let i=0;i<bounds.length;i++){const b=bounds[i];if(bandOf&&bandOf((b.top+b.bottom)>>1)!==rb)continue;const dx=x<b.left?b.left-x:x>b.right?x-b.right:0,dy=y<b.top?b.top-y:y>b.bottom?y-b.bottom:0,d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}if(best<0)for(let i=0;i<bounds.length;i++){const b=bounds[i],dx=x<b.left?b.left-x:x>b.right?x-b.right:0,dy=y<b.top?b.top-y:y>b.bottom?y-b.bottom:0,d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}owners[p]=best+1;}
+  for(let p=0;p<total;p++)if((alpha32[p]>>>24)>0&&!owners[p]){const y=(p/w)|0,x=p-y*w,rb=bandOf?bandOf(y):-1;let best=-1,distance=Infinity;for(let i=0;i<bounds.length;i++){const b=bounds[i];if(bandOf&&bandOf((b.top+b.bottom)>>1)!==rb)continue;const dx=x<b.left?b.left-x:x>b.right?x-b.right:0,dy=y<b.top?b.top-y:y>b.bottom?y-b.bottom:0,d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}if(best<0)for(let i=0;i<bounds.length;i++){const b=bounds[i],dx=x<b.left?b.left-x:x>b.right?x-b.right:0,dy=y<b.top?b.top-y:y>b.bottom?y-b.bottom:0,d=dx*dx+dy*dy;if(d<distance){best=i;distance=d;}}// On a deliberately truncated row, keep the unused painting and its antialias fringe out of all live frames.
+    if(bandOf&&(distance>((bounds[best].coreBottom-bounds[best].coreTop)*.32)**2||
+      alternates.some(b=>bandOf((b.top+b.bottom)>>1)===rb&&
+      (Math.max(b.left-x,0,x-b.right)**2+Math.max(b.top-y,0,y-b.bottom)**2)<distance)))continue;
+    owners[p]=best+1;}
   const weights=bounds.map(()=>({x:0,total:0}));
   for(let p=0;p<total;p++)if(owners[p]){const i=owners[p]-1,b=bounds[i],y=(p/w)|0,x=p-y*w,alpha=alpha32[p]>>>24;if(labels[p]===b.id&&y>b.coreBottom-(b.coreBottom-b.coreTop)*.35){weights[i].x+=x*alpha;weights[i].total+=alpha;}if(x<b.left)b.left=x;if(x>b.right)b.right=x;if(y<b.top)b.top=y;if(y>b.bottom)b.bottom=y;if(alpha>=24){if(x<b.visibleLeft)b.visibleLeft=x;if(x>b.visibleRight)b.visibleRight=x;if(y<b.visibleTop)b.visibleTop=y;}}
   bounds.forEach((b,i)=>b.anchorX=weights[i].total?weights[i].x/weights[i].total:(b.left+b.right)/2);
@@ -175,7 +188,7 @@ function normalizeBody(sheet,spec,resolution){
   sheet.normalization={metric,reference,factors,fit};
 }
 export class PaintedUnitAtlas{
-  constructor(){this.sheets=new Map();this.frames=new Map();this.errors=[];this.resolution=128;this.pending=new Map();}
+  constructor(){this.sheets=new Map();this.frames=new Map();this.errors=[];this.resolution=128;this.pending=new Map();this.casualties=new Map();}
   async load(onReady=()=>{}){
     await Promise.allSettled(Object.entries(PAINTED_UNITS).filter(([,spec])=>!spec.lazy).map(([type])=>this.ensure(type,onReady)));
     this.loaded=true;
@@ -223,12 +236,28 @@ export class PaintedUnitAtlas{
       }catch(e){this.errors.push(type+': '+e.message);console.error(type+': '+e.message);}
     })();this.pending.set(type,task);return task;
   }
+  prepareDeath(type,onReady=()=>{}){
+    const spec=PAINTED_UNITS[type];
+    if(!spec?.casualtyFile)return spec?.deathPrepared?this.ensure(type,onReady):Promise.resolve();
+    if(this.casualties.has(type))return this.casualties.get(type);
+    const task=Promise.all([this.ensure(type),loadImage('/assets/'+spec.casualtyFile)]).then(([,image])=>{
+      const sheet=this.sheets.get(type),n=this.resolution;
+      if(!sheet||image.width!==4*n||image.height!==2*n)throw Error('Invalid prepared casualty grid');
+      // Keep just the decoded atlas. Copy individual cells into the existing bounded
+      // frame cache as playback needs them; never rescale or replace the living art.
+      sheet.death={image,count:8};onReady(type);
+    }).catch(error=>{this.errors.push(type+': '+error.message);console.error(type+': '+error.message);});
+    this.casualties.set(type,task);return task;
+  }
   frame(type,index,action,slots=16){
     const sheet=this.sheets.get(type);if(!sheet)return null;
     const dying=action==='death'&&sheet.death,pose=dying?index<0?7:Math.min(7,Math.floor(Math.max(0,index)/slots*8)):paintedFrameIndex(type,action,index,slots),key=type+':'+(dying?'death:':'')+pose;
     if(!this.frames.has(key)){
-      const {spec}=sheet,source=dying?sheet.death:pose>=12&&sheet.attack?sheet.attack:sheet,sourcePose=source.poses[source===sheet||dying?pose:pose-12],{canvas:crop,bounds:b}=sourcePose,scale=sourcePose.scale??source.scale,n=this.resolution,result=canvas(n),c=result.getContext('2d',{willReadFrequently:true});
-      c.drawImage(crop,n/2+(b.left-b.anchorX)*scale,n*.88+(b.top-b.anchorY)*scale,crop.width*scale,crop.height*scale);
+      const {spec}=sheet,source=dying?sheet.death:pose>=12&&sheet.attack?sheet.attack:sheet,n=this.resolution,result=canvas(n),c=result.getContext('2d',{willReadFrequently:true});
+      const prepared=dying&&source.image,sourcePose=prepared?{}:source.poses[source===sheet||dying?pose:pose-12];
+      if(prepared)c.drawImage(source.image,pose%4*n,Math.floor(pose/4)*n,n,n,0,0,n,n);
+      else{const {canvas:crop,bounds:b}=sourcePose,scale=sourcePose.scale??source.scale;
+        c.drawImage(crop,n/2+(b.left-b.anchorX)*scale,n*.88+(b.top-b.anchorY)*scale,crop.width*scale,crop.height*scale);}
       const pixels=c.getImageData(0,0,n,n).data,alpha=new Uint8Array(n*n);for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
       let muzzle=spec.muzzle;
       if(muzzle){
@@ -238,7 +267,7 @@ export class PaintedUnitAtlas{
         for(let y=Math.max(0,center-6);y<Math.min(n,center+7);y++)for(let x=n/2;x<n;x++)if(alpha[y*n+x]>80){if(x>right){right=x;sumY=y;total=1;}else if(x===right){sumY+=y;total++;}}
         if(total)muzzle=[(right+1)/n,sumY/total/n];
       }
-      this.frames.set(key,{canvas:result,alpha,resolution:n,painted:true,paintedIndex:pose,baseSign:spec.baseSign,size:spec.size,displaySize:sheet.displaySize,topRatio:sheet.topRatio,muzzle,bodyMetric:sourcePose.bodyMetric,bodyHeight:sourcePose.bodyHeight,baseline:.88,asset:dying?spec.deathFile:source===sheet?spec.file:spec.attackFile});
+      this.frames.set(key,{canvas:result,alpha,resolution:n,painted:true,paintedIndex:pose,baseSign:spec.baseSign,size:spec.size,displaySize:sheet.displaySize,topRatio:sheet.topRatio,muzzle,bodyMetric:sourcePose.bodyMetric,bodyHeight:sourcePose.bodyHeight,baseline:.88,asset:dying?spec.deathFile||spec.casualtyFile:source===sheet?spec.file:spec.attackFile});
       if(this.frames.size>256)this.frames.delete(this.frames.keys().next().value);
     }
     const cached=this.frames.get(key);this.frames.delete(key);this.frames.set(key,cached);

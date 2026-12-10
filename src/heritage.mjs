@@ -1,3 +1,5 @@
+import {isFreeCity} from './free-city-owner.mjs';
+import {operationalWonder} from './wonder-status.mjs';
 import {suzerainNationalEffects} from './city-states.mjs';
 import {cityHasNaturalWonder,naturalTileProjection} from './natural-wonders.mjs';
 import {awardDiplomaticPoints} from './victory-rules.mjs';
@@ -20,13 +22,16 @@ const unitLists=new WeakMap();
 function heritageUnits(g){let value=unitLists.get(g);if(!value||value.source!==g.units||value.length!==g.units.length){value={source:g.units,length:g.units.length,units:g.units.filter(u=>UNITS[u.type]?.heritage)};unitLists.set(g,value);}return value.units;}
 const time=g=>g.realtime?.time??g.turn*20;
 const ownCities=(g,p)=>g.cities.filter(c=>c.owner===p.id);
+const hasPalace=(g,c)=>c.isCapital||c.id===g.players[c.owner]?.capital;
+const workFits=(slot,type)=>!!slot&&(slot.type===type||slot.type==='wildcard'&&type!=='artifact'||slot.type==='religious'&&['art','relic'].includes(type));
+const lostPalaceSlot=(g,c,slot)=>!!c&&!hasPalace(g,c)&&slot===`${c.id}:palace:wildcard:0`;
 const alive=u=>u.hp>0;
 const empty=()=>({points:{},passed:[],owned:[],retired:[],effects:{}});
 
 // This feature version is deliberately independent of historical leader rules.
 export function initializeHeritage(g){
  const upgrading=!g.heritage;
- g.heritage??={version:1,recruited:{},skipped:[],allPassed:{},works:[],nextWork:1};
+ g.heritage??={version:1,recruited:{},skipped:[],allPassed:{},works:[],nextWork:1,workSlotRules:1,artifactRules:1};
  if(g.heritage.version!==1)throw Error('Unsupported heritage version.');
  for(const p of g.players){p.greatPeople??=empty();if(p.politics)p.politics.suspendedCards??=[];}
  normalizeWonderState(g);
@@ -40,9 +45,9 @@ export function normalizeWonderState(g){
 }
 export function legacyWonderOrder(g,p,c,key,tile){const legacy=g.heritage?.legacyOrders?.[c.id];return !!legacy&&legacy.owner===p.id&&legacy.item===key&&legacy.tile===tile&&c.production?.item===key&&c.production.tile===tile;}
 export function reconcileHeritagePolicies(g){for(const p of g.players){if(!p.politics||!Array.isArray(p.policies))continue;const pending=p.politics.suspendedCards||[];if(!Array.isArray(pending)||pending.length>Object.keys(POLICIES).length||new Set(p.policies).size!==p.policies.length||[...p.policies,...pending].some(k=>!POLICIES[k]||!p.civics.includes(POLICIES[k].civic)))throw Error('Invalid political policy state.');const all=[...new Set([...p.policies,...pending])],assignment=assignPolicyCards(g,p,all);p.policies=all.filter(k=>!assignment.remaining.includes(k));p.politics.suspendedCards=assignment.remaining;}}
-export function operationalWonder(g,key,owner){const w=g.wonders[key],c=w&&g.cities.find(c=>c.id===w.city);return !!w&&!!c&&c.owner===owner;}
+export {operationalWonder};
 export function wonderEffects(g,p){const result={};for(const w of HERITAGE_WONDERS)if(operationalWonder(g,w.key,p.id))for(const [key,value]of Object.entries(w.passiveEffects||{}))if(typeof value==='number')result[key]=(result[key]||0)+value;return result;}
-function operational(g,c,key){return key==='palace'?(c.isCapital||c.id===g.players[c.owner]?.capital):buildingOperational(g,c,key,BUILDINGS);}
+function operational(g,c,key){return key==='palace'?hasPalace(g,c):buildingOperational(g,c,key,BUILDINGS);}
 export function greatPersonRate(g,p,classKey){
  const cls=classes.get(classKey);if(!cls)return 0;
  let n=0;
@@ -68,26 +73,57 @@ export function recruitmentTerms(g,p,key){
 }
 export function workSlots(g,c){
  const result=[];
- const add=(host,spec)=>{for(const [type,count]of Object.entries(spec||{}))for(let i=0;i<count;i++)result.push({id:`${c.id}:${host}:${type}:${i}`,city:c.id,host,type,active:operational(g,c,host)});};
- for(const [host,spec]of Object.entries(HERITAGE_DESIGN.greatWorkSlotRules.buildingSlots))if(host==='palace'?(c.isCapital||c.id===g.players[c.owner]?.capital):hasBuilding(c,host))add(host,spec);
+ const add=(host,spec)=>{for(const [type,count]of Object.entries(spec||{}))for(let i=0;i<count;i++)result.push({id:`${c.id}:${host}:${type}:${i}`,city:c.id,host,type,active:operational(g,c,host)||host==='archaeological_museum'&&!!c.legacyArtifactAnnex&&operational(g,c,'museum')});};
+ for(const [host,spec]of Object.entries(HERITAGE_DESIGN.greatWorkSlotRules.buildingSlots))if(host==='palace'?hasPalace(g,c):hasBuilding(c,host)||host==='archaeological_museum'&&c.legacyArtifactAnnex&&hasBuilding(c,'museum'))add(host,spec);
  for(const [host,w]of Object.entries(g.wonders))if(w.city===c.id){const effects=wonders.get(host)?.passiveEffects||{},inferred=Object.fromEntries([['Writing','writing'],['Art','art'],['Music','music'],['Relic','relic']].map(([label,type])=>[type,effects['greatWork'+label+'Slots']||0]));add(host,{...inferred,...HERITAGE_DESIGN.greatWorkSlotRules.wonderSlots[host]});for(const s of result.filter(s=>s.host===host))s.active=operationalWonder(g,host,c.owner);}
  if(c.worship==='cathedral')result.push({id:c.id+':cathedral:religious:0',city:c.id,host:'cathedral',type:'religious',active:worshipOperational(g,c)});
  return result;
 }
-function vacantSlot(g,c,type){return workSlots(g,c).find(s=>s.active&&(s.type===type||s.type==='wildcard'||s.type==='religious'&&['art','relic'].includes(type))&&!g.heritage.works.some(w=>w.slot===s.id||w.transfer?.slot===s.id));}
-export function cityMuseumThemed(g,c){
- const activeSlots=new Set(workSlots(g,c).filter(s=>s.active).map(s=>s.id));
- const works=(g.heritage?.works||[]).filter(w=>w.city===c.id&&!w.transfer&&activeSlots.has(w.slot));
- const byType=new Map();
- for(const w of works){const arr=byType.get(w.type)||[];arr.push(w);byType.set(w.type,arr);}
- for(const list of byType.values()){
-  if(list.length>=2&&new Set(list.map(w=>w.creator||w.title)).size>=2)return true;
+function vacantSlot(g,c,type){return workSlots(g,c).find(s=>s.active&&workFits(s,type)&&!g.heritage.works.some(w=>w.slot===s.id||w.transfer?.slot===s.id));}
+
+// A temporary capital's palace can disappear on a city transfer or on return to the original capital.
+// Keep the work with the current city's owner, preferring the same city; null means owned but stored.
+export function reconcileCapitalWorkSlots(g){
+ const works=g.heritage?.works;if(!works?.length)return;
+ const cities=new Map(g.cities.map(c=>[c.id,c])),displaced=[];
+ for(const w of works){
+  if(w.transfer&&lostPalaceSlot(g,cities.get(w.transfer.city),w.transfer.slot))delete w.transfer;
+  const c=cities.get(w.city);
+  if(lostPalaceSlot(g,c,w.slot)){w.slot=null;if(!w.transfer)displaced.push(w);}
  }
- return false;
+ if(!displaced.length)return;
+ const reserved=new Set();for(const w of works){if(w.slot!==null)reserved.add(w.slot);if(w.transfer)reserved.add(w.transfer.slot);}
+ const slotsByOwner=new Map();
+ for(const w of displaced.sort((a,b)=>a.id-b.id)){
+  const {owner}=cities.get(w.city);
+  if(!slotsByOwner.has(owner))slotsByOwner.set(owner,g.cities.filter(c=>c.owner===owner).sort((a,b)=>a.id-b.id).flatMap(c=>workSlots(g,c).filter(s=>s.active)));
+  const candidates=slotsByOwner.get(owner).filter(s=>workFits(s,w.type)&&!reserved.has(s.id));
+  const slot=candidates.find(s=>s.city===w.city&&s.type!=='wildcard')??candidates.find(s=>s.city===w.city)??candidates.find(s=>s.type!=='wildcard')??candidates[0];
+  if(slot){w.city=slot.city;w.slot=slot.id;reserved.add(slot.id);}
+ }
 }
+function themedMuseums(g,c,slots=workSlots(g,c)){
+ const byHost=new Map();
+ const catalogue=new Map((g.heritage?.works||[]).filter(w=>w.city===c.id&&w.slot&&!w.transfer).map(w=>[w.slot,w]));
+ for(const slot of slots)if(slot.active&&['museum','archaeological_museum'].includes(slot.host)){
+   const group=byHost.get(slot.host)||[];group.push(catalogue.get(slot.id));byHost.set(slot.host,group);
+ }
+ const hosts=new Set();
+ for(const [host,group]of byHost){
+   if(group.length!==3||group.some(w=>!w))continue;
+   if(host==='museum'&&group.every(w=>w.type==='art')&&new Set(group.map(w=>w.creator||w.title)).size===3){
+     // Named Great Artists often produce a single portfolio category; custom works retain a stable generic type.
+     if(new Set(group.map(w=>w.artCategory||'fineArt')).size===1)hosts.add(host);
+   }
+   if(host==='archaeological_museum'&&group.every(w=>w.type==='artifact'&&w.era!==undefined&&w.maker!==undefined)
+     &&new Set(group.map(w=>w.era)).size===1&&new Set(group.map(w=>w.maker)).size===3)hosts.add(host);
+ }
+ return hosts;
+}
+export function cityMuseumThemed(g,c){return themedMuseums(g,c).size>0;}
 export function greatWorkYields(g,c){
- const y={},themed=cityMuseumThemed(g,c),mult=themed?2:1;
- for(const slot of workSlots(g,c).filter(s=>s.active))for(const w of g.heritage?.works||[])if(w.slot===slot.id&&!w.transfer)for(const k of ['culture','faith','tourism'])y[k]=(y[k]||0)+(w[k]||0)*(k==='tourism'&&g.players[c.owner].techs.includes('radio')?2:1)*(k==='faith'?1:mult);
+ const y={},slots=workSlots(g,c),themed=themedMuseums(g,c,slots);
+ for(const slot of slots.filter(s=>s.active))for(const w of g.heritage?.works||[])if(w.slot===slot.id&&!w.transfer)for(const k of ['culture','faith','tourism'])y[k]=(y[k]||0)+(w[k]||0)*(k==='tourism'&&g.players[c.owner]?.techs.includes('radio')?2:1)*(k!=='faith'&&themed.has(slot.host)?2:1);
  return y;
 }
 export function heritageView(g,p,includeCatalogue=false){
@@ -113,19 +149,20 @@ export function heritagePeriod(g,ctx){
  initializeHeritage(g);
  for(const p of g.players.filter(p=>p.alive))for(const cls of GREAT_PERSON_CLASSES)p.greatPeople.points[cls.key]=(p.greatPeople.points[cls.key]||0)+greatPersonRate(g,p,cls.key);
  for(const cls of GREAT_PERSON_CLASSES){const candidate=greatPersonCandidate(g,cls.key);if(!candidate)continue;const all=g.players.filter(p=>p.alive).every(p=>p.greatPeople.passed.includes(candidate.key));if(all){g.heritage.allPassed[candidate.key]??=g.turn;if(g.turn-g.heritage.allPassed[candidate.key]>=2)g.heritage.skipped.push(candidate.key);}else delete g.heritage.allPassed[candidate.key];}
- for(const w of g.heritage.works)if(w.transfer&&time(g)>=w.transfer.arrives){const origin=g.cities.find(c=>c.id===w.city),c=g.cities.find(c=>c.id===w.transfer.city),slot=origin&&c&&origin.owner===c.owner&&workSlots(g,c).find(s=>s.id===w.transfer.slot);if(slot){w.city=c.id;w.slot=slot.id;}delete w.transfer;}
+ for(const w of g.heritage.works)if(w.transfer&&time(g)>=w.transfer.arrives){const origin=g.cities.find(c=>c.id===w.city),c=g.cities.find(c=>c.id===w.transfer.city),slot=origin&&c&&origin.owner===c.owner&&workSlots(g,c).find(s=>s.id===w.transfer.slot);if(workFits(slot,w.type)){w.city=c.id;w.slot=slot.id;}delete w.transfer;}
  for(const w of Object.values(g.wonders)){const c=g.cities.find(c=>c.id===w.city);if(c)w.owner=c.owner;}
  if(ctx)g.heritage.pendingGrants=(g.heritage.pendingGrants||[]).filter(v=>{const p=g.players[v.owner],c=g.cities.find(c=>c.id===v.city&&c.owner===v.owner);if(!c||!p?.alive)return false;const u=grantUnit(g,p,c,v.type,ctx,v.carrier);if(u&&v.copy){Object.assign(u,structuredClone(v.copy),{isDuplicated:true});}return !u;});
 }
 export function moveGreatWork(g,p,workId,slotId){
  const work=g.heritage.works.find(w=>w.id===workId),source=work&&g.cities.find(c=>c.id===work.city),slot=ownCities(g,p).flatMap(c=>workSlots(g,c)).find(s=>s.id===slotId);
- if(!source||source.owner!==p.id||work.transfer||!slot?.active||slot.type!==work.type&&slot.type!=='wildcard'&&!(slot.type==='religious'&&['art','relic'].includes(work.type))||g.heritage.works.some(w=>w.slot===slotId||w.transfer?.slot===slotId))throw Error('巨作目标槽位不可用。');
+ if(!source||source.owner!==p.id||work.transfer||!slot?.active||!workFits(slot,work.type)||g.heritage.works.some(w=>w.slot===slotId||w.transfer?.slot===slotId))throw Error('巨作目标槽位不可用。');
  work.transfer={city:slot.city,slot:slot.id,arrives:time(g)+20};
 }
 export function validWonderPlacement(g,p,c,key,t){
  const spec=wonders.get(key);if(!spec||!t)return false;const r=spec.placement,adjacent=neighbors(g.map,t);
  if(r.requiresDistrictBuilding&&!r.requiresAdjacentDistrict&&!operational(g,c,r.requiresDistrictBuilding))return false;
- if(t.owner!==p.id||t.cityId!==null||t.district||t.fort||dist(t,g.map.tiles[c.tile],g.map)>r.maxCityDistance)return false;
+ const maxDistance=g.settings.cityPlanningRules===1&&r.maxCityDistance===2?3:r.maxCityDistance;
+ if(t.owner!==p.id||t.cityId!==null||t.district||t.fort||dist(t,g.map.tiles[c.tile],g.map)>maxDistance)return false;
  if(!r.validTerrains.includes(t.terrain)||t.terrain!=='mountain'&&r.hill!==null&&r.hill!==undefined&&!!t.hill!==r.hill||r.requiresRiver&&!t.river)return false;
  const district=key=>adjacent.some(t=>t.owner===p.id&&t.district&&baseItem(t.district.item)===key&&!t.pillaged&&g.cities.some(c=>c.id===t.district.city&&c.owner===p.id&&(!r.requiresDistrictBuilding||operational(g,c,r.requiresDistrictBuilding))));
  if(r.requiresAdjacentDistrict&&!district(r.requiresAdjacentDistrict))return false;
@@ -159,8 +196,8 @@ export function repairWonder(){throw Error('奇观建成后永久保留，无需
 
 export function validateHeritage(g){
  if(!g.heritage){initializeHeritage(g);return;}
- const h=g.heritage,object=v=>!!v&&typeof v==='object'&&!Array.isArray(v),number=(v,max=1e9)=>Number.isFinite(v)&&v>=0&&v<=max,integer=v=>Number.isSafeInteger(v)&&v>=0;
- if(h.version!==1||!Array.isArray(h.works)||h.works.length>500||!object(h.recruited)||!object(h.allPassed)||!Array.isArray(h.skipped)||h.skipped.length>GREAT_PEOPLE.length||new Set(h.skipped).size!==h.skipped.length||h.skipped.some(k=>!people.has(k)||h.recruited[k])||!integer(h.nextWork)||h.nextWork<1)throw Error('Invalid heritage state.');
+ const h=g.heritage,object=v=>!!v&&typeof v==='object'&&!Array.isArray(v),number=(v,max=1e9)=>Number.isFinite(v)&&v>=0&&v<=max,integer=v=>Number.isSafeInteger(v)&&v>=0,legacyWorkSlots=h.workSlotRules===undefined;
+ if(h.version!==1||!legacyWorkSlots&&h.workSlotRules!==1||!Array.isArray(h.works)||h.works.length>500||!object(h.recruited)||!object(h.allPassed)||!Array.isArray(h.skipped)||h.skipped.length>GREAT_PEOPLE.length||new Set(h.skipped).size!==h.skipped.length||h.skipped.some(k=>!people.has(k)||h.recruited[k])||!integer(h.nextWork)||h.nextWork<1)throw Error('Invalid heritage state.');
  for(const [key,value]of Object.entries(h.recruited))if(!people.has(key)||!object(value)||!g.players[value.owner]||!integer(value.turn)||value.turn>g.turn||value.city!==undefined&&!integer(value.city))throw Error('Invalid recruited Great Person.');
  for(const [key,value]of Object.entries(h.allPassed))if(!people.has(key)||!integer(value)||value>g.turn)throw Error('Invalid passed candidate clock.');
  const effects=entity=>{if(entity?.heritageEffects===undefined)return;if(!object(entity.heritageEffects)||Object.keys(entity.heritageEffects).length>GREAT_PEOPLE.length*4)throw Error('Invalid heritage effects.');for(const [key,values]of Object.entries(entity.heritageEffects))if(!key||key.length>128||!object(values)||Object.entries(values).some(([k,n])=>['__proto__','prototype','constructor'].includes(k)||!number(n,k==='until'?1e9:10000)))throw Error('Invalid heritage effect values.');};
@@ -173,14 +210,43 @@ export function validateHeritage(g){
  for(const u of live)if(!people.has(u.greatPerson)||!UNITS[u.type]?.heritage||!integer(u.activations)||!Number.isInteger(u.charges)||u.charges<1||u.charges>8||u.activations+u.charges>people.get(u.greatPerson).charges+(people.get(u.greatPerson).classKey==='engineer'?1:0)||u.type!==(people.get(u.greatPerson).classKey==='admiral'?'great_admiral':'great_person')||h.recruited[u.greatPerson]?.owner!==u.owner||!g.players[u.owner]?.greatPeople.owned.some(v=>v.unit===u.id&&v.key===u.greatPerson))throw Error('Invalid Great Person unit.');
  for(const entity of [...g.units,...g.cities])effects(entity);
  for(const u of g.units)if(u.heritageShieldUsed!==undefined&&typeof u.heritageShieldUsed!=='boolean'||u.heritageShieldUntil!==undefined&&!number(u.heritageShieldUntil)||u.isDuplicated!==undefined&&typeof u.isDuplicated!=='boolean')throw Error('Invalid unit heritage trigger.');
- const occupied=new Set();
- for(const w of h.works){const c=g.cities.find(c=>c.id===w.city),slot=c&&workSlots(g,c).find(s=>s.id===w.slot);if(!integer(w.id)||w.id<1||w.id>=h.nextWork||!slot||slot.type!==w.type&&slot.type!=='wildcard'&&!(slot.type==='religious'&&['art','relic'].includes(w.type))||occupied.has(w.slot)||typeof w.title!=='string'||w.title.length>200||!['writing','art','music','relic'].includes(w.type)||!['culture','tourism','faith'].every(k=>w[k]===undefined||number(w[k],100)))throw Error('Invalid Great Work.');occupied.add(w.slot);}
+ if(g.cities.some(c=>c.legacyArtifactAnnex!==undefined&&(c.legacyArtifactAnnex!==true||!hasBuilding(c,'museum'))))throw Error('Invalid legacy artifact annex.');
+ const occupied=new Set(),workCities=new Map(g.cities.map(c=>[c.id,c])),citySlots=new Map();
+ if(h.artifactRules===undefined){
+  // Keep ownership of every legacy excavation. Existing museum cities may keep a grandfathered annex; overflow is stored.
+  const reservations=new Set(h.works.filter(w=>w?.origin!=='archaeology').flatMap(w=>[w?.slot,w?.transfer?.slot]).filter(Boolean));
+  for(const w of h.works.filter(w=>w?.origin==='archaeology')){
+   if(w.type!=='art'||!workCities.has(w.city))throw Error('Invalid legacy artifact.');
+   const city=workCities.get(w.city);w.type='artifact';delete w.transfer;
+   if(hasBuilding(city,'museum')&&!hasBuilding(city,'archaeological_museum'))city.legacyArtifactAnnex=true;
+   const slot=workSlots(g,city).find(slot=>slot.type==='artifact'&&!reservations.has(slot.id));
+   w.slot=slot?.id??null;if(slot)reservations.add(slot.id);
+  }
+  h.artifactRules=1;
+ }
+ if(h.artifactRules!==1)throw Error('Invalid artifact rules.');
+
+ const getSlot=(c,id)=>{if(!citySlots.has(c.id))citySlots.set(c.id,new Map(workSlots(g,c).map(s=>[s.id,s])));return citySlots.get(c.id).get(id);};
+ for(const w of h.works){
+  if(!object(w)||!integer(w.id)||w.id<1||w.id>=h.nextWork||!integer(w.city)||!workCities.has(w.city)||typeof w.title!=='string'||w.title.length>200||!['writing','art','music','relic','artifact'].includes(w.type)||!['culture','tourism','faith'].every(k=>w[k]===undefined||number(w[k],100)))throw Error('Invalid Great Work.');
+  if(w.type==='artifact'&&(w.origin!=='archaeology'||w.site!==undefined&&(!integer(w.site)||!g.map.tiles[w.site])||w.era!==undefined&&(!integer(w.era)||w.era>8)||w.maker!==undefined&&(!integer(w.maker)||w.maker>7)))throw Error('Invalid artifact provenance.');
+  if(w.slot===null&&(!legacyWorkSlots||w.type==='artifact'))continue;
+  const c=workCities.get(w.city),slot=getSlot(c,w.slot);
+  if(occupied.has(w.slot)||!workFits(slot,w.type)&&!(legacyWorkSlots&&lostPalaceSlot(g,c,w.slot)))throw Error('Invalid Great Work.');
+  occupied.add(w.slot);
+ }
  if(new Set(h.works.map(w=>w.id)).size!==h.works.length)throw Error('Duplicate Great Work.');
- for(const w of h.works)if(w.transfer){const c=g.cities.find(c=>c.id===w.transfer.city),slot=c&&workSlots(g,c).find(s=>s.id===w.transfer.slot);if(!slot||occupied.has(slot.id)||slot.type!==w.type&&slot.type!=='wildcard'&&!(slot.type==='religious'&&['art','relic'].includes(w.type))||!number(w.transfer.arrives))throw Error('Invalid Great Work transfer.');occupied.add(slot.id);}
+ for(const w of h.works)if(w.transfer!==undefined){
+  const t=w.transfer,c=object(t)&&workCities.get(t.city),slot=c&&getSlot(c,t.slot);
+  if(!c||c.owner!==workCities.get(w.city).owner||occupied.has(t.slot)||!number(t.arrives)||!workFits(slot,w.type)&&!(legacyWorkSlots&&lostPalaceSlot(g,c,t.slot)))throw Error('Invalid Great Work transfer.');
+  occupied.add(t.slot);
+ }
  if(h.pendingGrants!==undefined&&(!Array.isArray(h.pendingGrants)||h.pendingGrants.length>128))throw Error('Invalid gifted unit queue.');
  for(const v of h.pendingGrants||[]){if(!g.players[v.owner]||!g.cities.some(c=>c.id===v.city)||!UNITS[v.type]||UNITS[v.type].heritage)throw Error('Invalid gifted unit.');if(v.copy){const allowed=['level','xp','training','veteranTraits','innateTraits','heritageEffects','movementBonus'];if(!object(v.copy)||Object.keys(v.copy).some(k=>!allowed.includes(k))||['level','xp','training','movementBonus'].some(k=>v.copy[k]!==undefined&&!number(v.copy[k]))||['veteranTraits','innateTraits'].some(k=>v.copy[k]!==undefined&&(!Array.isArray(v.copy[k])||v.copy[k].length>8||v.copy[k].some(k=>!VETERAN_TRAITS[k]))))throw Error('Invalid naval copy template.');effects(v.copy);}}
  for(const [id,v]of Object.entries(h.legacyOrders||{}))if(!g.cities.some(c=>c.id===+id)||!g.players[v.owner]||!wonders.has(v.item)||!integer(v.tile)||!g.map.tiles[v.tile])throw Error('Invalid legacy wonder order.');
  for(const r of g.routes)if(r.path!==undefined&&(!Array.isArray(r.path)||r.path.length>256||r.path.some(id=>!integer(id)||!g.map.tiles[id])))throw Error('Invalid trade corridor.');
+ // Compatibility is limited to intact old records for this one vanishing palace slot.
+ if(legacyWorkSlots){reconcileCapitalWorkSlots(g);h.workSlotRules=1;}
 }
 
 function addEffect(entity,key,effects,until){if(!Object.keys(effects).length)return;entity.heritageEffects??={};if(entity.heritageEffects[key]&&!until)return;entity.heritageEffects[key]={...effects,...(until?{until}:{})};}
@@ -366,7 +432,7 @@ export function heritageTradePath(g,from,to){
  for(let i=0;i<=count;i++){const f=i/count,x=a.q+(q-a.q)*f,z=a.r+(b.r-a.r)*f,y=-x-z;let rx=Math.round(x),rz=Math.round(z),ry=Math.round(y);const dx=Math.abs(rx-x),dz=Math.abs(rz-z),dy=Math.abs(ry-y);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dz>dy)rz=-rx-ry;const tile=g.map.index[canonicalTileKey(rx,rz,g.map)];if(tile&&!path.includes(tile.id))path.push(tile.id);}return path;
 }
 export function heritageRouteGold(g,p,route,base){const from=g.cities.find(c=>c.id===route.from),to=g.cities.find(c=>c.id===route.to),e=heritageEffects(g,p);if(!from||!to)return base;const local=heritageEffects(g,from),path=route.path||((e.waterRouteGold||local.waterRouteGold||operationalWonder(g,'panama_canal',p.id))?heritageTradePath(g,from,to):[]);let n=base+(to.owner===p.id?(e.domesticRouteGold||0)+(local.domesticRouteGold||0):(e.foreignRouteGold||0)+(local.foreignRouteGold||0));if(path.some(id=>isWater(p.knownTiles?.[id])))n+=(e.waterRouteGold||0)+(local.waterRouteGold||0);if(g.wonders.torre_de_belem?.city===from.id&&operationalWonder(g,'torre_de_belem',p.id)&&to.owner!==p.id)n+=4;if(operationalWonder(g,'panama_canal',p.id)&&(g.wonders.panama_canal.city===from.id||path.includes(g.wonders.panama_canal.tile)))n=(n+10)*2;return n;}
-export function heritageLoyaltyFloor(g,c){const p=g.players[c.owner],liberty=g.wonders.statue_of_liberty;if(liberty&&operationalWonder(g,'statue_of_liberty',p.id)&&dist(g.map.tiles[c.tile],g.map.tiles[liberty.tile],g.map)<=6)return 100;return Number(operationalWonder(g,'mount_rushmore',p.id)&&Object.values(p.relations).some(r=>r.status==='war'&&Number.isInteger(r.aggressor)&&r.aggressor!==p.id));}
+export function heritageLoyaltyFloor(g,c){const p=g.players[c.owner],liberty=g.wonders.statue_of_liberty;if(!p||isFreeCity(c))return 0;if(liberty&&operationalWonder(g,'statue_of_liberty',p.id)&&dist(g.map.tiles[c.tile],g.map.tiles[liberty.tile],g.map)<=6)return 100;return Number(operationalWonder(g,'mount_rushmore',p.id)&&Object.values(p.relations).some(r=>r.status==='war'&&Number.isInteger(r.aggressor)&&r.aggressor!==p.id));}
 export function wonderAIUtility(g,p,c,key){
  const w=wonders.get(key);if(!w)return 0;const e=w.passiveEffects||{},y=w.recurringYields||{},goal=p.focus;
  const weights={science:goal==='science'?2:1,culture:goal==='culture'?2:1,tourism:goal==='culture'?1.5:.5,faith:goal==='religion'?2:.6,production:1.2,gold:1};

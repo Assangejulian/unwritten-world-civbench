@@ -71,6 +71,8 @@
     "audit:ai-compare": "node scripts/ai-compare.mjs",
     "check:world-soak": "node scripts/world-native-soak.mjs 48",
     "check:science-pace": "node scripts/science-marathon-check.mjs",
+    "check:space-race": "node scripts/space-race-check.mjs",
+    "check:space-race-ui": "node scripts/space-race-ui-check.cjs",
     "check:research-node-ui": "node scripts/research-node-ui-check.cjs",
     "check:research-pacing": "node scripts/research-pacing-check.mjs",
     "check:technology-tree": "node scripts/technology-tree-check.mjs",
@@ -223,6 +225,9 @@
     "check:world-options": "node scripts/world-options-check.mjs",
     "check:world-options-ui": "node scripts/world-options-ui-check.mjs",
     "check:world-options-native": "node scripts/world-options-native-check.mjs",
+    "check:release": "node scripts/release-quick.mjs",
+    "check:release-native": "node scripts/release-save-smoke.mjs --native",
+    "check:release-assets": "node scripts/release-assets.mjs",
     "package:windows": "node scripts/package-windows.mjs",
     "check:publication": "node scripts/publication-check.mjs"
   },

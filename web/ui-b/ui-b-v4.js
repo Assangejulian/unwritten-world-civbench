@@ -1,13 +1,15 @@
+import {congressOpeningLabel} from '/congress.mjs';
 import {TREE_CARD_MEDAL as MED,progressionTreeLayout,bindProgressionTreeFocus} from '/ui-b/progression-tree-layout.js';
 import {mountNationsDrawer} from '/ui-b/nations-drawer.js';
 import {UNIT_SYMBOLS} from '/map.js';
 import {EXPANSION_SYMBOLS,UNIT_ETCHINGS,insigniaMarkup} from '/unit-etchings.js';
 import {researchUnlocks,researchPath,RESEARCH_EFFECTS,PROJECTS} from '/rules.mjs';
+import {estimateResearch} from '/research-estimate.mjs';
 import {CIVIC_PLATES,CIVIC_PLATE_SYMBOLS} from '/ui-b/ui-b-civic-plates.js';
 // Universe "Epic Chronicle" presentation: Civ6-like top strip, World Tracker, diplomacy ribbon, notification feed,
 // minimap search, swimlane tech/civic trees, government cards and the ages (era score) UI.
 // Reads only the client snapshot already published by app.js (hex:rendered); acts only through window.__hexUi (existing legal routes).
-import {TECHS,CIVICS,ERAS,UNITS,BUILDINGS,WONDERS,POLICIES,GOVERNMENTS,POLICY_TYPES,RESOURCES,TERRAINS,IMPROVEMENTS,AGE_BONUSES,AGE_TIERS,governmentSlots,assignPolicyCards,researchCost,leaderFor,LEADERS} from '/rules.mjs';
+import {TECHS,CIVICS,ERAS,UNITS,BUILDINGS,WONDERS,POLICIES,GOVERNMENTS,POLICY_TYPES,RESOURCES,TERRAINS,IMPROVEMENTS,AGE_BONUSES,AGE_TIERS,governmentSlots,assignPolicyCards,leaderFor,LEADERS} from '/rules.mjs';
 import {ICON_SYMBOLS,chipIcon} from '/ui-b/ui-b-icons.js';
 import {PICTO_SYMBOLS,pictoId} from '/ui-b/ui-b-picto.js';
 import {PLATE_SYMBOLS,TECH_PLATES} from '/ui-b/ui-b-plates.js';
@@ -81,12 +83,16 @@ const itemIcon=k=>CIVIC_PLATES[k]?'v-'+k:TECH_PLATES[k]?'p-'+k:'t-'+k;   // r6: 
 function viewer(){const g=S?.game;if(!g)return null;const id=S.view>=0?S.view:S.selectedPlayer;return g.players.find(p=>p.id===id)||g.players[0];}
 function control(p){try{return !!UI().canControl?.(p.id);}catch{return false;}}
 function portrait(o,cls=''){const has=LEADERS.some(l=>l.key===o.leaderKey);return has?`<img class="b4-face ${cls}" src="/assets/leaders/${esc(o.leaderKey)}-small.webp" alt="" loading="lazy" decoding="async">`:`<span class="b4-face b4-sigil ${cls}" style="--civ:${esc(o.color)}">${esc(o.symbol||o.short?.[0]||'?')}</span>`;}
-const unlocks=researchUnlocks;
+const unlocks=(key,civic)=>researchUnlocks(key,civic).filter(u=>u.k!=='project'||
+  (S?.game?.settings?.spaceRace===2?u.id!=='colony':!['mars_colony','exoplanet'].includes(u.id)));
 const UKN={effect:'能力与加成',project:'项目',unit:'单位',building:'建筑',wonder:'奇观',policy:'政策卡',gov:'政体',res:'资源',imp:'改良设施'};
 const chipSym=u=>u.k==='effect'?(RESEARCH_EFFECTS[u.id]?.icon||'gear'):u.k==='unit'&&UNIT_SYMBOLS[u.id]?'unit-'+u.id:pictoId(u.k,u.id)||'c-'+chipIcon(u.k,u.id||'');
 const chip=(u,cls='')=>`<i class="b4-u ${u.k} ${u.t||''} ${cls}" data-tip="${u.k}|${esc(u.id||'')}|${esc(u.n)}" aria-label="${esc(UKN[u.k]||'')} · ${esc(u.n)}">${ic(chipSym(u))}</i>`;
 const unlockRow=(list,max=6)=>list.slice(0,max).map(u=>chip(u)).join('')+(list.length>max?`<i class="b4-u more" title="${esc(list.slice(max).map(u=>u.n).join('、'))}">+${list.length-max}</i>`:'');
-function progressOf(p,key,civic){const g=S.game,cat=civic?CIVICS:TECHS,spec=cat[key];if(!spec)return null;const boost=(civic?p.inspirations:p.boosts)?.includes(key),cost=researchCost(g,key,civic,boost)||1,prog=(civic?p.civicProgress:p.researchProgress)?.[key]||0,rate=p.yields?.[civic?'culture':'science']||0,bank=(civic?p.cultureBank:p.scienceBank)||0;return {spec,cost,prog,pct:Math.min(100,prog/cost*100),turns:rate>0?Math.max(1,Math.ceil((cost-prog-bank)/rate)):null,boost};}
+function progressOf(p,key,civic){
+  const {spec,cost,progress:prog,boosted:boost,turns}=estimateResearch(S.game,p,key,civic);
+  return spec?{spec,cost,prog,pct:Math.min(100,prog/cost*100),turns,boost}:null;
+}
 
 /* ---------------- scaffolding ---------------- */
 function build(){
@@ -142,8 +148,8 @@ const STOCK_SOURCE={deposit:r=>`${r.name?esc(r.name):'领土'} · ${r.tiles||1} 
 function stockParts(it){const cs=it.sources.filter(r=>r.kind==='cityState').reduce((n,r)=>n+r.perPeriod,0);return {cs,own:it.income-cs};}
 function stockCell(p,shown){const L=p.strategicStock;
   const items=shown.map(k=>{const it=L.items[k],{cs,own}=stockParts(it),full=it.stock>=L.cap;return `<span class="${it.stock>0||it.income>0?'':'zero'}${full?' full':''}" data-stock="${k}">${yart(k)}<b>${num(it.stock)}</b><small>${it.income>0?`${own>0?'+'+num(own):''}${cs>0?`<em class="an-cs-ink">+${num(cs)}</em>`:''}`:''}</small></span>`;}).join('');
-  const pop=shown.map(k=>{const it=L.items[k],r=RESOURCES[k],rows=it.sources.map(s=>`<li class="${s.kind==='cityState'?'an-cs':s.n<0?'neg':''}"><span>${STOCK_SOURCE[s.kind]?.(s)||esc(s.kind)}</span><b>${sgn(s.perPeriod)}</b></li>`).join(''),left=L.cap-it.stock,eta=it.income>0&&left>0?Math.ceil(left/it.income):0;
-    return `<section class="b4-stk" data-stock="${k}"><h5>${yart(k)}<strong>${esc(r.name)}</strong><span><b>${num(it.stock)}</b><small>/ ${L.cap}</small></span><em>${sgn(it.income)} / 周期</em></h5>${rows?`<ul>${rows}</ul>`:'<p class="an-pop-note">尚无来源：改良矿点、贸易进口，或成为拥有该资源的城邦的宗主</p>'}<p class="an-pop-note">${it.stock>=L.cap?'<b>已达储备上限</b>，新产出不再累积':eta?`${eta} 周期后达到上限`:'储备暂不增长'}${it.committed>0?` · 生产队列预留 <b>${num(it.committed)}</b>，可用 <b>${num(it.available)}</b>`:''}</p><p class="b4-stk-use">${it.users.map(u=>`<span class="${it.available>=u.cost?'ok':''}">${esc(u.name)} <b>${u.cost}</b></span>`).join('')}</p></section>`;}).join('');
+  const pop=shown.map(k=>{const it=L.items[k],r=RESOURCES[k],rows=it.sources.map(s=>`<li class="${s.kind==='cityState'?'an-cs':s.n<0?'neg':''}"><span>${STOCK_SOURCE[s.kind]?.(s)||esc(s.kind)}</span><b>${sgn(s.perPeriod)}</b></li>`).join(''),left=L.cap-it.stock,net=it.net??it.income,eta=net>0&&left>0?Math.ceil(left/net):0;
+    return `<section class="b4-stk" data-stock="${k}"><h5>${yart(k)}<strong>${esc(r.name)}</strong><span><b>${num(it.stock)}</b><small>/ ${L.cap}</small></span><em>${sgn(net)} / 周期</em></h5>${it.upkeep?`<p class="an-pop-note">部队补给 −${num(it.upkeep)} / 周期</p>`:''}${rows?`<ul>${rows}</ul>`:'<p class="an-pop-note">尚无来源：改良矿点、贸易进口，或成为拥有该资源的城邦的宗主</p>'}<p class="an-pop-note">${it.stock>=L.cap?'<b>已达储备上限</b>，新产出不再累积':eta?`${eta} 周期后达到上限`:net<0?'储备正在减少':'储备暂不增长'}${it.committed>0?` · 生产队列预留 <b>${num(it.committed)}</b>，可用 <b>${num(it.available)}</b>`:''}</p><p class="b4-stk-use">${it.users.map(u=>`<span class="${it.available>=u.cost?'ok':''}">${esc(u.name)} <b>${u.cost}</b></span>`).join('')}</p></section>`;}).join('');
   return `<div class="b-y b4-yx b4-ystrat b4-ystock" data-k="strategic" style="--c:#c9b48a" tabindex="0" aria-label="战略储备"><div class="b4-strat-items">${items}</div><div class="an-pop b4-stock-pop" role="tooltip"><header><strong>战略储备</strong><span>上限 ${L.cap} · 每处矿点 +${L.perCopy}/周期</span></header>${pop}<footer><i class="an-cs-ink">■</i> 青色为来自城邦的产出；训练、购买、升级相应单位时扣除储备</footer></div></div>`;}
 // A strategic resource appears once its revealing technology is known (or stock already exists).
 const stratShown=(p,k)=>(p.resources?.[k]||0)>0||(p.strategicStock?.items?.[k]?.stock||0)>0||!RESOURCES[k].tech||!!p.techs?.includes(RESOURCES[k].tech);
@@ -170,7 +176,7 @@ function tracker(p){const g=S.game,row=(civic)=>{const key=civic?p.civic:p.resea
     if(!pr)return `<button class="b4-tr ${civic?'civic':'tech'} idle" data-b4-codex="${civic?'civic':'tech'}">${ic(icon,'b4-tr-ic')}<div><strong>${civic?'选择市政':'选择科技'}</strong><small>${control(p)?'等待你的决策':'自动研究中'}</small></div></button>`;
     return `<button class="b4-tr ${civic?'civic':'tech'}" data-b4-codex="${civic?'civic':'tech'}" title="${esc(pr.spec.description)}"><span class="b4-tr-ring" style="--pct:${pr.pct.toFixed(1)}" aria-hidden="true">${ic(itemIcon(key,pr.spec),'b4-tr-ic')}</span><div><strong>${esc(pr.spec.name)}${pr.boost?' <i class="b4-boost">✦</i>':''}</strong><small>${pr.turns?pr.turns+' 周期':'—'}${planTail(p,civic)}</small><i class="b4-bar" role="progressbar" aria-label="${civic?'市政':'科技'}投入 ${num(pr.prog)} / ${num(pr.cost)}" aria-valuemin="0" aria-valuemax="${pr.cost}" aria-valuenow="${pr.prog}" title="已投入 ${num(pr.prog)} / ${num(pr.cost)} · 每回合 +${num(p.yields?.[civic?'culture':'science']||0)}"><em style="width:${pr.pct.toFixed(1)}%"></em></i><span class="b4-urow">${unlockRow(unlocks(key,civic),5)}</span></div></button>`;};
   const c=g.congress?.current,cg=g.congress;
-  const congress=`<button class="b4-tr congress" data-b4-modal="congress">${ic('scales','b4-tr-ic')}<div><strong>世界议会</strong><small>${c?'第 '+c.id+' 届 · 投票剩 '+Math.max(0,c.closesTurn-g.turn)+' 周期':'第 '+(cg?.nextTurn??'—')+' 周期召开'}</small></div></button>`;
+  const congress=`<button class="b4-tr congress" data-b4-modal="congress">${ic('scales','b4-tr-ic')}<div><strong>世界议会</strong><small>${c?'第 '+c.id+' 届 · 投票剩 '+Math.max(0,c.closesTurn-g.turn)+' 周期':congressOpeningLabel(cg)}</small></div></button>`;
   return `<header><button class="b4-tr-toggle" data-b4-tracker aria-expanded="${trackerOpen}">${ic('compass')}<span>世界进程</span><i></i></button></header>${trackerOpen?`<div class="b4-tr-body">${row(false)}${row(true)}${congress}</div>`:''}`;}
 
 /* ---------------- diplomacy ribbon ---------------- */

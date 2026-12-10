@@ -13,7 +13,7 @@ function localOpinion(g,c,effects){
  let base=c.population*OPINION_RULES.population;
  for(const key of c.buildings){const b=baseItem(key),value=OPINION_RULES.buildings[b]??BUILDINGS[key]?.opinion??0;if(value&&buildingOperational(g,c,key,BUILDINGS))base+=value;}
  for(const w of Object.values(g.wonders||{}))if(w.city===c.id)base+=OPINION_RULES.wonder;
- for(const w of g.heritage?.works||[])if(w.city===c.id&&!w.transfer)base+=OPINION_RULES.greatWork;
+ for(const w of g.heritage?.works||[])if(w.city===c.id&&w.slot!=null&&!w.transfer)base+=OPINION_RULES.greatWork;
  return Math.max(0,base*(1+(effects.opinion||0))+cyberOpinion(g,c));
 }
 function compute(g){

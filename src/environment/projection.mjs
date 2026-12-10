@@ -1,10 +1,11 @@
 import {createHash} from 'node:crypto';
 import {snapshot, legalActions, productionOptions} from '../engine.mjs';
 import {publicControllers} from './controllers.mjs';
-import {TECHS,CIVICS,PRODUCTION,TERRAINS,RESOURCES,UNITS,researchCost,gamePace} from '../rules.mjs';
+import {PRODUCTION,TERRAINS,RESOURCES,UNITS,gamePace} from '../rules.mjs';
+import {estimateResearch} from '../research-estimate.mjs';
 import {congressPlayerActions} from '../congress.mjs';
 
-const SECTIONS = ['summary', 'tasks', 'empire', 'map', 'units', 'cities', 'research', 'religion', 'diplomacy', 'world', 'heritage', 'congress', 'climate', 'natural_wonders', 'events', 'full'];
+const SECTIONS = ['summary', 'tasks', 'empire', 'map', 'units', 'cities', 'research', 'religion', 'diplomacy', 'world', 'heritage', 'congress', 'climate', 'natural_wonders', 'city_states', 'events', 'full'];
 const SUMMARY_TASK_PRIORITY = {capture: 0, research: 1, civic: 2, production: 3, congress: 4, pantheon: 5, defense: 6, unit: 7};
 
 export function prioritizeSummary(summary) {
@@ -34,12 +35,12 @@ export const HUMAN_PREVIEW_KEYS = new Set([
   'hazardDamage', 'category', 'player', 'enemy', 'zoc', 'terrain', 'feature', 'hill', 'defense',
   'attackModifiers', 'defenseModifiers', 'expectedDamage', 'retaliation', 'ranged', 'cityDamageMultiplier',
   'wallMultiplier', 'wallTier', 'walls', 'cityHp', 'occupationEligible', 'captureNow', 'key', 'value',
-  'stockResource', 'stockCost', 'stockAvailable', 'stockHeld'
+  'stockResource', 'stockCost', 'stockUpkeep', 'stockAvailable', 'stockHeld'
 ]);
 
 const PRIVATE_PLAYER_KEYS = [
   'gold', 'faith', 'techs', 'civics', 'research', 'civic', 'researchProgress', 'civicProgress', 'researchQueue', 'civicQueue', 'strategy', 'doctrine',
-  'memory', 'beliefs', 'pantheon', 'religion', 'government', 'policies', 'focus', 'scienceTotal', 'cultureTotal',
+  'memory', 'traderSlots', 'tradingPosts', 'beliefs', 'pantheon', 'religion', 'government', 'policies', 'focus', 'scienceTotal', 'cultureTotal',
   'tourism', 'nuclearStockpile', 'envoys', 'planRevision', 'plan', 'strategicStock'
 ];
 
@@ -69,22 +70,40 @@ export function observationToken(payload) {
   return 'ot1_' + createHash('sha256').update(JSON.stringify(canonical(payload))).digest('hex');
 }
 
-export function projectSeat(game, view, {profile = 'interactive', session = null} = {}) {
-  const raw = JSON.parse(JSON.stringify(snapshot(game, view, {manualOptionsOnly: true})));
-  const projected = strip(raw);
+// Capture every input to the detached public projection. Its serialized snapshot
+// is also a correctness witness for repeated summaries, including unversioned changes.
+export function captureSeatProjection(game, view, {profile = 'interactive', session = null} = {}) {
+  const snapshotJson = JSON.stringify(snapshot(game, view, {manualOptionsOnly: true}));
+  return {
+    snapshotJson,
+    met: view >= 0 ? [...(game.players[view]?.met || [])] : null,
+    controllers: publicControllers(game, view),
+    environment: {
+      profile,
+      seat: view,
+      activePlayer: session?.activePlayer ?? null,
+      phase: session?.phase ?? null,
+      canAct: !!session?.canAct
+    }
+  };
+}
+
+export function projectCapturedSeat({snapshotJson, met, controllers, environment}) {
+  const {profile, seat: view} = environment;
+  const projected = strip(JSON.parse(snapshotJson));
   if (profile === 'benchmark') {
     projected.seed = null;
     if (projected.settings) projected.settings = {...projected.settings, seedHidden: true};
     if (projected.map) delete projected.map.seed;
   }
-  const met = view >= 0 ? new Set(game.players[view]?.met || []) : null;
+  const contacts = met && new Set(met);
   for (const player of projected.players || []) {
     if (view < 0 && player.driver) {
       player.driver = {status: player.driver.status, calls: player.driver.calls, failures: player.driver.failures, lastMs: player.driver.lastMs};
     } else {
       delete player.driver;
     }
-    if (view >= 0 && player.id !== view && !met.has(player.id)) {
+    if (view >= 0 && player.id !== view && !contacts.has(player.id)) {
       for (const key of PRIVATE_PLAYER_KEYS) delete player[key];
       delete player.leader;
       delete player.leaderKey;
@@ -92,15 +111,13 @@ export function projectSeat(game, view, {profile = 'interactive', session = null
       delete player.manual;
     }
   }
-  projected.controllers = publicControllers(game, view);
-  projected.environment = {
-    profile,
-    seat: view,
-    activePlayer: session?.activePlayer ?? null,
-    phase: session?.phase ?? null,
-    canAct: !!session?.canAct
-  };
+  projected.controllers = controllers;
+  projected.environment = environment;
   return projected;
+}
+
+export function projectSeat(game, view, options) {
+  return projectCapturedSeat(captureSeatProjection(game, view, options));
 }
 
 export function summarize(projected) {
@@ -124,6 +141,7 @@ export function summarize(projected) {
     gameSpeed: projected.settings?.gameSpeed,
     pace: {...gamePace(projected), defaultMaxTurns: gamePace(projected).maxTurns, maxTurns: projected.maxTurns},
     winner: projected.winner,
+    ...(projected.scienceRace?.signals?.length ? {scienceRace: projected.scienceRace} : {}),
     seed: projected.seed === undefined ? undefined : projected.seed,
     profile: projected.environment?.profile,
     activePlayer: projected.environment?.activePlayer,
@@ -147,9 +165,13 @@ export function summarize(projected) {
   });
 }
 
+export function readSummaryPage(summary, cursor, limit) {
+  return {section: 'summary', cursor: 0, limit, total: 1, truncated: false, next: null, value: pageSummary(summary, cursor, limit)};
+}
+
 export function readSection(projected, section, cursor = 0, limit = 40) {
   if (!SECTIONS.includes(section)) throw new Error('未知的观察分区。');
-  if (section === 'summary') return {section, cursor: 0, limit, total: 1, truncated: false, next: null, value: pageSummary(summarize(projected), cursor, limit)};
+  if (section === 'summary') return readSummaryPage(summarize(projected), cursor, limit);
   const source = {
     summary: summarize(projected),
     tasks: summarize(projected).tasks,
@@ -162,6 +184,7 @@ export function readSection(projected, section, cursor = 0, limit = 40) {
     diplomacy: projected.diplomacy,
     world: {naturalWonders:projected.naturalWonders,climate: projected.climate, governors: projected.governors, cityStates: projected.cityStates, espionage: projected.espionage, tourism: projected.tourism},
     natural_wonders: projected.naturalWonders,
+    city_states: projected.cityStates,
     climate: projected.climate,
     heritage: projected.greatPeople,
     congress: {congress: projected.congress, ages: projected.ages},
@@ -176,12 +199,13 @@ export function readSection(projected, section, cursor = 0, limit = 40) {
   return {section, cursor: start, limit: size, total: source.length, truncated: next != null, next, items};
 }
 
-function researchStatus(game,player,civic){
- const key=player[civic?'civic':'research'],catalogue=civic?CIVICS:TECHS,income=player.yields?.[civic?'culture':'science']||0;
- if(!key||!catalogue[key])return {current:null,income,needsChoice:true};
- const boosted=(player[civic?'inspirations':'boosts']||[]).includes(key),cost=researchCost(game,key,civic,boosted),progress=player[civic?'civicProgress':'researchProgress']?.[key]||0,remaining=Math.max(0,cost-progress);
- const queue=player[civic?'civicQueue':'researchQueue'];
- return {current:key,name:catalogue[key].name,progress,cost,remaining,income,boosted,turns:income>0?Math.ceil(remaining/income):null,needsChoice:false,...(queue?.length?{queue:[...queue]}:{})};
+function researchStatus(game,player,civic) {
+  const key = player[civic ? 'civic' : 'research'];
+  const {spec, progress, cost, remaining, income, boosted, turns} = estimateResearch(game, player, key, civic);
+  if (!spec) return {current: null, income, needsChoice: true};
+  const queue = player[civic ? 'civicQueue' : 'researchQueue'];
+  return {current: key, name: spec.name, progress, cost, remaining, income, boosted, turns,
+    needsChoice: false, ...(queue?.length ? {queue: [...queue]} : {})};
 }
 
 export function cleanActions(game, player, options={}) {
@@ -193,7 +217,7 @@ export function cleanActions(game, player, options={}) {
     const unit = game.units.find(unit => unit.id === action.unit && unit.owner === player.id);
     if (unit && !UNITS[unit.type].civilian && !unit.moveOrder && unit.stance !== 'alert') actions.push({type: 'alert', unit: unit.id, hint: {name: '警戒待命', description: '持续待命；发现附近可见敌军时唤醒。'}});
   }
-  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.hp > 0 && !unit.acted && unit.moves > 0 && !unit.activity && !unit.moveOrder && unit.stance !== 'sleep')) {
+  for (const unit of game.units.filter(unit => unit.owner === player.id && unit.type!=='trader' && unit.hp > 0 && !unit.acted && unit.moves > 0 && !unit.activity && !unit.moveOrder && unit.stance !== 'sleep')) {
     if (sleepListed.has(unit.id)) continue;
     sleepListed.add(unit.id);
     actions.push({type: 'sleep', unit: unit.id, hint: {name: '休眠待命', description: '跳过本回合及后续待办直到手动唤醒。'}});

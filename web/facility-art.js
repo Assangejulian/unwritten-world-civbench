@@ -1,3 +1,5 @@
+import {EXPANSION_FACILITY_PATH,EXPANSION_FACILITY_METADATA,EXPANSION_FACILITY_FRAMES,isExpansionFacility,expansionFacilityPlacement,checkedExpansionBounds} from './facility-expansion.js';
+import {bindFacilityCondition} from './facility-condition.js';
 import {bindPaintedSurface} from './map-surface-light.js';
 import * as THREE from './vendor/three/three.module.js';
 import {structureDensity,facilityFootprintWidth} from './structure-layout.js';
@@ -12,8 +14,27 @@ export function ensureModernization(renderer){
   const art=new Promise((resolve,reject)=>{renderer.modernizationTexture=new THREE.TextureLoader().load('/assets/modernization/atlas-v2.webp',resolve,undefined,reject);}),texture=renderer.modernizationTexture;texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.gpu.capabilities.getMaxAnisotropy());
   Promise.all([art,fetch('/assets/modernization/frames-v2.json').then(r=>{if(!r.ok)throw Error('Modernization frame metadata failed');return r.json();})]).then(([,bounds])=>{if(bounds.length!==MODERNIZATION_FRAMES.length)throw Error('Invalid modernization frames');renderer.modernizationBounds=bounds;renderer.modernizationReady=true;renderer.modernizationLoading=false;if(renderer.game)renderer.buildStructures();renderer.dirty=true;}).catch(error=>{renderer.modernizationLoading=false;renderer.modernizationRetryAt=performance.now()+5000;renderer.modernizationError=true;console.error(error);});
 }
+export function ensureExpansionFacilityArt(renderer){
+  if(renderer.expansionFacilityLoading||renderer.expansionFacilityReady||performance.now()<(renderer.expansionFacilityRetryAt||0))return;
+  if(!renderer.game?.map.tiles.some(tile=>!tile.hidden&&tile.district&&isExpansionFacility(facilityFrame(tile,renderer.citiesById?.get(tile.district.city)))))return;
+  renderer.expansionFacilityLoading=true;
+  const art=new Promise((resolve,reject)=>{
+    renderer.expansionFacilityTexture=new THREE.TextureLoader().load(EXPANSION_FACILITY_PATH,resolve,undefined,reject);
+  }),texture=renderer.expansionFacilityTexture;
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.anisotropy=Math.min(8,renderer.gpu.capabilities.getMaxAnisotropy());
+  Promise.all([art,fetch(EXPANSION_FACILITY_METADATA).then(r=>{if(!r.ok)throw Error('Painted facility metadata failed');return r.json();})]).then(([,metadata])=>{
+    renderer.expansionFacilityBounds=checkedExpansionBounds(metadata,texture.image);
+    renderer.expansionFacilityReady=true;renderer.expansionFacilityLoading=false;
+    if(renderer.game)renderer.buildStructures();
+    renderer.dirty=true;
+  }).catch(error=>{
+    texture.dispose();renderer.expansionFacilityLoading=false;renderer.expansionFacilityRetryAt=performance.now()+5000;
+    console.error('Could not load painted facility atlas',error);
+  });
+}
 const groundCover=new Set(['farm','pasture','camp','plantation','quarry','fishery','horse-ranch','sericulture']);
-export function facilityPlacement(frame,density=0){const width=frame?.startsWith('city-')?55:frame==='spaceport'?43:groundCover.has(frame)?38:39;return {width:groundCover.has(frame)&&frame!=='quarry'?width:facilityFootprintWidth(frame,width,density),anchorY:groundCover.has(frame)?.59:.80};}
+export function facilityPlacement(frame,density=0){if(isExpansionFacility(frame))return expansionFacilityPlacement(frame,density);const width=frame?.startsWith('city-')?55:frame==='spaceport'?43:groundCover.has(frame)?38:39;return {width:groundCover.has(frame)&&frame!=='quarry'?width:facilityFootprintWidth(frame,width,density),anchorY:groundCover.has(frame)?.59:.80};}
 export function billboardDepthLift(renderer,x,y,z,width,groundOffset){
   let depthLift=8;
   for(let sample=0;sample<2;sample++){const bottomZ=z+groundOffset*.6+depthLift*.8,surface=Math.max(...[-.45,0,.45].map(f=>renderer.surfaceHeight(x+width*f,bottomZ)));depthLift=Math.max(depthLift,(surface-y+groundOffset*.8+.45)/.6);}
@@ -37,8 +58,8 @@ export function facilityBounds(image){
 export function facilityFrame(tile,city){
   if(tile.improvement==='pasture'&&tile.resource==='horses')return 'horse-ranch';
   if(tile.improvement==='plantation'&&tile.resource==='silk')return 'sericulture';
-  const item=tile.district?.item||tile.improvement,stage=tile.district?.stage||districtStage(item,city);
-  return FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)?stage:null;
+  const item=tile.district?.item||tile.improvement,stage=tile.district?.stage||districtStage(item,tile.visible===false?null:city);
+  return FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)||isExpansionFacility(stage)?stage:null;
 }
 
 const mineLightingModes=['none','moss','sand','snow'];
@@ -77,17 +98,19 @@ const mineLighting=`
   }
 `;
 // Shared atlas billboards sit in the 3D world and retain terrain depth and shadows.
-export function facilityMeshes(renderer,entries,modern=false){
-  const frames=modern?MODERNIZATION_FRAMES:FACILITY_FRAMES,atlasBounds=modern?renderer.modernizationBounds:renderer.facilityBounds;
-  const cos=Math.sqrt(1-.6*.6),texture=modern?renderer.modernizationTexture:renderer.facilityTexture;
+export function facilityMeshes(renderer,entries,atlas='base'){
+  const expansion=atlas==='expansion',modern=atlas===true||atlas==='modern';
+  const frames=expansion?EXPANSION_FACILITY_FRAMES:modern?MODERNIZATION_FRAMES:FACILITY_FRAMES;
+  const atlasBounds=expansion?renderer.expansionFacilityBounds:modern?renderer.modernizationBounds:renderer.facilityBounds;
+  const cos=Math.sqrt(1-.6*.6),texture=expansion?renderer.expansionFacilityTexture:modern?renderer.modernizationTexture:renderer.facilityTexture;
   renderer.tileStructureDepths??=new Map();
   const uv=texture.image?{x:.5/texture.image.width,y:.5/texture.image.height}:{x:0,y:0};
-  const counts=Object.fromEntries(frames.map(name=>[name,0]));if(modern)renderer.modernizationFrameCounts=counts;else renderer.facilityFrameCounts=counts;
+  const counts=Object.fromEntries(frames.map(name=>[name,0]));if(expansion)renderer.expansionFacilityFrameCounts=counts;else if(modern)renderer.modernizationFrameCounts=counts;else renderer.facilityFrameCounts=counts;
   const buckets=new Map();
-  const mineTrial=!modern&&renderer.structureLightingTrial===true,mineCounts={moss:0,sand:0,snow:0};
+  const mineTrial=!modern&&!expansion&&renderer.structureLightingTrial===true,mineCounts={moss:0,sand:0,snow:0};
   if(!modern)renderer.facilityMineLightingCounts=mineCounts;
   const mineMode=e=>mineTrial&&e.frame==='mine'&&!e.remembered?mineLightingBiome(renderer.game?.map.tiles[e.tile]):0;
-  const emit=(data,remembered,castShadow,order=0)=>{
+  const emit=(data,remembered,castShadow,order,condition)=>{
     if(!data.positions.length)return;
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.normals,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));geometry.computeBoundingSphere();
     const tinted=data.mineLighting?.length>0;
@@ -102,20 +125,27 @@ export function facilityMeshes(renderer,entries,modern=false){
           shader.vertexShader='attribute vec3 mineLighting;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMineLighting=mineLighting;');
           shader.fragmentShader=vary+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+mineLighting);
         }
-        if(remembered)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.299,.587,.114)));');
+        if(remembered)shader.fragmentShader=shader.fragmentShader.replace('#include <alphahash_fragment>','#include <alphahash_fragment>\ndiffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.299,.587,.114)));');
       };
     }
-    if(data.surfaceUV?.length&&!remembered){
-      geometry.setAttribute('surfaceUV',new THREE.Float32BufferAttribute(data.surfaceUV,2));
-      material.userData.mapSurfaceBase=modern?.88:.93;
+    const surfaceUV=data.surfaceUV?.length&&(!remembered||condition)?new THREE.Float32BufferAttribute(data.surfaceUV,2):null;
+    if(condition){
+      geometry.setAttribute('conditionUV',surfaceUV||new THREE.Float32BufferAttribute(data.conditionUV,2));
+      bindFacilityCondition(material,condition,!castShadow);
+    }
+    if(surfaceUV&&!remembered){
+      geometry.setAttribute('surfaceUV',surfaceUV);
+      material.userData.mapSurfaceBase=(modern||expansion) ? .88 : .93;
       bindPaintedSurface(material,'surfaceUV').value=renderer.mapSurfaceLight?material.userData.mapSurfaceBase:0;
     }
-    const mesh=new THREE.Mesh(geometry,material);mesh.name=modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
-    mesh.userData.remembered=!!remembered;mesh.userData.mineLightingTrial=tinted;
+    const mesh=new THREE.Mesh(geometry,material);mesh.name=expansion?'facility-expansion-atlas':modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow&&!remembered;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
+    mesh.userData.remembered=!!remembered;mesh.userData.facilityCondition=condition;mesh.userData.mineLightingTrial=tinted;
+    if(expansion)mesh.userData.facilityTiles=data.tiles;
   };
-  for(const entry of entries){const key=Math.floor(entry.x/960)+':'+Math.floor(entry.z/720)+':'+!!entry.remembered;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);counts[entry.frame]++;}
+  for(const entry of entries){const key=Math.floor(entry.x/960)+':'+Math.floor(entry.z/720)+':'+!!entry.remembered+':'+(entry.condition||0);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);counts[entry.frame]++;}
   for(const bucket of buckets.values()){
-    const up={positions:[],uvs:[],normals:[],surfaceUV:[],mineLighting:bucket.some(mineMode)?[]:null},gnd={positions:[],uvs:[],normals:[]};
+    const condition=bucket[0].condition||0;
+    const up={positions:[],uvs:[],normals:[],surfaceUV:[],tiles:[],mineLighting:bucket.some(mineMode)?[]:null},gnd={conditionUV:condition?[]:null,positions:[],uvs:[],normals:[],tiles:[]};
     for(const e of bucket){
       const cell=frames.indexOf(e.frame),bounds=atlasBounds[cell],left=bounds.left/texture.image.width+uv.x,right=bounds.right/texture.image.width-uv.x,top=1-bounds.top/texture.image.height-uv.y,bottom=1-bounds.bottom/texture.image.height+uv.y;
       const placement=facilityPlacement(e.frame,structureDensity(renderer.index,renderer.game?.map?.tiles[e.tile])),width=e.width??placement.width,anchorY=e.anchorY??placement.anchorY,height=width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left),groundOffset=height*(1-anchorY);
@@ -126,17 +156,18 @@ export function facilityMeshes(renderer,entries,modern=false){
         // instead of floating forward toward the camera, so units on the tile are never occluded.
         const sub=4,pts=[];let maxD=-Infinity;
         for(let iy=0;iy<=sub;iy++){const ty=iy/sub,rise=height*ty-groundOffset,v=bottom+(top-bottom)*ty,pz=e.z-rise/.6;for(let ix=0;ix<=sub;ix++){const tx=ix/sub,px=e.x-width/2+width*tx,u=left+(right-left)*tx,py=renderer.surfaceHeight(px,pz)+.55;pts.push([px,py,pz,u,v]);maxD=Math.max(maxD,py*.6+pz*cos);}}
-        const w=sub+1;for(let iy=0;iy<sub;iy++)for(let ix=0;ix<sub;ix++)for(const idx of [iy*w+ix,iy*w+ix+1,(iy+1)*w+ix,(iy+1)*w+ix,iy*w+ix+1,(iy+1)*w+ix+1]){const [px,py,pz,u,v]=pts[idx];gnd.positions.push(px,py,pz);gnd.normals.push(0,1,0);gnd.uvs.push(u,v);}
+        const w=sub+1;for(let iy=0;iy<sub;iy++)for(let ix=0;ix<sub;ix++)for(const idx of [iy*w+ix,iy*w+ix+1,(iy+1)*w+ix,(iy+1)*w+ix,iy*w+ix+1,(iy+1)*w+ix+1]){const [px,py,pz,u,v]=pts[idx];gnd.positions.push(px,py,pz);gnd.normals.push(0,1,0);gnd.uvs.push(u,v);gnd.conditionUV?.push((idx%w)/sub,Math.floor(idx/w)/sub);}
         if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,maxD));
         continue;
       }
+      if(expansion)up.tiles.push(e.tile);
       const mode=mineMode(e);if(mode)mineCounts[mineLightingModes[mode]]++;
       const depthLift=billboardDepthLift(renderer,e.x,e.y,e.z,width,groundOffset);
       if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,e.y*.6+e.z*cos+depthLift));
       const corners=[[-width/2,0,left,bottom],[width/2,0,right,bottom],[-width/2,height,left,top],[width/2,height,right,top]];
       for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);up.surfaceUV.push(x/width+.5,h/height);up.mineLighting?.push(x/width+.5,h/height,mode);}
     }
-    emit(gnd,bucket[0].remembered,false,10);emit(up,bucket[0].remembered,true,25);
+    emit(gnd,bucket[0].remembered,false,10,condition);emit(up,bucket[0].remembered,true,25,condition);
 
   }
 }
