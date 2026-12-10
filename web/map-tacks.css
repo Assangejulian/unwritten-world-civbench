@@ -1,0 +1,55 @@
+/* Cartographer's field notes. The pin tip, not its label, is anchored to the tile. */
+#toggle-map-tacks{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M8 3h8l-1 5 4 4v2h-6l-2 7-1-7H5v-2l4-4z'/%3E%3C/svg%3E")}
+#toggle-map-tacks svg{display:block;width:19px;height:19px}
+html[data-ui=b] #toggle-map-tacks svg{display:none}
+#map.mt-placing{cursor:crosshair}
+#map-tacks-layer{position:absolute;inset:0;overflow:hidden;z-index:3;pointer-events:none}
+#app.menu-open :is(#map-tacks-panel,#map-tacks-layer),#map-tacks-layer[hidden],#map-tacks-panel[hidden],#map-tacks-layer [hidden]{display:none!important}
+.mt-marker{position:absolute;left:0;top:0;display:grid;place-content:center;pointer-events:auto;cursor:pointer;background:none!important;border:0!important;box-shadow:none!important;padding:0 0 7px!important;color:var(--mt-color)!important}
+.mt-marker i,.mt-badge,.mt-logo{display:grid;place-items:center}
+.mt-marker i{width:25px;height:25px;border:1.5px solid var(--mt-color);border-radius:50% 50% 46% 46%;background:#1d282c;box-shadow:0 1px 5px #080b0de0,inset 0 0 0 2px #1d282c,inset 0 0 0 3px color-mix(in srgb,var(--mt-color) 35%,transparent)}
+.mt-marker::after{content:"";position:absolute;bottom:1px;left:50%;transform:translateX(-50%);border:4px solid transparent;border-bottom:0;border-top:7px solid var(--mt-color);filter:drop-shadow(0 1px 1px #15100b)}
+.mt-marker i svg{width:16px;height:16px;pointer-events:none}
+.mt-marker span{position:absolute;left:calc(100% + 4px);top:2px;opacity:0;pointer-events:none;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:120px;font:600 11px/1.2 system-ui,sans-serif;color:#fff5d8;background:#18242ded;border:1px solid #998466b0;border-radius:3px;padding:3px 5px;text-shadow:0 1px #111}
+.mt-marker:is(:hover,:focus-visible) span,.mt-open .mt-marker span{opacity:1}
+.mt-marker:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#map-tacks-panel{position:fixed;z-index:31;width:296px;max-width:calc(100vw - 16px);max-height:var(--mt-height,52vh);overflow:auto;box-sizing:border-box;font:13px/1.4 system-ui,-apple-system,"Microsoft YaHei",sans-serif;color:#ede7d4;background:linear-gradient(155deg,#25383ff7,#17262bf8 66%);border:1px solid #a48b60;border-radius:5px;box-shadow:0 6px 24px #0a121ba6,inset 0 0 0 2px #ffffff0a;padding:12px;scrollbar-width:thin;scrollbar-color:#8a8067 transparent}
+#map-tacks-panel :is(button,select,input){box-sizing:border-box;font:inherit}
+#map-tacks-panel button{cursor:pointer;border:1px solid #a99b785e;background:#334345;color:#f3eddb;border-radius:3px;box-shadow:none}
+#map-tacks-panel :is(button,select,input):focus-visible{outline:2px solid #f0d493;outline-offset:2px}
+#map-tacks-panel button:hover{background:#425552}
+#map-tacks-panel header{display:flex;align-items:center;gap:9px}
+#map-tacks-panel header h3{margin:0;font:700 20px/1.1 Georgia,"Songti SC","SimSun",serif;color:#fff3cb}
+#map-tacks-panel header small,.mt-sub,.mt-field>span{color:#c6bfaa}
+#map-tacks-panel header small{font-size:9px;letter-spacing:.17em;color:#ceae75}
+.mt-logo{width:33px;height:36px;border:1px solid #a68f67;border-radius:48% 48% 29% 29%;color:#f3ce90}
+.mt-logo svg{width:21px;height:21px}
+.mt-controls{display:flex;gap:5px;margin-left:auto}
+#map-tacks-panel .mt-tool{display:grid;place-items:center;width:29px;height:28px;padding:5px;background:transparent}
+.mt-tool svg{width:16px;height:16px}
+.mt-sub{font-size:11px;border-top:1px solid #a48b604a;padding-top:7px;margin:9px 0 5px;letter-spacing:.05em}
+.mt-empty,.mt-notice{margin:7px 0 12px;font-size:12px;color:#e0d6bd}
+.mt-notice{color:#f4cb83}
+#map-tacks-panel .mt-body{max-height:clamp(68px,26vh,205px);overflow:auto;scrollbar-width:thin}
+#map-tacks-panel .mt-section h4{display:flex;align-items:center;gap:5px;font-size:10px;letter-spacing:.08em;font-weight:600;color:#cab590;margin:6px 0 3px}
+.mt-section h4 small{font:10px/1 system-ui;color:#aeb7af}
+#map-tacks-panel .mt-entry{display:flex;align-items:center;text-align:left;gap:8px;width:100%;padding:4px 3px;background:none;border:none;border-bottom:1px solid #e1cfa21c;border-radius:0}
+#map-tacks-panel .mt-entry:hover{background:#e6d4a41a}
+.mt-entry>svg{margin-left:auto;color:#b9ad91;width:13px;height:13px;flex-shrink:0}
+.mt-entry>span,.mt-target>span{min-width:0;display:grid}
+.mt-entry strong,.mt-target strong{font-size:13px;color:#fff0ce;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-entry small,.mt-target small{color:#b3bbb5;font-size:10px}
+.mt-badge{width:26px;height:26px;flex:none;background:#202c30;border:1px solid var(--mt-color);border-radius:50%;color:var(--mt-color)}
+.mt-badge svg{width:17px;height:17px}
+#map-tacks-panel .mt-primary{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:6px 9px;font-weight:650;margin-top:8px;color:#f8e8b6;background:#43554c;border-color:#ac9b66}
+#map-tacks-panel .mt-primary svg{width:15px;height:15px}
+.mt-target{display:flex;align-items:center;gap:8px;margin:9px 0}
+.mt-field{display:flex;align-items:center;gap:8px;margin:6px 0}
+.mt-field>span{width:42px;flex:none;font-size:12px}
+.mt-field small{display:block;font-size:9px}
+#map-tacks-panel .mt-field :is(select,input){min-width:0;width:100%;height:32px;border:1px solid #bda68180;border-radius:3px;padding:4px 6px;color:#f9efd6;background-color:#28393b}
+.mt-actions{display:flex;align-items:center;gap:7px;margin-top:10px}
+#map-tacks-panel .mt-actions button{padding:5px 9px}
+#map-tacks-panel .mt-actions .mt-primary{margin:0;flex:1}
+#map-tacks-panel .mt-actions .mt-tool{padding:3px;color:#d9aaaa}
+@media(max-width:550px){.mt-open .mt-marker:not(:hover,:focus-visible) span{opacity:0}}

@@ -142,19 +142,18 @@ try{
   for(const [name,key] of [['tech','mining'],['civic','craftsmanship']]){
     await page.evaluate(name=>window.__civ.openModal(name),name);
     await page.locator('#b4-codex:not([hidden])').waitFor();
-    const node=page.locator(`[data-b4-item="${key}"]`);await node.scrollIntoViewIfNeeded();await node.click();
+    const node=page.locator(`[data-b4-item="${key}"] .b5-node-pick`);await node.scrollIntoViewIfNeeded();await node.hover();await page.locator('#b5-node-tip').waitFor();
     const evidence=await page.locator('#b4-codex').evaluate(el=>{
       const label=el.querySelector('.b5-node.s-locked .b5-name'),fade=el.querySelector('.b5-node.fade'),emblem=el.querySelector('.b5-emb-i');
       return {labelColor:label&&getComputedStyle(label).color,fadeOpacity:fade&&getComputedStyle(fade).opacity,emblemColor:emblem&&getComputedStyle(emblem).color,animation:getComputedStyle(el).animationName};
     });
     if(evidence.fadeOpacity)assert(Number(evidence.fadeOpacity)>=.85);
     assert.equal(evidence.animation,'none');await shot(name+'-1440');
-    const action=page.locator(`[data-b4-research="${key}"]`);
-    assert(await action.isEnabled());
-    await action.click();await page.waitForFunction(({name,key})=>window.__civ.game.players[0][name==='tech'?'research':'civic']===key,{name,key});
+    assert.equal(await node.getAttribute('aria-disabled'),'false');
+    await node.click();await page.waitForFunction(({name,key})=>window.__civ.game.players[0][name==='tech'?'research':'civic']===key,{name,key});
     await page.locator('[data-b4-close]').click();
   }
-  pass('Science/civic trees keep readable selection context, reduced motion and actual research controls');
+  pass('Science/civic trees keep readable hover context, reduced motion and single-click research controls');
 
   // Exercise the actual gear handler and real workshop actions, not a standalone mock component.
   await page.evaluate(()=>document.getElementById('city-workshop-launcher').click());

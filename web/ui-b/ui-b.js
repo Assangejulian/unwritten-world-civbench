@@ -24,11 +24,13 @@ function build(){
   hud.innerHTML=`<button class="b-mark" data-b4-mainmenu title="主菜单"><svg class="b4i b-burger" aria-hidden="true"><use href="#b4-menu"/></svg><img src="/assets/branding/favicon.png" width="26" height="26" alt=""><span>诸文明</span></button>
 <div class="b-clock"><small id="b-era"></small><strong id="b-turn"></strong><small id="b-year"></small></div>
 <i class="b-orn" aria-hidden="true">❖</i><div class="b-yields" id="b-yields"></div><i class="b-orn" aria-hidden="true">❖</i><div class="b-victory" id="b-victory"></div>
-<nav class="b-nav"><button data-b4-roster title="列国" aria-label="列国"><svg class="b-ic"><use href="#i-banners"/></svg><span>列国</span></button>${[['leaders','crown','领袖与议题'],['tech','science','科技树'],['civic','lyre','市政树 · 政体'],['governors','seal','行省总督'],['worldsystems','citystate','城邦 · 密使 · 游观'],['greatpeople','quill','伟人名录'],['wonders','pyramid','世界奇观'],['diplomacy','diplomacy','外交 · 世界议会']].map(([m,i,t])=>m==='tech'||m==='civic'||m==='greatpeople'?`<button data-b4-codex="${m==='greatpeople'?'gp':m}" title="${t}">${icon(i)}<span>${t}</span></button>`:`<button data-b-click='button[data-modal="${m}"]' title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}<div class="b-menu" id="b-menu"><button class="b-menu-btn" data-b-menu title="更多">${'<i></i>'.repeat(3)}<span>更多</span></button><div class="b-menu-pop" role="menu">${[['button[data-modal="religion"]','faith','信仰议会'],['button[data-modal="congress"]','scales','世界大会'],['button[data-modal="climate"]','climate','气候与灾害'],['button[data-modal="drivers"]','code','C++ 驱动'],['button[data-modal="saves"]','save','存档'],['button[data-modal="audio"]','audio','音乐与声音'],['#toggle-panels','eye','隐藏面板 · Tab'],['#fullscreen','','全屏 · F11'],['button[data-modal="help"]','help','说明']].map(([sel,i,t])=>`<button data-b-click='${sel}' role="menuitem">${i?icon(i):'<b class="b-glyph">⛶</b>'}<span>${t}</span></button>`).join('')}</div></div></nav>`;
-  const roster=document.createElement('aside');roster.id='b-roster';roster.className='b-layer';
-  roster.innerHTML=`<button class="b-rtoggle" data-b-roster title="收起 / 展开列国" aria-label="收起 / 展开列国"><i></i></button><header><h2>列国</h2><small id="b-alive"></small></header><div class="b-cols"><span>文明</span><span title="对你的态度">态度</span><span title="谁在执掌这个文明">执掌</span></div><ol id="b-rows"></ol><footer id="b-roster-foot"></footer>`;
+<nav class="b-nav"><button data-b4-roster aria-controls="b4-rpanel" aria-expanded="false" title="列国" aria-label="列国"><svg class="b-ic"><use href="#i-banners"/></svg><span>列国</span></button>${[['leaders','crown','领袖与议题'],['tech','science','科技树'],['civic','lyre','市政树 · 政体'],['governors','seal','行省总督'],['worldsystems','citystate','城邦 · 密使 · 游观'],['greatpeople','quill','伟人名录'],['wonders','pyramid','世界奇观'],['diplomacy','diplomacy','外交 · 世界议会']].map(([m,i,t])=>m==='tech'||m==='civic'||m==='greatpeople'?`<button data-b4-codex="${m==='greatpeople'?'gp':m}" title="${t}">${icon(i)}<span>${t}</span></button>`:`<button data-b-click='button[data-modal="${m}"]' title="${t}">${icon(i)}<span>${t}</span></button>`).join('')}<div class="b-menu" id="b-menu"><button class="b-menu-btn" data-b-menu title="更多">${'<i></i>'.repeat(3)}<span>更多</span></button><div class="b-menu-pop" role="menu">${[['button[data-modal="religion"]','faith','信仰议会'],['button[data-modal="congress"]','scales','世界大会'],['button[data-modal="climate"]','climate','气候与灾害'],['button[data-modal="drivers"]','code','C++ 驱动'],['button[data-modal="saves"]','save','存档'],['button[data-modal="audio"]','audio','音乐与声音'],['#toggle-panels','eye','隐藏面板 · Tab'],['#fullscreen','','全屏 · F11'],['button[data-modal="help"]','help','说明']].map(([sel,i,t])=>`<button data-b-click='${sel}' role="menuitem">${i?icon(i):'<b class="b-glyph">⛶</b>'}<span>${t}</span></button>`).join('')}</div></div></nav>`;
+  const roster=document.createElement('div');roster.id='b-roster';roster.className='b-layer';
+  roster.innerHTML=`<header class="nations-head"><div><span class="nations-kicker" lang="la">ATLAS GENTIUM</span><h2 id="nations-heading">列国</h2></div><small id="b-alive" title="现存文明 / 全部文明"></small><button type="button" data-close-nations aria-label="关闭列国" title="关闭列国 (Esc)">×</button></header><ol id="b-rows" aria-label="本局文明"></ol><footer id="b-roster-foot"><span class="nations-foot-label">观察视角与指挥权</span></footer>`;
   app.append(hud,roster);
   const mt=document.querySelector('.map-tools');if(mt&&!mt.querySelector('.b-mt-handle')){const h=document.createElement('button');h.className='b-mt-handle';h.dataset.bMaptools='1';h.title='收起 / 展开地图工具';h.textContent='';mt.prepend(h);}
+  // Leaders are optional streamed artwork. Keep a readable coat of arms when an image fails.
+  roster.addEventListener('error',e=>{if(e.target.matches?.('.nation-sigil img'))e.target.hidden=true;},true);
   hud.addEventListener('click',forward);roster.addEventListener('click',e=>{const row=e.target.closest('[data-b-player]');if(row){document.querySelector(`#players [data-player="${row.dataset.bPlayer}"]`)?.click();}});
   // Move the shared perspective controls into the roster footer.
   for(const sel of ['.perspective','#takeover','#rankings']){const el=document.querySelector('#council '+sel)||document.querySelector(sel);if(el){$('b-roster-foot').append(el);}}
@@ -54,13 +56,22 @@ function roster(){
   // who governs them (you, another player, an external agent or a C++ driver) and their attitude.
   const g=state.game,viewer=state.view,sorted=[...g.players].sort((a,b)=>(b.alive-a.alive)||(b.id===viewer)-(a.id===viewer)||a.id-b.id),me=viewer>=0?g.players[viewer]:null;
   set($('b-alive'),g.players.filter(p=>p.alive).length+' / '+g.players.length);
-  const rows=sorted.map(p=>{const a=document.querySelector(`#players [data-player="${p.id}"]`),sig=a?.querySelector('.player-sigil')?.innerHTML||esc(p.symbol),att=p.attitudeToward,rel=me?.relations?.[p.id]?.status,active=p.id===state.selectedPlayer;
-    const op=att?clamp(att.opinion,-100,100):null,cls=op===null?'':op>=10?'pos':op<=-10?'neg':'mid';
-    const known=viewer<0||p.id===viewer||!!me?.met?.includes(p.id),controller=(state.session?.controllers||g.controllers||[]).find(item=>item.seat===p.id),badge=known&&controller?.known!==false&&controller?.kind==='agent'&&controller.displayName?`<span class="leader-ai-badge" title="${esc((p.leader||'')+'【'+controller.displayName+'】')}">【${esc(controller.displayName)}】</span>`:'';
-    const tip=esc(p.name)+(badge?'':'')+(p.alive?'':' · 已覆灭')+(known&&p.leader?' · '+esc(p.leader):'')+(rel==='war'?' · 交战':rel==='alliance'?' · 同盟':'')+(att?' · 态度 '+(op>0?'+':'')+Math.round(op)+(att.denounced?' · 已谴责':att.friend?' · 友好':''):'');
-    const who=!p.alive?'':p.manual?(p.id===viewer?'<b class="b-who you">你</b>':'<b class="b-who human">玩家</b>'):controller?.kind==='agent'?'<b class="b-who agent">AI</b>':'<b class="b-who cpp">C++</b>';
-    return `<li data-b-player="${p.id}" class="${active?'active':''} ${p.alive?'':'gone'} ${rel==='war'?'war':rel==='alliance'?'ally':''}" style="--civ:${esc(p.color)}" title="${tip}"><span class="b-sig">${known?sig:esc(p.symbol)}</span><span class="b-name"><span class="b-civ">${esc(p.name)}</span>${badge}</span>${p.alive?`${op!==null?`<i class="b-att ${cls}"><em style="left:${((op+100)/2).toFixed(0)}%"></em></i>`:'<i class="b-att none"></i>'}${rel==='war'?'<i class="b-rel war" title="交战">⚔</i>':rel==='alliance'?'<i class="b-rel ally" title="同盟">⚭</i>':''}${who}`:'<small class="b-gone">已覆灭</small>'}</li>`;}).join('');
-  set($('b-rows'),rows);
+  const rows=sorted.map(p=>{
+    const own=p.id===viewer, known=viewer<0||own||!!me?.met?.includes(p.id);
+    const name=known?p.name:'未相遇的文明';
+    const photo=known?document.querySelector(`#players [data-player="${p.id}"] .player-sigil img`)?.outerHTML||'':'';
+    const sig=`<span class="nation-symbol">${known?esc(p.symbol):'？'}</span>${photo}`;
+    const controller=(state.session?.controllers||g.controllers||[]).find(item=>item.seat===p.id);
+    const badge=known&&controller?.known!==false&&controller?.kind==='agent'&&controller.displayName?`<span class="leader-ai-badge" title="${esc((p.leader||'')+'【'+controller.displayName+'】')}">【${esc(controller.displayName)}】</span>`:'';
+    const rel=known&&me?.relations?.[p.id]?.status,att=known?p.attitudeToward:null;
+    const detail=!known?'尚未建立联系':!p.alive?'已覆灭':own?'当前视角':rel==='war'?'交战中':rel==='alliance'?'盟友':att?'态度 '+(att.opinion>0?'+':'')+Math.round(att.opinion):viewer<0?'观战可见':'已相遇';
+    const local=own&&(!state.session?.role||state.session.role==='seat'&&state.session.seat===p.id);
+    const who=!known||!p.alive?'':controller?.kind==='agent'?'AI':p.manual?(local?'你':'玩家'):'C++';
+    return `<li><button type="button" data-b-player="${p.id}" class="nation-entry" aria-pressed="${p.id===state.selectedPlayer}" ${known?'':'disabled'} style="--civ:${known?esc(p.color):'#85939b'}"><span class="nation-sigil" aria-hidden="true">${sig}</span><span class="nation-caption"><strong>${esc(name)}</strong>${badge}<small>${esc(detail)}</small></span>${who?`<span class="nation-badge">${who}</span>`:''}</button></li>`;
+  }).join('');
+  const list=$('b-rows'),focused=document.activeElement?.closest('#b-rows [data-b-player]')?.dataset.bPlayer;
+  set(list,rows);
+  if(focused!==undefined&&!list.contains(document.activeElement))list.querySelector(`[data-b-player="${focused}"]:not(:disabled)`)?.focus({preventScroll:true});
 }
 
 /* ---------- dossier (unit / city): 2-4 key numbers, rest behind "⋯" ---------- */
@@ -140,10 +151,7 @@ function modal(){
     const w=document.createElement('div');w.className='b-gauge';w.innerHTML=`<ul class="b-reasons">${reasons.map(r=>`<li><span>${esc(r.l)}</span><b class="${r.v<0?'neg':r.v>0?'pos':''}">${r.v>0?'+':''}${r.v||'—'}</b></li>`).join('')}</ul>`;el.prepend(w);}
   for(const el of mb.querySelectorAll('.diplomatic-intel[data-intel-age]')){const a=+el.dataset.intelAge||0,s=a<=5?'fresh':a<=15?'mid':'old';if(el.dataset.bStale!==s)el.dataset.bStale=s;}
 }
-const RKEY='hex.uiB.rosterCollapsed';
-function rosterState(v){const r=document.documentElement;if(v===undefined){try{v=localStorage.getItem(RKEY)==='1';}catch(e){v=false;}}r.classList.toggle('b-roster-collapsed',v);try{localStorage.setItem(RKEY,v?'1':'0');}catch(e){}}
 function onDocClick(e){
-  if(e.target.closest('[data-b-roster]')){rosterState(!document.documentElement.classList.contains('b-roster-collapsed'));return;}
   if(e.target.closest('[data-b-victory-detail]')){$('rankings')?.click();$('b-victory')?.classList.remove('open');return;}
   const mb=e.target.closest('[data-b-menu]'),vb=e.target.closest('[data-b-vic]');
   if(mb){$('b-menu')?.classList.toggle('open');}else if(!e.target.closest('#b-menu'))$('b-menu')?.classList.remove('open');
@@ -180,7 +188,7 @@ function scheduleSlot(){if(on&&!slotRaf)slotRaf=requestAnimationFrame(slot);}
 function paint(){raf=0;if(!on||!state?.game)return;try{build();mapTools();hud();roster();dossier();modal();V4.paint(state);}catch(e){console.warn('[ui-b]',e);}scheduleSlot();}
 function schedule(){if(on&&!raf)raf=requestAnimationFrame(paint);}
 function onRendered(e){state=e.detail;if(on&&state?.game){try{dossier();}catch(err){}}schedule();scheduleSlot();}
-export function mount(){if(on)return;on=true;V4.mount();window.addEventListener('hex:rendered',onRendered);document.addEventListener('click',onDocClick);rosterState();if(window.__hexUiState)state=window.__hexUiState;
+export function mount(){if(on)return;on=true;V4.mount();window.addEventListener('hex:rendered',onRendered);document.addEventListener('click',onDocClick);if(window.__hexUiState)state=window.__hexUiState;
   for(const [id,sub] of [['players',false],['inspector',false],['modal-body',true]]){const el=$(id);if(!el)continue;const mo=new MutationObserver(id==='inspector'?()=>{reattach();schedule();}:schedule);mo.observe(el,{childList:true,subtree:sub});observers.push(mo);}
   const app=$('app');if(app){const mo=new MutationObserver(scheduleSlot);mo.observe(app,{attributes:true,attributeFilter:['class']});observers.push(mo);}
   window.addEventListener('resize',scheduleSlot);schedule();}

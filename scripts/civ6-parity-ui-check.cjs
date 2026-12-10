@@ -91,8 +91,8 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   assert.equal(orb,'选择城市生产');assert.match(end,/未处理：城市生产/);
   pass('An idle city outranks idle units and the end turn lists the open decisions',{orb,end});
   // 4c. Tech detail separates the item and whole-route estimates.
-  await page.evaluate(()=>window.__hexUi.openModal('tech'));await page.waitForSelector('#b4-codex:not([hidden]) .b5-node');await page.evaluate(()=>document.querySelector('.b5-node[data-b4-item="education"]').click());
-  const cost=(await page.locator('.b5-d-cost').innerText()).replace(/\s+/g,' ');assert.match(cost,/本项/);assert.match(cost,/全路线 \d+ 项/);await page.keyboard.press('Escape');await page.waitForTimeout(300);
+  await page.evaluate(()=>window.__hexUi.openModal('tech'));await page.waitForSelector('#b4-codex:not([hidden]) .b5-node');await page.locator('.b5-node[data-b4-item="education"] .b5-node-pick').hover();
+  const cost=(await page.locator('#b5-node-tip').innerText()).replace(/\s+/g,' ');assert.match(cost,/本项/);assert.match(cost,/全路线 \d+ 项/);await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.waitForTimeout(300);
   pass('The tech detail separates the single-item and whole-route estimates');
   // 4d. A map search hit selects the found unit.
   await page.locator('#b4-mm-input').fill('侦察兵');await page.waitForTimeout(300);await page.locator('#b4-mm-results [data-b4-unit]').first().evaluate(el=>el.click());

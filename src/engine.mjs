@@ -489,12 +489,16 @@ export function cityYields(g,c){
     const v=evaluated.get(id).value;for(const k of ALL_YIELD_KEYS)y[k]+=v[k]||0;
     const wt=g.map.tiles[id];
     if(wt&&!wt.improvement&&!wt.district&&!wt.pillaged){
-      const pres=neighbors(g.map,wt).find(n=>n.owner===p.id&&!n.pillaged&&n.district?.item==='preserve');
-      if(pres){
-        const pc=citiesById(g).get(pres.district.city),appeal=tileAppeal(g,wt);
-        y.food+=1;y.culture+=1;y.faith+=1;
-        if(appeal>=2&&pc?.buildings?.includes('grove')){y.food+=1;y.culture+=1;y.faith+=1;}
-        if(appeal>=2&&pc?.buildings?.includes('sanctuary')){y.science+=1;y.production+=1;y.gold+=1;}
+      let appeal;
+      for(const pres of neighbors(g.map,wt)){
+        if(pres.owner!==p.id||pres.pillaged||pres.district?.item!=='preserve')continue;
+        const pc=citiesById(g).get(pres.district.city);
+        if(!pc||pc.owner!==p.id)continue;
+        appeal??=tileAppeal(g,wt);
+        if(appeal<2)break;
+        const level=appeal>=4?2:1;
+        if(hasBuilding(pc,'grove')){y.food+=level;y.faith+=level;if(level===2)y.culture+=2;}
+        if(hasBuilding(pc,'sanctuary')){y.science+=level;y.gold+=level;if(level===2)y.production+=2;}
       }
     }
   }
@@ -568,7 +572,7 @@ function queuedPlacements(g,p,c){
   const used=new Set(c.production?.tile!=null?[c.production.tile]:[]),valid=[];
   for(const next of q.items){
     const kind=PRODUCTION[next.item]?.kind;
-    if((kind!=='wonder'&&kind!=='district')||used.has(next.tile)||!itemReady(g,p,c,next.item)||!buildableTile(g,p,c,next.item,next.tile))continue;
+    if((kind!=='wonder'&&kind!=='district')||used.has(next.tile)||!itemReady(g,p,c,next.item)||!buildableTile(g,p,c,next.item,next.tile,true)||!siteConsentValid(p,g.map.tiles[next.tile],next.clearResource))continue;
     used.add(next.tile);valid.push(next);
   }
   return valid;
@@ -627,12 +631,40 @@ function reservedProdTileOwner(g,tileId){
   for(const other of g.cities)if(other.production?.tile===tileId)return other.id;
   return undefined;
 }
-function buildableTile(g,p,c,item,target){
+// A placement quote is based on the builder's technology, not omniscient map data.
+// An unrevealed deposit stays on the tile. Only bonuses are ever removable.
+function siteResource(p,t){
+  const key=t?.resource;
+  return key&&resourceRevealed(key,p)?key:null;
+}
+function removableSiteResource(p,t){
+  const key=siteResource(p,t);return RESOURCES[key]?.category==='bonus'?key:null;
+}
+function siteConsentValid(p,t,offered){
+  return (offered===undefined||typeof offered==='string')&&(offered??null)===removableSiteResource(p,t);
+}
+function openConstructionSite(g,p,c,item,tile,consent){
+  // Call only after a legal order is actually admitted as CURRENT work, never a quote or queue preview.
+  if(!consent)return;
+  const t=g.map.tiles[tile];
+  if(!t||!siteConsentValid(p,t,consent))throw Error('地块资源已变化，请重新确认选址。');
+  t.resource=null;
+  // Refresh remembered resources for current witnesses only, never a fogged observer.
+  for(const who of g.players){const old=who.knownTiles?.[tile];if(old&&visibleSet(who).has(tile))who.knownTiles[tile]={...old,resource:null};}
+  event(g,'production',c.name+' 为建造'+PRODUCTION[item].name+'移除了'+RESOURCES[consent].name+'（地块 '+tile+'，无收获收益）。',p.id,null);
+}
+function buildableTile(g,p,c,item,target,knownOnly=false){
   const spec=PRODUCTION[item],t=g.map.tiles[target];
   if(!t||t.naturalWonder||coastalWorkBlocked(g,t)||t.owner!==p.id||distance(g,t,tileOf(g,c))>2||t.cityId!==null||t.district||t.fort||t.terrain==='mountain'&&!WONDERS[item])return false;
+  const deposit=siteResource(p,t),sameActive=c.production?.item===item&&c.production.tile===target;
+  if(!sameActive&&deposit&&RESOURCES[deposit].category!=='bonus')return false;
   if(WONDERS[item]){if(!validWonderPlacement(g,p,c,item,t)&&!legacyWonderOrder(g,p,c,item,t.id))return false;}else if(Boolean(spec.water)!==Boolean(isWater(t)))return false;
   if(item==='canal'&&(t.hill||!neighbors(g.map,t).some(isWater)))return false;
-  if(item==='preserve'&&t.improvement)return false;
+  if(item==='preserve'){
+    if(t.improvement)return false;
+    // The lens and queue may use only the visible/remembered city centres. The submitted plot is rechecked on the real board.
+    if(neighbors(g.map,t).some(n=>(knownOnly&&n.owner!==p.id?rememberedTile(p,n):n).cityId!=null))return false;
+  }
   const cache=evaluationCaches.get(g);
   if(cache){const resOwner=reservedProdTileOwner(g,t.id);if(resOwner!==undefined&&resOwner!==c.id)return false;}else if(g.cities.some(other=>other.id!==c.id&&other.production?.tile===t.id))return false;
   return true;
@@ -676,7 +708,7 @@ export function productionOptions(g,p,c,{allSites=false}={}){return evaluate(g,(
     if(spec.kind==='district'||spec.kind==='wonder'){
       const frontier=item==='airport'?Object.values(p.knownCities||{}).filter(other=>other.owner!==p.id&&atWar(g,p.id,other.owner)).map(other=>g.map.tiles[other.tile]).filter(Boolean):[];
       const airPosition=frontier.length?new Map(nearby.map(t=>[t.id,Math.min(...frontier.map(target=>distance(g,t,target)))])):null;
-      const possible=nearby.filter(t=>buildableTile(g,p,c,item,t.id)).map(t=>{const resource=RESOURCES[rememberedTile(p,t).resource];return {tile:t.id,adjacency:adjacency(g,p,t,item),placementLoss:placementLoss(g,p,c,t),siteRisk:climateSitePenalty(g,p,t,known),strategicDeposit:resource?.category==='strategic'&&(!resource.tech||has(p,resource.tech))};}).sort((a,b)=>(!p.manual?Number(a.strategicDeposit)-Number(b.strategicDeposit):0)||(airPosition?airPosition.get(a.tile)-airPosition.get(b.tile):0)||(p.manual?b.adjacency-a.adjacency:(b.adjacency-b.placementLoss*.75-b.siteRisk*.125)-(a.adjacency-a.placementLoss*.75-a.siteRisk*.125))||a.tile-b.tile).slice(0,allSites?19:3);
+      const possible=nearby.filter(t=>buildableTile(g,p,c,item,t.id,true)).map(t=>{const resource=RESOURCES[rememberedTile(p,t).resource];const clearResource=removableSiteResource(p,t);return {tile:t.id,...(clearResource&&!(c.production?.item===item&&c.production.tile===t.id)?{clearResource}:{}),adjacency:adjacency(g,p,t,item),placementLoss:placementLoss(g,p,c,t),siteRisk:climateSitePenalty(g,p,t,known),strategicDeposit:resource?.category==='strategic'&&(!resource.tech||has(p,resource.tech))};}).sort((a,b)=>(!p.manual?Number(a.strategicDeposit)-Number(b.strategicDeposit):0)||(airPosition?airPosition.get(a.tile)-airPosition.get(b.tile):0)||(p.manual?b.adjacency-a.adjacency:(b.adjacency-b.placementLoss*.75-b.siteRisk*.125)-(a.adjacency-a.placementLoss*.75-a.siteRisk*.125))||a.tile-b.tile).slice(0,allSites?19:3);
       const itemCost=productionCost(g,item,p);
       for(const t of possible){const cur=c.production&&c.production.item===item&&c.production.tile===t.tile,shelved=cur?0:shelvedProgress(c,item,t.tile),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,...t,...(queueBlocked?.has(t.tile)?{queueBlocked:QUEUED_SITE_IN_USE}:{}),cost:itemCost,turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
     }else{const cur=c.production&&c.production.item===item&&(c.production.tile??null)===null,itemCost=productionCost(g,item,p),shelved=cur?0:shelvedProgress(c,item,null),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,cost:itemCost,turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
@@ -1268,7 +1300,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
       const currentUpkeep=productionUpkeep(g,p,c.production?.item),cityNetFood=cityYields(g,c).netFood,cityHousing=housing(g,c);
       const ct=tileOf(g,c),submarineThreat=seaEnemies.some(e=>UNITS[e.type].submarine&&distance(g,tileOf(g,e),ct)<=18);
       const airThreat=airEnemies.some(enemy=>distance(g,tileOf(g,enemy),ct)<=24);
-      for(const op of productionOptions(g,p,c)){const spec=PRODUCTION[op.item];if(militarySwitch&&(!UNITS[op.item]||spec.civilian||spec.domain==='sea'||spec.domain==='air'))continue;actions.push({type:'produce',city:c.id,item:op.item,...(op.tile!==undefined?{tile:op.tile}:{}),hint:{baseItem:baseItem(op.item),...stockHint(g,p,op.item,c),placementLoss:op.placementLoss||0,siteRisk:op.siteRisk||0,climateUtility:climateProductionUtility(g,c,op.item),...(WONDERS[op.item]?{wonderUtility:wonderAIUtility(g,p,c,op.item)}:{}),...(UNITS[op.item]?{unitPreference:unitPreference(pers,UNITS[op.item])}:{}),economicFoodNeed,economicWorkerTarget,economicDistance,resourceWorkerTarget,resourceDistance,strategicDeposit:!!op.strategicDeposit,emergency,captureNeeded,captureTargets,recruitment,militaryTarget:domestic.target,reserveTarget:domestic.reserveTarget,preparation:domestic.preparation,regionalRisk:domestic.regional.risk,preparationSwitch,surplusMilitary,spaceBuilt,spacePending,spaceLimit,spaceRank,scienceGoal:plan.goal==='science',homelandInvaded:domestic.invaded,defenseUrgency:defense.urgency,defenseShortfall:defense.shortfall,frontlineNeeded:defense.frontline===0,minDefenseStrength:defense.minStrength,switchOrder,upkeep:productionUpkeep(g,p,op.item),currentUpkeep,support:spec.support||'',civilian:!!spec.civilian,recon:!!spec.recon,specialty:!!spec.support||!!spec.civilian&&!!spec.engineer||op.item==='archaeologist',knownRuins:knownRuinsCount,kind:spec.kind||'unit',strength:spec.strength||0,ranged:spec.ranged||0,siege:!!spec.siege,siegeTier:spec.siegeTier||0,medical:!!spec.medical,medicalTier:spec.medical||0,wounded:woundedCount,wallMatch:spec.siegeTier?enemyWalledCities.some(enemy=>siegeMatchesWall(op.item,enemy,p)):false,airfield:op.item==='airport'&&!!bestAircraft&&hasOil,canCapture:occupationUnit(op.item),domain:spec.domain||'land',nuclearLaunchers:nuclearLauncherCount,antiAir:!!spec.antiAir,airOnly:!!spec.airOnly,submarine:!!spec.submarine,antiSubmarine:spec.antiSubmarine||0,carrier:!!spec.airCapacity,carrierAirReady,carrierSlots,carrierTech,navalTargets:navalTargetsFor(op.item,c),submarineThreat,airThreat,airTargets:op.item==='airport'?airportTargetsFor(g.map.tiles[op.tile]):airTargetsFor(op.item,c),airBaseNeeded,airInfrastructurePending,military:!!UNITS[op.item]&&!spec.civilian,obsolete:op.obsolete,turns:op.turns,adjacency:op.adjacency||0,population:c.population,food:cityNetFood,housing:cityHousing}});}
+      for(const op of productionOptions(g,p,c)){const spec=PRODUCTION[op.item];if(militarySwitch&&(!UNITS[op.item]||spec.civilian||spec.domain==='sea'||spec.domain==='air'))continue;actions.push({type:'produce',city:c.id,item:op.item,...(op.tile!==undefined?{tile:op.tile}:{}),...(op.clearResource?{clearResource:op.clearResource}:{}),hint:{baseItem:baseItem(op.item),...stockHint(g,p,op.item,c),placementLoss:op.placementLoss||0,siteRisk:op.siteRisk||0,climateUtility:climateProductionUtility(g,c,op.item),...(WONDERS[op.item]?{wonderUtility:wonderAIUtility(g,p,c,op.item)}:{}),...(UNITS[op.item]?{unitPreference:unitPreference(pers,UNITS[op.item])}:{}),economicFoodNeed,economicWorkerTarget,economicDistance,resourceWorkerTarget,resourceDistance,strategicDeposit:!!op.strategicDeposit,emergency,captureNeeded,captureTargets,recruitment,militaryTarget:domestic.target,reserveTarget:domestic.reserveTarget,preparation:domestic.preparation,regionalRisk:domestic.regional.risk,preparationSwitch,surplusMilitary,spaceBuilt,spacePending,spaceLimit,spaceRank,scienceGoal:plan.goal==='science',homelandInvaded:domestic.invaded,defenseUrgency:defense.urgency,defenseShortfall:defense.shortfall,frontlineNeeded:defense.frontline===0,minDefenseStrength:defense.minStrength,switchOrder,upkeep:productionUpkeep(g,p,op.item),currentUpkeep,support:spec.support||'',civilian:!!spec.civilian,recon:!!spec.recon,specialty:!!spec.support||!!spec.civilian&&!!spec.engineer||op.item==='archaeologist',knownRuins:knownRuinsCount,kind:spec.kind||'unit',strength:spec.strength||0,ranged:spec.ranged||0,siege:!!spec.siege,siegeTier:spec.siegeTier||0,medical:!!spec.medical,medicalTier:spec.medical||0,wounded:woundedCount,wallMatch:spec.siegeTier?enemyWalledCities.some(enemy=>siegeMatchesWall(op.item,enemy,p)):false,airfield:op.item==='airport'&&!!bestAircraft&&hasOil,canCapture:occupationUnit(op.item),domain:spec.domain||'land',nuclearLaunchers:nuclearLauncherCount,antiAir:!!spec.antiAir,airOnly:!!spec.airOnly,submarine:!!spec.submarine,antiSubmarine:spec.antiSubmarine||0,carrier:!!spec.airCapacity,carrierAirReady,carrierSlots,carrierTech,navalTargets:navalTargetsFor(op.item,c),submarineThreat,airThreat,airTargets:op.item==='airport'?airportTargetsFor(g.map.tiles[op.tile]):airTargetsFor(op.item,c),airBaseNeeded,airInfrastructurePending,military:!!UNITS[op.item]&&!spec.civilian,obsolete:op.obsolete,turns:op.turns,adjacency:op.adjacency||0,population:c.population,food:cityNetFood,housing:cityHousing}});}
     }
     const fort=fortressRecruitment(g,c).filter(f=>deploymentFree(g,f.tile)).sort((a,b)=>distance(g,g.map.tiles[a.tile],tileOf(g,c))-distance(g,g.map.tiles[b.tile],tileOf(g,c)))[0];
     if(fort)for(const action of actions.filter(a=>a.type==='produce'&&a.city===c.id&&a.hint.military&&a.hint.domain==='land'))actions.push({...action,fortress:fort.tile,hint:{...action.hint,fortressBonus:fort.bonus,turns:Math.ceil(Math.max(0,productionCost(g,action.item)-c.storedProduction)/productionRate(g,c,{item:action.item,fortress:fort.tile}))}});
@@ -1561,12 +1593,21 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     }
     if(action.fortress!==undefined&&(!Number.isInteger(action.fortress)||!operationalFortress(g,c,action.fortress)||!UNITS[item]||UNITS[item].civilian||(UNITS[item].domain||'land')!=='land'))throw Error('堡垒只能使用所属城市的队列训练陆军，且必须完好并属于本国。');
     const same=c.production?.item===item&&c.production.tile===(action.tile??null);
+    const isSite=['district','wonder'].includes(PRODUCTION[item].kind);
+    if(type==='produce'&&isSite&&!same&&!siteConsentValid(p,g.map.tiles[action.tile],action.clearResource)){
+      const deposit=removableSiteResource(p,g.map.tiles[action.tile]);
+      throw Error(deposit?'此处将移除'+RESOURCES[deposit].name+'，请重新确认选址。':'地块资源已变化，请重新确认选址。');
+    }
+    if(action.clearResource!==undefined&&(!isSite||type!=='produce'||same))throw Error('这项生产不需要移除资源。');
+    // A consent given for a future queue slot must not silently become immediate destruction
+    // if another controller or a production tick just emptied the city.
+    if(type==='produce'&&action.queue===true&&action.clearResource&&!c.production)throw Error('城市已空闲；资源尚未移除，请确认立即开工。');
     // Civ6 production queue: queue:true appends behind the current order (up to five); an idle city starts it at once.
     if(type==='produce'&&action.queue===true&&c.production){
       if(productionQueueConflict(c,item))throw Error('此项目已在建或已加入生产队列，不能重复排队。');
       const items=c.productionQueue?.owner===p.id?c.productionQueue.items.slice():[];if(items.length>=PRODUCTION_QUEUE_LIMIT)throw Error('生产队列已满（最多 '+PRODUCTION_QUEUE_LIMIT+' 项）。');
       if(action.tile!=null&&['district','wonder'].includes(PRODUCTION[item].kind)&&queuedPlotIds(g,p,c).has(action.tile))throw Error(QUEUED_SITE_IN_USE);
-      items.push({item,...(action.tile!=null?{tile:action.tile}:{}),...(action.fortress!==undefined?{fortress:action.fortress}:{})});c.productionQueue={owner:p.id,items};return;
+      items.push({item,...(action.tile!=null?{tile:action.tile}:{}),...(action.clearResource?{clearResource:action.clearResource}:{}),...(action.fortress!==undefined?{fortress:action.fortress}:{})});c.productionQueue={owner:p.id,items};return;
     }
     if(type==='purchase'){
       if(!UNITS[item]&&!BUILDINGS[item]||BUILDINGS[item]?.kind==='district'||UNITS[item]?.religious||UNITS[item]?.faithOnly)throw new Error('只能用金币购买非宗教单位和普通建筑。');
@@ -1583,6 +1624,7 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     }
     if(same){if(action.fortress!==undefined)c.production.fortress=action.fortress;else delete c.production.fortress;return;}
     if(!same){delete g.heritage?.legacyOrders?.[c.id];const tile=action.tile??null;let resumed=0;
+      if(isSite)openConstructionSite(g,p,c,item,tile,action.clearResource);
       // Civ6 ruleset: the old item keeps its full progress on the shelf and a shelved item resumes where it stopped.
       if(civ6Rules(g)){if(c.production)shelveProduction(c);resumed=takeShelvedProduction(c,item,tile);}else if(c.production)c.storedProduction+=c.production.progress*.5;
       c.production={item,tile,progress:c.storedProduction+resumed,cost:productionCost(g,item,p)};c.storedProduction=0;}
@@ -1738,7 +1780,14 @@ function advanceCityProduction(g,p,c,carry){
 function startQueuedProduction(g,p,c){
   const queue=c.productionQueue;if(!queue)return;if(queue.owner!==c.owner||c.owner!==p.id){delete c.productionQueue;return;}
   const items=queue.items.slice();
-  while(items.length&&!c.production){const next=items.shift(),tile=next.tile??null;if(!buildable(g,p,c,next.item,next.tile))continue;const resumed=civ6Rules(g)?takeShelvedProduction(c,next.item,tile):0;c.production={item:next.item,tile,progress:c.storedProduction+resumed,cost:productionCost(g,next.item,p)};c.storedProduction=0;if(next.fortress!==undefined&&operationalFortress(g,c,next.fortress)&&UNITS[next.item]&&!UNITS[next.item].civilian&&(UNITS[next.item].domain||'land')==='land')c.production.fortress=next.fortress;}
+  while(items.length&&!c.production){const next=items.shift(),tile=next.tile??null;if(!buildable(g,p,c,next.item,next.tile))continue;
+    if(['district','wonder'].includes(PRODUCTION[next.item].kind)){
+      if(!siteConsentValid(p,g.map.tiles[tile],next.clearResource)){
+        event(g,'production',c.name+' 的'+PRODUCTION[next.item].name+'排队选址已变化，未清除资源；请重新选址。',p.id,null);continue;
+      }
+      openConstructionSite(g,p,c,next.item,tile,next.clearResource);
+    }
+    const resumed=civ6Rules(g)?takeShelvedProduction(c,next.item,tile):0;c.production={item:next.item,tile,progress:c.storedProduction+resumed,cost:productionCost(g,next.item,p)};c.storedProduction=0;if(next.fortress!==undefined&&operationalFortress(g,c,next.fortress)&&UNITS[next.item]&&!UNITS[next.item].civilian&&(UNITS[next.item].domain||'land')==='land')c.production.fortress=next.fortress;}
   if(items.length)c.productionQueue={owner:queue.owner,items};else delete c.productionQueue;
 }
 const shelfKey=(item,tile)=>item+':'+(tile??'');
@@ -1907,10 +1956,10 @@ function publicCapital(g,viewer,other){
 }
 function visibleDistrict(g,district){return district?{...district,stage:districtStage(district.item,citiesById(g).get(district.city))}:district;}
 // Only physical, visible building stages are public; costs and queues stay private.
-function wonderConstructionTiles(g){
- const result=new Map();
- for(const c of g.cities){const work=c.production,t=work&&g.map.tiles[work.tile];if(!work||work.repair||!WONDERS[work.item]||g.wonders[work.item]||!t||t.owner!==c.owner||t.district)continue;
-  result.set(t.id,{item:work.item,city:c.id,kind:'wonder',stage:work.progress/Math.max(1,work.cost)<.25?'started':'building'});
+function activeConstructionTiles(g){
+ const result=new Map();if(g.winner)return result;
+ for(const c of g.cities){const work=c.production,t=work&&g.map.tiles[work.tile];const kind=PRODUCTION[work?.item]?.kind;if(!work||work.repair||(kind!=='wonder'&&kind!=='district')||g.wonders[work.item]||!Number.isInteger(work.tile)||!t||t.owner!==c.owner||t.district)continue;
+  result.set(t.id,{item:work.item,city:c.id,kind,stage:work.progress/Math.max(1,work.cost)<.25?'started':'building'});
  }
  return result;
 }
@@ -1935,7 +1984,7 @@ function snapshotInternal(g,view,{manualOptionsOnly=false,memo=null},journal){
     const yields=cityYields(g,c),worked=[...(cityWorked(g,c)||[])],specAssigned=cache?.readOnly&&cache.specialistsByCity.has(c.id)?cache.specialistsByCity.get(c.id):undefined;
     return {yields,worked,...(specAssigned!==undefined?{specialistsAssigned:specAssigned}:{}),power:cityPower(g,c),themed:cityMuseumThemed(g,c),cityStateYields:cityStateBonuses(g,c),stockBlocked:manualOptionsOnly&&!g.players[c.owner].manual?undefined:stockBlocked(g,g.players[c.owner],c),growthStatus:cityGrowth(g,c,yields),options:manualOptionsOnly&&!g.players[c.owner].manual?[]:productionOptions(g,g.players[c.owner],c,{allSites:true}),purchases:manualOptionsOnly&&!g.players[c.owner].manual?[]:cityPurchases(g,g.players[c.owner],c),productionStatus:c.production?{cost:orderCost(g,c),rate:productionRate(g,c),funded:!!c.production.funded,turns:Math.max(1,Math.ceil(Math.max(0,orderCost(g,c)-c.production.progress)/Math.max(.01,productionRate(g,c))))}:null};
   });
-  const p=g.players[view],visible=p?new Set(p.visible):null,known=p?new Set(p.explored):null,constructions=wonderConstructionTiles(g);
+  const p=g.players[view],visible=p?new Set(p.visible):null,known=p?new Set(p.explored):null,constructions=activeConstructionTiles(g);
   const resourceViewer=p||{techs:[...new Set(g.players.flatMap(player=>player.techs))]};
   const rememberedCities=p?Object.values(p.knownCities||{}).filter(c=>Number.isInteger(c.tile)&&g.map.tiles[c.tile]&&c.owner!==view&&!visible.has(c.tile)).map(c=>({id:c.id,name:c.name,owner:c.owner,tile:c.tile,isCapital:!!c.isCapital,remembered:true,...(p.cityAppearances?.[c.id]?{appearance:{...p.cityAppearances[c.id]}}:{})})):[];
   return {naturalWonders:naturalWonderView(g,view),climate:climateView(g,view),ages:agesView(g),greatPeople:p?heritageView(g,p,true):{catalogue:heritageView(g,g.players[0],true).catalogue},rememberedCities,congress:congressView(g,view),governors:governorView(g,view),cityStates:cityStatesView(g,view),espionage:espionageView(g,view),cyber:cyberView(g,view),opinion:opinionView(g,view),tourism:tourismView(g,view),tradeRoutes:visibleTradeRoutes(g,view),court:courtView(g,view),diplomacy:publicDiplomacy(g,view),realtime:g.realtime?{version:1,time:g.realtime.time,period:g.realtime.period,nextEconomy:g.realtime.nextEconomy}:undefined,religions:religionView(g),religionIntelligence:religionIntelligence(g,p?.id??-1,{cityYields,empireYields,resources:playerResources,finance:militaryFinance}),visuals:visualSnapshot(g,view,visible,journal),version:g.version,id:g.id,seed:g.seed,turn:g.turn,maxTurns:g.maxTurns,winner:g.winner,map:{roadRules:g.map.roadRules,width:g.map.width,height:g.map.height,type:g.map.type,riverVersion:g.map.riverVersion,wrapX:g.map.wrapX,tiles:g.map.tiles.map(t=>!p?{...publicEncounterTile(t),...naturalTileProjection(g,null,t),resource:resourceRevealed(t.resource,resourceViewer)?t.resource:null,weather:climateTileState(g,t),district:visibleDistrict(g,t.district),construction:constructions.get(t.id)}:!known.has(t.id)?{id:t.id,q:t.q,r:t.r,col:t.col,row:t.row,hidden:true}:((memory=>({...publicEncounterTile(memory),...naturalTileProjection(g,p,memory),weather:visible.has(t.id)?climateTileState(g,t):undefined,construction:visible.has(t.id)?constructions.get(t.id):undefined,district:visible.has(t.id)?visibleDistrict(g,memory.district):memory.district,resource:resourceRevealed(memory.resource,p)?memory.resource:null,visible:visible.has(t.id)}))(rememberedTile(p,t))))},players:g.players.map(o=>({id:o.id,name:o.name,short:o.short,leader:leaderFor(o).name,leaderKey:leaderFor(o).key,leaderRulesVersion:o.leaderRulesVersion,color:o.color,secondaryColor:o.secondaryColor||deriveSecondary(o.color),symbol:o.symbol,trait:o.trait,description:o.description,focus:o.focus,alive:o.alive,...(!p||o.id===view||p.met.includes(o.id)?{score:M('score:'+o.id,()=>score(g,o)),victory:M('victory:'+o.id,()=>victoryProgress(g,o)),eraScore:eraScore(o),era:civilizationEra(o),age:ageView(o,!p||o.id===view),capitalIntelligence:M('capital:'+o.id,()=>publicCapital(g,p,o))}:{}),...(!p||o.id===view?{fortresses:M('forts:'+o.id,()=>fortressStatus(g,o)),tradeCapacity:M('tradecap:'+o.id,()=>tradeCapacity(g,o)),warWeariness:o.warWeariness||0,envoyReadyAt:o.envoyReadyAt||0,greatPeople:heritageView(g,o),heritageEffects:o.heritageEffects,diplomaticFavor:o.diplomaticFavor,diplomaticFavorIncome:diplomaticFavorIncome(g,o,suzerain),diplomaticLedger:diplomaticLedger(g,o),leaderAbility:o.leaderAbility,doctrineReadyAt:o.doctrineReadyAt||0,doctrine:o.doctrine||'balanced',strategy:o.strategy||'adaptive',plan:M('plan:'+o.id,()=>({...developmentPlan(g,o),campaign:campaignPosture(g,o,developmentPlan(g,o))})),naturalDiscoveries:o.naturalDiscoveries,gold:o.gold,finance:M('finance:'+o.id,()=>militaryFinance(g,o)),spaceStage:o.spaceStage,spaceLaunchDone:o.spaceLaunchDone,nuclearStockpile:nuclearStock(o),faith:o.faith,techs:o.techs,civics:o.civics,research:o.research,researchProgress:o.researchProgress,civic:o.civic,civicProgress:o.civicProgress,...(o.researchQueue?{researchQueue:o.researchQueue}:{}),...(o.civicQueue?{civicQueue:o.civicQueue}:{}),scienceBank:(o.scienceBank||0)+(o.heritageScienceReserve||0),cultureBank:(o.cultureBank||0)+(o.heritageCultureReserve||0),boosts:o.boosts,inspirations:o.inspirations,government:o.government,policies:o.policies,epochState:o.epochState?{legacies:o.epochState.legacies,buffs:o.epochState.buffs}:undefined,epochWonder:o.epochWonder,epoch:M('epoch:'+o.id,()=>epochView(g,o)),politics:M('politics:'+o.id,()=>politicalStatus(g,o)),met:o.met,relations:M('relations:'+o.id,()=>relationViews(g,o)),pantheon:o.pantheon,beliefs:o.beliefs,religion:o.religion,religionParent:o.religionParent,affiliation:affiliationStatus(g,o),yields:M('yields:'+o.id,()=>empireYields(g,o)),resources:M('resources:'+o.id,()=>playerResources(g,o)),strategicStock:stockRules(g)?M('stock:'+o.id,()=>stockLedger(g,o,playerResources(g,o),supplyTrace(g,o),cachedCityStateSupplies(g,o),cachedCommittedStock(g,o))):undefined,...(o.intel?{intel:intelView(g,o)}:{})}:{}),driver:o.driver,manual:o.manual,...(p&&o.id!==view&&o.attitudes?.[view]?{attitudeToward:attitudeView(g,o,view)}:{}),explored:p&&o.id!==view?undefined:o.explored,visible:p&&o.id!==view?undefined:o.visible})),cities:g.cities.filter(c=>!p||c.owner===view||visible.has(c.tile)).map(c=>({...c,opinion:projectCityOpinion(g,c,view),specialistSlots:!p||c.owner===view?specialistSlots(g,c):undefined,loyaltyStatus:M('loyalty:'+c.id+':'+c.owner,()=>currentLoyaltyView(g,c,view)),fortressRecruitment:!p||c.owner===view?M('recruit:'+c.id+':'+c.owner,()=>fortressRecruitment(g,c)):[],visualEra:civilizationEra(g.players[c.owner]),wallLevel:Math.max(0,WALL_TIERS.indexOf(cityWallTier(c))),wallMax:wallCapacity(c),...(!p||c.owner===view?cityDetails(c):{production:null,partialProduction:undefined,productionQueue:undefined,heritageEffects:undefined,buildings:[],districts:[],worked:[],food:null,culture:null,activity:null})})),units:g.units.filter(u=>!p||u.owner===view||visible.has(u.tile)&&unitDetected(g,u,p.id)).map(u=>({...projectUnit(g,u,view),ranged:unitHasRanged(g.players[u.owner],u.type),...transportStatus(g,u),receivingTreatment:view<0||u.owner===view?receivingTreatment(g,u):undefined,...(view<0||u.owner===view?{upgradeOptions:unitUpgradeOptions(g,g.players[u.owner],u)}:{}),maxHp:maxUnitHp(u.type),movementAllowance:u.owner===view||view<0?movementAllowance(g,u):undefined,range:fleetRange(g,u,view<0?null:view),fleet:fleetStatus(g,u,view<0?null:view),deck:UNITS[u.type].airCapacity?(view<0||u.owner===view?deckAircraft(g,u).map(v=>v.id):undefined):undefined,strength:unitCombatProfile(g,u,false,null,{viewer:view<0?null:view}).strength})),routes:g.routes.filter(r=>!p||r.owner===view),wonders:!p?g.wonders:Object.fromEntries(Object.entries(g.wonders).filter(([key,w])=>visible.has(w.tile)||known.has(w.tile)&&rememberedTile(p,g.map.tiles[w.tile]).district?.item===key).map(([key,w])=>[key,visible.has(w.tile)?{...w,owner:g.cities.find(c=>c.id===w.city)?.owner??w.owner}:{...w,owner:rememberedTile(p,g.map.tiles[w.tile]).owner}])),events:g.events.filter(e=>!p||e.player===view||e.player===null||(Array.isArray(e.involved)&&e.involved.includes(view))||e.tile!==null&&visible.has(e.tile)).slice(0,80),history:p?g.history.map(h=>({turn:h.turn,players:h.players.filter(o=>o.id===view)})):g.history,settings:g.settings,lastActions:!p?g.lastActions:g.lastActions.filter(a=>a.player===view)};
@@ -1970,7 +2019,7 @@ export function restore(text){
   if(g.map.tiles.some((t,i)=>t.id!==i||!Number.isFinite(t.q)||!Number.isFinite(t.r))||g.players.some((p,i)=>p.id!==i||!Array.isArray(p.techs)||!Array.isArray(p.civics)||!Array.isArray(p.policies)||!p.driver)||g.units.some(u=>!UNITS[u.type]||!validTile(u.tile)||!Number.isFinite(u.hp))||g.cities.some(c=>!validTile(c.tile)||!g.players[c.owner]||!Array.isArray(c.buildings)||!Array.isArray(c.districts)))throw new Error('存档实体数据无效。');
   for(const c of g.cities){if(c.production){c.production.cost??=productionCost(g,c.production.item);if(c.production.fortress!==undefined&&(!validTile(c.production.fortress)||!UNITS[c.production.item]||UNITS[c.production.item].civilian||(UNITS[c.production.item].domain||'land')!=='land'))throw Error('Invalid fortress recruitment order.');if(!Number.isFinite(c.production.progress)||c.production.progress<0)throw Error('Invalid production progress.');if(!Number.isFinite(c.production.cost)||c.production.cost<=0||c.production.cost>1e7)throw Error('Invalid locked production cost.');}}
   for(const c of g.cities)if(c.capturePending&&((c.capturePending.previousOwner===null?!(c.cityStateOrigin===c.capturePending.previousState&&g.cityStates?.states.some(s=>s.id===c.cityStateOrigin&&s.capturedBy===c.owner)):!g.players[c.capturePending.previousOwner])||!Number.isInteger(c.capturePending.turn)||c.capturePending.turn<1||c.capturePending.turn>g.turn||c.capturePending.previousOwner===c.owner))throw Error('Invalid city capture decision.');
-  for(const c of g.cities)if(c.productionQueue!==undefined&&(!c.productionQueue||!Number.isInteger(c.productionQueue.owner)||!g.players[c.productionQueue.owner]||!Array.isArray(c.productionQueue.items)||!c.productionQueue.items.length||c.productionQueue.items.length>PRODUCTION_QUEUE_LIMIT||c.productionQueue.items.some(e=>!e||!PRODUCTION[e.item]||e.tile!==undefined&&!validTile(e.tile)||e.fortress!==undefined&&!validTile(e.fortress))))throw Error('Invalid production queue.');
+  for(const c of g.cities)if(c.productionQueue!==undefined&&(!c.productionQueue||!Number.isInteger(c.productionQueue.owner)||!g.players[c.productionQueue.owner]||!Array.isArray(c.productionQueue.items)||!c.productionQueue.items.length||c.productionQueue.items.length>PRODUCTION_QUEUE_LIMIT||c.productionQueue.items.some(e=>!e||!PRODUCTION[e.item]||e.tile!==undefined&&!validTile(e.tile)||e.fortress!==undefined&&!validTile(e.fortress)||e.clearResource!==undefined&&(!['district','wonder'].includes(PRODUCTION[e.item].kind)||!validTile(e.tile)||RESOURCES[e.clearResource]?.category!=='bonus'))))throw Error('Invalid production queue.');
   for(const c of g.cities)if(c.partialProduction!==undefined&&(typeof c.partialProduction!=='object'||c.partialProduction===null||Array.isArray(c.partialProduction)||Object.keys(c.partialProduction).length>PRODUCTION_SHELF||Object.entries(c.partialProduction).some(([k,n])=>!PRODUCTION[k.split(':')[0]]||!Number.isFinite(n)||n<=0||n>1e7)))throw Error('Invalid shelved production.');
   // A mismatched queue marks an old transfer that left the former owner's private plans behind.
   for(const c of g.cities)if(c.productionQueue&&c.productionQueue.owner!==c.owner){delete c.productionQueue;delete c.partialProduction;}

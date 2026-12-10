@@ -7,6 +7,7 @@ const cog='<path d="M9 3h6l1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1z"/><circle cx="12
 const book='<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/>';
 const handshake='<path d="M2 9l4-3 6 2 5-2 5 4-7 9h-4L4 13M8 10l4-2 4 4-3 2-3-2M6 16l3-3M9 19l3-3"/>';
 export const CIVIC_PLATES={
+ naturalhistory:'<path d="M19 17c-3 3-9 3-12-1-3-4-1-9 3-11 4-2 9 1 9 5 0 4-4 6-7 4-2-1-2-4 0-5 1-1 4 0 3 2"/><path d="M3 20h18"/>'+H('<path d="M6 10l3 1M8 6l2 2M13 5v2M17 7l-2 1M8 15l2-2M12 16v2"/>'),
  code:scroll+H('<path d="M10 16h6M6 5v9M20 5v12"/>'),
  craftsmanship:'<path d="M5 20l9-12M9 5l3-3 7 6-3 3zM3 21h9M15 17l3-4 3 7h-7z"/>'+H('<path d="M13 5l3 3M6 17l2 1M16 19h3"/>'),
  trade:'<path d="M3 18h18M6 18V9h12v9M4 9l2-5h12l2 5M5 9v3M9 9v3M13 9v3M17 9v3M10 18v-4h4v4"/>'+H('<path d="M2 21h20M7 6h10"/>'),

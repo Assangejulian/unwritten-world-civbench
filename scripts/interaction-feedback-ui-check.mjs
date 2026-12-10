@@ -49,7 +49,7 @@ try{
  await page.evaluate(()=>window.__hexUi.act({type:'research',item:'not-a-technology'},0));
  assert(await page.locator('#toast').isVisible());assert.equal(await page.locator('#toast').getAttribute('aria-live'),'assertive');
  pass('A rejected command displays its actual error above the open modal');
- await page.evaluate(()=>{window.__hexUi.closeModal();window.__hexUi.openModal('tech');});await page.locator('[data-b4-item="mining"]').first().click();await page.locator('[data-b4-research="mining"]').click();
+ await page.evaluate(()=>{window.__hexUi.closeModal();window.__hexUi.openModal('tech');});await page.locator('[data-b4-item="mining"] .b5-node-pick').first().click();
  await page.waitForFunction(()=>window.__civ.game.players[0].research==='mining');assert.equal(match.game.players[0].research,'mining');
  pass('The initially empty science tree accepts the player choice and shows current research');
  await page.evaluate(()=>window.__hexUi.closeModal());

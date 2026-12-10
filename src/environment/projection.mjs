@@ -208,7 +208,7 @@ export function cleanActions(game, player, options={}) {
     const key = `${city.id}:${row.item}:${row.tile ?? ''}`;
     if (productionKeys.has(key)) continue;
     productionKeys.add(key);
-    actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), hint:{cost:row.cost, turns:row.turns, ...(row.stockCost ? {stockCost: row.stockCost, stockResource: PRODUCTION[row.item]?.resource} : {})}});
+    actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), ...(row.clearResource?{clearResource:row.clearResource}:{}), hint:{cost:row.cost, turns:row.turns, ...(row.stockCost ? {stockCost: row.stockCost, stockResource: PRODUCTION[row.item]?.resource} : {})}});
   }
   return strip(actions).map(action => {
     const {hint, ...command} = action;

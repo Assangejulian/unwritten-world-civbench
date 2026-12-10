@@ -437,8 +437,8 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
     & .b5-node.s-cur { background: linear-gradient(180deg, var(--cx-cur1), var(--cx-cur2)) !important; box-shadow: 0 0 0 1px #070d18, 0 0 0 2px #fff2c8, 0 0 0 3px #b98b3e, 0 0 18px color-mix(in srgb, var(--cx-hi) 60%, transparent), 0 6px 14px rgba(0, 0, 0, .45) !important; }
     & .b5-node.s-done { background: linear-gradient(180deg, #e0bd6c, #9a6f2d) !important; }
     & .b5-unl .b4-u { background: radial-gradient(circle at 34% 26%, var(--cx-cur1), var(--cx-n2) 72%) !important; }
-    & .b5-links path { stroke: color-mix(in srgb, var(--cx-hi) 45%, transparent) !important; }
-    & .b5-links path:is(.done, .open) { stroke: #e2c27a !important; }
+    & .b5-links path[data-f]:not(.b5-route) { stroke: color-mix(in srgb, var(--cx-hi) 45%, transparent) !important; }
+    & .b5-links path[data-f]:not(.b5-route):is(.done, .open) { stroke: #e2c27a !important; }
     & .b4-civstrip { background: linear-gradient(180deg, color-mix(in srgb, var(--cx-c) 90%, #000), #05070c) !important; }
     & .b4-cx-detail { background: linear-gradient(180deg, color-mix(in srgb, var(--cx-b) 88%, #000), color-mix(in srgb, var(--cx-c) 96%, #000)) !important; }
   }
@@ -1024,9 +1024,9 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #b4-codex {
   & .b5-emb-i.an-scene { position: absolute; left: 0 !important; right: 0 !important; top: auto !important; bottom: 2% !important; width: 100% !important; height: 74% !important; aspect-ratio: auto !important; translate: none !important; color: inherit; overflow: visible; }
   & .an-scene path { stroke-width: 1.15; vector-effect: non-scaling-stroke; }
   /* prerequisite links: smooth curves, arrowheads into the next node */
-  & .b5-links path { marker-end: url(#b5-arrow); stroke-width: 1.4 !important; }
-  & .b5-links path:is(.done, .open) { stroke-width: 1.8 !important; }
-  & .b5-links path.cur { stroke: #fff2c8 !important; stroke-width: 2.2 !important; }
+  & .b5-links path[data-f]:not(.b5-route) { marker-end: url(#b5-arrow); stroke-width: 1.4 !important; }
+  & .b5-links path[data-f]:not(.b5-route):is(.done, .open) { stroke-width: 1.8 !important; }
+  & .b5-links path[data-f]:not(.b5-route).cur { stroke: #fff2c8 !important; stroke-width: 2.2 !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #b4-codex {

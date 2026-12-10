@@ -169,7 +169,7 @@ export class MapRenderer{
     addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(document.querySelector('dialog[open]')||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();this.keys.add(e.code);this.targetCam=null;}});
     addEventListener('keyup',e=>this.keys.delete(e.code));addEventListener('blur',()=>this.keys.clear());
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){this.dirty=true;this.lastFrame=0;}});
-    this.tick=timestamp=>{if(this.menuOpen||document.hidden||document.documentElement.classList.contains('b4-codex-open')){this.lastFrame=timestamp;this.renderTime=null;}else{const next=frameDeadline(this.lastFrame,timestamp);if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();}}requestAnimationFrame(this.tick);};requestAnimationFrame(this.tick);
+    this.tick=timestamp=>{if(this.menuOpen||document.hidden||document.documentElement.classList.contains('b4-codex-open')){this.lastFrame=timestamp;this.renderTime=null;}else{const next=frameDeadline(this.lastFrame,timestamp);if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();this.presentMapTacks?.(this);}}requestAnimationFrame(this.tick);};requestAnimationFrame(this.tick);
   }
   get isDragging(){return this.pointers.size>0||this.keys.size>0;}
   resize(){const dpr=Math.min(devicePixelRatio||1,2),rect=this.canvas.getBoundingClientRect();this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this._insets=null;this.dirty=true;}

@@ -1,4 +1,5 @@
 import {drawMarchBadges,marchStops} from './march-presentation.js';
+import {requestTraderAtlas,traderPose,TRADER_POSES} from './trader-poses.js';
 import {unitShadowCalibration} from './unit-shadow-calibration.js';
 import {UnitGroundShadows} from './unit-ground-shadow.js';
 import {cameraElapsed,cameraEase} from './frame-pacing.js';
@@ -889,7 +890,7 @@ export class MapRenderer extends BaseRenderer{
   drawStaticOverlay(c,viewport){
     if(this.showBorders)this.drawCityBorders(this.groundCtx);
     for(const t of viewport)if(!t.hidden&&this.inView(t)){
-      const p=this.screen(t),item=t.district?.item,city=t.district&&this.citiesById?.get(t.district.city),painted=t.fort||['barracks','airport','missilesilo'].includes(item)||t.district?.kind==='wonder'||t.construction?.kind==='wonder'||uniqueDistrictKey(t,city);
+      const p=this.screen(t),item=t.district?.item,city=t.district&&this.citiesById?.get(t.district.city),painted=t.fort||['barracks','airport','missilesilo'].includes(item)||t.district?.kind==='wonder'||t.construction||uniqueDistrictKey(t,city);
       if(painted)this.worldSprites.draw('static','tile:'+t.id,this.position(t),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:135*this.zoom},sc=>{drawFortification(this,sc,t);if((t.district||t.construction)&&!drawWorldWonder(this,sc,t))drawUniqueDistrictStructure(this,sc,t);drawAirport(this,sc,t);drawMissileSilo(this,sc,t);return {key:[t.id,structureDensity(this.index,t),t.visible===false?0:1,t.fort?.hp,t.fort?.owner,t.pillaged?1:0,t.district?.item,t.district?.stage,t.district?.kind,t.construction?.item,t.construction?.stage,t.owner,city?.buildings?.join(','),city?.hp].join('|')};},{bottom:12,paintShadow:!this.structureShadowTrial||structureShadowCasterKind(t)!=='colosseum',surfaceLight:this.mapSurfaceLight&&t.visible!==false&&item!=='colosseum'?.94:0});
       if(encounterArtKind(this,t))this.worldSprites.draw('static','encounter:'+t.id,this.position(t),{x:p.x-33*this.zoom,y:p.y-52*this.zoom,width:66*this.zoom,height:65*this.zoom},sc=>drawEncounterArt(this,sc,t),{bottom:10,surfaceLight:this.mapSurfaceLight&&t.visible!==false?.94:0});
       if(t.cityState)drawCityStateLabel(this,c,t);
@@ -954,28 +955,35 @@ export class MapRenderer extends BaseRenderer{
   }
   drawTraders(c){
     const routes=this.game?.routes;if(!routes?.length||this.zoom<.42)return;
-    if(!this._traderImage){this._traderImage=new Image();this._traderImage.onload=()=>{this.dirty=true;};this._traderImage.src='/assets/civ6-districts/trader.png';}
+    if(!this._traderImage){this._traderImage=new Image();this._traderImage.onload=()=>{this.unitFrame=true;};this._traderImage.src='/assets/civ6-districts/trader.png';}
     const img=this._traderImage;if(!img.complete||!img.naturalWidth)return;
+    if(!this.reduced&&!this._traderAtlasRequested){
+      this._traderAtlasRequested=true;requestTraderAtlas(img).then(atlas=>{if(atlas){this._traderAtlas=atlas;this.unitFrame=true;}});
+    }
+    const atlas=!this.reduced&&this._traderAtlas,cell=atlas?atlas.width/TRADER_POSES:0;
+    const clock=this.simulationClock?.autonomous?this.actionTime:this.time;
     const hw=img.naturalWidth/2,hh=img.naturalHeight,period=this.game.map.wrapX?R*SQ*this.game.map.width:0;
     const size=Math.max(18,Math.min(44,32*this.zoom));
     c.save();
     for(const r of routes){
       const fromC=this.citiesById?.get(r.from),toC=this.citiesById?.get(r.to);if(!fromC||!toC)continue;
       const path=Array.isArray(r.path)&&r.path.length>1?r.path:[fromC.tile,toC.tile];
-      const len=path.length-1,speed=.24,phase=(this.reduced?(r.step||0)/Math.max(1,len):((this.time*speed+(r.id*0.17))%(len*2)))/len;
+      const len=path.length-1,speed=.24,phase=(this.reduced?(r.step||0)/Math.max(1,len):((clock*speed+(r.id*0.17))%(len*2)))/len;
       const tPos=phase<=1?phase*len:(2-phase)*len,idx=Math.min(len-1,Math.max(0,Math.floor(tPos))),frac=tPos-idx;
       const tA=this.game.map.tiles[path[idx]],tB=this.game.map.tiles[path[idx+1]];
       if(!tA||!tB||tA.hidden||tB.hidden)continue;
       const pA=this.position(tA),pB=this.position(tB);
       if(period)pB.x+=Math.round((pA.x-pB.x)/period)*period;
       const wx=pA.x+(pB.x-pA.x)*frac,wy=pA.y+(pB.y-pA.y)*frac;
+      const pose=traderPose(clock,r.id,this.reduced);
       for(const cycle of this.visibleCopies){
         const sx=(wx+cycle*(this.cameraBounds?.period||0)-this.cam.x)*this.zoom+this.width/2,sy=(wy-this.cam.y)*this.zoom*SY+this.height/2;
         if(sx<-48||sx>this.width+48||sy<-48||sy>this.height+48)continue;
         const naval=isWater(tA)||isWater(tB),flip=(pB.x-pA.x)*(phase<=1?1:-1)<0;
         c.fillStyle='rgba(16,14,10,.30)';c.beginPath();c.ellipse(sx,sy+size*.22,size*.36,size*.14,0,0,Math.PI*2);c.fill();
         c.save();c.translate(sx,sy);if(flip)c.scale(-1,1);
-        c.drawImage(img,naval?hw:0,0,hw,hh,-size/2,-size*.62,size,size);
+        if(atlas)c.drawImage(atlas,pose*cell,naval?cell:0,cell,cell,-size/2,-size*.62,size,size);
+        else c.drawImage(img,naval?hw:0,0,hw,hh,-size/2,-size*.62,size,size);
         c.restore();
       }
     }

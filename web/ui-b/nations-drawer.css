@@ -1,0 +1,74 @@
+/* The earlier themed HUD has high-specificity rules on the roster's legacy IDs.
+   Scope these replacements to the real shell only, leaving the other panels alone. */
+html[data-ui="b"] #app #b4-rpanel[aria-labelledby="nations-heading"] {
+  --edge: #b89a62;
+  top: var(--nations-top, 86px) !important;
+  right: clamp(6px, 1.2vw, 20px) !important;
+  width: min(304px, 78vw) !important;
+  max-height: min(520px, calc(100% - var(--nations-top, 86px) - 14px)) !important;
+  /* Above the map ribbon and feed, below the top HUD and proper dialogs. */
+  z-index: 28;
+  border: 1px solid #a68c57 !important;
+  border-radius: 5px !important;
+  background: linear-gradient(140deg,#202f3e,#162632 55%,#131f2b) !important;
+  box-shadow: 0 9px 26px #101a2699, inset 0 0 0 2px #d8bd7b19 !important;
+}
+html[data-ui="b"] #app #b4-rpanel[hidden] {display:none!important}
+html[data-ui="b"] #app #b4-rpanel:not([hidden]) {display:flex}
+html[data-ui="b"] #app #b4-rpanel #b-roster {
+  min-height:0;max-height:inherit!important;width:100%!important;box-shadow:none!important;background:transparent!important;
+}
+#app #b4-rpanel #b-roster .nations-head {
+  display:flex!important;align-items:center;gap:10px;padding:10px 12px!important;
+  background:linear-gradient(110deg,#21415b,#1f3446)!important;border-bottom:1px solid #b89a6266!important;
+}
+#app #b4-rpanel #b-roster .nations-head::after {display:none!important}
+.nations-kicker,.nations-foot-label {color:#c6b386;font:600 9px/1.2 Georgia,serif;letter-spacing:.15em}
+#app #b4-rpanel #b-roster h2 {margin:2px 0 0;color:#fae9bd;font-size:21px;line-height:1.2}
+#app #b4-rpanel #b-alive {margin-left:auto;font:600 12px/1.2 Georgia,serif;color:#dfcea5}
+#b4-rpanel button[data-close-nations] {
+  display:grid;place-items:center;width:36px;height:36px;min-width:36px;padding:0;
+  border:1px solid #ccb48580;border-radius:50%;background:#132735;color:#f3e4c1;cursor:pointer;font:25px/1 sans-serif;
+}
+#b4-rpanel button[data-close-nations]:hover {color:white;background:#31536a}
+#app #b4-rpanel #b-roster #b-rows {padding:1px 0;margin:0;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#80765f #172632}
+#app #b4-rpanel #b-roster #b-rows li {display:block!important;min-height:0!important;padding:0!important;list-style:none;border:0!important;background:none!important}
+#b4-rpanel .nation-entry {
+  display:flex;align-items:center;text-align:left;width:100%;min-height:43px;gap:10px;padding:5px 12px;
+  border:0;border-bottom:1px solid #d8c9ab1c;border-radius:0;box-shadow:none;background:none;color:#eee4cc;cursor:pointer;font:inherit;
+}
+#b4-rpanel .nation-entry:is(:hover,:focus-visible):not(:disabled) {background:#354853}
+#b4-rpanel .nation-entry[aria-pressed="true"] {background:linear-gradient(90deg,#5c5644aa,#32434b99);box-shadow:inset 3px 0 var(--edge)}
+#b4-rpanel .nation-entry:disabled {opacity:1;color:#b8c3c8;cursor:default}
+.nation-sigil {display:grid;place-items:center;width:28px;height:28px;flex:none;overflow:hidden;background:#23333c;color:#e8dcbd;border:1px solid var(--civ);border-radius:50%;font:600 15px/1.1 Georgia,serif}
+.nation-sigil :is(img,svg,span) {width:100%;height:100%;object-fit:cover;text-align:center}
+.nation-caption {display:flex;flex-wrap:wrap;align-items:center;column-gap:3px;min-width:0}
+.nation-caption strong {font:600 14px/1.2 var(--r2-display,serif)}
+.nation-caption small {flex-basis:100%;color:#b9c6ca;font:11px/1.3 system-ui,sans-serif}
+.nation-badge {margin-left:auto;border:1px solid #b7c8cb53;border-radius:3px;padding:2px 5px;color:#c3d8dd;font:600 11px/1.2 Georgia,serif}
+#b4-rpanel .nation-entry[aria-pressed="true"] .nation-badge {color:#f0dba1;border-color:#ac965a88}
+#b4-rpanel .nations-foot-label {flex:1 0 100%;font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.09em}
+#app #b4-rpanel #b-roster #b-roster-foot {border-top:1px solid #b89a6266!important;background:#182731!important}
+#b4-rpanel :is(button,select):focus-visible {outline:2px solid #efcc78!important;outline-offset:-3px}
+@media (max-width:600px){#b4-rpanel .nation-entry{min-height:40px}}
+/* Older skins lock the roster to viewport height minus 410px (fewer than three
+   rows on many laptops). A local cascade layer gives these important sizing
+   rules precedence over the unlayered legacy skins without escalating IDs. */
+@layer nations-drawer-sizing {
+  #b4-rpanel[aria-labelledby="nations-heading"] {
+    height:auto!important;
+    max-height:min(518px,calc(100% - var(--nations-top,86px) - 18px))!important;
+  }
+  #b4-rpanel #b-roster {max-height:inherit!important}
+  #b4-rpanel #b-roster-foot {display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center!important;gap:7px!important;padding:9px 12px!important}
+  #b4-rpanel .nations-foot-label {grid-column:1/-1}
+  #b4-rpanel #b-roster-foot .perspective {grid-column:1/-1}
+  #b4-rpanel #b-roster-foot #takeover {grid-column:1/-1;justify-self:end;min-height:29px!important}
+}
+/* Do not visually point the drawer at the unrelated rankings medallion. */
+#app #b4-rpanel[aria-labelledby="nations-heading"]::before {content:none}
+#b-hud [data-b4-roster][aria-expanded="true"] {outline:1px solid #c3a064;outline-offset:-3px}
+.nation-sigil {position:relative}
+.nation-sigil .nation-symbol {display:grid;place-items:center;line-height:1}
+.nation-sigil img {position:absolute;inset:0}
+.nation-sigil img[hidden] {display:none!important}
