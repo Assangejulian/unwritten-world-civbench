@@ -162,9 +162,19 @@ ${without.length ? `<p class="ws-hint wide">尚无专家岗位：${without.map(c
 export function mountWorldSystems(root, g, p, ctx) {
   const {control, act, redraw, focus} = ctx;
   if (!TABS.some(([k]) => k === tab)) tab = 'states';
+  const spyScope = JSON.stringify([g.id, p.id]);
+  const previousPane = root.firstElementChild;
+  const spyDrafts = new Map();
+  if (tab === 'spies' && previousPane?.dataset.spyScope === spyScope) {
+    for (const select of previousPane.querySelectorAll('[data-spy-city]')) {
+      const mission = select.closest('.ws-dispatch').querySelector('[data-spy-mission]');
+      spyDrafts.set(select.dataset.spyCity, {city: select.value, mission: mission.value});
+    }
+  }
   const counts = {states: g.cityStates?.states.length || 0, spies: (g.espionage?.agents || []).filter(s => s.owner === p.id && s.status !== 'dead').length, opinion: (g.opinion || []).filter(o => o.owner === p.id && o.foreign > o.own).length, tourism: 0, cyber: (g.cyber?.ops || []).filter(o => o.owner === p.id).length, citizens: 0};
   const page = {states: statesPage, spies: spiesPage, cyber: cyberPage, opinion: opinionPage, tourism: tourismPage, citizens: citizensPage}[tab](g, p, ctx);
   root.innerHTML = `<section class="ic-world ws" data-tab="${tab}"><nav class="ic-tabs ws-index" aria-label="档案分类">${TABS.map(([k, v, icon]) => `<button type="button" data-world-tab="${k}" class="${tab === k ? 'selected' : ''}" aria-pressed="${tab === k}">${uiIcon(icon)}<span>${v}</span>${counts[k] ? `<small class="${k === 'opinion' ? 'alert' : ''}">${counts[k]}</small>` : ''}</button>`).join('')}</nav><div class="ws-page">${page}</div></section>`;
+  if (tab === 'spies') root.firstElementChild.dataset.spyScope = spyScope;
   root.querySelectorAll('[data-world-tab]').forEach(b => b.onclick = () => {if (tab === b.dataset.worldTab) return; tab = b.dataset.worldTab; redraw();});
   const wire = scope => {
     scope.querySelectorAll('[data-world-focus]').forEach(b => b.onclick = () => {const t = b.dataset.worldFocus; if (t !== '') focus(+t);});
@@ -186,17 +196,29 @@ export function mountWorldSystems(root, g, p, ctx) {
     await safeAct(act, a, p.id); redraw();
   });
   root.querySelectorAll('[data-spy-city]').forEach(select => {
-    const missions = root.querySelector(`[data-spy-mission="${select.dataset.spyCity}"]`), update = () => {
-      const own = g.cities.some(c => c.id === +select.value && c.owner === p.id), previous = missions.value;
-      missions.innerHTML = Object.entries(g.espionage.missions).filter(([k]) => own ? k === 'counterspy' : k !== 'counterspy' && (k !== 'rocketry' || g.espionage.rocketryTargets?.includes(+select.value))).map(([key, v]) => `<option value="${key}">${v.name} · ${v.turns} 回合</option>`).join('');
-      if ([...missions.options].some(o => o.value === previous)) missions.value = previous;
+    const dispatch = select.closest('.ws-dispatch');
+    const missions = dispatch.querySelector('[data-spy-mission]');
+    const send = dispatch.querySelector('[data-spy-send]');
+    const draft = spyDrafts.get(select.dataset.spyCity);
+    const updateSend = () => {send.disabled = !control || !select.value || !missions.value;};
+    const updateMissions = preferred => {
+      const own = g.cities.some(c => c.id === +select.value && c.owner === p.id);
+      missions.innerHTML = select.value ? Object.entries(g.espionage.missions)
+        .filter(([key]) => own ? key === 'counterspy' : key !== 'counterspy' && (key !== 'rocketry' || g.espionage.rocketryTargets?.includes(+select.value)))
+        .map(([key, v]) => `<option value="${key}">${v.name} · ${v.turns} 回合</option>`).join('') : '';
+      // Expired options leave an empty selection rather than dispatching the default.
+      if (preferred !== undefined) missions.value = preferred;
+      updateSend();
     };
-    select.addEventListener('change', update); update();
-  });
-  root.querySelectorAll('[data-spy-send]').forEach(b => b.onclick = async () => {
-    if (!control) return;
-    const id = +b.dataset.spySend;
-    await safeAct(act, {type: 'spyMission', spy: id, city: +root.querySelector(`[data-spy-city="${id}"]`).value, mission: root.querySelector(`[data-spy-mission="${id}"]`).value}, p.id); redraw();
+    if (draft) select.value = draft.city;
+    updateMissions(draft?.mission);
+    select.addEventListener('change', () => updateMissions());
+    missions.addEventListener('change', updateSend);
+    send.onclick = async () => {
+      if (send.disabled) return;
+      await safeAct(act, {type: 'spyMission', spy: +send.dataset.spySend, city: +select.value, mission: missions.value}, p.id);
+      redraw();
+    };
   });
   root.querySelectorAll('[data-specialist-city]').forEach(section => {
     const mode = section.querySelector('[data-specialist-mode]');

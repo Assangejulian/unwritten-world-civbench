@@ -93,10 +93,29 @@ async function port(){
     assert(!(await mission.locator('[value="rocketry"]').count()));
     await city.selectOption(String(other.id));await mission.locator('[value="rocketry"]').waitFor({state:'attached'});
     await mission.selectOption('rocketry');
+    const remountSpies=expire=>page.evaluate(async({seat,expire})=>{
+      const {mountWorldSystems}=await import('/world-archive.js');
+      const current=window.__civ.game;
+      const state=expire?{...current,espionage:{...current.espionage,rocketryTargets:[]}}:current;
+      mountWorldSystems(document.querySelector('#modal-body'),state,state.players[seat],{
+        control:true,act:(action,player)=>window.__hexUi.act(action,player),redraw:()=>{},
+      });
+    },{seat:p.id,expire});
+    const dispatch=page.locator('[data-spy-send="'+spy.id+'"]');
+    await remountSpies(false);
+    assert.equal(await city.inputValue(),String(other.id));
+    assert.equal(await mission.inputValue(),'rocketry');
+    await remountSpies(true);
+    assert.equal(await city.inputValue(),String(other.id));
+    assert.equal(await mission.inputValue(),'');
+    assert(await dispatch.isDisabled());
+    assert.equal(requests.length,0);
+    await remountSpies(false);
+    await mission.selectOption('rocketry');
     await page.screenshot({path:path.join(out,'science-race-counterplay.jpg'),quality:86,timeout:85000,animations:'disabled'});
     const [response]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/action'&&r.request().method()==='POST'),
-      page.locator('[data-spy-send="'+spy.id+'"]').click()
+      dispatch.click()
     ]);
     assert.deepEqual(requests,[{type:'spyMission',spy:spy.id,city:other.id,mission:'rocketry'}]);
     assert(response.ok(),JSON.stringify(await response.json()));
