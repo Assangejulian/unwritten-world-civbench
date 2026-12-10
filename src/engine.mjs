@@ -1551,7 +1551,25 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
   if(type==='linkUnits'){checkUnit();const v=g.units.find(v=>v.id===action.targetUnit);if(!canLinkUnits(g,u,v))throw Error(v?linkFailureReason(g,u,v):'编队伙伴已不存在。');u.linkedUnit=v.id;v.linkedUnit=u.id;return;}
   if(type==='unlinkUnits'){checkUnit();const v=linkedPartner(g,u);if(!v||v.activity||v.tile===u.tile)throw Error('同格编队需要先分离移动。');delete u.linkedUnit;delete v.linkedUnit;return;}
   if(type==='swap'){checkUnit();const v=g.units.find(x=>x.id===action.targetUnit&&x.owner===p.id);if(!canSwapUnits(g,p,u,v))throw Error('这两个相邻己方单位当前无法互换位置。');const fromU=u.tile,fromV=v.tile;u.tile=fromV;v.tile=fromU;u.moves=Math.max(0,u.moves-1);v.moves=Math.max(0,v.moves-1);u.acted=u.moves<=0;v.acted=v.moves<=0;u.fortified=false;v.fortified=false;delete u.moveOrder;delete v.moveOrder;delete u.stance;delete v.stance;visual(g,'move',u,{from:fromU,path:[fromU,fromV]});visual(g,'move',v,{from:fromV,path:[fromV,fromU],linkedWith:u.id});refreshVisibility(g);return;}
-  if(type==='mergeCorps'){checkUnit();const v=g.units.find(x=>x.id===action.targetUnit&&x.owner===p.id);if(!canMergeCorps(g,p,u,v))throw Error('这两个相邻同类部队当前无法整编为军团/军队。');const nextTier=(u.formation==='corps'||v.formation==='corps')?'army':'corps',maxHp=maxUnitHp(u.type);u.formation=nextTier;u.level=Math.max(u.level||0,v.level||0);u.xp=Math.max(u.xp||0,v.xp||0);const mergedTraits=[...new Set([...(u.veteranTraits||[]),...(v.veteranTraits||[])])].slice(0,3);if(mergedTraits.length)u.veteranTraits=mergedTraits;u.hp=Math.min(maxHp,Math.max(u.hp,v.hp,Math.round((u.hp+v.hp)*.65)));u.training=Math.max(u.training||0,v.training||0);u.moves=0;u.acted=true;u.fortified=false;delete u.moveOrder;g.units=g.units.filter(x=>x.id!==v.id);const label=UNITS[u.type].domain==='sea'?(nextTier==='army'?'无敌舰队':'舰队'):(nextTier==='army'?'军队':'军团');event(g,'military',`${p.short} 将两支 ${UNITS[u.type].name} 整编为${label}（战斗力 +${nextTier==='army'?17:10}）。`,p.id,u.tile);refreshVisibility(g);return;}
+  if(type==='mergeCorps'){
+    checkUnit();
+    const partner=g.units.find(x=>x.id===action.targetUnit&&x.owner===p.id);
+    if(!canMergeCorps(g,p,u,partner))throw Error('这两个相邻同类部队当前无法整编为军团/军队。');
+    const nextTier=(u.formation==='corps'||partner.formation==='corps')?'army':'corps';
+    u.formation=nextTier;
+    u.level=Math.max(u.level||0,partner.level||0);
+    u.xp=Math.max(u.xp||0,partner.xp||0);
+    // Keep the surviving unit's traits first and use its capacity at the combined rank.
+    const traits=[...new Set([...(u.veteranTraits||[]),...(partner.veteranTraits||[])])];
+    if(traits.length)u.veteranTraits=traits.slice(0,veteranCapacity(u));
+    u.hp=Math.min(maxUnitHp(u.type),Math.max(u.hp,partner.hp,Math.round((u.hp+partner.hp)*.65)));
+    u.training=Math.max(u.training||0,partner.training||0);
+    u.moves=0;u.acted=true;u.fortified=false;delete u.moveOrder;
+    g.units=g.units.filter(x=>x.id!==partner.id);
+    const label=UNITS[u.type].domain==='sea'?(nextTier==='army'?'无敌舰队':'舰队'):(nextTier==='army'?'军队':'军团');
+    event(g,'military',`${p.short} 将两支 ${UNITS[u.type].name} 整编为${label}（战斗力 +${nextTier==='army'?17:10}）。`,p.id,u.tile);
+    refreshVisibility(g);return;
+  }
   if(type==='buyTile'){checkCity();const t=g.map.tiles[action.tile];if(!canBuyTile(g,p,c,t))throw Error('此地块不可购入（需为城市 3 格内、与本城领土相邻的无主地块）。');const cost=tilePurchaseCost(g,p,c,t);if(p.gold<cost)throw Error('金币不足：购入此地块需要 '+cost+' 金币。');p.gold-=cost;claimCityTile(g,t,c);refreshVisibility(g);event(g,'city',`${p.short} 花费 ${cost} 金币为 ${c.name} 购入新领土。`,p.id,t.id);return;}
   if(['buildFort','buildRoad','buildRailroad','buildTunnel','repair','pillage','destroyRoad','destroyFort'].includes(type)){checkUnit();if(tileOf(g,u).naturalWonder)throw Error('自然奇观不能开发或破坏。');if(type==='repair'&&coastalWorkBlocked(g,tileOf(g,u)))throw Error('需要防洪屏障才能修复受淹地块。');applyFieldAction(g,p,u,type,event);refreshVisibility(g);return;}
   if(type==='setSpecialists'){setSpecialists(g,p,action);return;}
@@ -1662,7 +1680,16 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     if(u.charges===0)g.units=g.units.filter(x=>x.id!==u.id);refreshVisibility(g);event(g,'build',`${p.short} 清理了${label}，为 ${city.name} 提供 ${production} 生产力。地块尚未建造改良设施。`,p.id,tile.id);return;
   }
   if(type==='upgrade'){
-    checkUnit();const op=unitUpgradeOptions(g,p,u).find(o=>o.item===item);if(!op?.available)throw new Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(action.expectedCost!==undefined&&action.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');p.gold-=op.goldCost;spendStock(g,p,item);u.type=item;ageRecord(g,p,['upgrade'],`upgrade:${u.id}:${item}`);u.fortified=false;u.moves=0;u.acted=true;event(g,'military',`${p.short} 的部队升级为 ${UNITS[item].name}（${op.goldCost} 金币）。`,p.id,u.tile);return;
+    checkUnit();const op=unitUpgradeOptions(g,p,u).find(o=>o.item===item);if(!op?.available)throw new Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(action.expectedCost!==undefined&&action.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');p.gold-=op.goldCost;spendStock(g,p,item);
+    // Refit carries existing innate traits without opening slots from the replacement model.
+    const previousTraits=UNITS[u.type].initialTraits;
+    if(u.innateTraits===undefined&&(previousTraits||UNITS[item].initialTraits)){
+      u.innateTraits=(previousTraits||[]).filter(trait=>u.veteranTraits?.includes(trait));
+    }
+    u.type=item;
+    const capacity=veteranCapacity(u);
+    if(u.veteranTraits?.length>capacity)u.veteranTraits=u.veteranTraits.slice(0,capacity);
+    ageRecord(g,p,['upgrade'],`upgrade:${u.id}:${item}`);u.fortified=false;u.moves=0;u.acted=true;event(g,'military',`${p.short} 的部队升级为 ${UNITS[item].name}（${op.goldCost} 金币）。`,p.id,u.tile);return;
   }
   if(type==='attack'){
     checkUnit();const {target:impactTarget,city,failure}=resolveAttackTarget(g,p,u,action);
