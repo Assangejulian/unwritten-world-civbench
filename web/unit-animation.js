@@ -78,6 +78,7 @@ export const UNIT_RIGS={
 export function angleDelta(from,to){return Math.atan2(Math.sin(to-from),Math.cos(to-from));}
 for(const type of ['submarine','nuclearsubmarine'])UNIT_RIGS[type]=ship('naval',1);
 UNIT_RIGS.aircraftcarrier=ship('naval',1);
+UNIT_RIGS.trader={...UNIT_RIGS.builder,baseSign:1};
 for(const type of ['fighter','jetfighter','stealthfighter','stealthbomber'])UNIT_RIGS[type]={kind:'aircraft',speed:2,baseSign:1,legs:[]};
 for(const type of ['antiair','sam'])UNIT_RIGS[type]={kind:'tracked',speed:1,baseSign:1,legs:[],wheels:[]};
 for(const [type,base]of Object.entries(uniqueMotionBases))UNIT_RIGS[type]={...UNIT_RIGS[base],baseSign:1};

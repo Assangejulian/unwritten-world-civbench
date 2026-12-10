@@ -4,6 +4,7 @@
 // recruitSpy, spyMission, recallSpy, cyberOp, setSpecialists) through the caller's `act`.
 import {TECHS} from '/rules.mjs';
 import {uiIcon} from './national-agendas.js';
+import {ruleHelp} from './rule-help.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const time = g => g.realtime?.time ?? g.turn * 20;
@@ -40,8 +41,18 @@ function knots(n) {
 function bookmark(g, p, s) {
   const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = s.suzerain === p.id, lost = s.razed || s.capturedBy !== null;
   const seal = war ? `<em class="ws-seal war" title="交战中">${uiIcon('swords')}</em>` : lord ? `<em class="ws-seal lord" title="本国为宗主">${uiIcon('crown')}</em>` : s.suzerain !== null && s.suzerain !== undefined ? `<em class="ws-seal other" title="宗主：${esc(g.players[s.suzerain]?.name || '')}" style="--lord:${tint(g.players[s.suzerain]?.color)}">${uiIcon('crown')}</em>` : '';
-  return `<button type="button" class="ws-mark${s.id === picked ? ' on' : ''}${war ? ' war' : ''}${lord ? ' mine' : ''}${lost ? ' lost' : ''}" data-cs-pick="${s.id}" style="--cst:${tint(type.color)}" aria-pressed="${s.id === picked}" title="${esc(s.name)} · ${esc(type.name || '')}城邦 · 我方使节 ${n}">
-<i class="ws-mark-emb">${uiIcon(CS_ICON[s.type] || 'citystate')}</i><b class="ws-mark-name${[...s.name].length > 3 ? ' long' : ''}">${esc(s.name)}</b><span class="ws-mark-knots" aria-label="我方使节 ${n}">${knots(n)}</span>${seal}</button>`;
+  const quest = s.quest && !lost, done = quest && s.quest.status === 'completed';
+  const questSeal = quest ? `<i class="ws-mark-commission${done ? ' done' : ''}" aria-hidden="true">${uiIcon(done ? 'peace' : 'policy')}</i>` : '';
+  return `<button type="button" class="ws-mark${s.id === picked ? ' on' : ''}${war ? ' war' : ''}${lord ? ' mine' : ''}${lost ? ' lost' : ''}" data-cs-pick="${s.id}" style="--cst:${tint(type.color)}" aria-pressed="${s.id === picked}" aria-controls="bookmark-commission bookmark-dossier" aria-label="${esc(s.name)} · ${esc(type.name || '')}城邦 · 我方使节 ${n}${quest ? done ? ' · 委托已完成' : ' · 有委托' : ''}" title="${esc(s.name)}">
+<i class="ws-mark-emb">${uiIcon(CS_ICON[s.type] || 'citystate')}</i><b class="ws-mark-name${[...s.name].length > 3 ? ' long' : ''}">${esc(s.name)}</b><span class="ws-mark-knots" aria-label="我方使节 ${n}">${knots(n)}</span>${seal}${questSeal}</button>`;
+}
+function questSlip(g, s) {
+  const q = s?.quest;
+  if (!q || s.razed || s.capturedBy !== null) return '';
+  const done = q.status === 'completed', reward = q.reward?.envoys ?? 1;
+  const tip = done ? '使节已派驻此城邦。' + (q.remaining > 0 ? ` ${q.remaining} 回合后更换委托。` : '')
+    : `完成后直接向${s.name}派驻 ${reward} 名使节。剩余 ${q.remaining} 回合。`;
+  return `<section class="ws-cs-quest${done ? ' done' : ''}" data-city-state-quest aria-label="${esc(s.name)}的委托" style="--cst:${tint(g.cityStates.types[s.type]?.color)}"><i class="ws-quest-stamp" aria-hidden="true">${uiIcon(done ? 'peace' : 'policy')}</i><span class="ws-cs-quest-title"><small>${esc(s.name)} · ${done ? '已完成' : '委托'}</small><b>${esc(q.label)}</b></span><span class="ws-cs-quest-reward" aria-label="${reward} 名使节${done ? '已获' : ''}">${uiIcon('envoy')}<b>+${reward}</b></span>${ruleHelp('城邦委托详情',tip)}</section>`;
 }
 function stateCard(g, p, s, {control, res}) {
   const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = g.players[s.suzerain], mine = s.capturedBy === p.id, t = time(g);
@@ -60,14 +71,14 @@ function stateCard(g, p, s, {control, res}) {
 ${rivals.length ? `<div class="ws-rivals" title="3 名以上且使节最多者成为宗主">${rivals.map(([o, k]) => `<span class="${o.id === s.suzerain ? 'lead' : ''}${o.id === p.id ? ' me' : ''}" style="--civ:${tint(o.color)}">${face(o)}<b>${k}</b><small>${esc(o.short || o.name)}</small></span>`).join('')}</div>` : '<p class="ws-note">尚无文明派驻使节</p>'}</section>
 <footer class="ws-cs-acts">${acts}</footer></article>`;
 }
-const RULES = `<ul class="ws-rules" aria-label="城邦规则">${[['envoy', '影响力每满 30 点获得 1 名使节'], ['signature', '派驻 1 / 3 / 6 名使节依次解锁加成'], ['crown', '3 名以上且使节最多者成为宗主'], ['levy', '宗主可付费征用城邦军队']].map(([icon, text]) => `<li>${uiIcon(icon)}<span>${text}</span></li>`).join('')}</ul>`;
+const CITY_STATE_HELP = '影响力满 30 点获得 1 名使节。派驻 1 / 3 / 6 名解锁加成。使节至少 3 名且最多的文明成为宗主，可付费征用城邦军队。';
 function statesPage(g, p, ctx) {
   const states = g.cityStates?.states || [], res = g.cityStates?.reserves.find(v => v.player === p.id), inf = Math.floor(res?.influence || 0);
   if (!states.some(s => s.id === picked)) picked = (states.find(s => s.suzerain === p.id) || states[0])?.id ?? null;
-  const head = `<header class="ws-strip"><span class="ws-res">${uiIcon('envoy')}<b>${res?.envoys ?? '—'}</b><small>可用使节</small></span><span class="ws-inf" title="影响力每满 30 点获得 1 名使节"><small>影响力</small><i class="ws-bar"><em style="width:${Math.min(100, inf / 30 * 100)}%"></em></i><b>${inf}<small> / 30</small></b></span><span class="ws-count">已结识 <b>${states.length}</b> 个城邦</span></header>`;
+  const head = `<header class="ws-strip"><span class="ws-res">${uiIcon('envoy')}<b>${res?.envoys ?? '—'}</b><small>可用使节</small></span><span class="ws-inf" title="影响力每满 30 点获得 1 名使节"><small>影响力</small><i class="ws-bar"><em style="width:${Math.min(100, inf / 30 * 100)}%"></em></i><b>${inf}<small> / 30</small></b></span><span class="ws-count">已结识 <b>${states.length}</b> 个城邦</span>${ruleHelp('城邦规则',CITY_STATE_HELP)}</header>`;
   if (!states.length) return head + '<p class="ws-empty">尚未发现城邦</p>';
   const pick = states.find(s => s.id === picked);
-  return head + `<div class="ws-cs"><div class="ws-shelf" role="group" aria-label="城邦书签"><div class="ws-marks">${states.map(s => bookmark(g, p, s)).join('')}</div>${RULES}</div><div class="ws-cs-slot">${stateCard(g, p, pick, {...ctx, res})}</div></div>`;
+  return head + `<div class="ws-cs"><div class="ws-shelf" role="group" aria-label="城邦书签"><div class="ws-marks">${states.map(s => bookmark(g, p, s)).join('')}</div><div id="bookmark-commission" class="ws-commission-slot">${questSlip(g,pick)}</div></div><div id="bookmark-dossier" class="ws-cs-slot">${stateCard(g, p, pick, {...ctx, res})}</div></div>`;
 }
 
 /* ------------------------------------------------ envoys (spies) ------------------------------------------------ */
@@ -75,7 +86,8 @@ function cityName(g, id) {return g.cities.find(c => c.id === id)?.name || (g.rem
 function spiesPage(g, p, {control}) {
   const agents = g.espionage?.agents.filter(s => s.owner === p.id) || [], missions = g.espionage?.missions || {}, reports = (g.espionage?.reports || []).filter(r => r.player === p.id);
   const unlocked = p.civics?.includes('diplomacy');
-  const cities = [...g.cities.filter(c => c.owner === p.id), ...(g.rememberedCities || []).filter(c => c.owner !== p.id)].filter((v, i, a) => a.findIndex(c => c.id === v.id) === i);
+  // The seat projection already culls hidden foreign cities. Include current sight as well as memory.
+  const cities = [...g.cities.filter(c => c.owner === p.id), ...[...g.cities, ...(g.rememberedCities || [])].filter(c => c.owner !== p.id && c.owner >= 0 && p.relations?.[c.owner]?.status !== 'alliance')].filter((v, i, a) => a.findIndex(c => c.id === v.id) === i);
   const file = s => {
     const [label, state] = SPY_STATE[s.status] || ['—', 'idle'], m = missions[s.mission], left = s.status === 'mission' ? periods(g, s.readyAt) : 0, total = m?.turns || 1;
     const body = s.status === 'idle' ? `<div class="ws-dispatch"><label>${uiIcon('pin')}<select data-spy-city="${s.id}" ${!control ? 'disabled' : ''} aria-label="目标城市">${cities.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(g.players[c.owner]?.short)}</option>`).join('')}</select></label><label>${uiIcon('target')}<select data-spy-mission="${s.id}" ${!control ? 'disabled' : ''} aria-label="任务">${Object.entries(missions).map(([k, v]) => `<option value="${k}" ${k === 'counterspy' ? 'selected' : ''}>${v.name} · ${v.turns} 回合</option>`).join('')}</select></label><button type="button" data-spy-send="${s.id}" class="ic-action ws-go" ${!control ? 'disabled' : ''}>${uiIcon('envoy')}<span>调遣</span></button></div>`
@@ -150,9 +162,19 @@ ${without.length ? `<p class="ws-hint wide">尚无专家岗位：${without.map(c
 export function mountWorldSystems(root, g, p, ctx) {
   const {control, act, redraw, focus} = ctx;
   if (!TABS.some(([k]) => k === tab)) tab = 'states';
+  const spyScope = JSON.stringify([g.id, p.id]);
+  const previousPane = root.firstElementChild;
+  const spyDrafts = new Map();
+  if (tab === 'spies' && previousPane?.dataset.spyScope === spyScope) {
+    for (const select of previousPane.querySelectorAll('[data-spy-city]')) {
+      const mission = select.closest('.ws-dispatch').querySelector('[data-spy-mission]');
+      spyDrafts.set(select.dataset.spyCity, {city: select.value, mission: mission.value});
+    }
+  }
   const counts = {states: g.cityStates?.states.length || 0, spies: (g.espionage?.agents || []).filter(s => s.owner === p.id && s.status !== 'dead').length, opinion: (g.opinion || []).filter(o => o.owner === p.id && o.foreign > o.own).length, tourism: 0, cyber: (g.cyber?.ops || []).filter(o => o.owner === p.id).length, citizens: 0};
   const page = {states: statesPage, spies: spiesPage, cyber: cyberPage, opinion: opinionPage, tourism: tourismPage, citizens: citizensPage}[tab](g, p, ctx);
   root.innerHTML = `<section class="ic-world ws" data-tab="${tab}"><nav class="ic-tabs ws-index" aria-label="档案分类">${TABS.map(([k, v, icon]) => `<button type="button" data-world-tab="${k}" class="${tab === k ? 'selected' : ''}" aria-pressed="${tab === k}">${uiIcon(icon)}<span>${v}</span>${counts[k] ? `<small class="${k === 'opinion' ? 'alert' : ''}">${counts[k]}</small>` : ''}</button>`).join('')}</nav><div class="ws-page">${page}</div></section>`;
+  if (tab === 'spies') root.firstElementChild.dataset.spyScope = spyScope;
   root.querySelectorAll('[data-world-tab]').forEach(b => b.onclick = () => {if (tab === b.dataset.worldTab) return; tab = b.dataset.worldTab; redraw();});
   const wire = scope => {
     scope.querySelectorAll('[data-world-focus]').forEach(b => b.onclick = () => {const t = b.dataset.worldFocus; if (t !== '') focus(+t);});
@@ -163,6 +185,8 @@ export function mountWorldSystems(root, g, p, ctx) {
     const id = +b.dataset.csPick; if (id === picked) return; picked = id;
     root.querySelectorAll('[data-cs-pick]').forEach(x => {const on = +x.dataset.csPick === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on));});
     const slot = root.querySelector('.ws-cs-slot'), s = g.cityStates.states.find(v => v.id === id);
+    const commission = root.querySelector('#bookmark-commission');
+    if (commission && s) commission.innerHTML = questSlip(g,s);
     if (slot && s) {slot.innerHTML = stateCard(g, p, s, {...ctx, res: g.cityStates.reserves.find(v => v.player === p.id)}); wire(slot);}
   });
   root.querySelectorAll('[data-cyber-send]').forEach(btn => btn.onclick = async () => {
@@ -172,17 +196,29 @@ export function mountWorldSystems(root, g, p, ctx) {
     await safeAct(act, a, p.id); redraw();
   });
   root.querySelectorAll('[data-spy-city]').forEach(select => {
-    const missions = root.querySelector(`[data-spy-mission="${select.dataset.spyCity}"]`), update = () => {
-      const own = g.cities.some(c => c.id === +select.value && c.owner === p.id), previous = missions.value;
-      missions.innerHTML = Object.entries(g.espionage.missions).filter(([k]) => own ? k === 'counterspy' : k !== 'counterspy').map(([key, v]) => `<option value="${key}">${v.name} · ${v.turns} 回合</option>`).join('');
-      if ([...missions.options].some(o => o.value === previous)) missions.value = previous;
+    const dispatch = select.closest('.ws-dispatch');
+    const missions = dispatch.querySelector('[data-spy-mission]');
+    const send = dispatch.querySelector('[data-spy-send]');
+    const draft = spyDrafts.get(select.dataset.spyCity);
+    const updateSend = () => {send.disabled = !control || !select.value || !missions.value;};
+    const updateMissions = preferred => {
+      const own = g.cities.some(c => c.id === +select.value && c.owner === p.id);
+      missions.innerHTML = select.value ? Object.entries(g.espionage.missions)
+        .filter(([key]) => own ? key === 'counterspy' : key !== 'counterspy' && (key !== 'rocketry' || g.espionage.rocketryTargets?.includes(+select.value)))
+        .map(([key, v]) => `<option value="${key}">${v.name} · ${v.turns} 回合</option>`).join('') : '';
+      // Expired options leave an empty selection rather than dispatching the default.
+      if (preferred !== undefined) missions.value = preferred;
+      updateSend();
     };
-    select.addEventListener('change', update); update();
-  });
-  root.querySelectorAll('[data-spy-send]').forEach(b => b.onclick = async () => {
-    if (!control) return;
-    const id = +b.dataset.spySend;
-    await safeAct(act, {type: 'spyMission', spy: id, city: +root.querySelector(`[data-spy-city="${id}"]`).value, mission: root.querySelector(`[data-spy-mission="${id}"]`).value}, p.id); redraw();
+    if (draft) select.value = draft.city;
+    updateMissions(draft?.mission);
+    select.addEventListener('change', () => updateMissions());
+    missions.addEventListener('change', updateSend);
+    send.onclick = async () => {
+      if (send.disabled) return;
+      await safeAct(act, {type: 'spyMission', spy: +send.dataset.spySend, city: +select.value, mission: missions.value}, p.id);
+      redraw();
+    };
   });
   root.querySelectorAll('[data-specialist-city]').forEach(section => {
     const mode = section.querySelector('[data-specialist-mode]');

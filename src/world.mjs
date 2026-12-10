@@ -228,7 +228,10 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
   for(const t of tiles)if(t.resource==='fish'&&!isWater(t))t.resource=null;
   generateRivers(map,rng,WORLD_RAINFALL[rainfall].riverDensity);
   for(const t of tiles){if(!isWater(t)&&!['mountain','snow'].includes(t.terrain)&&starts.every(id=>distance(t,tiles[id])>5)&&rng()<.015){t.camp=true;t.ruin=false;}}
-  // Thin the original deposits independently after all geography/start RNG is consumed.
+  // Copper uses an independent deterministic channel so the existing terrain,
+  // other deposits and their abundance rolls do not move for the same seed.
+  for(const t of tiles)if(!t.resource&&!starts.includes(t.id)&&t.hill&&!t.feature&&!isWater(t)&&t.terrain!=='mountain'&&seedNumber(seed+':copper:v1:'+t.id)/4294967296<.115)t.resource='copper';
+  // Thin the combined deposits independently after all geography/start RNG is consumed.
   const retention=RESOURCE_ABUNDANCE[abundance].retention;
   for(const t of tiles)if(t.resource&&!guaranteedResources.has(t.id)&&seedNumber(seed+':resource-abundance:v1:'+t.id)/4294967296>=retention)t.resource=null;
   map.starts=starts;return map;

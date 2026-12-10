@@ -1,6 +1,7 @@
 // climate-panel.js — isolated candidate r14 (r11 base), contract game.climate v1.
 // Visual r14: r11 flat Art Deco + 'thermal narrative': heat-ramp phase chevrons with icons, icon medallions + sparklines on the stat trio, heraldic civ seals,
-// and three illustrated meter windows (thermometer / rain cloud / skyline drowning in rising sea). Read-only; never submits commands.
+// and three illustrated meter windows (thermometer / rain cloud / skyline drowning in rising sea).
+import {ruleHelp} from "./rule-help.js";
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(v,d=0)=>Number.isFinite(v)?v.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const sign=(v,d=1)=>Number.isFinite(v)?(v>0?'+':v<0?'−':'')+num(Math.abs(v),d):'—';
@@ -225,9 +226,26 @@ function metric({cls,title,sub,val,valTxt,unit,max,tickCls='',tickFmt=v=>+v.toFi
 const WAVE='<svg class="clp-wavewm" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true">'+[0,1,2,3,4].map(k=>{let d=`M0 ${20+k*12}`;for(let x=0;x<=600;x+=20)d+=`L${x} ${F(20+k*12+Math.sin(x/38+k)*5)}`;return `<path d="${d}"/>`;}).join('')+'</svg>';
 const SURF=(()=>{let d='M0 4';for(let x=0;x<=400;x+=8)d+=`L${x} ${F(4+Math.sin(x/14)*2.2)}`;return `<svg class="clp-surf" viewBox="0 0 200 8" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;})();
 const cell=(ic,l,v,u,extra='',sp='')=>`<div class="clp-cell"><span class="clp-cico">${ico(ic)}</span><div class="clp-ct"><span class="clp-k">${l}</span><span class="clp-cv"><b class="n">${v}</b><small>${u}</small>${extra}</span></div>${sp}</div>`;
-function view(c){
+function reliefView(c,players,canAct) {
+ const rows=c.relief||[];
+ if(!rows.length)return '';
+ const name=id=>players.find(p=>p.id===id)?.short||'—';
+ return card('clp-relief',`<h3>灾后援助 ${ruleHelp('灾后援助规则','参加后，每回合可捐助一次。金币立即送达受灾文明；截止前达成筹款目标，前三名获外交支持。捐款并列时，较早完成者优先。')}</h3>`+
+ rows.slice(0,6).map(r=>{
+  const status=r.result?{funded:'达标',shortfall:'未达标',closed:'已关闭'}[r.result.status]:`余 ${r.remaining} 回合`;
+  const options=canAct?(r.options||[]):[];
+  const buttons=options.map(a=>{
+   const buttonLabel=a.type==='donateDisasterRelief'?`捐 ${a.amount}`:a.choice==='join'?'参加':'不参加';
+   return `<button type="button" class="quiet-button" data-relief="${r.id}" data-relief-command="${a.amount??a.choice}">${buttonLabel}</button>`;
+  }).join('');
+  const ranks=r.result?.award?.map(a=>`${esc(name(a.player))} +${a.favor}`).join('、');
+  return `<article class="clp-relief-row"><div><strong>${esc(r.recipientName)}</strong> <span>${status}</span></div><b class="n">${r.total} / ${r.target}</b><div class="clp-relief-options">${buttons}${r.donated?`<small>已捐 ${r.donated}${r.rank?` · 第 ${r.rank} 名`:''}</small>`:r.choice==='decline'?'<small>未参加</small>':r.choice==='join'&&!buttons?'<small>已参加</small>':''}${ranks?`<small>外交支持：${ranks}</small>`:''}</div></article>`;
+ }).join(''),'灾后援助');
+}
+
+function view(c,players,canAct){
  const tmax=3,smax=3;
- return `<div class="clp-top">${astrolabe(c)}</div><div class="clp-bottom">
+ return `${reliefView(c,players,canAct)}<div class="clp-top">${astrolabe(c)}</div><div class="clp-bottom">
  ${phase(c)}<div class="clp-metrics">
  ${metric({cls:'clp-temp',title:'全球升温',sub:()=>'',val:c.temperatureRise,valTxt:v=>sign(v,1),unit:'°C',max:tmax,win:winTemp,zones:{cuts:[1,2],names:['稳定','加速','危急'],tints:['rgba(63,138,126,.2)','rgba(184,138,44,.22)','rgba(143,31,39,.2)']},label:ok=>`全球升温 ${ok?sign(c.temperatureRise,1)+' °C':'不可用'}`})}
  ${metric({cls:'clp-rain',title:'降水量',sub:()=>'',val:c.rainfall,valTxt:v=>num(v),unit:'/ 100',max:100,tickFmt:v=>Math.round(v),win:winRain,zones:{cuts:[30,60.01],names:['偏旱','失衡','多雨'],tints:['rgba(184,137,58,.24)','rgba(63,138,126,.16)','rgba(44,110,122,.26)']},label:ok=>`降水 ${ok?num(c.rainfall)+' / 100':'不可用'}`})}
@@ -235,7 +253,7 @@ function view(c){
  </div></div>`;
 }
 
-export function createClimatePanel({getSnapshot,focusTile,artBase='/assets/climate/',mount=document.body}={}){
+export function createClimatePanel({getSnapshot,focusTile,artBase='/assets/climate/',mount=document.body,canAct=()=>false,sendRelief}={}){
  // focusTile accepted for API compatibility; no tiles are shown, so it is never called.
  let snap=null,opener=null;
  const dlg=document.createElement('dialog');dlg.className='clp';dlg.setAttribute('aria-labelledby','clp-title');dlg.dataset.artBase=artBase;
@@ -247,7 +265,7 @@ export function createClimatePanel({getSnapshot,focusTile,artBase='/assets/clima
   dlg.querySelector('.clp-turn .t').textContent=st.ok&&Number.isFinite(st.c.turn)?`第 ${st.c.turn} 回合`:'';
   dlg.classList.toggle('clp-observer',!!st.ok&&!st.c.own);
 
-  body.innerHTML=st.ok?view(st.c):`<div class="clp-unavail" role="status"><strong>${UNAVAIL[st.reason]}</strong></div>`;
+  body.innerHTML=st.ok?view(st.c,snap?.players||[],canAct()):`<div class="clp-unavail" role="status"><strong>${UNAVAIL[st.reason]}</strong></div>`;
   if(st.ok&&!reduced()){body.classList.remove('clp-in');void body.offsetWidth;body.classList.add('clp-in');}
  }
  const tip=e=>{const s=e.target.closest?.('[data-name]'),t=body.querySelector('.clp-tip');if(!t)return;
@@ -258,6 +276,17 @@ export function createClimatePanel({getSnapshot,focusTile,artBase='/assets/clima
  body.addEventListener('pointerover',tip);body.addEventListener('focusin',tip);
  body.addEventListener('pointerleave',()=>tip({target:body}));body.addEventListener('focusout',e=>{if(!body.contains(e.relatedTarget))tip({target:body});});
  dlg.addEventListener('click',e=>{if(e.target.closest('.clp-close')||e.target===dlg)api.close();});
+ let reliefPending=false;
+ body.addEventListener('click',async e=>{
+  const b=e.target.closest?.('[data-relief-command]');
+  if(!b||reliefPending||!canAct()||!sendRelief)return;
+  const relief=+b.dataset.relief, command=b.dataset.reliefCommand;
+  const action=(snap?.climate?.relief||[]).find(r=>r.id===relief)?.options?.find(a=>String(a.amount??a.choice)===command);
+  if(!action)return;
+  reliefPending=true;b.disabled=true;
+  try{await sendRelief(action);}finally{reliefPending=false;if(b.isConnected)b.disabled=false;}
+ });
+
  dlg.addEventListener('cancel',e=>{e.preventDefault();api.close();});
  const api={
   open(o){opener=o||document.activeElement;snap=getSnapshot?.()??snap;render();if(!dlg.open)dlg.showModal();dlg.querySelector('.clp-close').focus();},

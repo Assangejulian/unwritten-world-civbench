@@ -1,0 +1,29 @@
+/* Small gilt engraving, in the same family as the existing council UI. */
+button.rule-help {
+  display:inline-grid;place-items:center;flex:0 0 auto;align-self:center;vertical-align:middle;
+  color:#d5b878;background:#251d16;border:1px solid #87633d;
+  inline-size:23px;block-size:23px;min-inline-size:23px;min-block-size:23px;
+  margin:0 0 0 .35em;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px #14100c;
+}
+button.rule-help svg {inline-size:15px;block-size:15px;stroke:currentColor;fill:none;stroke-width:1.6;pointer-events:none}
+button.rule-help:hover,button.rule-help[aria-pressed="true"] {color:#f2dcaa;background:#4b3420;border-color:#d5b878}
+button.rule-help:focus-visible {outline:2px solid #ecd394;outline-offset:2px}
+.rule-help-note{
+  position:fixed;inset:auto;z-index:15000;box-sizing:border-box;
+  inline-size:max-content;max-inline-size:var(--rule-help-width,314px);margin:0;padding:.55rem .8rem;
+  border:1px solid #a78252;border-radius:4px;outline:1px solid #312318;outline-offset:-4px;
+  background:#231a13;color:#eeddb8;box-shadow:0 4px 14px #0b0705ac;
+  font:400 .83rem/1.5 "Noto Serif SC",SimSun,serif;text-align:start;
+  overflow:auto;white-space:pre-line;overflow-wrap:anywhere;overscroll-behavior:contain;
+}
+.rule-help-note[hidden]{display:none}
+@media(pointer:coarse){
+ button.rule-help{inline-size:32px;block-size:32px;min-inline-size:32px;min-block-size:32px}
+}
+.rule-city-amenity{display:flex;align-items:center;gap:.15rem;margin:.15rem 0 .25rem;color:#dfcb9b;font-size:.72rem}
+.rule-city-amenity b{margin-inline-start:.24em;font-variant-numeric:tabular-nums;color:#f0dbac}
+.rule-city-amenity button.rule-help:not(:focus-visible){inline-size:18px;block-size:18px;min-inline-size:18px;min-block-size:18px}
+.rule-city-amenity button.rule-help svg{inline-size:12px;block-size:12px}
+@media(pointer:coarse){
+ .rule-city-amenity button.rule-help:not(:focus-visible){inline-size:28px;block-size:28px;min-inline-size:28px;min-block-size:28px}
+}

@@ -38,7 +38,7 @@ export function clearEmptyCamps(g,{event,credit}={}){
  const guarded=new Set(g.units.filter(u=>u.owner===-1&&!u.mutiny&&u.hp>0).map(u=>u.tile));
  for(const t of g.map.tiles)if(t.camp&&!guarded.has(t.id)){
   t.camp=false;delete t.campNextTurn;
-  if(credit?.tiles?.has(t.id)&&g.players[credit.owner]){g.players[credit.owner].gold+=35;event?.(g,'military',`${g.players[credit.owner].short} 清除了蛮族营寨，获得 35 金币。`,credit.owner,t.id);}
+  if(credit?.tiles?.has(t.id)&&g.players[credit.owner]){g.players[credit.owner].gold+=35;credit.onCleared?.(g.players[credit.owner],t);event?.(g,'military',`${g.players[credit.owner].short} 清除了蛮族营寨，获得 35 金币。`,credit.owner,t.id);}
  }
 }
 // Compare actual researched knowledge, not turn number or the nominal era label.

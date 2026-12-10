@@ -9,6 +9,7 @@ import {promisify} from 'node:util';
 import {CIVS} from '../src/rules.mjs';
 import {driverInfo} from '../src/drivers.mjs';
 import {publicationExclusion} from './publication-policy.mjs';
+import {RELEASE_INPUTS,releaseCopyPath,readReleaseAssetInventory,verifyReleaseAssets,hashReleaseAsset} from './release-assets.mjs';
 const exec=promisify(execFile),root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 if(process.platform!=='win32')throw Error('This packager requires Windows x64 runtimes.');
 const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
@@ -22,10 +23,13 @@ const toolchain=(await fs.readdir(path.join(root,'tools'))).find(v=>v.startsWith
 if(!toolchain)throw Error('Bundled compiler is missing.');
 for(const file of ['tools/node.exe','tools/electron/electron.exe','HexCivilizations.exe','environment/mcp/package-lock.json','environment/mcp/node_modules/@modelcontextprotocol/sdk/package.json'])if(!existsSync(path.join(root,file)))throw Error('Required distribution input missing: '+file);
 const originalDrivers=await Promise.all(CIVS.map(c=>driverInfo(c.file)));if(originalDrivers.some(d=>d.status!=='ready'))throw Error('Source checkout drivers must be ready before packaging.');
+const inputs=[...RELEASE_INPUTS,'tools/'+toolchain];
+const runtimeAssets=await readReleaseAssetInventory(root,inputs);
+await verifyReleaseAssets(root,runtimeAssets);
+console.log('PACK verified hydrated runtime assets: '+runtimeAssets.size);
 await fs.mkdir(dest,{recursive:true});
-const copyFilter=source=>{if(['.git','.npmrc','.env','__pycache__'].includes(path.basename(source)))return false;const rel=path.relative(root,source).replaceAll('\\','/');if((rel.startsWith('web/assets/fantasy-town-source/')||rel.startsWith('web/assets/castle-kit-source/'))&&!rel.toLowerCase().endsWith('.glb')&&statSync(source).isFile())return false;return true;};
+const copyFilter=source=>releaseCopyPath(path.relative(root,source).replaceAll('\\','/'),{file:statSync(source).isFile()});
 if(!finalize){
-const inputs=['web','src','sdk','players','desktop','docs','environment/mcp','server.mjs','README.md','LICENSE','NOTICE','launch.ps1','stop.ps1','Start.cmd','Stop.cmd','Setup-Compiler.ps1','HexCivilizations.exe','tools/node.exe','tools/NODE-LICENSE.txt','tools/desktop-runtime.json','tools/electron-SHASUMS256.txt','tools/toolchain.json','tools/electron','tools/'+toolchain,'scripts/build.mjs'];
 for(const file of inputs){await fs.cp(path.join(root,file),path.join(dest,file),{recursive:true,errorOnExist:!resume,force:resume,filter:copyFilter});}
 await fs.writeFile(path.join(dest,'package.json'),JSON.stringify({name:pkg.name,version:pkg.version,license:pkg.license,private:true,type:'module',description:pkg.description,scripts:{start:'node server.mjs','build:players':'node scripts/build.mjs'}},null,2)+'\n');
 await fs.writeFile(path.join(dest,'READ_THIS_FIRST.md'),(await fs.readFile(path.join(root,'docs/PLAYABLE_PREVIEW.md'),'utf8')).replace('](MCP_QUICKSTART.md)','](docs/MCP_QUICKSTART.md)'));
@@ -59,8 +63,11 @@ for(let i=0;i<paths.length;i+=16){const batch=await Promise.all(paths.slice(i,i+
   if(/^(?:\.git|saves|logs|output|Model_work|art-source)(?:\/|$)|\.(?:pdb|sqlite|db)$|^bin\/.*\.(?:lib|obj)$|(?:^|\/)\.env(?:\.|$)/i.test(relative))throw Error('Private/generated path in candidate: '+relative);
   const bytes=await fs.readFile(absolute);
   if(relative.startsWith('bin/')&&relative.endsWith('.exe')&&[bytes.toString('latin1'),bytes.toString('utf16le')].some(text=>text.includes(root)||text.includes(dest)))throw Error('Local debug path in candidate native binary: '+relative);
-  return {path:relative,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  const sha256=hashReleaseAsset(relative,bytes,runtimeAssets.get(relative));
+  runtimeAssets.delete(relative);
+  return {path:relative,bytes:bytes.length,sha256};
 }));files.push(...batch);if(i%2048===0)console.log('PACK hashed '+Math.min(i+16,paths.length)+'/'+paths.length);}
+if(runtimeAssets.size)throw Error('Staged release is missing Git LFS runtime inputs: '+[...runtimeAssets.keys()].slice(0,8).join(', '));
 const commit=sourceCommit||(await exec('git',['rev-parse','--short','HEAD'],{cwd:root,windowsHide:true})).stdout.trim();
 await fs.writeFile(path.join(dest,'RELEASE-MANIFEST.json'),JSON.stringify({name,version:pkg.version,channel:'playable-preview',platform:'win32-x64',builtAt:new Date().toISOString(),baseCommit:commit,workingTreeSnapshot:!sourceCommit,totalBytes:files.reduce((n,f)=>n+f.bytes,0),files,projectLicense:pkg.license,excluded:['.git','saves','logs','output','Model_work','art-source','legacy root development/review documents','compiler caches','debug artifacts','obsolete native binaries']},null,2));
 console.log('PACK staging ready; creating ZIP.');

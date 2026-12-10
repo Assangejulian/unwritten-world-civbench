@@ -9,7 +9,7 @@ import {field} from './imperial-fixture.mjs';
 
 function fixture(){
   const f=field(),{g,p,home,tile}=f;g.settings.climateEnabled=true;g.settings.disasterIntensity=0;
-  tile(4,3).river=true;tile(4,3).owner=0;tile(4,3).territoryCity=home.id;
+  tile(4,3).river=true;tile(4,3).riverEdges=[0,1];tile(4,3).owner=0;tile(4,3).territoryCity=home.id;
   for(const t of tilesInRange(g.map,tile(14,10),1))t.terrain='snow';
   p.techs=Object.keys(TECHS);p.civics=Object.keys(CIVICS);home.population=8;home.buildings.push('campus','industrial','workshop','factory');
   C.initializeClimate(g);return f;

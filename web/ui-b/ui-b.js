@@ -1,7 +1,9 @@
+import {cityOwnerView} from '../city-owner-view.js';
 // Universe presentation: layout and views use the shared game command bridge.
 // Data source: the published client snapshot and shared control DOM. No additional requests.
 // Shared controls are delegated or moved into the Universe layout.
-import {UNITS,BUILDINGS,WONDERS,PROJECTS} from '/rules.mjs';
+import {UNITS,BUILDINGS,WONDERS,PROJECTS,RESOURCES} from '/rules.mjs';
+import {ruleHelp} from '../rule-help.js';
 import {GREAT_PEOPLE} from '/heritage-data.mjs';
 import * as V4 from '/ui-b/ui-b-v4.js';
 const itemName=k=>{for(const T of [UNITS,BUILDINGS,WONDERS,PROJECTS]){const v=T&&T[k];if(v)return v.name||k;}return k;};
@@ -87,8 +89,9 @@ function morph(a,b){ // patch a's children to match b's in place: text/attrs onl
     if(x.nodeType!==y.nodeType||x.nodeName!==y.nodeName){a.replaceChild(y.cloneNode(true),x);continue;}
     if(x.nodeType===3){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;continue;}
     if(x.nodeType!==1)continue;
-    for(const at of [...x.attributes])if(!y.hasAttribute(at.name))x.removeAttribute(at.name);
-    for(const at of [...y.attributes])if(x.getAttribute(at.name)!==at.value)x.setAttribute(at.name,at.value);
+    const liveHelp=name=>x.matches('button[data-rule-help]')&&y.matches('button[data-rule-help]')&&['aria-pressed','aria-describedby'].includes(name);
+  for(const at of [...x.attributes])if(!liveHelp(at.name)&&!y.hasAttribute(at.name))x.removeAttribute(at.name);
+    for(const at of [...y.attributes])if(!liveHelp(at.name)&&x.getAttribute(at.name)!==at.value)x.setAttribute(at.name,at.value);
     morph(x,y);}
   for(let i=an.length-1;i>=bn.length;i--)an[i].remove();
 }
@@ -101,12 +104,17 @@ function dossier(){
     const busy=u.activity?.action?.type||u.receivingTreatment||u.acted;
     html=`<h2>${esc(person?.name||spec.name)}</h2><p class="b-owner" style="--civ:${esc(o?.color||(u.cityState?'#adbdc1':'#a55'))}" title="${esc(o?.name||(u.mutiny?'叛军':'蛮族'))}"><i class="b-dot"></i>${esc(o?.short||o?.name||'—')}${u.level?`<span class="b-pips" title="晋升 ${u.level} 级">${'▴'.repeat(Math.min(5,u.level))}</span>`:''}<span class="b-state ${busy?'busy':'ready'}" title="${busy?'行动中 / 冷却':'待命'}"></span>${more}</p>
 ${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['战力',spec.strength??spec.combat],['远程',u.ranged===false?0:spec.ranged],['移动',u.moves!==undefined?u.moves+'/'+(u.movementAllowance??spec.moves??'—'):spec.moves]].filter(([,v])=>v!==undefined&&v!==null&&v!==0).slice(0,3).map(([k,v])=>`<div><dd>${esc(v)}</dd><dt>${k}</dt></div>`).join('')}</dl>${(u.zocUntil||0)>(g.realtime?.time??g.turn*20)?'<p class="b-person-charge">控制区停步 · '+num(u.zocUntil-(g.realtime?.time??g.turn*20))+' 秒</p>':''}${ins.querySelector('[data-civilian-mission]')?'<p class="b-person-charge">剩余 '+u.charges+' 次任务</p><button class="b-person-activate" data-b-mission>'+esc(ins.querySelector('[data-civilian-mission]').textContent)+'</button>':''}${u.type==='giantdeathrobot'?'<p class="b-person-charge">'+(u.ranged?'远程火炮 · 3 格':'远程火炮与跳跃 · 未来科技解锁')+'</p><button class="b-person-activate" data-b-jump '+(!ins.querySelector('[data-unit-action="jump"]')||ins.querySelector('[data-unit-action="jump"]').disabled?'disabled':'')+'>动力跳跃 · 2 移动力</button>':''}${spec.engineer?'<p class="b-person-charge">工务次数 '+u.charges+'</p><div>'+[['buildFort','建造堡垒'],['buildRoad','铺路'],['repair','修复']].map(([key,n])=>'<button class="b-person-activate" data-b-engineer="'+key+'">'+n+'</button>').join('')+'</div>':''}${person?'<p class="b-person-charge">剩余 '+u.charges+' 次能力</p>'+(ins.querySelector('[data-open-great-person]')?'<button class="b-person-activate" data-b-great-person>能力档案 · 激活</button>':''):''}`;}}
-  else if(sel?.type==='city'){const c=g.cities.find(x=>x.id===sel.id);if(c){const o=g.players[c.owner],y=c.yields||{},w=c.production,ps=c.productionStatus,spec=w&&(ps?.cost??w.cost),mhp=c.maxHp||200,gs=c.growthStatus,mine=c.owner===state.selectedPlayer&&!!window.__hexUi?.canControl?.(c.owner);
+  else if(sel?.type==='city'){const c=g.cities.find(x=>x.id===sel.id);if(c){const o=cityOwnerView(g,c.owner),y=c.yields||{},w=c.production,ps=c.productionStatus,spec=w&&(ps?.cost??w.cost),mhp=c.maxHp||200,gs=c.growthStatus,mine=c.owner===state.selectedPlayer&&!!window.__hexUi?.canControl?.(c.owner);
     const growth=gs?(gs.starvationTurns?['饥荒 '+gs.starvationTurns+' 周期','bad']:gs.turns?[gs.turns+' 周期',gs.multiplier<1?'warn':'']:['停滞','warn']):null;
     // Annals: a compact city card in the unit-card slot; the production gear opens the workshop list.
     const pct=w&&spec?clamp((w.progress||0)/spec*100):0,food=gs?clamp((c.food||0)/gs.capacity*100):0;
+    const lux=Number.isFinite(y.luxuryAmenities)?y.luxuryAmenities:null,goods=Array.isArray(y.luxuryResources)?y.luxuryResources.map(id=>RESOURCES[id]?.name).filter(Boolean):[];
+    const freedom=c.freeCity?`<div class="rule-city-amenity" data-free-city><span>${c.freeCity.progress===undefined?'独立经营':esc(g.players[c.freeCity.claimant]?.short||'归附进度')+' '+c.freeCity.progress+'%'}</span>${ruleHelp('自由城市','可被军事占领，也会在民意持续领先时和平归附。独立期间不向旧领主上缴产出。')}</div>`:'';
+    const amenity=mine&&lux!==null&&Number.isFinite(y.amenities)?`<div class="rule-city-amenity"><span>宜居度 <b>${esc(num(y.amenities))}</b></span>${ruleHelp('宜居度与奢侈品',`奢侈品 +${num(lux)}${goods.length?' · '+goods.join('、'):' · 尚未分配'}。\n每种奢侈品优先分给最缺宜居度的四座城市；同类副本不叠加。`)}</div>`:'';
+
     html=`<div class="an-ccard${mine?' mine':''}" style="--civ:${esc(o?.color||'#888')};--grow:${food.toFixed(1)}%"><div class="an-cmedal" title="人口 ${c.population??'—'}${growth?' · 增长 '+growth[0]:''}${gs?' · 食物 '+num(c.food)+' / '+num(gs.capacity):''}${y.housing!==undefined?' · 住房 '+num(y.housing):''}"><b>${c.population??'—'}</b><small>人口</small></div><div class="an-cbody"><h2>${esc(c.name)}${c.isCapital?'<span class="b-cap" title="首都">★</span>':''}</h2><p class="b-owner" style="--civ:${esc(o?.color||'#888')}" title="${esc(o?.name||'')}"><i class="b-dot"></i>${esc(o?.short||o?.name||'')}${growth?`<span class="an-cgrow ${growth[1]}" title="人口增长${gs.multiplier<1?' · 住房不足，增长速度 ×'+gs.multiplier:''}">${icon('food')}${growth[0]}${gs.multiplier<1?'<em class="b-tag">住房受限</em>':''}</span>`:''}${more}</p>
 <dl class="b-yrow">${CITY_YIELDS.map(([k,l])=>y[k]!==undefined?`<div class="y-${k}" title="${l} ${num(y[k])}">${icon(k)}<dd>${num(y[k])}</dd></div>`:'').join('')}</dl>
+${amenity}${freedom}
 ${w&&spec?`<div class="an-cprod" title="已投入 ${num(w.progress||0)} / ${num(spec)}${ps?.rate?' · 每周期 +'+num(ps.rate):''}">${icon('production')}<span>${esc(w.name||itemName(w.item))}</span><b>${ps?.turns?ps.turns+' 周期':'—'}</b><i><em style="width:${pct.toFixed(1)}%"></em></i></div>`:mine?'<div class="an-cprod idle" title="点击齿轮选择生产项目">'+icon('production')+'<span>尚未选择生产</span><b>空闲</b><i><em style="width:0%"></em></i></div>':''}${c.hp!==undefined&&c.hp<mhp?bar('城防',c.hp,mhp,c.hp<mhp/3?'bad':'warn'):''}</div>
 ${mine?`<div class="b-cacts an-cacts" role="group" aria-label="城市指令">${[['production','production','生产'],['gold','gold','金币购买'],['faith','faith','信仰购买']].map(([m,k,l])=>{const n=m==='production'?(c.options||[]).length:(c.purchases||[]).filter(x=>x.currency===m&&x.available).length;return `<button type="button" class="b-cact k-${m}${n?'':' muted'}" data-b-city-act="${m}" data-b-city="${c.id}" title="${l}${m==='production'?' · 可选 '+n+' 项':' · 当前可购买 '+n+' 项'}" aria-label="${l}">${icon(k)}<span>${l}</span></button>`;}).join('')}</div>`:''}</div>`;}}
   ins.classList.toggle('an-city',!!html&&sel?.type==='city');

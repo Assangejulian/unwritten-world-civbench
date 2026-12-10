@@ -6,8 +6,66 @@ import {operationalBuilding} from './leader-events.mjs';
 import {workSlots} from './heritage.mjs';
 const time=g=>g.realtime?.time??g.turn*20;
 const def=key=>GOVERNORS.find(v=>v.key===key);
-export function initializeGovernors(g){for(const p of g.players){p.governors??={version:1,earned:[],roster:{}};const s=p.governors;if(s.version!==1||!Array.isArray(s.earned)||new Set(s.earned).size!==s.earned.length||s.earned.some(k=>!GOVERNOR_TITLE_CIVICS.includes(k))||!s.roster||typeof s.roster!=='object'||Array.isArray(s.roster))throw Error('Invalid governors.');const used=new Set();for(const [key,r]of Object.entries(s.roster)){const d=def(key);if(!d||!Array.isArray(r.promotions)||new Set(r.promotions).size!==r.promotions.length||r.promotions.some(k=>!d.promotions.some(v=>v.key===k))||r.promotions.some(k=>{const v=d.promotions.find(v=>v.key===k);return v.requires.length&&!v.requires.some(k=>r.promotions.includes(k));})||!Number.isFinite(r.establishedAt)||r.establishedAt<0||r.city!==null&&!Number.isInteger(r.city))throw Error('Invalid governor appointment.');if(r.city!==null){const c=g.cities.find(c=>c.id===r.city&&c.owner===p.id);if(!c){r.city=null;r.establishedAt=0;}else{if(used.has(c.id))throw Error('Duplicate city governors.');used.add(c.id);}}}for(const key of GOVERNOR_TITLE_CIVICS)if(p.civics.includes(key)&&!s.earned.includes(key))s.earned.push(key);if(governorTitles(p)<-Math.max(1,g.cities.filter(c=>c.owner===p.id&&c.buildings.includes('govplaza')).length))throw Error('Overspent governor titles.');}}
-export function governorTitles(p,g=null){const s=p.governors,plaza=g?g.cities.filter(c=>c.owner===p.id&&operationalBuilding(g,c,'govplaza')).length:0;return s?s.earned.length+plaza-Object.values(s.roster).reduce((n,r)=>n+1+r.promotions.length,0):0;}
+const GOV_VERSION=2;
+const spent=s=>Object.values(s.roster).reduce((n,r)=>n+1+r.promotions.length,0);
+const hasPlaza=c=>c?.buildings.includes('govplaza');
+export function grantGovernorPlazaTitle(g,p,c){
+  if(c.owner!==p.id||!hasPlaza(c)||g.players.some(other=>other.governors?.plazaGrants?.includes(c.id)))return false;
+  p.governors.plazaGrants.push(c.id);return true;
+}
+export function initializeGovernors(g){
+  const grants=new Set(),legacy=new Set();
+  for(const p of g.players){
+    p.governors??={version:GOV_VERSION,earned:[],roster:{},plazaGrants:[]};
+    const s=p.governors;
+    if(![1,GOV_VERSION].includes(s.version)||!Array.isArray(s.earned)||new Set(s.earned).size!==s.earned.length||s.earned.some(k=>!GOVERNOR_TITLE_CIVICS.includes(k))||!s.roster||typeof s.roster!=='object'||Array.isArray(s.roster))throw Error('Invalid governors.');
+    if(s.version===1){
+      if(s.plazaGrants!==undefined||s.legacyPlazaSpent!==undefined)throw Error('Invalid governor plaza grants.');
+      s.plazaGrants=[];legacy.add(p.id);
+    }else if(!Array.isArray(s.plazaGrants)||s.plazaGrants.some(id=>{if(!Number.isSafeInteger(id)||id<1||id>=g.nextId||grants.has(id))return true;grants.add(id);return false;}))throw Error('Invalid governor plaza grants.');
+    const used=new Set();
+    for(const [key,r] of Object.entries(s.roster)){
+      const d=def(key);
+      if(!d||!r||!Array.isArray(r.promotions)||new Set(r.promotions).size!==r.promotions.length||r.promotions.some(k=>!d.promotions.some(v=>v.key===k))||r.promotions.some(k=>{const v=d.promotions.find(v=>v.key===k);return v.requires.length&&!v.requires.some(k=>r.promotions.includes(k));})||!Number.isFinite(r.establishedAt)||r.establishedAt<0||r.city!==null&&!Number.isInteger(r.city))throw Error('Invalid governor appointment.');
+      if(r.city!==null){
+        const c=g.cities.find(c=>c.id===r.city&&c.owner===p.id);
+        if(!c){r.city=null;r.establishedAt=0;}else{if(used.has(c.id))throw Error('Duplicate city governors.');used.add(c.id);}
+      }
+    }
+    if(s.legacyPlazaSpent!==undefined&&(!Number.isSafeInteger(s.legacyPlazaSpent)||s.legacyPlazaSpent<1||s.legacyPlazaSpent>spent(s)))throw Error('Invalid legacy governor spending.');
+    for(const key of GOVERNOR_TITLE_CIVICS)if(p.civics.includes(key)&&!s.earned.includes(key))s.earned.push(key);
+  }
+  if(legacy.size){
+    // V1 never recorded the builder. Use a retained production event where possible;
+    // otherwise use founding ownership plus evidence of the legacy seat's spending.
+    // A site is credited once across all seats; there is no deficit-based grant without
+    // a surviving government plaza. Persisting V2 prevents recapture/reload farming.
+    const disputed=[];
+    const credit=(id,seat)=>{if(!legacy.has(seat)||grants.has(id))return;g.players[seat].governors.plazaGrants.push(id);grants.add(id);};
+    for(const c of g.cities){
+      if(!hasPlaza(c)||grants.has(c.id))continue;
+      const completion=(g.events||[]).find(e=>e.type==='production'&&e.tile===c.tile&&e.text===`${c.name} 完成 ${BUILDINGS.govplaza.name}。`&&legacy.has(e.player));
+      if(completion)credit(c.id,completion.player);
+      else if(c.originalOwner===c.owner||!legacy.has(c.originalOwner))credit(c.id,c.owner);
+      else disputed.push(c);
+    }
+    for(const c of disputed){
+      const original=g.players[c.originalOwner],current=g.players[c.owner];
+      const seat=legacy.has(c.owner)&&governorTitles(current)<0&&governorTitles(original)>=0?c.owner:c.originalOwner;
+      credit(c.id,seat);
+    }
+    for(const p of g.players)if(legacy.has(p.id)){
+      const s=p.governors,debt=-governorTitles(p),oldLimit=Math.max(1,g.cities.filter(c=>c.owner===p.id&&hasPlaza(c)).length);
+      // V1 allowed a captor and former owner to spend against the same plaza.
+      // Keep only already-spent appointments the V1 validator would have accepted,
+      // not an extra spendable title or a second claim on any actual plaza.
+      if(debt>0&&spent(s)<=s.earned.length+oldLimit)s.legacyPlazaSpent=debt;
+      s.plazaGrants.sort((a,b)=>a-b);s.version=GOV_VERSION;
+    }
+  }
+  for(const p of g.players)if(governorTitles(p)<0)throw Error('Overspent governor titles.');
+}
+export function governorTitles(p){const s=p.governors;return s?s.earned.length+(s.plazaGrants?.length||0)-(spent(s)-(s.legacyPlazaSpent||0)):0;}
 export function governorAt(g,c,established=true){const p=g.players[c?.owner];if(!p?.governors)return null;const entry=Object.entries(p.governors.roster).find(([,r])=>r.city===c.id&&(!established||r.establishedAt<=time(g)));return entry?{...entry[1],key:entry[0]}:null;}
 export function governorHas(g,c,key,promotion){const v=governorAt(g,c);return v?.key===key&&(!promotion||v.promotions.includes(promotion));}
 export function governorLoyalty(g,c){const v=governorAt(g,c,false);return (v?4:0)+(operationalBuilding(g,c,'govplaza')?8:0)+(governorHas(g,c,'gov_warlord','c')?4:0)+(governorHas(g,c,'gov_theologian','aa')?['shrine','temple'].filter(k=>operationalBuilding(g,c,k)).length*2:0)+(activeGovernor(g,g.players[c.owner],'gov_diplomat','c')&&Object.values(g.players[c.owner].relations).every(r=>r.status!=='war')?4:0);}

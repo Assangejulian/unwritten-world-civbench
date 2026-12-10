@@ -33,7 +33,7 @@ export class LazyMapRenderer {
   clearMovementPresentation(expectedView){this.movementReplay=null;this.waitingMovementView=expectedView;this.instance?.clearMovementPresentation(expectedView);}
   setSimulationState(session){this.session=session;this.instance?.setSimulationState(session);}
   setYieldPlayer(player,view=player?.id??-1){this.yieldPlayer=player;this.yieldView=view;this.instance?.setYieldPlayer(player,view);}
-  tileYields(tile){return this.instance?.tileYields(tile)??tileYield(tile,tileYieldPerspective(this.game,tile,this.yieldView??-1,this.yieldPlayer).player);}
+  tileYields(tile){return this.instance?.tileYields(tile)??tileYield(tile,tileYieldPerspective(this.game,tile,this.yieldView??-1,this.yieldPlayer).player,this.game);}
   terrainType(tile){return this.instance?.terrainType(tile)??tile.terrain;}
   focus(...args){if(this.instance)this.instance.focus(...args);else this.cameraIntent={method:'focus',args};}
   fit(...args){if(this.instance)this.instance.fit(...args);else this.cameraIntent={method:'fit',args};}

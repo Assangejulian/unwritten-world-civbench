@@ -15,8 +15,8 @@ export const CONGRESS_TOPICS={
 };
 export const extraVoteCost=n=>5*n*(n+1);
 const ballot=v=>typeof v==='string'?{choice:v,extra:0,cost:0}:v;
-export function initializeCongress(g){
- g.congress??={version:1,sequence:0,nextTurn:g.turn+40,current:null,resolutions:[],history:[]};
+export function initializeCongress(g,{eraGate=false}={}){
+ g.congress??={version:1,sequence:0,nextTurn:g.turn+40,current:null,resolutions:[],history:[],...(eraGate?{eraGate:1}:{})};
  for(const c of [g.congress.current,...g.congress.history].filter(Boolean))for(const a of c.agenda)for(const [id,v]of Object.entries(a.ballots))a.ballots[id]=ballot(v);
  return g.congress;
 }
@@ -105,6 +105,13 @@ function resolveAgenda(g,c,a,event){
  }
  event(g,'congress',lead?`世界领袖决议：${choice&&target!==null?(choice==='gain'?'授予':'扣除')+'匿名代表团 #'+(target+1)+' 2 点外交胜利积分':'未形成有效结果'}。`:`国际大会：${CONGRESS_TOPICS[a.topic].name}${passed?'通过':'未通过'}（赞成 ${tally.support} / 反对 ${tally.oppose} / 弃权 ${tally.abstain}）。`,null);
 }
+export function congressOpeningLabel(state,unit='周期'){
+ return state?.waitingForMedieval?'中世纪后召开':Number.isInteger(state?.nextTurn)?'第 '+state.nextTurn+' '+unit+'召开':'待召开';
+}
+function congressParticipants(g){return g.players.filter(p=>p.alive&&g.cities.some(c=>c.owner===p.id));}
+function firstCongressWaiting(g,state,participants=congressParticipants(g)){
+ return state.eraGate===1&&state.sequence===0&&(!participants.some(p=>civilizationEra(p)>=2)||participants.length<2);
+}
 export function congressTurn(g,event){
  const state=initializeCongress(g);state.resolutions=state.resolutions.filter(r=>r.expires>g.turn);const current=state.current;
  if(current&&g.turn>=current.closesTurn){
@@ -113,7 +120,10 @@ export function congressTurn(g,event){
   state.history.unshift({...current,finishedTurn:g.turn});state.history=state.history.slice(0,4);state.current=null;
  }
  if(!state.current&&g.turn>=state.nextTurn){
-  state.nextTurn=g.turn+40;const participants=g.players.filter(p=>p.alive&&g.cities.some(c=>c.owner===p.id)).map(p=>p.id);if(participants.length<2)return;
+  const eligible=congressParticipants(g);
+  // First congress waits for Medieval progress, not forty Ancient turns. Retry next economic round.
+  if(firstCongressWaiting(g,state,eligible)){state.nextTurn=g.turn+1;return;}
+  state.nextTurn=g.turn+40;const participants=eligible.map(p=>p.id);if(participants.length<2)return;
   const id=++state.sequence,keys=Object.keys(CONGRESS_TOPICS),start=((id-1)*2)%keys.length,topics=[keys[start],keys[(start+1)%keys.length]];
   if(victoryEnabled(g,'diplomacy')&&participants.some(id=>civilizationEra(g.players[id])>=5))topics.push('leadership');
   state.current={id,openedTurn:g.turn,closesTurn:g.turn+4,participants,weights:Object.fromEntries(participants.map(id=>[id,Math.min(8,1+(activeGovernor(g,g.players[id],'gov_diplomat','aa')?2:0)+(nationalEffects(g.players[id],g.realtime?.time??g.turn*20).congressVotes||0)+(g.wonders.potala_palace&&g.cities.some(c=>c.id===g.wonders.potala_palace.city&&c.owner===id)?1:0)+g.players[id].policies.reduce((s,k)=>s+(POLICIES[k]?.congressVotes||0),0))])),agenda:topics.map(topic=>({topic,ballots:{}}))};
@@ -122,11 +132,11 @@ export function congressTurn(g,event){
 }
 export function congressView(g,view=-1){
  const s=g.congress||{version:1,sequence:0,nextTurn:g.turn+40,current:null,resolutions:[],history:[]};
- return {...s,current:s.current?{...s.current,standings:Object.fromEntries(s.current.participants.map(id=>[id,g.players[id].diplomaticPoints||0])),agenda:s.current.agenda.map(a=>({...a,ballots:view<0?{...a.ballots}:a.ballots[view]===undefined?{}:{[view]:ballot(a.ballots[view])},submitted:Object.keys(a.ballots).length}))}:null};
+ return {...s,...(firstCongressWaiting(g,s)?{waitingForMedieval:true}:{}),current:s.current?{...s.current,standings:Object.fromEntries(s.current.participants.map(id=>[id,g.players[id].diplomaticPoints||0])),agenda:s.current.agenda.map(a=>({...a,ballots:view<0?{...a.ballots}:a.ballots[view]===undefined?{}:{[view]:ballot(a.ballots[view])},submitted:Object.keys(a.ballots).length}))}:null};
 }
 export function validateCongress(g){
  const s=g.congress;if(s===undefined)return;const period=n=>Number.isInteger(n)&&n>=1&&n<=g.turn+60,player=id=>Number.isInteger(id)&&!!g.players[id];
  const validVote=(a,id,raw,c)=>{const v=ballot(raw),lead=a.topic==='leadership';return c.participants.includes(+id)&&v&&typeof v==='object'&&(lead?['gain','lose','abstain']:['support','oppose','abstain']).includes(v.choice)&&Number.isInteger(v.extra)&&v.extra>=0&&v.extra<=10&&v.cost===extraVoteCost(v.extra)&&(v.choice!=='abstain'||v.extra===0)&&(!lead||v.choice==='abstain'||c.participants.includes(v.target))&&(v.refund===undefined||Number.isInteger(v.refund)&&v.refund>=0&&v.refund<=v.cost);};
  const validSession=(c,finished=false)=>c&&Number.isInteger(c.id)&&c.id>0&&c.id<=s.sequence&&period(c.openedTurn)&&period(c.closesTurn)&&c.closesTurn===c.openedTurn+4&&Array.isArray(c.participants)&&c.participants.length>=2&&c.participants.length<=16&&new Set(c.participants).size===c.participants.length&&c.participants.every(player)&&c.weights&&Object.keys(c.weights).length===c.participants.length&&c.participants.every(id=>Number.isInteger(c.weights[id])&&c.weights[id]>=1&&c.weights[id]<=8)&&Array.isArray(c.agenda)&&[2,3].includes(c.agenda.length)&&new Set(c.agenda.map(a=>a.topic)).size===c.agenda.length&&c.agenda.every(a=>(CONGRESS_TOPICS[a.topic]||a.topic==='leadership')&&a.ballots&&typeof a.ballots==='object'&&!Array.isArray(a.ballots)&&Object.entries(a.ballots).every(([id,v])=>validVote(a,id,v,c)))&&(!finished||period(c.finishedTurn));
- if(!s||s.version!==1||!Number.isInteger(s.sequence)||s.sequence<0||!period(s.nextTurn)||s.current&&!validSession(s.current)||!Array.isArray(s.history)||s.history.length>4||s.history.some(c=>!validSession(c,true))||!Array.isArray(s.resolutions)||s.resolutions.length>4||s.resolutions.some(r=>!CONGRESS_TOPICS[r.topic]||!Number.isInteger(r.congress)||r.congress<1||r.congress>s.sequence||!period(r.expires))||new Set(s.resolutions.map(r=>r.topic)).size!==s.resolutions.length)throw Error('Invalid world congress state.');
+ if(!s||s.version!==1||s.eraGate!==undefined&&s.eraGate!==1||!Number.isInteger(s.sequence)||s.sequence<0||!period(s.nextTurn)||s.current&&!validSession(s.current)||!Array.isArray(s.history)||s.history.length>4||s.history.some(c=>!validSession(c,true))||!Array.isArray(s.resolutions)||s.resolutions.length>4||s.resolutions.some(r=>!CONGRESS_TOPICS[r.topic]||!Number.isInteger(r.congress)||r.congress<1||r.congress>s.sequence||!period(r.expires))||new Set(s.resolutions.map(r=>r.topic)).size!==s.resolutions.length)throw Error('Invalid world congress state.');
 }

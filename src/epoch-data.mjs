@@ -80,7 +80,7 @@ export function describeSpec(spec,name=k=>k){if(!spec)return [];const lines=[];
   lines.push((head||'每座城市')+'：'+(per?per+' ':'')+parts.join('、')+(rule.cap?'（最多 '+rule.cap+' 次）':''));}
  for(const rule of spec.unit||[])lines.push((whenText(rule.when,UNIT_WHEN,name)||'所有军事单位')+'战斗力 '+sgn(rule.combat));
  for(const [k,n]of Object.entries(spec.national||{}))lines.push(FLAT_NATIONAL[k]?FLAT_NATIONAL[k](n):(NATIONAL_NAMES[k]||k)+' '+pct(n));
- for(const t of spec.tiles||[]){const what=t.imp?name(t.imp,'imp'):t.resource?name(t.resource,'res'):t.feature?{forest:'树林',jungle:'雨林',marsh:'沼泽'}[t.feature]||t.feature:t.terrain?{desert:'沙漠',tundra:'冻土',snow:'雪原',coast:'浅海',ocean:'深海',grass:'草原',plains:'平原'}[t.terrain]||t.terrain:t.hill?'丘陵':'地块';lines.push((t.river?'沿河':'')+what+' '+yields(t.flat));}
+ for(const t of spec.tiles||[]){const what=t.imp?name(t.imp,'imp'):t.resource?name(t.resource,'res'):t.feature?{forest:'树林',jungle:'雨林',marsh:'沼泽'}[t.feature]||t.feature:t.terrain?{desert:'沙漠',tundra:'冻土',snow:'雪原',coast:'浅海',ocean:'深海',grass:'草原',plains:'平原'}[t.terrain]||t.terrain:t.hill?'丘陵':'地块';lines.push((t.river?'沿河':'')+what+(t.adjacentFarms?'每相邻 '+t.adjacentFarms+' 座本国完好农场：':' ')+yields(t.flat));}
  for(const e of spec.on||[]){const when=[e.when&&(EVENT_WHEN[e.when]||e.when),e.k&&[].concat(e.k).map(k=>name(k)).join('/')].filter(Boolean).join('');const head=e.event==='period'?(e.every>1?'每 '+e.every+' 个经济周期':'每个经济周期')+(e.when?'（'+(EVENT_WHEN[e.when]||CITY_WHEN[e.when]||e.when)+'）':''):(when?(EVENT_NAMES[e.event]||e.event).replace('时','')+'（'+when+'）时':EVENT_NAMES[e.event]||e.event);
   lines.push(head+'：'+rewardText(e.reward,name)+(e.cd?'（冷却 '+e.cd+' 周期）':'')+(e.max?'（最多 '+e.max+' 次）':''));}
  return lines;}
@@ -219,7 +219,7 @@ export const CIVIC_DESIGN={
  recordedhistory:{d:'史官',e:{city:[{flat:{science:1,culture:1}}],on:[{event:'greatPerson',reward:{culture:10}}]},b:{c:'districts',n:2}},
  training:{d:'操练',e:{national:{xpMultiplier:.1}},b:{c:'building',k:'barracks'}},
  theology:{d:'教义与经院',e:{city:[{when:'religion',flat:{faith:1}}]},b:{c:'flag',k:'religion'}},
- feudalism:{d:'封土与庄园',e:{tiles:[{imp:'farm',flat:{food:1}}]},b:{c:'improvement',k:'farm',n:6}},
+ feudalism:{d:'封土与庄园',e:{tiles:[{imp:'farm',adjacentFarms:2,flat:{food:1}}]},b:{c:'improvement',k:'farm',n:6}},
  civilservice:{d:'科举与文官',e:{city:[{when:'big',flat:{culture:1,science:1}}]},b:{c:'cityPop',n:10}},
  navaltradition:{d:'海军传统',e:{city:[{when:'coast',flat:{gold:2}}],unit:[{when:'naval',combat:2}]},b:{c:'unit',cls:'naval',n:3}},
  mercenaries:{d:'佣兵与契约',e:{unit:[{combat:2}],national:{upgradeDiscount:.2}},b:{c:'unit',cls:'military',n:8}},

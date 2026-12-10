@@ -1,6 +1,6 @@
 import {UNITS,unitUpkeep,dist} from './rules.mjs';
 import {gameRandom} from './world.mjs';
-import {operationalWonder} from './heritage.mjs';
+import {operationalWonder} from './wonder-status.mjs';
 const money=n=>Math.round(n*100)/100;
 export function productionUpkeep(g,p,type){return unitUpkeep(type,p).total*(UNITS[type]?.domain==='sea'&&!UNITS[type]?.civilian&&operationalWonder(g,'venetian_arsenal',p.id)?2:1);}
 export function militaryCosts(g,p){

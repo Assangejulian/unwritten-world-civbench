@@ -114,6 +114,10 @@ try {
   const natural = payload(await first.client.callTool({name: 'game_observe', arguments: {section: 'natural_wonders'}}));
   assert.equal(natural.value.enabled, true);
   assert.equal(natural.value.landmarks.length, 0);
+  const states = payload(await first.client.callTool({name: 'game_observe', arguments: {section: 'city_states'}}));
+  assert.equal(states.section, 'city_states');
+  assert.deepEqual(states.value.reserves.map(r => r.player), [0]);
+  assert.ok(states.value.states.every(s => !Object.hasOwn(s, 'quests')));
   const naturalRules = payload(await first.client.callTool({name: 'game_rules', arguments: {kind: 'natural_wonder', limit: 40}}));
   assert.equal(naturalRules.total, 35);
   assert.equal(naturalRules.entries.length, 35);

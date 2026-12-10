@@ -2,8 +2,24 @@ import * as THREE from './vendor/three/three.module.js';
 import {isWater} from '/rules.mjs';
 import {groundShadowRay} from './structure-shadow.js';
 
-const LONG=8,WIDE=4,STRIDE=7,VERTICES=(LONG+4)*WIDE*6,LIMIT=512;
-const indices=[0,1,WIDE+1,WIDE+1,1,WIDE+2];
+const LONG=8,WIDE=4,STRIDE=7,LIMIT=512;
+const VERTICES=(LONG+1+5)*(WIDE+1),INDEX_COUNT=(LONG+4)*WIDE*6;
+if(VERTICES*LIMIT>65536)throw new Error('Unit shadow batch no longer fits 16-bit indices');
+const cellIndices=[0,1,WIDE+1,WIDE+1,1,WIDE+2];
+
+function emitShadowGrid(grid,rows,vertices,indices){
+  const remap=new Int16Array(grid.length).fill(-1);
+  for(let j=0;j<rows;j++)for(let i=0;i<WIDE;i++){
+    const at=j*(WIDE+1)+i;
+    // Discard the whole cell, not individual triangles, at fog/water boundaries.
+    if(!grid[at]||!grid[at+1]||!grid[at+WIDE+1]||!grid[at+WIDE+2])continue;
+    for(const corner of cellIndices){
+      const index=at+corner;
+      if(remap[index]<0){remap[index]=vertices.length/STRIDE;vertices.push(...grid[index]);}
+      indices.push(remap[index]);
+    }
+  }
+}
 
 export function unitShadowFootprint(x,z,height,rx,rz,sun,receiver,tracked=false,contactHalfWidth=0){
   const ground=receiver(x,z);
@@ -15,20 +31,15 @@ export function unitShadowFootprint(x,z,height,rx,rz,sun,receiver,tracked=false,
   if(!hit)return null;
   const reach=Math.min(34,hit.drop*length);
   const contactOn=tracked||contactHalfWidth>0;
-  const far=reach+(hit.clipped?0:rz*.62),near=-rz,grid=[],vertices=[];
+  const far=reach+(hit.clipped?0:rz*.62),near=-rz,grid=[],vertices=[],indices=[];
   for(let j=0;j<=LONG;j++){
     const u=j/LONG,along=near+(far-near)*u;
     for(let i=0;i<=WIDE;i++){
       const side=i/WIDE*2-1,across=side*rx,px=x+fx*along-fz*across,pz=z+fz*along+fx*across,y=receiver(px,pz);
-      grid.push(Number.isFinite(y)?[px,y+.38,pz,along,side]:null);
+      grid.push(Number.isFinite(y)?[px,y+.38,pz,along,side,reach,contactOn?1:0]:null);
     }
   }
-  for(let j=0;j<LONG;j++)for(let i=0;i<WIDE;i++){
-    const p=indices.map(n=>grid[n+j*(WIDE+1)+i]);
-    // Do not interpolate through the fog boundary or paint onto a water tile.
-    if(p.some(v=>v===null))continue;
-    for(const v of p)vertices.push(...v,reach,contactOn?1:0);
-  }
+  emitShadowGrid(grid,LONG,vertices,indices);
   // Separate the contact under the horizontal track silhouette from the
   // sun-elongated shadow. The wide part stays centered on the hull.
   const contact=contactOn?{x,z:z+.8,halfWidth:contactHalfWidth||14.5,halfDepth:tracked?4.4:4.9}:null;
@@ -38,12 +49,9 @@ export function unitShadowFootprint(x,z,height,rx,rz,sun,receiver,tracked=false,
       const u=i/WIDE*2-1,v=j/4*2-1,px=x+u*contact.halfWidth,pz=contact.z+v*contact.halfDepth,h=receiver(px,pz);
       body.push(Number.isFinite(h)?[px,h+.38,pz,u,v,0,2]:null);
     }
-    for(let j=0;j<4;j++)for(let i=0;i<WIDE;i++){
-      const p=indices.map(n=>body[n+j*(WIDE+1)+i]);
-      if(p.every(Boolean))for(const v of p)vertices.push(...v);
-    }
+    emitShadowGrid(body,4,vertices,indices);
   }
-  return {vertices,reach,ground,contact,tip:[x+fx*reach,z+fz*reach],clipped:hit.clipped};
+  return {vertices,indices,reach,ground,contact,tip:[x+fx*reach,z+fz*reach],clipped:hit.clipped};
 }
 
 // Ships sit on the water; aircraft project a separate soft silhouette from
@@ -60,22 +68,19 @@ export function surfaceUnitShadowFootprint(x,z,sun,receiver,{kind,height=0,headi
   const rx=sea?(hull||(large?19:14)):drone?6+altitude*4:(large?15:12)+altitude*4;
   const rz=sea?(large?8.4:6.1):drone?5+altitude*4:(large?13:10)+altitude*4;
   const [cx,cz]=sea?[x+(hit.x-x)*.56,z+(hit.z-z)*.56]:[hit.x,hit.z];
-  const mode=sea?3:drone?5:4,grid=[],vertices=[];
+  const mode=sea?3:drone?5:4,grid=[],vertices=[],indices=[];
   for(let j=0;j<=WIDE;j++)for(let i=0;i<=WIDE;i++){
     const u=i/WIDE*2-1,v=j/WIDE*2-1,px=cx+u*rx*cosine-v*rz*sine,pz=cz+u*rx*sine+v*rz*cosine;
     const y=receiver(px,pz);
     grid.push(Number.isFinite(y)?[px,y+(sea?.20:.35),pz,u,v,altitude,mode]:null);
   }
-  for(let j=0;j<WIDE;j++)for(let i=0;i<WIDE;i++){
-    const points=indices.map(n=>grid[n+j*(WIDE+1)+i]);
-    if(points.every(Boolean))for(const v of points)vertices.push(...v);
-  }
-  return {vertices,kind,ground,hull:sea?rx:0,reach:Math.hypot(cx-x,cz-z),tip:[cx,cz],clipped:hit.clipped};
+  emitShadowGrid(grid,WIDE,vertices,indices);
+  return {vertices,indices,kind,ground,hull:sea?rx:0,reach:Math.hypot(cx-x,cz-z),tip:[cx,cz],clipped:hit.clipped};
 }
 
 export class UnitGroundShadows{
   constructor(renderer,sun){
-    this.renderer=renderer;this.sun=sun;this.cache=new Map();this.instances=[];this.last=[];this.nextId=0;
+    this.renderer=renderer;this.sun=sun;this.cache=new Map();this.instances=[];this.last=[];
     const geometry=new THREE.BufferGeometry();
     const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
       polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false,
@@ -133,37 +138,61 @@ export class UnitGroundShadows{
       };
       const footprint=alternate?surfaceUnitShadowFootprint(x,z,this.sun,receiver,{kind,height,heading,large,hull:alternate.hull})
         :unitShadowFootprint(x,z,large?24:21,large?8.4:6.6,large?6.4:5.1,this.sun,receiver,tracked,contactHalfWidth);
-      entry={id:++this.nextId,unitId:id,key,footprint};this.solves++;
+      entry={key,footprint};this.solves++;
     }
     this.cache.set(id,entry);
     if(this.cache.size>LIMIT)this.cache.delete(this.cache.keys().next().value);
-    if(entry.footprint?.vertices.length)this.instances.push({entry,offset});
+    if(entry.footprint?.indices.length)this.instances.push({entry,offset});
   }
   end(){
     const {instances,mesh}=this,geo=mesh.geometry;
-    this.stats={casters:instances.length,solves:this.solves,hits:this.hits,triangles:0,samples:instances.slice(0,4).map(({entry,offset})=>({reach:entry.footprint.reach,ground:entry.footprint.ground,tip:[entry.footprint.tip[0]+offset,entry.footprint.tip[1]],clipped:entry.footprint.clipped,contact:entry.footprint.contact,kind:entry.footprint.kind??'land'}))};
+    this.stats={casters:instances.length,solves:this.solves,hits:this.hits,triangles:0,vertices:0,updatedBytes:0,samples:instances.slice(0,4).map(({entry,offset})=>({reach:entry.footprint.reach,ground:entry.footprint.ground,tip:[entry.footprint.tip[0]+offset,entry.footprint.tip[1]],clipped:entry.footprint.clipped,contact:entry.footprint.contact,kind:entry.footprint.kind??'land'}))};
     mesh.visible=!!instances.length;
     if(!mesh.visible){this.last=[];geo.setDrawRange(0,0);return;}
-    if(this.last.length===instances.length&&instances.every(({entry,offset},i)=>this.last[i][0]===entry.id&&this.last[i][1]===offset)){
-      this.stats.triangles=geo.drawRange.count/3;return;
+    if(this.last.length===instances.length&&instances.every(({entry,offset},i)=>this.last[i].entry===entry&&this.last[i].offset===offset)){
+      this.stats.triangles=geo.drawRange.count/3;this.stats.vertices=this.vertexCount;return;
     }
-    this.last=instances.map(({entry,offset})=>[entry.id,offset]);
-    const capacity=VERTICES*2**Math.ceil(Math.log2(instances.length));
-    if(!this.position||this.position.count<capacity){
+    const slots=2**Math.ceil(Math.log2(instances.length));
+    const grow=!this.position||this.position.count<VERTICES*slots;
+    const previous=grow?[]:this.last;
+    if(grow){
       geo.dispose();
-      this.position=new THREE.BufferAttribute(new Float32Array(capacity*3),3).setUsage(THREE.DynamicDrawUsage);
-      this.params=new THREE.BufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
-      geo.setAttribute('position',this.position);geo.setAttribute('shadowData',this.params);
+      this.position=new THREE.BufferAttribute(new Float32Array(VERTICES*slots*3),3).setUsage(THREE.DynamicDrawUsage);
+      this.params=new THREE.BufferAttribute(new Float32Array(VERTICES*slots*4),4).setUsage(THREE.DynamicDrawUsage);
+      this.index=new THREE.BufferAttribute(new Uint16Array(INDEX_COUNT*slots),1).setUsage(THREE.DynamicDrawUsage);
+      // Three clears subranges after bufferSubData, but not after first bufferData.
+      for(const attribute of [this.position,this.params,this.index])attribute.onUpload(()=>attribute.clearUpdateRanges());
+      geo.setAttribute('position',this.position);geo.setAttribute('shadowData',this.params);geo.setIndex(this.index);
     }
-    let n=0;
-    for(const {entry,offset} of instances){
-      const {vertices}=entry.footprint;
-      for(let i=0;i<vertices.length;i+=STRIDE){
-        this.position.setXYZ(n,vertices[i]+offset,vertices[i+1],vertices[i+2]);
-        this.params.setXYZW(n++,vertices[i+3],vertices[i+4],vertices[i+5],vertices[i+6]);
+    let n=0,k=0,vertexStart=Infinity,vertexEnd=0,indexStart=Infinity,indexEnd=0;
+    this.last=instances.map(({entry,offset},i)=>{
+      const {vertices,indices}=entry.footprint,prior=previous[i];
+      const first=n,firstIndex=k,vcount=vertices.length/STRIDE;
+      if(prior?.entry!==entry||prior.offset!==offset||prior.first!==n){
+        vertexStart=Math.min(vertexStart,n);vertexEnd=n+vcount;
+        for(let v=0;v<vertices.length;v+=STRIDE){
+          const at=n+v/STRIDE;
+          this.position.setXYZ(at,vertices[v]+offset,vertices[v+1],vertices[v+2]);
+          this.params.setXYZW(at,vertices[v+3],vertices[v+4],vertices[v+5],vertices[v+6]);
+        }
       }
-    }
-    for(const attr of [this.position,this.params]){attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true;}
-    geo.setDrawRange(0,n);this.stats.triangles=n/3;
+      if(prior?.first!==n||prior.firstIndex!==k||prior.entry!==entry&&(
+        prior.entry.footprint.indices.length!==indices.length||!indices.every((v,j)=>v===prior.entry.footprint.indices[j])
+      )){
+        indexStart=Math.min(indexStart,k);indexEnd=k+indices.length;
+        for(let j=0;j<indices.length;j++)this.index.array[k+j]=n+indices[j];
+      }
+      n+=vcount;k+=indices.length;
+      return {entry,offset,first,firstIndex};
+    });
+    // Merge ranges with queued writes: a scene may update twice before the GPU reads it.
+    const update=(attr,start,end)=>{
+      if(start===Infinity)return;
+      for(const range of attr.updateRanges){start=Math.min(start,range.start/attr.itemSize);end=Math.max(end,(range.start+range.count)/attr.itemSize);}
+      attr.clearUpdateRanges();attr.addUpdateRange(start*attr.itemSize,(end-start)*attr.itemSize);attr.needsUpdate=true;
+      this.stats.updatedBytes+=(grow?attr.array.length:(end-start)*attr.itemSize)*attr.array.BYTES_PER_ELEMENT;
+    };
+    update(this.position,vertexStart,vertexEnd);update(this.params,vertexStart,vertexEnd);update(this.index,indexStart,indexEnd);
+    geo.setDrawRange(0,k);this.vertexCount=n;this.stats.vertices=n;this.stats.triangles=k/3;
   }
 }

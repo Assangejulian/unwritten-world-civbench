@@ -1,4 +1,6 @@
 // Authoritative, complete-round climate settlement with a private weather RNG.
+import {reportDisasterDamage,settleDisasterRelief,disasterReliefView,validateDisasterRelief} from './disaster-relief.mjs';
+import {damSite,riverSystems} from './waterworks.mjs';
 import {CLIMATE_VERSION, CLIMATE_PHASES, DISASTERS, CLEAN_POWER, CLIMATE_BUILDINGS} from './climate-data.mjs';
 import {UNITS, BUILDINGS, POWER_PLANTS, NATURAL_WONDERS, WORLD_RAINFALL, gamePace, isWater, dist, applyClimateTileYield, nationalEffects} from './rules.mjs';
 import {neighbors, tilesInRange, seedNumber} from './world.mjs';
@@ -55,14 +57,19 @@ function random(c) {
   return ((value ^ value >>> 14) >>> 0) / 4294967296;
 }
 
-export function climateCityEmissions(g, city) {
+export function climateCityEmissions(g, city, dispatchedFuel) {
   const sources = emptySources();
   const player = city && g.players[city.owner];
   if (!g.climate?.enabled || !player?.alive) return {current: 0, sources};
   const plant = [...POWER_PLANTS].reverse().find(key => operational(g, city, key));
   const factor = 1 - Math.min(.9, nationalEffects(player, g.realtime?.time ?? g.turn * 20).emissionCut || 0);
-  if (plant === 'coalplant') sources.coal = 8 * factor;
-  if (plant === 'oilplant') sources.oil = 5 * factor;
+  if (dispatchedFuel === undefined) {
+    if (plant === 'coalplant') sources.coal = 8 * factor;
+    if (plant === 'oilplant') sources.oil = 5 * factor;
+  } else {
+    if (dispatchedFuel?.fuel === 'coal') sources.coal = 8 * factor * dispatchedFuel.units;
+    if (dispatchedFuel?.fuel === 'oil') sources.oil = 5 * factor * dispatchedFuel.units;
+  }
   if (operational(g, city, 'factory')) sources.industry = CLEAN_POWER.includes(plant) ? .5 : 2;
   return {current: round(Object.values(sources).reduce((n, v) => n + v, 0)), sources};
 }
@@ -153,11 +160,21 @@ function protectingCity(g, tile) {
 }
 
 export function climateProtection(g, tile, type) {
+  if(type==='flood'){
+    if(!tile.river)return false;
+    const systems=riverSystems(g.map,tile);
+    if(systems.size)for(const city of g.cities){
+      const dam=city.districts?.find(d=>d.item==='dam'),plot=dam&&g.map.tiles[dam.tile];
+      if(plot?.owner===city.owner&&systems.has(damSite(g.map,plot)?.system)&&operational(g,city,'dam'))return true;
+    }
+    // Unsited historic dams keep their original city-wide protection on load.
+    const city=protectingCity(g,tile);
+    return !!city&&!city.districts?.some(d=>d.item==='dam')&&operational(g,city,'dam');
+  }
   const city = protectingCity(g, tile);
   if (!city) return false;
-  if (type === 'flood') return operational(g, city, 'dam');
   if (type === 'coast') return operational(g, city, 'floodbarrier');
-  if (type === 'drought') return operational(g, city, 'reservoir') || operational(g, city, 'dam');
+  if (type === 'drought') return operational(g, city, 'reservoir') || operational(g, city, 'dam') || operational(g,city,'aqueduct');
   return false;
 }
 
@@ -168,10 +185,11 @@ export function coastalWorkBlocked(g, tile) {
 function hazardTiles(g, type, center, severity) {
   const tile = g.map.tiles[center];
   if (type === 'flood') {
-    const selected = new Set([center]), pending = [tile];
+    const selected = new Set([center]), pending = [tile],systems=riverSystems(g.map,tile);
     while (pending.length && selected.size < 4 + severity * 2) {
       const current = pending.shift();
-      for (const next of neighbors(g.map, current)) if (next.river && !isWater(next) && !next.hill && next.terrain !== 'mountain' && !selected.has(next.id)) {
+      for (const next of neighbors(g.map, current)) if (next.river && !isWater(next) && !next.hill && next.terrain !== 'mountain' && !selected.has(next.id)&&
+        (!systems.size||[...riverSystems(g.map,next).keys()].some(k=>systems.has(k)))) {
         selected.add(next.id); pending.push(next);
       }
     }
@@ -207,19 +225,22 @@ export function startDisaster(g, type, center, {severity = 1} = {}) {
 }
 
 function damageFootprint(g, disaster, emit) {
-  const spec = DISASTERS[disaster.type], warnings = new Map();
+  const spec = DISASTERS[disaster.type], warnings = new Map(), losses = new Map();
+  const record=(owner,points)=>{if(Number.isInteger(owner)&&owner>=0&&points>0)losses.set(owner,(losses.get(owner)||0)+points);};
   for (const id of disaster.tiles) {
     const tile = g.map.tiles[id];
     if (climateProtection(g, tile, disaster.type)) continue;
     const damage = spec.damage * disaster.severity;
-    if (spec.damage && (tile.improvement || tile.district && tile.district.kind !== 'wonder')) tile.pillaged = true;
+    if (spec.damage && (tile.improvement || tile.district && tile.district.kind !== 'wonder')) {if(!tile.pillaged)record(tile.owner,12);tile.pillaged = true;}
     if (spec.damage && tile.road) tile.roadPillaged = true;
     if (tile.fort && spec.damage) tile.fort.hp = Math.min(tile.fort.hp, Math.max(1, tile.fort.hp - damage));
     const city = g.cities.find(city => city.tile === id);
     if (city && spec.damage) {
+      const hp=city.hp, population=city.population;
       city.hp = Math.min(city.hp, Math.max(1, city.hp - damage));
       // Catastrophic losses are bounded: never delete a city or its last citizen.
       if (disaster.severity === 3 && disaster.lastApplied < disaster.started && city.population > 2) city.population--;
+      record(city.owner,hp-city.hp+(population-city.population)*24);
     }
     const state = g.cityStates?.states.find(state => state.tile === id && state.capturedBy === null);
     if (state && spec.damage) {
@@ -240,6 +261,7 @@ function damageFootprint(g, disaster, emit) {
     }
   }
   if (disaster.lastApplied < disaster.started) for (const [owner, tile] of warnings) emit?.(g, 'disaster', `${DISASTERS[disaster.type].name}影响了你的领土或部队。`, owner, tile);
+  reportDisasterDamage(g,disaster,losses,emit);
   disaster.lastApplied = g.turn;
 }
 
@@ -252,7 +274,7 @@ function moveStorm(g, disaster) {
   disaster.tiles = hazardTiles(g, disaster.type, next.id, disaster.severity);
 }
 
-export function settleClimate(g, {event: emit} = {}) {
+export function settleClimate(g, {event: emit, gridFuelByCity = null} = {}) {
   const c = initializeClimate(g);
   if (!c.enabled || c.lastTurn >= g.turn) return false;
   c.lastTurn = g.turn;
@@ -261,7 +283,7 @@ export function settleClimate(g, {event: emit} = {}) {
     const sources = emptySources(), player = g.players[account.player];
     if (player.alive) {
       for (const city of g.cities.filter(city => city.owner === player.id)) {
-        const local = climateCityEmissions(g, city).sources;
+        const local = climateCityEmissions(g, city, gridFuelByCity ? gridFuelByCity.get(city.id) || null : undefined).sources;
         for (const key of Object.keys(sources)) sources[key] += local[key];
       }
       for (const unit of g.units.filter(unit => unit.owner === player.id && unit.hp > 0)) {
@@ -299,6 +321,7 @@ export function settleClimate(g, {event: emit} = {}) {
     moveStorm(g, disaster); damageFootprint(g, disaster, emit); disaster.remaining--;
     if (disaster.remaining <= 0) c.recent.push({id: disaster.id, type: disaster.type, turn: g.turn, tiles: [...disaster.tiles]});
   }
+  settleDisasterRelief(g,emit);
   c.disasters = c.disasters.filter(disaster => disaster.remaining > 0);
   c.recent = c.recent.slice(-24);
   c.history.push({turn: g.turn, co2: c.co2, emissions: c.current, emissionsPerTurn: c.current, totalEmissions: c.totalEmissions, temperatureRise: c.temperatureRise, rainfall: c.rainfall});
@@ -325,7 +348,7 @@ export function climateCityYield(g, city, base) {
   return {...base, food: Math.max(0, base.food - 2)};
 }
 
-export function climateView(g, view = -1) {
+export function climateView(g, view = -1, projectedFuel=null) {
   const c = g.climate;
   if (!c) return null;
   if (!c.enabled) return {version: 1, enabled: false};
@@ -344,10 +367,11 @@ export function climateView(g, view = -1) {
     totalEmissions: c.totalEmissions, rainfall: c.rainfall, disasterIntensity: c.intensity,
     history: c.history.map(row => ({...row})), sources: c.sources ? {...c.sources} : undefined,
     own: own ? {player: own.player, current: own.current, total: own.total, captured: own.captured, sources: {...own.sources}, cities: g.cities.filter(city => city.owner === view).map(city => ({id: city.id, name: city.name,
-      tile: city.tile, emissions: climateCityEmissions(g, city).current, protections: ['dam', 'reservoir', 'floodbarrier'].filter(key => operational(g, city, key)), risk: climateCityRisk(g, city)}))} : null,
+      tile: city.tile, emissions: climateCityEmissions(g, city, projectedFuel ? projectedFuel.get(city.id) || null : undefined).current, protections: ['dam', 'reservoir', 'floodbarrier'].filter(key => operational(g, city, key)), risk: climateCityRisk(g, city)}))} : null,
     contributors: [...c.accounts.filter(account => !player || account.player === view).map(account => ({player: account.player,
       name: g.players[account.player].name, color: g.players[account.player].color, current: account.current, total: account.total})),
       ...(own ? [{player: null, name: '其他文明', color: '#7d8d91', current: round(Math.max(0, c.current - own.current)), total: round(Math.max(0, c.totalEmissions - own.total))}] : [])],
+    ...(c.relief?{relief:disasterReliefView(g,view)}:{}),
     disasters: c.disasters.map(projectDisaster).filter(Boolean),
     recent: c.recent.map(row => ({...row, name: DISASTERS[row.type].name, tiles: row.tiles.filter(currentTile)})).filter(row => row.tiles.length),
     risks: projectRisks(c, knownTile),
@@ -387,5 +411,6 @@ export function validateClimate(g) {
   if (!Array.isArray(c.history) || c.history.length > 64 || c.history.some(row => !Number.isInteger(row.turn) || !bounded(row.turn, 1, g.turn) || !['co2', 'emissions', 'temperatureRise', 'rainfall'].every(k => bounded(row[k], 0, 1e12)))) invalid();
   if (!Array.isArray(c.recent) || c.recent.length > 24 || c.recent.some(row => !DISASTERS[row.type] || !Number.isInteger(row.id) || !Number.isInteger(row.turn) || !bounded(row.turn, 1, g.turn) || !Array.isArray(row.tiles) || row.tiles.length > 19 || row.tiles.some(id => !tile(id)))) invalid();
   if (!Array.isArray(c.inundated) || c.inundated.length > g.map.tiles.length || c.inundated.some(id => !tile(id))) invalid();
+  validateDisasterRelief(g);
   if (!c.fertility || Array.isArray(c.fertility) || typeof c.fertility !== 'object' || Object.keys(c.fertility).length > g.map.tiles.length || Object.entries(c.fertility).some(([id, value]) => !tile(Number(id)) || !Number.isInteger(value.food) || !Number.isInteger(value.production) || !bounded(value.food, 0, 2) || !bounded(value.production, 0, 2) || value.food + value.production > 2)) invalid();
 }

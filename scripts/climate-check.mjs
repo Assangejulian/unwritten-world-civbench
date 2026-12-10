@@ -11,7 +11,7 @@ const checks = [], pass = name => {checks.push(name); console.log('PASS ' + name
 function fixture() {
   const f = field(), {g, p, home, tile} = f;
   g.settings.climateEnabled = true; g.settings.disasterIntensity = 0;
-  for (const t of [tile(3,3), tile(4,3), tile(5,3)]) Object.assign(t, {river:true, riverEdges:[0,3], owner:p.id, territoryCity:home.id, improvement:t.cityId ? null : 'farm'});
+  for (const t of [tile(3,3), tile(4,3), tile(5,3)]) Object.assign(t, {river:true, riverEdges:[0,1,2,3], owner:p.id, territoryCity:home.id, improvement:t.cityId ? null : 'farm'});
   for (const t of tilesInRange(g.map,tile(10,10),1)) t.terrain = 'desert';
   for (const t of tilesInRange(g.map,tile(14,10),1)) t.terrain = 'snow';
   for (const t of tilesInRange(g.map,tile(18,10),2)) t.terrain = 'ocean';
@@ -97,8 +97,12 @@ function step(g, count=1) {for(let i=0;i<count;i++){g.turn++;C.settleClimate(g,{
 }
 {
   const {g,p,home,other,tile}=fixture();p.techs=Object.keys(TECHS);p.civics=Object.keys(CIVICS);p.gold=1000000;home.buildings.push('factory');
-  assert(E.buildable(g,p,home,'dam'));assert(!E.buildable(g,p,home,'hydroplant'));assert(!E.buildable(g,g.players[other.owner],other,'dam'));
-  E.applyAction(g,p,{type:'purchase',city:home.id,item:'dam'});assert(home.buildings.includes('dam'));assert(E.buildable(g,p,home,'hydroplant'));
+  const site=tile(4,3);
+  assert(E.buildable(g,p,home,'dam',site.id));assert(!E.buildable(g,p,home,'hydroplant'));
+  assert(!E.productionOptions(g,g.players[other.owner],other).some(x=>x.item==='dam'));
+  E.applyAction(g,p,{type:'produce',city:home.id,item:'dam',tile:site.id});
+  home.production.progress=home.production.cost;E.finishTurn(g);
+  assert.equal(site.district?.item,'dam');assert(home.buildings.includes('dam'));assert(E.buildable(g,p,home,'hydroplant'));
   E.applyAction(g,p,{type:'purchase',city:home.id,item:'hydroplant'});assert(home.buildings.includes('hydroplant'));
   E.applyAction(g,p,{type:'purchase',city:home.id,item:'floodbarrier'});assert(home.buildings.includes('floodbarrier'));
   assert(E.productionOptions(g,p,home).some(op=>op.item==='carbonrecapture'));

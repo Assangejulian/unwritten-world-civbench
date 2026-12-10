@@ -35,17 +35,19 @@ Drought subtracts two food from an affected worked tile and two from an affected
 
 ## Mitigation and clean power
 
+A dam is now a district placed on the board. Older unsited dams and work in progress keep their city-wide effects; selecting a new dam uses the placement lens.
+
 | Item | Unlock | Placement/prerequisites | Effect |
 | --- | --- | --- | --- |
-| Dam | Buttress | River in the city's owned radius | Protects city-managed tiles from river flood damage and drought food loss; +3 housing, +1 food |
+| Dam | Buttress | A flat floodplain with two edges on the same connected river | One dam per connected channel; protects its course from floods and its city's plots from drought; +3 housing, +1 food |
 | Reservoir | Engineering | River in the city's owned radius | Protects city-managed tiles from drought food loss; +2 housing, +2 food |
 | Flood barrier | Computers | Low coast in the city's owned radius | Prevents ongoing coastal inundation effects; repairs remain separate |
-| Hydroelectric plant | Electricity | Factory and operational dam | +14 production, replaces older plant output, no generation emissions |
+| Hydroelectric plant | Electricity | Operational dam | +14 production, replaces older plant output, no generation emissions |
 | Wind plant | Computers | Factory | +14 production, replaces older plant output, no generation emissions |
 | Solar plant | Satellites | Factory | +15 production, replaces older plant output, no generation emissions |
 | Carbon recapture | Computers and Conservation | Factory; repeatable project | Removes atmospheric load without reversing prior stages |
 
-These use the game's existing ordinary-building, production, purchase, housing and research-unlock systems. Dams are city buildings with a painted map structure rather than a new independently placed district entity. No fuel-consumption inventory, electrical-demand grid, nuclear-reactor accident, terrain submergence or complete Gathering Storm ruleset is implied.
+These use the game's existing ordinary-building, production, purchase, housing and research-unlock systems. Dams are city buildings with a painted map structure rather than a new independently placed district entity. New worlds use an explicitly versioned finite electricity grid. Fuel-free plants dispatch first; each plant can serve its own city or other friendly city centers up to six tiles away, choosing the closest unmet demands and then the city ID. A plant cannot serve more than its listed capacity (coal 12, oil 16, nuclear 24, hydro 7, wind 4, solar 6). Each coal or oil unit buys up to 4 electricity, each uranium unit up to 8. Fuel taken is rounded up per active plant, and only consumed after preserving committed production. Actual coal and oil burned drive their emissions. A city with partial service gets a matching share of the extra yield, not the full bonus. The workshop shows electricity supplied/demand and the information seal lists sources. Existing worlds without the grid flag retain their prior electrical behavior. This does not add nuclear-reactor accidents or terrain submergence.
 
 ## Player interface and information
 
@@ -67,7 +69,7 @@ Run `npm run check:environment-ai` after `npm run build:players` for actual lega
 
 Legacy worlds initialize climate in memory at their current turn; no production save is rewritten by installation. The current save format and existing identity/levy metadata remain supported. Backend rules activate on a normal full game restart. A frontend refresh alone cannot upgrade an already running backend. The public module graph stays compatible with older running servers; unavailable climate data does not abort frontend startup.
 
-Run `npm run check:climate`, `npm run check:climate-native` and `npm run check:climate-ui`. The focused checks cover round settlement, real damage/protection, coastal repair authority, production/purchase, source accounting, projected yields, fog boundaries, exact weather restoration, actual compiled native orders, real HTTP/browser flows, responsive layout and real map raster changes. They do not establish whole-match balance or a hardware FPS guarantee.
+Run `node scripts/power-grid-check.mjs` to verify finite electricity dispatch, fuel accounting, projections and older saves. Run `npm run check:climate`, `npm run check:climate-native` and `npm run check:climate-ui`. The focused checks cover round settlement, real damage/protection, coastal repair authority, production/purchase, source accounting, projected yields, fog boundaries, exact weather restoration, actual compiled native orders, real HTTP/browser flows, responsive layout and real map raster changes. They do not establish whole-match balance or a hardware FPS guarantee.
 
 Art originals, runtime hashes and prompts: `art-source/climate-20261029/`. Runtime WebPs: `web/assets/climate/`. The selected panel uses native SVG artwork; the generated overview illustration is retained as optional art rather than forced into that composition.
 

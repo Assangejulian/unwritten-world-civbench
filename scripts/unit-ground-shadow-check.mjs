@@ -88,3 +88,48 @@ assert(unitShadowCalibration('ptolemaic_flagship',null).hull>unitShadowCalibrati
 assert.equal(unitShadowCalibration('warrior',null),null);
 assert.deepEqual(unitShadowCalibration('tank','cargo'),unitShadowCalibration('builder','cargo'));
 console.log('Roster calibration: specialty contacts, long hulls, mirrored offsets and embarkation profiles passed');
+
+const indexedRenderer={scene:new Scene(),terrainRevision:1,surfaceHeight:flat,tileAtWorld:()=>({terrain:'grass',visible:true})};
+const indexed=new UnitGroundShadows(indexedRenderer,MAP_SUN),geo=indexed.mesh.geometry;
+const drawIndexed=(units)=>{
+  indexed.begin();
+  for(const [id,x,offset=0] of units)indexed.add(id,x,0,false,offset);
+  indexed.end();
+  return {...indexed.stats};
+};
+const readIndices=()=>Array.from(geo.index.array.slice(0,geo.drawRange.count));
+const readVertices=()=>Array.from(geo.attributes.position.array.slice(0,indexed.vertexCount*3));
+const acknowledgeUploads=()=>{for(const attr of [...Object.values(geo.attributes),geo.index])attr.onUploadCallback();};
+const initial=drawIndexed([[1,0],[2,20],[3,40]]);
+assert(geo.index.array instanceof Uint16Array);
+assert.equal(initial.vertices,135);
+assert.equal(initial.triangles,192);
+assert.deepEqual(readIndices().slice(0,12),[0,1,2,2,1,3,1,4,3,3,4,5]);
+const initialIndices=readIndices(),initialVertices=readVertices();
+acknowledgeUploads();
+assert.equal(drawIndexed([[1,0],[2,20],[3,40]]).updatedBytes,0);
+const next=drawIndexed([[1,0],[2,20],[3,41]]);
+assert.equal(next.solves,1);
+assert.equal(next.updatedBytes,45*7*4);
+assert.deepEqual(geo.attributes.position.updateRanges,[{start:270,count:135}]);
+assert.deepEqual(geo.index.updateRanges,[]);
+assert.deepEqual(readIndices(),initialIndices);
+assert.deepEqual(readVertices().slice(0,270),initialVertices.slice(0,270));
+assert.notDeepEqual(readVertices().slice(270),initialVertices.slice(270));
+// If another unit moves before rendering, the unsent earlier vertices remain queued.
+drawIndexed([[1,1],[2,20],[3,41]]);
+assert.deepEqual(geo.attributes.position.updateRanges,[{start:0,count:405}]);
+acknowledgeUploads();
+const shifted=drawIndexed([[1,1,100],[2,20],[3,41]]);
+assert.equal(shifted.solves,0);
+assert.equal(shifted.updatedBytes,45*7*4);
+assert(Math.abs(geo.attributes.position.getX(0)-initialVertices[0]-101)<.0001);
+// Removing a caster shifts later indices/vertices; empty batches hide without leaving a stale draw range.
+assert.equal(drawIndexed([[2,20],[3,41]]).triangles,128);
+assert.equal(Math.max(...readIndices()),89);
+assert.equal(drawIndexed([]).triangles,0);
+assert.equal(geo.drawRange.count,0);
+assert.equal(indexed.mesh.visible,false);
+assert.equal(drawIndexed([[3,41]]).triangles,64);
+assert.equal(Math.max(...readIndices()),44);
+console.log('Indexed batch: same triangle order; moving one of three only queues 1,260 bytes, idle queues zero; unconsumed ranges, wrapping, shrinking and reappearing passed');

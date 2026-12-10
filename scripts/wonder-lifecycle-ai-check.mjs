@@ -13,7 +13,7 @@ const checks=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
 const save=new URL('../saves/autosave.json',import.meta.url),hash=buffer=>createHash('sha256').update(buffer).digest('hex'),before=hash(await readFile(save));
 function field(){
  const g=E.createGame({players:2,size:'small',seed:'WONDER-LIFECYCLE',barbarians:false});g.units=[];g.cities=[];
- g.map=indexMap({width:24,height:18,wrapX:false,roadRules:1,tiles:Array.from({length:432},(_,id)=>({id,col:id%24,row:Math.floor(id/24),q:id%24-Math.floor(Math.floor(id/24)/2),r:Math.floor(id/24),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]}))});
+ g.archaeology={version:1,sites:{}};g.map=indexMap({width:24,height:18,wrapX:false,roadRules:1,tiles:Array.from({length:432},(_,id)=>({id,col:id%24,row:Math.floor(id/24),q:id%24-Math.floor(Math.floor(id/24)/2),r:Math.floor(id/24),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]}))});
  for(const p of g.players){p.gold=10000;p.faith=10000;p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.manual=true;E.foundCity(g,p,E.addUnit(g,p.id,'settler',p.id?230:125));}g.units=[];E.refreshVisibility(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0],d:g.cities[1]};
 }
 {

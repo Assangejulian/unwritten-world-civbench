@@ -1,0 +1,41 @@
+{
+  "width": 768,
+  "height": 512,
+  "frames": [
+    {
+      "frame": "hydroplant",
+      "left": 7,
+      "top": 25,
+      "right": 249,
+      "bottom": 230
+    },
+    {
+      "frame": "windplant",
+      "left": 265,
+      "top": 7,
+      "right": 503,
+      "bottom": 249
+    },
+    {
+      "frame": "solarplant",
+      "left": 519,
+      "top": 40,
+      "right": 761,
+      "bottom": 215
+    },
+    {
+      "frame": "neighborhood",
+      "left": 7,
+      "top": 284,
+      "right": 249,
+      "bottom": 484
+    },
+    {
+      "frame": "nationalpark",
+      "left": 263,
+      "top": 276,
+      "right": 505,
+      "bottom": 491
+    }
+  ]
+}

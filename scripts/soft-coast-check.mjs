@@ -32,6 +32,19 @@ const wrapped=shoreProfile([land,...waters],source,pos,rad,dist*4);
 assert(Math.abs(wrapped.roundedAt(corner[0]+dist*4,corner[1],true)-rounded)<1e-8);
 console.log('Soft shore: rounded corner, continuous signed transition, hidden tiles, and wrap seam passed',rounded);
 
+// A land edge outside the old one-hex copy apron is still the nearest
+// shore on both sides of the wrap; the water must not jump to deep ocean.
+const cylinder=480,edgeLeft=75-dist*.5;
+const seamLand={id:10,q:0,r:0,terrain:'grass'},seamWater={id:11,q:1,r:0,terrain:'ocean'};
+const seamTiles=[seamLand,seamWater],seamIndex={get:k=>seamTiles.find(t=>t.q+','+t.r===k)};
+const seamPos=t=>({x:edgeLeft+cylinder-77+t.q*dist,y:90});
+const basin=shoreProfile(seamTiles,seamIndex,seamPos,rad,cylinder);
+const low=basin.distanceAt(edgeLeft-.25,90,true),high=basin.distanceAt(edgeLeft+.25,90,true);
+assert(low>40&&high<55);
+assert(Math.abs(high-low-.5)<1e-6);
+for(const offset of [-2,-1,1,2])assert(Math.abs(basin.distanceAt(edgeLeft+.25+offset*cylinder,90,true)-high)<1e-6);
+console.log('A shore farther than one hex still grades continuously through every world copy');
+
 // A channel on the q axis has water continuing both ways, with land on
 // opposite sides. Cover its centerline and don't fill the neighboring coast.
 const map=new Map(),tile=(q,r)=>map.get(q+':'+r);

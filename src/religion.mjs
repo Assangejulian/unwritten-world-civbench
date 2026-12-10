@@ -1,5 +1,6 @@
+import {purchaseTempoQuote} from './purchase-tempo.mjs';
 import {governorHas} from './governors.mjs';
-import {operationalWonder} from './heritage.mjs';
+import {operationalWonder} from './wonder-status.mjs';
 import {BUILDINGS} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {UNITS,RELIGIONS,dist,gamePace} from './rules.mjs';
@@ -193,11 +194,13 @@ export function canRecruitReligious(g,p,type,city){
  const spec=UNITS[type],source=g.players[city?.religion];
  return !!(spec?.religious||spec?.faithOnly)&&city?.owner===p.id&&(!spec.religious||!!source?.religion)&&(!spec.tech||p.techs.includes(spec.tech))&&(!spec.civic||p.civics.includes(spec.civic))&&(!spec.religious||operationalBuilding(g,city,type==='missionary'?'shrine':'temple'))&&(!spec.building||operationalBuilding(g,city,spec.building));
 }
-export function religiousRecruitmentCost(g,p,type,city){
+export function religiousRecruitmentQuote(g,p,type,city){
  const discount=city?Math.max(0,...city.buildings.filter(k=>operationalBuilding(g,city,k)).map(k=>BUILDINGS[k]?.religiousDiscount||0)):0;
  const source=g.players[city?.religion]||p,count=p.faithOrdersByType?.[type]??(['missionary','apostle','inquisitor'].includes(type)?p.faithOrders||0:0);
- return Math.ceil((UNITS[type]?.cost||0)*3*(1+count*.12)*gamePace(g).factor*(governorHas(g,city,'gov_theologian')?.8:1)*(1-Math.min(.2,discount))*(1-(['missionary','apostle'].includes(type)?religionBelief(g,source,'enhancer')?.effects?.missionaryAndApostleDiscount||0:0)));
+ const cost=Math.ceil((UNITS[type]?.cost||0)*3*(1+count*.12)*gamePace(g).factor*(governorHas(g,city,'gov_theologian')?.8:1)*(1-Math.min(.2,discount))*(1-(['missionary','apostle'].includes(type)?religionBelief(g,source,'enhancer')?.effects?.missionaryAndApostleDiscount||0:0)));
+ return purchaseTempoQuote(g,p,type,'faith',cost);
 }
+export function religiousRecruitmentCost(g,p,type,city){return religiousRecruitmentQuote(g,p,type,city).cost;}
 export function religionTurn(g){
   for(const p of g.players)if(p.religionParent!=null){const parent=g.players[p.religionParent];if(parent?.alive&&parent.religion===p.religion){p.inheritedBeliefs=Object.fromEntries(['follower','worship'].filter(k=>parent.beliefs?.[k]).map(k=>[k,parent.beliefs[k]]));}else {Object.assign(p.beliefs,p.inheritedBeliefs||{});delete p.religionParent;}}
   // Simultaneous pressure avoids city iteration order deciding religious wars.
@@ -207,3 +210,33 @@ export function religionTurn(g){
   for(const c of g.cities){for(const [id,n]of Object.entries(gains.get(c.id)))c.faithPressure[id]=(c.faithPressure[id]||0)+n*(+id!==c.owner&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1)*(+id===c.owner?1:1-Math.max(0,...c.buildings.filter(k=>operationalBuilding(g,c,k)).map(k=>BUILDINGS[k]?.religiousResistance||0)));const total=Object.values(c.faithPressure).reduce((a,b)=>a+b,0);if(total>5000)for(const id of Object.keys(c.faithPressure))c.faithPressure[id]*=5000/total;updateFollowers(g,c);}
 }
 export function religionView(g){return {pantheons:PANTHEONS,beliefs:BELIEFS,capacity:religionCapacity(g),religions:g.players.filter(p=>p.religion).map(p=>({founder:p.id,name:RELIGIONS[p.religion].name+(p.religionParent!=null?' · '+p.short+'支派':''),key:p.religion,parent:p.religionParent,beliefs:{...p.beliefs},affiliation:affiliationStatus(g,p),cities:g.cities.filter(c=>c.religion===p.id).length,followers:g.cities.reduce((n,c)=>n+(c.followers?.[p.id]||0),0)}))};}
+
+// Religious combat is a civilian mission, not a declaration of war. Its strength is not military strength.
+const duelBase={apostle:110,inquisitor:75,missionary:100,guru:85};
+function duelStrength(g,u,source){
+ const t=g.map.tiles[u.tile];
+ return (duelBase[u.type]||85)+(u.type==='inquisitor'&&t.owner===u.owner?30:0)
+  +(religionBelief(g,source,'enhancer')?.effects?.religiousCombatStrength||0);
+}
+export function theologicalTarget(g,p,u,v){
+ if(!u||!v||!['apostle','inquisitor'].includes(u.type)||u.owner!==p.id||v.owner===p.id||u.hp<=0||v.hp<=0||!UNITS[v.type]?.religious||u.linkedUnit!==undefined||v.linkedUnit!==undefined||!p.visible.includes(v.tile))return null;
+ const a=g.map.tiles[u.tile],b=g.map.tiles[v.tile],source=unitReligionSource(g,u),rival=unitReligionSource(g,v);
+ if(!source||!rival||source.id===rival.id||dist(a,b,g.map)!==1||['coast','ocean','lake'].includes(a.terrain)||['coast','ocean','lake'].includes(b.terrain)||u.type==='inquisitor'&&a.owner!==p.id&&b.owner!==p.id)return null;
+ const diff=duelStrength(g,u,source)-duelStrength(g,v,rival),damage=Math.max(12,Math.min(65,Math.round(30*Math.exp(diff*.035)))),retaliation=damage>=v.hp?0:Math.max(12,Math.min(65,Math.round(30*Math.exp(-diff*.035))));
+ return {source,rival,damage,retaliation};
+}
+export function resolveTheologicalDuel(g,p,u,v){
+ const duel=theologicalTarget(g,p,u,v);if(!duel)throw Error('没有可辩论的相邻异教单位。');
+ v.hp=Math.max(0,v.hp-duel.damage);u.hp=Math.max(0,u.hp-duel.retaliation);
+ const winner=v.hp<=0?duel.source:u.hp<=0?duel.rival:null;
+ if(winner){
+  const defeated=v.hp<=0?duel.rival:duel.source,where=g.map.tiles[v.hp<=0?v.tile:u.tile];
+  for(const c of g.cities)if(dist(where,g.map.tiles[c.tile],g.map)<=3){
+   c.faithPressure??={secular:Math.max(60,c.population*30)};
+   c.faithPressure[winner.id]=Math.min(100000,(c.faithPressure[winner.id]||0)+85);
+   c.faithPressure[defeated.id]=Math.max(0,(c.faithPressure[defeated.id]||0)-85);
+   updateFollowers(g,c);
+  }
+ }
+ return duel;
+}

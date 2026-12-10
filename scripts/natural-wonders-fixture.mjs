@@ -26,7 +26,7 @@ export function prepareSite(g,key,t){
 export function naturalWorld(){
   const f=field(),{g,p}=f,width=88,height=70;
   g.units=[];g.cities=[];g.routes=[];g.wonders={};g.settings.naturalWondersEnabled=true;g.settings.autosaveEnabled=false;g.settings.playMode='turns';
-  g.map=indexMap({width,height,wrapX:false,roadRules:1,starts:[3*width+3,3*width+82,65*width+82],tiles:Array.from({length:width*height},(_,id)=>({id,col:id%width,row:Math.floor(id/width),q:id%width-Math.floor(Math.floor(id/width)/2),r:Math.floor(id/width),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[],camp:false,ruin:false,village:false}))});
+  g.archaeology={version:1,sites:{}};g.map=indexMap({width,height,wrapX:false,roadRules:1,starts:[3*width+3,3*width+82,65*width+82],tiles:Array.from({length:width*height},(_,id)=>({id,col:id%width,row:Math.floor(id/width),q:id%width-Math.floor(Math.floor(id/width)/2),r:Math.floor(id/width),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[],camp:false,ruin:false,village:false}))});
   const tile=(x,y)=>g.map.tiles[y*width+x];
   for(const player of g.players){player.explored=[];player.visible=[];player.knownTiles={};player.knownCities={};player.cityAppearances={};player.capital=null;player.citySequence=0;E.foundCity(g,player,E.addUnit(g,player.id,'settler',g.map.starts[player.id]));}
   g.units=[];delete g.naturalWonders;delete g.climate;N.initializeNaturalWonders(g);

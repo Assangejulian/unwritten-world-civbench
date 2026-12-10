@@ -98,6 +98,7 @@ export const UNIT_ANIMATION_HINTS={
 // Solid heraldic silhouettes. Large negative spaces survive a 24px map marker.
 // The first path is filled with even-odd holes; the second is a sparse engraving.
 export const UNIT_INSIGNIA={
+ trader:['M-15-7H9L14 0V7H-15ZM-10 8A4 4 0 1 0-10 16A4 4 0 1 0-10 8ZM9 8A4 4 0 1 0 9 16A4 4 0 1 0 9 8Z','M-11-7L-7-14H4L9-7M-4-7V7M14 1L19-3'],
  settler:['M-15 13V-3L-7-11 0-3V13ZM-10 13H-4V4H-10ZM2 13V-3L8-8 15-3V13ZM6 0H11V5H6Z','M-8-12V-16M5-10V-14'],
  builder:['M-14 12L2-4 6 0-10 16ZM-7-12L-2-17 13-2 8 3ZM-14-9L-10-13 14 11 10 15Z',''],
  scout:['M-16-3L9-12 14 2-11 11ZM-11-2L-8 6-5 5-8-3ZM5-8L8 2 10 1 7-9Z','M0 8L-4 15M0 8L6 15'],

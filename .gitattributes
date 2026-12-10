@@ -34,3 +34,9 @@
 
 # README media must render without Git LFS bandwidth.
 docs/media/*.gif -filter -diff -merge -text
+
+# Small, self-contained addition to the map's painted sprites.
+web/assets/modernization/facility-expansion.webp -filter -diff -merge -text
+
+# Small runtime casualty atlases ship with the game even before LFS hydration.
+web/assets/unit-casualties/*.webp -filter -diff -merge -text

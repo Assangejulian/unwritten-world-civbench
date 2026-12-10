@@ -1,4 +1,5 @@
 // The renderer only receives fog-projected footprints. Never look up private weather.
+import {projectDam} from './dam-placement.js';
 const images = new Map();
 const COLORS = {flood:'#367f9c', drought:'#ac793d', blizzard:'#d9e9ee', duststorm:'#ba8a50', hurricane:'#738d9e', eruption:'#b8653d'};
 const R = 35, SY = .6;
@@ -58,12 +59,55 @@ export function drawClimateWeather(renderer,ctx) {
     }
     ctx.restore();
   }
-  ctx.globalAlpha=.88;
-  for(const city of renderer.game.cities||[]) {
-    if(!(city.buildings||[]).includes('dam'))continue;
-    const entries=drawables(renderer,city.tile);if(!entries.length)continue;
-    const image=imageFor(renderer,'dam');if(!image)continue;
-    for(const entry of entries){const size=45*renderer.zoom;ctx.drawImage(image,entry.p.x+9*renderer.zoom,entry.p.y-size*.25,size,size*.72);}
-  }
   ctx.restore();
+}
+
+// Kept separate from weather, so world buildings cannot be painted over the HUD.
+export function drawCityDam(renderer,ctx,site){
+  const image=imageFor(renderer,'dam');if(!image)return null;
+  const p=projectDam(renderer,site),width=site.width*renderer.zoom,height=width*image.naturalHeight/image.naturalWidth;
+  ctx.save();ctx.translate(p.x,p.y);if(site.flip)ctx.scale(-1,1);
+  if(site.pillaged)ctx.filter='sepia(.45) saturate(.55) brightness(.65)';
+  ctx.drawImage(image,-width*.5,-height*.81,width,height);ctx.restore();
+  return {source:image,key:`${site.width}:${site.flip?1:0}:${site.pillaged?1:0}`};
+}
+
+// Terrain-only apron and feathered spill. It does not enter the sprite
+// texture or projected shadow, and cannot paint on top of the dam itself.
+export function drawDamWaterContact(renderer,ctx,site){
+  const reach=site.contact;if(!ctx||!reach||site.pillaged||!imageFor(renderer,'dam'))return false;
+  const shown=t=>t&&!t.hidden&&t.visible!==false;
+  const {x,z,tx,tz,halfWidth}=reach,zoom=renderer.zoom;
+  const project=(f,w=0)=>renderer.projectGround(x+tx*f-tz*w,z+tz*f+tx*w);
+  const points=[];
+  for(let d=1.4;d<=15;d+=2.2){
+    const pick=renderer.riverContact?.(x+tx*d,z+tz*d,tx,tz,5);
+    if(!pick||!shown(renderer.tileAtWorld(pick.x,pick.z)))break;
+    // Do not draw across a shoreline or beyond a diverging channel.
+    if(pick.distance>2.9||pick.halfWidth<1.4)break;
+    points.push({p:renderer.projectGround(pick.x,pick.z),dx:pick.tx,dz:pick.tz,w:pick.halfWidth,d});
+  }
+  if(!points.length)return false;
+  ctx.save();
+  for(const {p,dx,dz,w,d} of points){
+    const strength=(1-d/17),acrossAngle=Math.atan2(dx*.60,-dz);
+    const a=Math.max(1,w*.75*zoom),b=(.72+d*.015)*zoom,k=Math.max(a,b);
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(acrossAngle);
+    const wash=ctx.createRadialGradient(0,0,0,0,0,k);
+    wash.addColorStop(0,`rgba(193,231,215,${.55*strength})`);
+    wash.addColorStop(.5,`rgba(149,198,189,${.37*strength})`);
+    wash.addColorStop(1,'rgba(107,158,153,0)');
+    ctx.scale(1,b/k);ctx.fillStyle=wash;ctx.beginPath();ctx.ellipse(0,0,a,k*.90,0,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+  for(const side of [-1,1]){
+    // A narrow masonry landing joins the dam's feet to the wet riverbank.
+    const edge=side*(halfWidth*.82),toe=side*(halfWidth+2.7);
+    const worldX=x-tz*toe,worldZ=z+tx*toe,tile=renderer.tileAtWorld(worldX,worldZ);
+    if(!shown(tile)||['coast','ocean','lake'].includes(tile.terrain))continue;
+    const q=[project(-2.2,edge),project(-3.6,toe),project(1.2,toe),project(2.5,edge)];
+    const g=ctx.createLinearGradient(q[0].x,q[0].y,q[1].x,q[1].y);
+    g.addColorStop(0,'rgba(114,113,88,.65)');g.addColorStop(.70,'rgba(152,133,94,.45)');g.addColorStop(1,'rgba(159,135,91,0)');
+    ctx.beginPath();ctx.moveTo(q[0].x,q[0].y);for(const p of q.slice(1))ctx.lineTo(p.x,p.y);ctx.closePath();ctx.fillStyle=g;ctx.fill();
+  }
+  ctx.restore();return true;
 }

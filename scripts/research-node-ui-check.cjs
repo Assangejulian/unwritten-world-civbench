@@ -26,6 +26,15 @@ async function localPort(){
     const g=E.createGame({players:3,size:'small',seed:'RESEARCH-NODE-CHECK',gameSpeed:'quick',playMode:'turns',barbarians:false}),p=g.players[0];
     const settler=g.units.find(u=>u.owner===p.id&&u.type==='settler');
     E.applyAction(g,p,{type:'found',unit:settler.id});p.techs=['pottery'];p.civics=['code'];p.research=p.civic=null;p.boosts=['sailing'];
+    const rate=E.snapshot(g,p.id).players[0].yields;
+    // Legitimate carried bank and reserve: each target needs more than two cycles at current income alone.
+    for(const [item,civic,output,bank,reserve,progress] of [
+      ['writing',false,'science','scienceBank','heritageScienceReserve','researchProgress'],
+      ['trade',true,'culture','cultureBank','heritageCultureReserve','civicProgress']
+    ]){
+      p[progress][item]=R.researchCost(g,item,civic,false)-rate[output]*2.25;
+      p[bank]=rate[output]*.5;p[reserve]=rate[output]*.8;
+    }
     g.settings.autosaveEnabled=false;fs.mkdirSync(path.join(dir,'saves'));fs.writeFileSync(path.join(dir,'saves','autosave.json'),E.serialize(g));
     const port=await localPort(),url='http://127.0.0.1:'+port;
     child=spawn(process.execPath,['--preserve-symlinks','server.mjs'],{cwd:dir,env:{...process.env,PORT:String(port)},windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -60,6 +69,8 @@ async function localPort(){
     pass('Every tech has a seal; hover shows an earned Eureka, cost, prerequisite and unlocks without submitting anything');
     const writing=page.locator(nodeSel('writing')+' .b5-node-pick');await writing.click();await state(page,'research','writing');
     assert.deepEqual(network.slice(before),[{type:'research',item:'writing'}]);await untilHidden(page);
+    assert.match(await page.locator('.b4-tr.tech small').textContent(),/^1 (?:回合|周期)/);
+    assert.match(await page.locator('#research-status [data-research-modal="tech"]').textContent(),/约 1 (?:回合|周期)/);
     assert.equal(await page.locator('.b5-detail, [data-b4-research]').count(),0);pass('One ordinary click starts ready research, with the tree unobstructed');
     const target=page.locator(nodeSel('cartography')+' .b5-node-pick');before=network.length;
     await target.dblclick();await page.waitForFunction(()=>window.__hexUiState?.game.players[0]?.researchQueue?.at(-1)==='cartography');
@@ -83,6 +94,9 @@ async function localPort(){
     await page.keyboard.press('Escape');await untilHidden(page);assert.equal(await page.locator('#b4-codex').isVisible(),true);
     await trade.press('Enter');await state(page,'civic','trade');
     assert.deepEqual(network.slice(before),[{type:'civic',item:'trade'}]);
+    assert.match(await page.locator('.b4-tr.civic small').textContent(),/^1 (?:回合|周期)/);
+    assert.match(await page.locator('#research-status [data-research-modal="civic"]').textContent(),/约 1 (?:回合|周期)/);
+    pass('Both visible research trackers show the one-cycle backed quote after ordinary choices');
     await page.locator(nodeSel('mysticism')+' .b5-node-pick').click();await page.waitForFunction(()=>window.__hexUiState?.game.players[0]?.civicQueue?.at(-1)==='mysticism');
     assert.deepEqual(network.slice(before),[{type:'civic',item:'trade'},{type:'civic',item:'mysticism'}]);
     pass('Civic hover and keyboard seal expose the real Inspiration; Enter on the main button starts research and a locked civic queues as expected');

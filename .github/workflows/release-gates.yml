@@ -1,0 +1,81 @@
+name: CivBench release gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      native_smoke:
+        description: Compile two current native opponents and play the fixed-seed late smoke
+        type: boolean
+        default: true
+      runtime_assets:
+        description: Fetch and verify the shipped Git LFS runtime assets (large download)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  clean-checkout:
+    name: Clean checkout quick gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: clean-checkout-${{ github.ref }}-${{ github.event_name }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out source without downloading binary artwork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_LFS_SKIP_SMUDGE: '1'
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm run check:release
+
+  native-save:
+    name: Native late save and winner smoke
+    if: github.event_name == 'workflow_dispatch' && inputs.native_smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_LFS_SKIP_SMUDGE: '1'
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm run check:release-native
+        env:
+          CIV_CPP_COMPILER: /usr/bin/g++
+
+  runtime-assets:
+    name: Hydrated runtime asset integrity
+    if: github.event_name == 'workflow_dispatch' && inputs.runtime_assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_LFS_SKIP_SMUDGE: '1'
+        with:
+          persist-credentials: false
+          lfs: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Materialize release inputs, not the raw art-source directory
+        run: git lfs pull --include="web/**,src/**,sdk/**,players/**,desktop/**,docs/**,environment/mcp/**,tools/**" --exclude=""
+      - run: npm run check:release-assets

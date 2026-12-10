@@ -167,6 +167,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     double faithBudget = std::max(0.0, player["faith"].num() - player["committedFaith"].num());
     int faithRecruitments = 0;
     int routeBudget = obs["player"]["tradeCapacity"].integer(1) - obs["player"]["tradeRoutes"].integer();
+    int traderBudget = obs["player"]["tradeCapacity"].integer(1) - obs["player"]["traderSlots"].integer();
     auto medical = [](const std::string& kind) { return kind == "herbalist" || kind == "surgeon" || kind == "fieldmedic" || kind == "ambulance"; };
     auto religious = [&](const std::string& kind) { return kind == "missionary" || kind == "apostle" || kind == "inquisitor" || kind == "guru"; };
     auto civilian = [&](const std::string& kind) { return medical(kind) || kind == "archaeologist" || kind == "naturalist" || kind == "rockband" || kind == "militaryengineer" || kind == "batteringram" || kind == "siegetower" || kind == "balloon" || kind == "observationdrone" || kind == "settler" || kind == "builder" || religious(kind) || kind == "envoy" || kind == "great_person" || kind == "great_admiral"; };
@@ -223,9 +224,12 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     for (const auto& action : obs["legalActions"].array) if (action["type"].str() == "produce" && !action["hint"]["airInfrastructurePending"].isNull()) { forwardAirports = action["hint"]["airInfrastructurePending"].integer(); break; }
     int spaceCommitments = 0;
     int spaceProjects = 0;
+    const auto spaceMilestone = [](const std::string& item) {
+        return item == "satellite" || item == "moon" || item == "colony" || item == "mars_colony" || item == "exoplanet";
+    };
     std::set<int> captureRecruitments;
     for (const auto& city : obs["cities"].array) { bool built = false; for (const auto& district : city["districts"].array) if (district["item"].str() == "spaceport") built = true; if (built || city["production"]["item"].str() == "spaceport") spaceCommitments++; }
-    for (const auto& city : obs["cities"].array) { const auto item = city["production"]["item"].str(); if (item == "satellite" || item == "moon" || item == "colony") spaceProjects++; }
+    for (const auto& city : obs["cities"].array) { const auto item = city["production"]["item"].str(); if (spaceMilestone(item)) spaceProjects++; }
     std::map<std::string, std::vector<Json>> groups;
     for (const auto& action : obs["legalActions"].array) {
         std::string type = action["type"].str(), group = type;
@@ -318,6 +322,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (airportUsed[a["tile"].integer()] >= 1) { veto("airport_capacity"); continue; }
             }
             if (type == "found" && std::any_of(reservedCities.begin(), reservedCities.end(), [&](int tile) { return hexDistance(tile, positions[a["unit"].integer()]) < 4; })) { veto("settlement_spacing"); continue; }
+            if (type == "produce" && item == "trader" && traderBudget <= 0) { veto("trader_capacity"); continue; }
             if (type == "trade" && routeBudget <= 0) { veto("trade_capacity"); continue; }
             if (type == "produce" && h["kind"].str() == "wonder" && counts[item] > 0) { veto("duplicate_wonder"); continue; }
             if (a.contains("unit") && (assignedPatients.count(a["unit"].integer()) || orderedUnits.count(a["unit"].integer()))) { veto("unit_already_assigned"); continue; }
@@ -349,6 +354,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             else if (type == "appointGovernor" || type == "promoteGovernor" || type == "assignGovernor" || type == "sendCityEnvoy" || type == "levyCityState" || type == "recruitSpy" || type == "spyMission" || type == "friendship" || type == "delegation" || type == "embassy" || type == "typedAlliance" || type == "tradeDeal" || type == "demand" || type == "denounce" || type == "plunderTrade" || type == "attackCityState") score = h["goldCost"].num() <= goldBudget ? h["utility"].num(-100) : -100;
             else if (type == "leaderAbility") score = cities ? h["utility"].num(120) : -100;
             else if (type == "religion") { score = 20; if (item == "wisdom") score += cfg.science * 10; else if (item == "art") score += cfg.culture * 10; else if (item == "harvest") score += cfg.growth * 10; else if (item == "industry") score += cfg.industry * 10; else if (item == "sea") score += cfg.naval * 10; else if (item == "healing") score += cfg.aggression * 8 + cfg.growth * 4; else if (item == "ancestors") score += cfg.faith * 10; else if (item == "stars") score += (cfg.science + cfg.culture) * 7; else if (item == "harmony") score += (cfg.growth + cfg.culture) * 6; else if (item == "craft") score += cfg.industry * 8 + cfg.commerce * 6; }
+            else if (type == "relocateTrader") score = h["utility"].num(80);
             else if (type == "trade") score = 50 + (h["foreign"].flag() ? cfg.commerce * 10 : cfg.growth * 10);
             else if (type == "nuke") score = nuclearBudget > 0 && !h["neutral"].flag() && h["friendlyUnits"].num() == 0 && h["friendlyCities"].num() == 0 && h["friendlyFacilities"].num() == 0 && h["interception"].num() == 0 && (h["enemyCityValue"].num() >= 140 || h["enemyUnits"].num() >= 3) ? 360 + h["enemyUnits"].num() * 15 : -1000;
             else if (type == "cityAttack") score = 180 + h["expectedDamage"].num();
@@ -371,6 +377,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     score = h["needAid"].flag() && h["helperEstimate"].num() >= 35 && h["warWeariness"].num() < 40 && arrears <= .01 && goldBudget - h["goldCost"].num() >= reserve ? 70 + std::min(70.0, h["aidPriority"].num()) : -100;
                 } else score = h["ourPower"].num() < h["theirPower"].num() * .85 || h["warWeariness"].num() > 12 ? 60 : h["duration"].num() >= 8 && h["ourPower"].num() > h["theirPower"].num() * 1.6 ? 30 : -100;
             }
+            else if (type == "joinDisasterRelief" || type == "donateDisasterRelief") score = h["goldCost"].num() + 100 <= goldBudget ? h["utility"].num(80) : -100;
             else if (type == "voteAid") score = a["choice"].str() == h["choice"].str() ? 160 : -100;
             else if (type == "acceptDiplomacy" || type == "rejectDiplomacy") score = -100; // Diplomatic settlement evaluates domestic conditions in the authoritative engine.
             else if (type == "purchase") {
@@ -400,6 +407,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                      forwardAirports >= desiredAircraft - counts["bomber"] - counts["stealthbomber"] - counts["drone"])) continue;
                 score = 5 - h["turns"].num() * .4;
                 if (item == "settler") score += cities < cfg.maxCities && counts["settler"] == 0 && turn > 6 ? 140 * cfg.growth - cities * 9 : -200;
+                else if (item == "trader") score += h["tradeOpportunity"].flag() ? 100 + cfg.commerce * 30 : -100;
                 else if (item == "builder") { int improvements = 0; for (const auto& t : obs["tiles"].array) if (t["owner"].integer(-1) == player["id"].integer() && !t["improvement"].isNull()) improvements++; score += counts["builder"] < std::max(1, cities / 2) && improvements < cities * 5 ? 75 + cfg.growth * 20 : -100; }
                 else if (item == "scout" || item == "skirmisher" || item == "ranger" || item == "specops") score += counts["scout"] + counts["skirmisher"] + counts["ranger"] + counts["specops"] < 2 ? 90 : -250;
                 else if (h["specialty"].flag() && h["civilian"].flag()) { const int support = counts["batteringram"] + counts["siegetower"] + counts["balloon"] + counts["observationdrone"]; score += item == "archaeologist" ? (h["knownRuins"].num() > 0 && counts[item] < 1 ? 150 : -300) : item == "militaryengineer" ? (war && counts[item] < 1 ? 100 : -300) : war && military >= 3 && support < std::min(3, std::max(1, siegeUnits)) ? 130 : -300; }
@@ -483,7 +491,13 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (item == "spaceport") {
                     score += spaceCommitments < h["spaceLimit"].integer(1) && h["spaceRank"].integer(99) < h["spaceLimit"].integer(1) ? (h["scienceGoal"].flag() ? 140 : 45) * cfg.science : -450;
                 }
-                else if (item == "satellite" || item == "moon" || item == "colony") score += spaceProjects == 0 ? (h["scienceGoal"].flag() ? 180 : 85) * cfg.science : -450;
+                else if (spaceMilestone(item)) score += spaceProjects == 0 ? (h["scienceGoal"].flag() ? 180 : 85) * cfg.science : -450;
+                else if (item == "ground_laser" || item == "orbital_laser") {
+                    const double left = h["spaceRemaining"].num(), speed = std::max(1.0, h["spaceSpeed"].num());
+                    // A project begun after the remaining time is nearly gone wastes its production.
+                    const double gained = (left - h["turns"].num()) / (speed + 1);
+                    score += gained >= 2 && counts[item] < h["spaceSupportSlots"].integer() ? 180 + gained * 8 * cfg.science : -450;
+                }
                 else if (item == "airport") score += (!war && counts["airport"] < std::max(1, (cities + 2) / 3)) ? cfg.culture * 45 : -200;
                 else if (item == "watermill") score += 35 + cfg.growth * 15 + cfg.industry * 12;
                 else if (item == "sewer" || item == "neighborhood") score += h["housing"].num() <= h["population"].num() + 2 ? 70 + cfg.growth * 16 : 15 + cfg.growth * 8;
@@ -491,6 +505,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (item == "nationalpark") score += 45 + cfg.culture * 26;
                 else if (item == "library" || item == "university" || item == "lab" || item == "nuclear") score += 40 + cfg.science * 25;
                 else if (item == "shrine" || item == "temple") score += 35 + cfg.faith * 25;
+                else if (item == "archaeological_museum") score += h["knownRuins"].num() > 0 || counts[item] == 0 ? 55 + cfg.culture * 25 : 18 + cfg.culture * 18;
                 else if (item == "amphitheater" || item == "museum" || item == "opera" || item == "broadcast") score += 40 + cfg.culture * 25;
                 else if (item == "workshop" || item == "factory") score += 60 + cfg.industry * 25;
                 else if (item == "market" || item == "bank" || item == "exchange") score += 35 + cfg.commerce * 25;
@@ -501,6 +516,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (item == "prayer") score += cfg.faith * 15;
                 score -= h["obsolete"].flag() ? 200 : 0;
                 if (city["population"].integer() <= 2 && item == "granary") score += 10;
+                if (score > 0) score += std::clamp(h["cityStateQuest"].num(), 0.0, 45.0);
             } else if (a.contains("unit")) {
                 const auto& unit = unitAt(a["unit"].integer()); const std::string kind = baseKind(unit);
                 if (type == "recallEnvoy") score = h["blockedEvacuation"].flag() ? 800 : -100;
@@ -547,6 +563,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     }
                 }
                 else if (type == "excavate" || type == "establishPark" || type == "concert" || type == "religiousHeal") score = 230 + h["healing"].num() * 3;
+                else if (type == "theologicalDuel") score = 165 + h["expectedDamage"].num() - h["retaliation"].num() * 2 + (h["expectedDamage"].num() >= h["targetHealth"].num() ? 75 : 0);
                 else if (type == "heal") score = 190 + h["healing"].num() * 3 + (h["health"].num() < 35 ? 60 : 0) - h["danger"].num() * 100;
                 else if (type == "rebase") score = h["baseLost"].flag() ? 400 : h["carrierDeck"].flag() ? 260 + h["airProgress"].num() * 20 : h["airProgress"].num() > 0 ? 95 + h["airProgress"].num() * 20 : -100;
                 else if (type == "upgrade") {
@@ -736,6 +753,12 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else {
                     // Spend near stockpile cap so abundant iron/horses/oil convert into stronger forces.
                     if (strategicStock["stock"][res].num() >= stockCap * .85 && (type == "produce" || type == "upgrade")) score += 28;
+                    // A newly fielded modern unit also needs recurring stock.
+                    // A short reserve is a strategic penalty, not an absolute ban on emergency defense.
+                    const double supplyGap = std::max(0.0, h["stockUpkeep"].num() - strategicStock["net"][res].num());
+                    const bool emergencySupply = h["defenseUrgency"].num() > 0 || h["danger"].flag() || h["defenseDuty"].flag();
+                    if (h["stockUpkeep"].num() > 0 && 6 * supplyGap > availAfter - cost)
+                        score -= std::min(emergencySupply ? 35.0 : 120.0, (6 * supplyGap - (availAfter - cost)) * 8);
                     // Non-urgent upgrade/purchase leaves a reserve for city recruitment queues when stock is tight.
                     if ((type == "upgrade" || type == "purchase") && availAfter - cost < cost && !h["danger"].flag() && !h["defenseDuty"].flag() && h["defenseUrgency"].num() <= 0) score -= 22;
                 }
@@ -747,6 +770,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if (candidates.array.size() > 3) candidates.array.pop_back();
             }
             if (!std::isfinite(score)) score = -1000;
+            if (type == "attack" && score > 0) score += std::clamp(h["cityStateQuest"].num(), 0.0, 45.0);
             if (score > bestScore) { bestScore = score; best = a; }
         }
         if (!best.isNull() && bestScore > -30) {
@@ -767,7 +791,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     if (reserveRole(previous, city["productionDomain"].str(), city["productionSiege"].flag(), city["productionMilitary"].flag())) reserveDefenders--;
                     if (medical(previous)) medicalCount--;
                     if (previous == "spaceport") spaceCommitments--;
-                    if (previous == "satellite" || previous == "moon" || previous == "colony") spaceProjects--;
+                    if (spaceMilestone(previous)) spaceProjects--;
                 }
             }
             const bool militaryProduction = best["type"].str() == "produce" && best["hint"]["military"].flag();
@@ -804,6 +828,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             const std::string bestType = best["type"].str();
             const double spentGold = best["hint"]["goldCost"].num();
             if (bestType == "sendEnvoy") goldBudget -= best["hint"]["goldCost"].num(10);
+            else if (bestType == "donateDisasterRelief") goldBudget -= spentGold;
             else if (bestType == "voteAid" && best["choice"].str() == "aid") goldBudget -= 30;
             else if (bestType == "recruitSpy" || bestType == "levyCityState" || bestType == "government" || bestType == "policies" || bestType == "upgrade" || bestType == "purchase" || bestType == "buildFort" || bestType == "delegation" || bestType == "embassy" || bestType == "tradeDeal") goldBudget -= spentGold;
             if (!isRealtime && bestType == "recruitFaith" && best["hint"].contains("deploymentTile"))
@@ -812,6 +837,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             orders.array.push_back(best);
             if (best.contains("unit")) orderedUnits.insert(best["unit"].integer());
             if (bestType == "trade") routeBudget--;
+            if (bestType == "produce" && best["item"].str() == "trader") traderBudget--;
             if (bestType == "peace") peaceful.insert(best["player"].integer());
             if ((bestType == "attack" || bestType == "cityAttack") && best.contains("targetUnit")) allocatedDamage[best["targetUnit"].integer()] += bestDamage;
             // Both link members are reserved; any order for one member of a stacked formation spends the pair.
@@ -828,7 +854,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             if (bestType == "recruitFaith") { faithRecruitments++; const auto it = std::find_if(group.second.begin(), group.second.end(), [&](const Json& a) { return a["type"].str() == "recruitFaith" && a["item"].str() == best["item"].str(); }); if (it != group.second.end()) faithBudget -= (*it)["hint"]["faithCost"].num(); counts[best["item"].str()]++; }
             if (best["type"].str() == "produce") { counts[bestCountItem]++; if (militaryProduction) military++; }
             if (best["type"].str() == "produce" && best["item"].str() == "spaceport") spaceCommitments++;
-            if (best["type"].str() == "produce" && (best["item"].str() == "satellite" || best["item"].str() == "moon" || best["item"].str() == "colony")) spaceProjects++;
+            if (best["type"].str() == "produce" && spaceMilestone(best["item"].str())) spaceProjects++;
         }
         if (traceGroup) {
             traceGroups.array.push_back(Json::obj({{"group", group.first}, {"urgency", rankedGroup.first}, {"selected", bestScore > -30 ? traceAction(best) : Json()}, {"selectedScore", bestScore}, {"top", candidates}, {"vetoes", vetoes}, {"candidateCount", static_cast<int>(group.second.size())}, {"budgetBefore", Json::obj({{"gold", goldBefore}, {"upkeep", upkeepBefore}})}, {"budgetAfter", Json::obj({{"gold", goldBudget}, {"upkeep", projectedUpkeep}})}}));

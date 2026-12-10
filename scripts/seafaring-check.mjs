@@ -11,7 +11,7 @@ const {NativeDriverPool}=await import('../src/driver-pool.mjs'),pool=new NativeD
 function archipelago(known=false){
   const g=createGame({players:2,size:'small',seed:'SEAFARING-FIXTURE',barbarians:false});g.units=[];g.cities=[];g.cityStates={version:1,seeded:true,states:[]};delete g.realtime;g.turn=90;
   const width=38,height=10;
-  g.map=indexMap({width,height,wrapX:false,tiles:Array.from({length:width*height},(_,id)=>{const row=Math.floor(id/width),col=id%width;return {id,col,row,q:col-Math.floor(row/2),r:row,terrain:'ocean',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false};})});
+  g.archaeology={version:1,sites:{}};g.map=indexMap({width,height,wrapX:false,tiles:Array.from({length:width*height},(_,id)=>{const row=Math.floor(id/width),col=id%width;return {id,col,row,q:col-Math.floor(row/2),r:row,terrain:'ocean',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false};})});
   const tile=(col,row)=>g.map.tiles[row*width+col];
   for(let row=3;row<=5;row++)for(let col=2;col<=4;col++)tile(col,row).terrain='grass';
   for(let row=2;row<=7;row++)for(let col=22;col<=27;col++)tile(col,row).terrain='grass';

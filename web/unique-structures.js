@@ -4,7 +4,7 @@ import {WORLD_LIGHTING} from './world-lighting.js';
 // Draw authored intact / battle / ruin states using projected state only.
 // Images load on visible demand; decoded memory is bounded to the catalogue.
 import {cityAttachmentSlots,paintedStructureSize,structureDensity} from './structure-layout.js';
-import {BUILDINGS,cityWallTier} from '/rules.mjs';
+import {BUILDINGS,CITY_MAX_HP,cityWallTier} from '/rules.mjs';
 import {structureLightingFrame,structureLightingProfile} from './structure-lighting.js';
 export const UNIQUE_STRUCTURE_ART={"great_wall_bastion":"leader-rework/great_wall_bastion.png","salt_iron_office":"leader-rework/salt_iron_office.png","honglu_pavilion":"leader-rework/honglu_pavilion.png","mingtang_hall":"leader-rework/mingtang_hall.png","jiphyeonjeon":"leader-rework/jiphyeonjeon.png","tenshu_keep":"leader-rework/tenshu_keep.png","basilikoi_paides":"leader-rework/basilikoi_paides.png","triumphal_forum":"leader-rework/triumphal_forum.png","roman_bath":"leader-rework/roman_bath.png","acropolis_odeon":"leader-rework/acropolis_odeon-3.png","pairidaeza_garden":"leader-rework/pairidaeza_garden-3.png","satraps_court":"leader-rework/satraps_court.png","ptolemaic_mouseion":"leader-rework/ptolemaic_mouseion.png","mortuary_temple":"leader-rework/mortuary_temple.png","obelisk":"leader-rework/obelisk.png","edict_pillar":"leader-rework/edict_pillar.png","maurya_stepwell":"leader-rework/maurya_stepwell.png","ayyubid_madrasa":"leader-rework/ayyubid_madrasa.png","grand_bazaar":"leader-rework/grand_bazaar.png","mongol_ordu":"leader-rework/mongol_ordu.png","suguba_market":"leader-rework/suguba_market.png","ikanda":"leader-rework/ikanda.png","royal_dockyard":"leader-rework/royal_dockyard.png","peter_arsenal":"leader-rework/peter_arsenal.png","inca_tambo":"leader-rework/inca_tambo.png"};
 export const CIV6_DISTRICT_ART={"govplaza":"civ6-districts/govplaza.png","diplomatic_quarter":"civ6-districts/diplomatic_quarter.png","preserve":"civ6-districts/preserve.png","canal":"civ6-districts/canal.png"};
@@ -56,12 +56,13 @@ export function drawWorldWonder(renderer,ctx,tile){
  return drawStructureSprite(renderer,ctx,site.item,WONDER_STRUCTURE_ART[site.item],tile,0,tile.district?.kind==='wonder'?null:site.stage,paintedStructureSize('wonder',site.item,structureDensity(renderer.index,tile)))||foundation;
 }
 function drawStructureSprite(renderer,ctx,key,file,tile,state=0,construction=null,placement=STRUCTURE_SIZE){
- if(!file||!tile||tile.hidden||tile.visible===false)return false;
+ if(!file||!tile||tile.hidden||tile.visible===false&&construction)return false;
+ const remembered=tile.visible===false;
  let image=images.get(key);if(!image){image=new Image();image.onload=()=>{if(renderer.gpu)scheduleStructureScan(image,renderer);else{image.structureFrame=structureFrame(image);renderer.dirty=true;}};image.onerror=()=>{image.failed=true;};image.src='/assets/'+file;images.set(key,image);}
  if(!image.complete||!image.naturalWidth||image.failed)return false;
  const frame=image.structureFrame||(image.structureFrame=structureFrame(image)),p=renderer.screen(tile),zoom=Math.max(.001,renderer.zoom??1),scale=Math.min(placement.width/frame.width,placement.height/frame.height)*zoom,width=frame.width*scale,height=frame.height*scale;
- const profile=key==='colosseum'&&state===0?structureLightingProfile(renderer,tile):null;
- const facade=renderer.gpu&&key==='colosseum'&&state===0&&!construction&&(renderer.colosseumFacadeTrial||renderer.mapSurfaceLight||renderer.colosseumFacadeReference);
+ const profile=!remembered&&key==='colosseum'&&state===0?structureLightingProfile(renderer,tile):null;
+ const facade=!remembered&&renderer.gpu&&key==='colosseum'&&state===0&&!construction&&(renderer.colosseumFacadeTrial||renderer.mapSurfaceLight||renderer.colosseumFacadeReference);
  const materialSource=profile?structureLightingFrame(image,'colosseum',profile):image;
  const source=facade?colosseumFacadeFrame(materialSource,WORLD_LIGHTING.sun,renderer.colosseumFacadeTrial||renderer.mapSurfaceLight):materialSource;
  const center=p.x+(placement.offsetX||0)*zoom,left=center-width*.5,ground=p.y+placement.groundOffset*zoom,top=ground-height;
@@ -75,7 +76,11 @@ function drawStructureSprite(renderer,ctx,key,file,tile,state=0,construction=nul
   const scaffoldHeight=construction==='started'?height*.23:height*.87;
   for(let i=0;i<4;i++){const x=left+width*i/3;ctx.fillRect(x,ground-scaffoldHeight,zoom,scaffoldHeight);if(i<3){ctx.beginPath();ctx.moveTo(x,ground);ctx.lineTo(x+width/3,ground-scaffoldHeight);ctx.stroke();}}
   for(let i=1;i<=2;i++){ctx.beginPath();ctx.moveTo(left,ground-scaffoldHeight*i/3);ctx.lineTo(left+width,ground-scaffoldHeight*i/3);ctx.stroke();}ctx.restore();
- }else ctx.drawImage(source,Math.max(0,Math.min(2,state))*image.naturalWidth/3+frame.x,frame.y,frame.width,frame.height,left,top,width,height);
+ }else{
+  if(remembered){ctx.save();ctx.globalAlpha*=.65;ctx.filter='grayscale(1)';}
+  ctx.drawImage(source,Math.max(0,Math.min(2,state))*image.naturalWidth/3+frame.x,frame.y,frame.width,frame.height,left,top,width,height);
+  if(remembered)ctx.restore();
+ }
  return true;
 }
 export function drawUniqueCityStructures(renderer,ctx,city){
@@ -85,7 +90,7 @@ export function drawUniqueCityStructures(renderer,ctx,city){
  const slots=cityAttachmentSlots(keys.length,!!cityWallTier(city));
  let drawn=false;
  for(const [i,key] of keys.entries()){
-  const walls=!!BUILDINGS[key]?.wallLevel,state=city.hp<=0||walls&&city.walls<=0?2:city.hp<160||walls&&city.walls<(city.wallMax||100)*.7?1:0;
+  const walls=!!BUILDINGS[key]?.wallLevel,state=city.hp<=0||walls&&city.walls<=0?2:city.hp<CITY_MAX_HP*.8||walls&&city.walls<(city.wallMax||100)*.7?1:0;
   drawn=drawStructureSprite(renderer,ctx,key,UNIQUE_STRUCTURE_ART[key],tile,state,null,slots[i])||drawn;
  }
  return drawn;
@@ -98,10 +103,14 @@ export function uniqueDistrictKey(tile,city){
  if(!tile?.district||tile.hidden||tile.district.kind==='wonder')return null;
  const item=tile.district.item;if(structureArtFile(item))return item;
  const attachment=structureDistrict(item);if(!attachment)return null;
+ // The public tile remembers the last observed upgrade, even when foreign
+ // city records omit their building list. Never re-query a city through fog.
+ const stage=tile.district.stage;if(structureArtFile(stage)&&structureDistrict(stage)===attachment)return stage;
+ if(tile.visible===false)return null;
  return (city?.buildings||[]).find(key=>structureArtFile(key)&&structureDistrict(key)===attachment)||null;
 }
 export function drawUniqueDistrictStructure(renderer,ctx,tile){
- if(!tile?.district||tile.hidden||tile.visible===false)return false;
+ if(!tile?.district||tile.hidden)return false;
  const city=renderer.citiesById?.get(tile.district.city)??renderer.game.cities.find(c=>c.id===tile.district.city),key=uniqueDistrictKey(tile,city);
- return drawStructureSprite(renderer,ctx,key,structureArtFile(key),tile,tile.pillaged?2:city?.hp<160?1:0,null,paintedStructureSize('district',key,structureDensity(renderer.index,tile)));
+ return drawStructureSprite(renderer,ctx,key,structureArtFile(key),tile,tile.pillaged?2:tile.visible!==false&&Number.isFinite(city?.hp)&&city.hp<CITY_MAX_HP*.8?1:0,null,paintedStructureSize('district',key,structureDensity(renderer.index,tile)));
 }

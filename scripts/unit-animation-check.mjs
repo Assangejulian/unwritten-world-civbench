@@ -75,7 +75,7 @@ const corner=createJourney('scout',[{x:0,y:0},{x:61,y:0},{x:61,y:61}],0,0);for(l
 pass('Route animation follows each waypoint instead of cutting through an obstacle');
 
 const g=createGame({seed:'UNIT-ANIMATION-PATHS',players:2,size:'small',barbarians:false}),width=7,height=5;
-g.map=indexMap({width,height,wrapX:false,type:'fixture',starts:[0,34],tiles:Array.from({length:width*height},(_,id)=>({id,q:id%width,r:Math.floor(id/width),col:id%width,row:Math.floor(id/width),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[],variant:id}))});g.map.roadRules=1;g.cities=[];g.units=[];
+g.archaeology={version:1,sites:{}};g.map=indexMap({width,height,wrapX:false,type:'fixture',starts:[0,34],tiles:Array.from({length:width*height},(_,id)=>({id,q:id%width,r:Math.floor(id/width),col:id%width,row:Math.floor(id/width),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[],variant:id}))});g.map.roadRules=1;g.cities=[];g.units=[];
 // Replacing the generated map must not retain city-states whose centers are outside this fixture.
 g.cityStates={version:1,seeded:true,states:[]};
 const p=g.players[0];p.techs=Object.keys(TECHS);
