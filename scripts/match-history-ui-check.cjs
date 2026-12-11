@@ -67,16 +67,20 @@ async function generateFixture() {
     server.stdout.on('data',x=>serverOutput.push(String(x)));server.stderr.on('data',x=>serverOutput.push(String(x)));
     let ready=false;for(let i=0;i<200;i++){try{if((await fetch(url+'/health')).ok){ready=true;break;}}catch{}await pause(50);}
     assert(ready,'real local game server starts with terminal save');
-    browser=await load('playwright').chromium.launch({headless:true,executablePath:chromiumExecutable(),args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-    const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:1280,height:820}});
-    page.setDefaultTimeout(25000);page.on('pageerror',err=>errors.push(err.message));
-    await page.addInitScript(()=>localStorage.setItem('hex.audio.music','0'));
-    await page.goto(url,{waitUntil:'domcontentloaded'});
+    async function openPage(viewport){
+      browser=await load('playwright').chromium.launch({headless:true,executablePath:chromiumExecutable(),args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+      const next=await browser.newPage({reducedMotion:'reduce',viewport});
+      next.setDefaultTimeout(25000);next.on('pageerror',err=>errors.push(err.message));
+      await next.addInitScript(()=>localStorage.setItem('hex.audio.music','0'));
+      await next.goto(url,{waitUntil:'domcontentloaded'});
+      return next;
+    }
+    let page=await openPage({width:1280,height:820});
     await page.locator('#menu-continue').click({timeout:60000});
     await page.waitForFunction(()=>!window.__civ?.menuShown&&window.__civ?.game?.winner?.turn===40);
     // The chart is independent of GPU and continues polling real local game data.
     await page.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
-    const result=page.locator('#victory-replay');
+    let result=page.locator('#victory-replay');
     const openResult=async()=>{
       // A Continue may auto-open the result concurrently with this shortcut.
       if(!await result.waitFor({state:'visible',timeout:6500}).then(()=>true,()=>false)&&!await page.locator('#modal').evaluate(d=>d.open)){
@@ -99,10 +103,32 @@ async function generateFixture() {
     await zone.focus();await zone.press('End');
     assert.match(await page.locator('.match-review-hover').innerText(),/第 40 回合/);
     const marker=page.locator('[data-review-civ]').first();
+    assert.equal(await marker.locator('circle').count(),1);
+    const target=graph.locator('[data-review-line]').last();
+    const point=await target.evaluate(p=>{
+      const xy=p.getPointAtLength(p.getTotalLength());
+      return new DOMPoint(xy.x-1,xy.y).matrixTransform(p.getScreenCTM()).toJSON();
+    });
+    await page.evaluate(()=>{window.__chartProof={plot:document.querySelector('.match-review-plot'),start:performance.timeOrigin};});
+    await page.mouse.move(point.x,point.y);
+    const hover=page.locator('.match-review-hover');
+    await hover.waitFor({state:'visible'});
+    assert.match(await hover.innerText(),/第 40 回合/);
+    assert.equal(await hover.locator('b').count(),1,'only the targeted civilization is in the hover readout');
+    const civ=await target.getAttribute('data-review-line');
+    assert((await hover.innerText()).includes(await page.locator(`[data-review-civ="${civ}"]`).innerText()));
+    if(output)await page.screenshot({path:path.join(output,'history-line-hover.png'),animations:'disabled'});
+    assert(await page.evaluate(()=>window.__chartProof.plot===document.querySelector('.match-review-plot')),'hover does not remount SVG');
     await marker.click();
+    assert.equal(await marker.getAttribute('aria-pressed'),'false');
     assert.equal(await graph.locator('[data-review-line]').count(),2);
+    await page.locator('[data-review-metric="score"]').click();
+    assert.equal(await graph.locator('[data-review-line]').count(),3,'filters are specific to a metric');
+    await page.locator('[data-review-metric="gold"]').click();
+    assert.equal(await marker.getAttribute('aria-pressed'),'false','metric remembers its line selection');
     await marker.click();
     assert.equal(await graph.locator('[data-review-line]').count(),3);
+    assert(await page.evaluate(()=>window.__chartProof.start===performance.timeOrigin),'filters and hover never reload the page');
     await page.setViewportSize({width:390,height:780});
     await page.waitForFunction(()=>{const chart=document.querySelector('.match-review-stage');return chart.clientWidth<400&&Number(chart.querySelector('.match-review-plot').getAttribute('viewBox').split(' ')[2])<400});
     const body=page.locator('#modal-body');
@@ -118,9 +144,13 @@ async function generateFixture() {
     console.log('PASS real desktop and mobile chart, seven selectable metrics, keyboard values, toggled civilization lines, and back focus');
 
     for(const [file,expectWinner] of [['legacy.json',true],['live.json',false]]) {
-      const reply=await page.request.post(url+'/api/load',{data:{file},timeout:180000});assert(reply.ok(),await reply.text());
-      // Reload from normal Continue and use the freshly restored live server world.
-      await page.reload({waitUntil:'domcontentloaded'});
+      // Start a fresh renderer for each load; software WebGL contexts from the
+      // previous full chart run can otherwise survive through page.reload().
+      await browser.close();browser=null;
+      const reply=await fetch(url+'/api/load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file}),signal:AbortSignal.timeout(180000)});
+      assert(reply.ok,await reply.text());
+      page=await openPage({width:390,height:780});
+      result=page.locator('#victory-replay');
       await page.locator('#menu-continue').click({timeout:60000});
       await page.waitForFunction(win=>!!window.__civ?.game&&!window.__civ.menuShown&&!!window.__civ.game.winner===win,expectWinner);
       await page.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
@@ -128,7 +158,7 @@ async function generateFixture() {
         await openResult();
         await result.click();
         await spot(page,'.match-review-empty',/没有足够的回合记录/);
-        assert.equal(await graph.count(),0);
+        assert.equal(await page.locator('.match-review-plot').count(),0);
         console.log('PASS loaded history-less terminal save gives an honest empty state');
       }else{
         assert.equal(await result.count(),0);

@@ -18,17 +18,45 @@ export class GameAudio {
   constructor(){
     this.preferences={music:.25,effects:.55,muted:false,mood:'auto'};
     try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-audio'));if(saved){this.preferences.music=clamp(saved.music);this.preferences.effects=clamp(saved.effects);this.preferences.muted=!!saved.muted;if(['auto','soft','majestic','heroic'].includes(saved.mood))this.preferences.mood=saved.mood;}}catch{}
-    this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Set();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=new Audio();this.music.preload='none';this.music.volume=0;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
+    this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Set();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
     this.preview=null;this.previewResume=null;this.previewError='';this.previewSerial=0;this.previewLoading=false;
-    this.music.addEventListener('ended',()=>this.preview?this.stopPreview():this.nextTrack());
-    for(const event of ['timeupdate','loadedmetadata'])this.music.addEventListener(event,()=>{if(this.preview)this.onChange?.();});
+    this.gameMusic=this.makeMusicElement();this.music=this.gameMusic;
     this.nations=[];this.nationBag=[];this.contactQueue=[];this.trackBags=new Map();this.musicScope=null;
-    this.music.addEventListener('error',()=>{if(this.preview){this.previewError='此曲暂时无法播放，请换一首重试。';this.music.pause();this.onChange?.();return;}if(this.track){this.failed.add(this.track.key);this.nextTrack();this.onChange?.();}});
     document.addEventListener('visibilitychange',()=>{
       this.hidden=document.hidden;this.transition++;clearInterval(this.fadeTimer);clearTimeout(this.switchTimer);
-      if(this.hidden){this.music.pause();this.stopVoices();void this.context?.suspend().catch(()=>{});}
+      if(this.hidden){this.pauseMusic();this.stopVoices();void this.context?.suspend().catch(()=>{});}
       else if(this.unlocked&&!this.preferences.muted){void this.context?.resume().catch(()=>{});this.updateMusic();}
     });
+  }
+  makeMusicElement(){
+    const media=new Audio();media.preload='none';media.volume=0;
+    media.addEventListener('ended',()=>{if(this.music===media)this.preview?this.stopPreview():this.nextTrack();});
+    for(const event of ['timeupdate','loadedmetadata'])media.addEventListener(event,()=>{if(this.music===media&&this.preview)this.onChange?.();});
+    media.addEventListener('error',()=>{
+      if(this.music!==media)return; // A fading, inactive element cannot choose a new track.
+      if(this.preview){this.previewError='此曲暂时无法播放，请换一首重试。';media.pause();this.onChange?.();return;}
+      if(this.track){this.failed.add(this.track.key);this.nextTrack();this.onChange?.();}
+    });
+    return media;
+  }
+  pauseMusic(except=null){
+    for(const media of [this.gameMusic,this.titleMusic])if(media&&media!==except){media.pause();if(except)media.volume=0;}
+    if(!except)this.handoff=null;
+  }
+  playMusic({fade=false}={}){
+    const media=this.music,token=this.transition,alternate=media===this.titleMusic?this.gameMusic:this.titleMusic;
+    if(this.handoff?.media===media&&this.handoff.token===token)return;
+    const outgoing=alternate&&!alternate.paused?alternate:null;
+    if(!media.paused&&media.readyState>=3&&!outgoing){media.volume=this.preferences.music;return;}
+    if(media.paused)media.volume=outgoing||fade?0:this.preferences.music;
+    const pending={media,token};this.handoff=pending;
+    // Don't release the audible source merely because a new URL was assigned.
+    // play() resolves only when playback has actually started.
+    void media.play().then(()=>{
+      if(this.handoff!==pending||this.transition!==token||this.music!==media)return;
+      const done=()=>{if(this.handoff===pending){this.handoff=null;media.volume=this.preferences.music;this.pauseMusic(media);}};
+      if(outgoing||fade)this.fadeTo(this.preferences.music,token,done,outgoing);else{media.volume=this.preferences.music;done();}
+    }).catch(()=>{if(this.handoff===pending)this.handoff=null;});
   }
   async unlock(){
     if(this.preferences.muted||this.hidden)return;
@@ -56,6 +84,7 @@ export class GameAudio {
   setMenuScene(menuShown){
     this.menuShown=menuShown;
     if(this.desired?.menu===menuShown)return;
+    this.stopPreview({resume:false});
     this.desired={mood:this.desired?.mood||'soft',menu:menuShown};
     this.updateMusic(true);this.onChange?.();
   }
@@ -67,9 +96,10 @@ export class GameAudio {
     const mood=this.preferences.mood==='auto'?(war&&!menuShown?'heroic':game.cities.filter(c=>c.owner===p.id).length>=5?'majestic':'soft'):this.preferences.mood;
     const scope=[game.id,session?.world,view].join(':'),nations=encounteredMusicPlayers(game,view);
     const reset=this.musicScope!==scope,previous=new Set(this.nations.map(p=>p.id)),eligible=new Set(nations.map(p=>p.id));
+    if(this.desired&&this.desired.menu!==menuShown)this.stopPreview({resume:false});
     if(reset){
       const keepTitle=menuShown&&this.desired?.menu;
-      if(!keepTitle){this.stopPreview({resume:false});this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.music.loop=false;this.music.volume=0;this.track=null;}
+      if(!keepTitle){this.stopPreview({resume:false});this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.gameMusic.pause();this.gameMusic.volume=0;if(this.music===this.gameMusic)this.track=null;}
       this.musicScope=scope;this.nationBag=[];this.contactQueue=[];this.trackBags.clear();this.failed.clear();
     }
     else {
@@ -210,7 +240,7 @@ export class GameAudio {
     const track=TRACKS.find(t=>t.key===key);if(!track)return false;
     if(this.preferences.muted||!this.preferences.music){this.previewError='请先取消静音，并调高音乐音量。';this.onChange?.();return false;}
     if(!this.preview)this.previewResume={track:this.track,time:this.music.currentTime,scope:this.musicScope,menu:this.desired?.menu,mood:this.desired?.mood};
-    const serial=++this.previewSerial;this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);
+    const serial=++this.previewSerial;this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.pauseMusic(this.music);
     this.preview=track;this.previewError='';this.previewLoading=true;this.music.pause();this.music.loop=false;this.track={...track,preview:true};this.music.src='/assets/audio/music/'+track.key+'.ogg';this.music.volume=this.preferences.music;this.onChange?.();
     try{
       await this.unlock();
@@ -234,37 +264,42 @@ export class GameAudio {
   }
   nextTrack(){if(this.desired?.menu){if(!this.stopPreview())this.updateMusic();return;}this.stopPreview({resume:false});this.updateMusic(true);}
   updateMusic(force=false){
-    if(!this.unlocked||this.hidden||this.preferences.muted||!this.preferences.music){this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();return;}
-    // Manual listening shares the existing decoder and never consumes civilization shuffle bags.
+    if(!this.unlocked||this.hidden||this.preferences.muted||!this.preferences.music){this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.pauseMusic();return;}
+    // Manual listening shares the active decoder and never consumes civilization shuffle bags.
     if(this.preview){this.music.volume=this.preferences.music;if(!this.previewLoading&&!this.previewError&&this.music.paused&&!this.music.ended)void this.music.play().catch(()=>{});return;}
     if(!this.desired)return;
-    const list=this.playlist();if(!list.length){this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.track=null;this.onChange?.();return;}
-    // One persistent title element across every menu plate and world refresh.
+    const list=this.playlist();if(!list.length){this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.pauseMusic();this.track=null;this.onChange?.();return;}
     if(this.desired.menu){
-      clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);
-      if(!this.track?.titleMenu){
-        this.transition++;this.music.pause();
-        this.track={...list[0],titleMenu:true};this.music.src='/assets/audio/'+this.track.file;
+      clearTimeout(this.switchTimer);
+      // Retain just one title decoder and its playhead while playing a match.
+      // It stays paused in the background except for a short ready-first handoff.
+      this.titleMusic??=this.makeMusicElement();
+      const media=this.titleMusic,src='/assets/audio/'+list[0].file;
+      if(this.music!==media||media.getAttribute('src')!==src){
+        this.transition++;clearInterval(this.fadeTimer);this.music=media;
+        if(media.getAttribute('src')!==src)media.src=src;
       }
-      this.music.loop=true;this.music.volume=this.preferences.music;
-      if(this.music.paused)void this.music.play().catch(()=>{});
+      this.track={...list[0],titleMenu:true};media.loop=true;this.playMusic();
       this.onChange?.();return;
     }
-    if(!force&&this.track&&!this.track.titleMenu&&!this.music.ended&&!this.failed.has(this.track.key)){this.music.volume=this.preferences.music;if(this.music.paused)void this.music.play().catch(()=>{});return;}
+    if(!force&&this.track&&!this.track.titleMenu&&!this.music.ended&&!this.failed.has(this.track.key)){this.playMusic();return;}
     clearTimeout(this.switchTimer);const token=++this.transition;
-    // A single media element is faded down and reused; no second decoder/stream.
+    const replace=()=>{
+      if(token!==this.transition)return;
+      const next=this.chooseTrack();if(!next)return;
+      const media=this.gameMusic;this.music=media;
+      media.pause();media.loop=false;media.volume=0;this.track=next;media.src='/assets/audio/music/'+next.key+'.ogg';
+      this.playMusic({fade:true});this.onChange?.();
+    };
     this.switchTimer=setTimeout(()=>{
       if(token!==this.transition)return;
-      this.fadeTo(0,token,()=>{
-        if(token!==this.transition)return;const next=this.chooseTrack();if(!next)return;
-        this.music.pause();this.music.loop=false;this.track=next;this.music.src='/assets/audio/music/'+next.key+'.ogg';
-        void this.music.play().then(()=>{if(token===this.transition)this.fadeTo(this.preferences.music,token);}).catch(()=>{});this.onChange?.();
-      });
+      if(this.music===this.titleMusic)replace();else this.fadeTo(0,token,replace);
     },force?180:0);
   }
-  fadeTo(target,token,done){
-    clearInterval(this.fadeTimer);const start=this.music.volume,time=performance.now();
-    this.fadeTimer=setInterval(()=>{if(token!==this.transition){clearInterval(this.fadeTimer);return;}const f=Math.min(1,(performance.now()-time)/250);this.music.volume=clamp(start+(target-start)*f);if(f===1){clearInterval(this.fadeTimer);done?.();}},25);
+  fadeTo(target,token,done,outgoing=null){
+    clearInterval(this.fadeTimer);const media=this.music,start=media.volume,from=outgoing?.volume||0,time=performance.now();
+    const timer=setInterval(()=>{if(token!==this.transition){clearInterval(timer);return;}const f=Math.min(1,(performance.now()-time)/250);media.volume=clamp(start+(target-start)*f);if(outgoing)outgoing.volume=clamp(from*(1-f));if(f===1){clearInterval(timer);done?.();}},25);
+    this.fadeTimer=timer;
   }
   get diagnostics(){return {uiPlayed:this.uiPlayed,uiVoices:this.uiVoices.size,unlocked:this.unlocked,contextState:this.context?.state||'absent',voices:this.voices.size,pending:this.pending.size,buffers:this.buffers.size,pcmBytes:this.bufferBytes,played:this.played,dropped:this.dropped,track:this.track?.key||null,failed:[...this.failed],limits:AUDIO_LIMITS};}
 }

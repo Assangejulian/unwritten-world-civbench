@@ -4,7 +4,7 @@ import {createGame,finishTurn,restore,serialize,snapshot} from '../src/engine.mj
 import {matchHistoryView} from '../src/match-history.mjs';
 import {projectSeat} from '../src/environment/projection.mjs';
 import {StateTransport} from '../src/state-transport.mjs';
-import {metricScale,timelineSeries} from '../web/match-history.js';
+import {hitTimeline,metricScale,timelineSeries} from '../web/match-history.js';
 
 const options={size:'small',seed:'TIMELINE-REVIEW',players:2,playMode:'turns',barbarians:false,naturalWondersEnabled:false,victories:['score'],maxTurns:40};
 test('ordinary rounds stay private, terminal history uses the victory round and round-trips exactly',()=>{
@@ -55,4 +55,16 @@ test('chart ticks retain integer metrics, negative balances and a non-zero range
   assert(balance.ticks.every(Number.isInteger));
   const science=metricScale([0,0.03,0.07],false);
   assert(science.max>=0.07&&science.min===0);
+});
+
+test('line hover selects the correct recorded point, not a blended value or a hidden series',()=>{
+  const rows=[{turn:0},{turn:3},{turn:8}],series=[
+    {id:0,values:[70,30,20]},{id:1,values:[10,80,null]}
+  ], x=t=>t*20,y=v=>100-v;
+  assert.deepEqual(hitTimeline(rows,series,3,20,x,y),{id:1,index:1});
+  assert.deepEqual(hitTimeline(rows,series,1.2,62,x,y),{id:1,index:0});
+  assert.deepEqual(hitTimeline(rows,series,6,76,x,y),{id:0,index:2});
+  assert.equal(hitTimeline(rows,[series[0]],3,20,x,y),null);
+  assert.equal(hitTimeline(rows,[series[1]],6,20,x,y),null);
+  assert.equal(hitTimeline(rows,[],3,20,x,y),null);
 });

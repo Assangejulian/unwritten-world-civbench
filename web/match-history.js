@@ -12,6 +12,7 @@ const DASHES = ['', '7 3', '2 2.5', '9 3 2 3'];
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon = name=>`<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 const fmt = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1});
+const detail = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
 const short = new Intl.NumberFormat('zh-CN',{notation:'compact',maximumFractionDigits:1});
 const roundLabel = turn=>turn===0?'开局':`第 ${turn} 回合`;
 const hasNumber=v=>Number.isFinite(v)&&Math.abs(v)<=1e12;
@@ -33,6 +34,37 @@ export function metricScale(values, integer) {
   const step=Math.max(integer?1:0.1,(r<=1?1:r<=2?2:r<=2.5?2.5:r<=5?5:10)*power);
   const start=Math.floor(lo/step),stop=Math.ceil(hi/step);
   return {min:start*step,max:stop*step,ticks:Array.from({length:stop-start+1},(_,i)=>Number(((i+start)*step).toPrecision(12)))};
+}
+
+// Use the line's height at pointer x for hit testing, but snap the readout
+// to an observed point. Never display an interpolated value as history.
+export function hitTimeline(rows, series, turn, py, x, y, threshold=13) {
+  if(!rows.length||!series.length)return null;
+  let lo=0,hi=rows.length-1;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(rows[mid].turn<turn)lo=mid+1;else hi=mid;
+  }
+  const right=lo,left=Math.max(0,right-1);
+  const index=turn-rows[left].turn<=rows[right].turn-turn?left:right;
+  const span=rows[right].turn-rows[left].turn;
+  const t=span?Math.min(1,Math.max(0,(turn-rows[left].turn)/span)):0;
+  const px=x(turn);
+  let result=null,best=threshold;
+  for(const s of series){
+    const a=s.values[left],b=s.values[right];
+    if(span&&a!==null&&b!==null){
+      const distance=Math.abs(py-(y(a)+(y(b)-y(a))*t));
+      if(distance<best){best=distance;result={index,id:s.id};}
+      continue;
+    }
+    for(const at of left===right?[right]:[left,right]){
+      if(s.values[at]===null)continue;
+      const distance=Math.hypot(px-x(rows[at].turn),py-y(s.values[at]));
+      if(distance<best){best=distance;result={index:at,id:s.id};}
+    }
+  }
+  return result;
 }
 
 function axisTurns(rows, narrow) {
@@ -85,23 +117,25 @@ export function mountMatchHistory(host,game,{back}={}) {
   backButton.onclick=()=>back?.();
   backButton.focus({preventScroll:true});
   if(!metrics.length) return;
-  const chosen=new Set(game.players.map(p=>p.id));
+  const selections=new Map();
+  const selected=()=>selections.get(metric);
   const stage=host.querySelector('.match-review-stage'),legend=host.querySelector('.match-review-legend');
   const controls=[...host.querySelectorAll('[data-review-metric]')];
   const title=host.querySelector('.match-review-chart-head strong'),unit=host.querySelector('.match-review-chart-head span');
-  let metric=metrics[0],width=0,activeIndex=null,draw,series;
+  let metric=metrics[0],width=0,activeIndex=null,activeCiv=null,draw,series,cancelPointer;
   function refresh() {
     const m=METRICS[metric];
     title.textContent=m.name;unit.textContent=m.unit;
     for(const c of controls)c.setAttribute('aria-pressed',String(c.dataset.reviewMetric===metric));
     series=timelineSeries(timeline,game.players,metric);
-    if(!series.some(s=>chosen.has(s.id)))for(const s of series)chosen.add(s.id);
-    const count=series.filter(s=>chosen.has(s.id)).length;
-    legend.innerHTML=series.map(s=>`<button type="button" data-review-civ="${s.id}" aria-pressed="${chosen.has(s.id)}" aria-label="${esc(s.name)}" ${chosen.has(s.id)&&count===1?'aria-disabled="true"':''}><svg aria-hidden="true" width="20" height="10"><path d="M1 5h18" stroke="${s.color}" stroke-width="3" stroke-dasharray="${s.dash}"/></svg><span>${esc(s.name)}</span></button>`).join('');
+    if(!selections.has(metric))selections.set(metric,new Set(series.map(s=>s.id)));
+    const chosen=selected();
+    legend.innerHTML=series.map(s=>`<button type="button" data-review-civ="${s.id}" aria-pressed="${chosen.has(s.id)}" aria-label="${esc(s.name)}"><svg class="review-civ-dot" aria-hidden="true" viewBox="0 0 16 16" color="${s.color}"><circle cx="8" cy="8" r="6.5"/><path d="m5 8 2 2 4-4"/></svg><span>${esc(s.name)}</span></button>`).join('');
     paint();
   }
   function paint() {
-    const m=METRICS[metric], active=series.filter(s=>chosen.has(s.id)), x0=rows[0].turn,x1=rows.at(-1).turn;
+    cancelPointer?.();
+    const m=METRICS[metric], active=series.filter(s=>selected().has(s.id)), x0=rows[0].turn,x1=rows.at(-1).turn;
     width=Math.max(280,Math.round(stage.clientWidth)||600);
     const narrow=width<450,h=narrow?260:330;
     const pad={l:53,r:20,t:16,b:44}, chartW=width-pad.l-pad.r,chartH=h-pad.t-pad.b;
@@ -121,49 +155,70 @@ export function mountMatchHistory(host,game,{back}={}) {
       <path class="review-axis" d="M${pad.l} ${pad.t}v${chartH}h${chartW}"/>
       ${axisTurns(rows,narrow).map(t=>`<text text-anchor="middle" x="${x(t)}" y="${h-23}">${t===0?'开局':fmt.format(t)}</text>`).join('')}
       <text text-anchor="middle" x="${pad.l+chartW/2}" y="${h-4}">回合</text>
-      ${lines}<path class="review-cursor" visibility="hidden"/><g class="review-dots"></g>
+      ${lines}${active.length?'':`<text class="review-no-series" text-anchor="middle" x="${pad.l+chartW/2}" y="${pad.t+chartH/2}">选择文明以显示走势</text>`}<path class="review-cursor" visibility="hidden"/><g class="review-dots"></g>
     </svg><div class="match-review-hover" hidden><strong></strong><div></div></div>`;
     stage.innerHTML=plot;
     stage.tabIndex=0;stage.setAttribute('aria-label','折线图。左右方向键查看所记录的回合。');
     const svg=stage.querySelector('svg'),cursor=stage.querySelector('.review-cursor'),dots=stage.querySelector('.review-dots');
     const tooltip=stage.querySelector('.match-review-hover');
-    draw=(index)=>{
-      activeIndex=index;
+    let drawnIndex,drawnCiv,pending=0,pointer=null;
+    draw=(index,civ=null)=>{
+      activeIndex=index;activeCiv=civ;
+      if(drawnIndex===index&&drawnCiv===civ)return;
+      drawnIndex=index;drawnCiv=civ;
       if(index===null){cursor.setAttribute('visibility','hidden');dots.replaceChildren();tooltip.hidden=true;return;}
       const row=rows[index],at=x(row.turn);
       cursor.setAttribute('d',`M${at} ${pad.t}v${chartH}`);cursor.setAttribute('visibility','visible');
-      const present=active.filter(s=>s.values[index]!==null);
+      const present=active.filter(s=>(civ===null||s.id===civ)&&s.values[index]!==null);
       dots.innerHTML=present.map(s=>`<circle cx="${at}" cy="${y(s.values[index])}" r="4" fill="${s.color}"/>`).join('');
       tooltip.firstElementChild.textContent=roundLabel(row.turn);
-      tooltip.lastElementChild.innerHTML=present.length?present.map(s=>`<div><span>${esc(s.name)}</span><b>${fmt.format(s.values[index])}</b></div>`).join(''):'<span>该回合无此指标记录</span>';
-      tooltip.classList.toggle('match-review-hover-left',at>width*.56);tooltip.hidden=false;
+      tooltip.lastElementChild.innerHTML=present.length?present.map(s=>`<div><span>${esc(s.name)}</span><b>${detail.format(s.values[index])}</b></div>`).join(''):'<span>该回合无此指标记录</span>';
+      const point=civ!==null&&present.length===1;
+      tooltip.classList.toggle('match-review-hover-left',at>width*.56);
+      tooltip.classList.toggle('match-review-hover-point',point);
+      if(point){
+        const height=y(present[0].values[index]);
+        tooltip.style.setProperty('--review-point-x',`${at/width*100}%`);
+        tooltip.style.setProperty('--review-point-y',`${height/h*100}%`);
+        tooltip.classList.toggle('point-flip-x',at>width*.5);
+        tooltip.classList.toggle('point-flip-y',height>h*.34);
+      }
+      tooltip.hidden=false;
     };
-    const inspect=event=>{
-      const rect=svg.getBoundingClientRect(), px=(event.clientX-rect.left)*width/rect.width;
-      if(px<pad.l-6||px>width-pad.r+6){draw(null);return;}
-      const turn=x0+(px-pad.l)/chartW*(x1-x0);
-      let lo=0,hi=rows.length-1;
-      while(lo<hi){const mid=(lo+hi)>>1;if((rows[mid].turn+rows[mid+1].turn)/2<turn)lo=mid+1;else hi=mid;}
-      draw(lo);
+    cancelPointer=()=>{if(pending)cancelAnimationFrame(pending);pending=0;pointer=null;};
+    const inspect=(clientX,clientY)=>{
+      const rect=svg.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const px=(clientX-rect.left)*width/rect.width,py=(clientY-rect.top)*h/rect.height;
+      if(px<pad.l-8||px>width-pad.r+8||py<pad.t-14||py>h-pad.b+14){draw(null);return;}
+      const turn=Math.max(x0,Math.min(x1,x0+(px-pad.l)/chartW*(x1-x0)));
+      const hit=hitTimeline(rows,active,turn,py,x,y);
+      if(hit)draw(hit.index,hit.id);else draw(null);
     };
-    svg.onpointermove=inspect;svg.onclick=inspect;
-    stage.onpointerleave=e=>{if(e.pointerType!=='touch')draw(null);};
+    svg.onpointermove=e=>{
+      if(e.pointerType==='touch')return;
+      pointer=[e.clientX,e.clientY];
+      if(!pending)pending=requestAnimationFrame(()=>{pending=0;if(svg.isConnected&&pointer)inspect(...pointer);});
+    };
+    svg.onclick=e=>{cancelPointer();inspect(e.clientX,e.clientY);};
+    stage.onpointerleave=e=>{cancelPointer();if(e.pointerType!=='touch')draw(null);};
     stage.onkeydown=e=>{
       if(!['ArrowRight','ArrowLeft','Home','End','Escape'].includes(e.key))return;
       if(e.key==='Escape'&&activeIndex===null)return;
-      e.preventDefault();e.stopPropagation();
+      e.preventDefault();e.stopPropagation();cancelPointer();
       const i=activeIndex??(e.key==='ArrowLeft'?rows.length: -1);
       draw(e.key==='Escape'?null:e.key==='Home'?0:e.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowRight'?1:-1))));
     };
-    stage.onblur=e=>{if(!stage.contains(e.relatedTarget))draw(null);};
-    draw(activeIndex);
+    stage.onblur=e=>{if(!stage.contains(e.relatedTarget)){cancelPointer();draw(null);}};
+    draw(activeIndex,activeCiv);
   }
-  for(const c of controls)c.onclick=()=>{metric=c.dataset.reviewMetric;activeIndex=null;refresh();};
+  for(const c of controls)c.onclick=()=>{if(metric!==c.dataset.reviewMetric){metric=c.dataset.reviewMetric;activeIndex=null;activeCiv=null;refresh();}};
   legend.onclick=e=>{
-    const b=e.target.closest('[data-review-civ]');if(!b||b.getAttribute('aria-disabled')==='true')return;
-    const id=Number(b.dataset.reviewCiv);
+    const b=e.target.closest('[data-review-civ]');if(!b)return;
+    const id=Number(b.dataset.reviewCiv),chosen=selected();
     if(chosen.has(id))chosen.delete(id);else chosen.add(id);
-    refresh();legend.querySelector(`[data-review-civ="${id}"]`)?.focus({preventScroll:true});
+    b.setAttribute('aria-pressed',String(chosen.has(id)));
+    activeIndex=null;activeCiv=null;paint();
   };
   refresh();
   if(typeof ResizeObserver==='function'){

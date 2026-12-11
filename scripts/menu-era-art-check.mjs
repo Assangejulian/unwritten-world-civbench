@@ -1,63 +1,134 @@
 import assert from 'node:assert/strict';
-import {createReadStream, existsSync, mkdirSync, statSync} from 'node:fs';
-import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {mkdtempSync, mkdirSync, copyFileSync, readdirSync, statSync, symlinkSync, writeFileSync, rmSync} from 'node:fs';
+import {createServer} from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import runtime from './browser-runtime.cjs';
+import {applyAction, createGame, serialize} from '../src/engine.mjs';
 
-const root=path.resolve(import.meta.dirname,'..');
-const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.ogg':'audio/ogg'};
-const server=createServer((req,res)=>{
-  const route=new URL(req.url,'http://localhost').pathname;
-  if(route==='/health'||route.startsWith('/api/')){
-    res.writeHead(200,{'Content-Type':'application/json'});
-    return res.end(JSON.stringify(route==='/api/state'?{idle:true}:route==='/api/saves'?{entries:[],files:[]}:{}));
+const root = path.resolve(import.meta.dirname, '..');
+const fixture = mkdtempSync(path.join(os.tmpdir(), 'civbench-title-'));
+const output = process.env.CIV_MENU_ART_OUTPUT;
+const assets = process.env.CIV_MENU_ART_ASSETS || path.join(root, 'web', 'assets');
+const later = ['industrial', 'modern', 'atomic', 'information-v2', 'future-v2'];
+const order = ['ancient','classical','medieval','renaissance',...later,'ancient'];
+const media = ['mineral','terracotta','tempera','oil','albumen','silver','kodachrome','digicam','digital','mineral'];
+const bg = era => '/assets/ui/annals/' + (later.includes(era) ? 'menu-photo-'+era : 'menu-'+era+'-period-v2') + '.webp';
+const g = createGame({seed:'ANNALS-LOCAL-RETURN',players:2,size:'small',playMode:'turns',barbarians:false,autosaveEnabled:false});
+g.players[0].manual = true;
+applyAction(g,g.players[0],{type:'found',unit:g.units.find(u=>u.owner===0&&u.type==='settler').id});
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+let host, browser;
+const serviceMessages = [];
+try {
+  for (const file of ['server.mjs','package.json']) copyFileSync(path.join(root,file),path.join(fixture,file));
+  for (const dir of ['src','players','sdk','environment']) symlinkSync(path.join(root,dir),path.join(fixture,dir),'junction');
+  mkdirSync(path.join(fixture,'web'));
+  for (const file of readdirSync(path.join(root,'web'))) if(file!=='assets') {
+    const src=path.join(root,'web',file);
+    symlinkSync(src,path.join(fixture,'web',file),statSync(src).isDirectory()?'junction':'file');
   }
-  const file=['web','src'].map(base=>path.resolve(root,base,'.'+(route==='/'?'/index.html':route))).find(p=>p.startsWith(root+path.sep)&&existsSync(p)&&statSync(p).isFile());
-  if(!file){res.writeHead(404);return res.end();}
-  res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});
-  createReadStream(file).pipe(res);
-});
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await runtime.load('playwright').chromium.launch({headless:true,executablePath:runtime.chromiumExecutable(),args:['--no-sandbox','--disable-dev-shm-usage']});
-const later=['industrial','modern','atomic','information-v2','future-v2'];
-const order=['classical','medieval','renaissance',...later,'ancient'];
-const media=['terracotta','tempera','oil','albumen','silver','kodachrome','digicam','digital','mineral'];
-const bg=era=>'/assets/ui/annals/'+(later.includes(era)?'menu-photo-'+era:'menu-'+era+'-period-v2')+'.webp';
-const url='http://127.0.0.1:'+server.address().port+'/';
-try{
-  const output=process.env.CIV_MENU_ART_OUTPUT;
-  if(output)mkdirSync(output,{recursive:true});
-  const page=await browser.newPage({viewport:{width:1280,height:720}});
-  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  symlinkSync(assets,path.join(fixture,'web','assets'),'junction');
+  mkdirSync(path.join(fixture, 'saves'));
+  writeFileSync(path.join(fixture, 'saves', 'autosave.json'), serialize(g));
+  const s = createServer();
+  await new Promise(resolve => s.listen(0, '127.0.0.1', resolve));
+  const port = s.address().port;
+  await new Promise(resolve => s.close(resolve));
+  const url = 'http://127.0.0.1:' + port;
+  host = spawn(process.execPath,['--preserve-symlinks','server.mjs'],{cwd:fixture,env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','pipe']});
+  host.stdout.on('data',c=>serviceMessages.push(String(c))); host.stderr.on('data',c=>serviceMessages.push(String(c)));
+  let ready=false;
+  for(let i=0;i<120;i++){try{if((await fetch(url+'/health')).ok){ready=true;break;}}catch{}await pause(75);}
+  assert(ready,'real local game server started');
+  browser = await runtime.load('playwright').chromium.launch({headless:true,executablePath:runtime.chromiumExecutable(),args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const page = await browser.newPage({viewport:{width:1152,height:720}});
+  const errors = []; page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
-    const defer=window.setTimeout;
-    window.setTimeout=(fn,ms,...args)=>defer(fn,(new Error().stack?.includes('/ui-b/annals.js:')&&ms>=400)?Math.round(ms/4):ms,...args);
+    const defer = window.setTimeout, animate = Element.prototype.animate;
+    window.setTimeout = (fn,ms,...args) => defer(fn, (ms===9000 && new Error().stack?.includes('/ui-b/annals.js:')) ? 1750 : ms, ...args);
+    Element.prototype.animate = function(frames, options) {
+      return animate.call(this,frames,(this.classList.contains('an-slide') && options.duration===1250) ? {...options,duration:700} : options);
+    };
+    localStorage.setItem('hex.audio.music','0');
   });
-  await page.goto(url);
-  await page.waitForFunction(()=>window.__appBooted&&document.querySelector('#start-menu')?.hidden===false);
-  const cover=page.locator('.menu-cover');
-  assert.equal(await cover.getAttribute('src'),bg('classical'));
-  await cover.evaluate(img=>img.decode());
-  for(const [i,era] of order.entries()){
-    const src=bg(era);
-    await page.waitForFunction(({src,medium})=>{
-      const menu=document.querySelector('#start-menu');
-      const img=menu.querySelector('.an-slide.on:not(.out):has(> img[src="'+src+'"]) img');
-      return menu.dataset.medium===medium && img?.naturalWidth>0 && img?.naturalHeight>0 &&
-        !menu.classList.contains('an-turning');
-    },{src,medium:media[i]},{timeout:9500});
-    if(!later.includes(era)){
-      const img=page.locator('.an-slide.on:not(.out) img[src="'+src+'"]');
-      assert.deepEqual(await img.evaluate(a=>[a.naturalWidth,a.naturalHeight]),[1920,1080]);
-      if(output)await page.screenshot({path:path.join(output,era+'.jpg'),type:'jpeg',quality:90});
-    }
+  // A delayed game response must not pick a second, late starting image.
+  let delayed = false;
+  await page.route('**/api/state*',async route=>{
+    if(!delayed){delayed=true;await pause(700);}
+    await route.continue();
+  });
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  const capture = (p, file) => output ? p.screenshot({path:path.join(output,file+'.jpg'),type:'jpeg',quality:89}) : null;
+  const waitPlate = (p,era,medium) => p.waitForFunction(({src,medium})=>{
+    const menu=document.querySelector('#start-menu'), fig=menu.querySelector('.an-slide.on:not(.in)');
+    return menu.dataset.medium===medium && fig?.querySelector('img').getAttribute('src')===src &&
+      fig.querySelector('img').naturalWidth>0 && !menu.classList.contains('an-turning');
+  },{src:bg(era),medium},{timeout:8000});
+  assert.equal(await page.locator('.menu-cover').getAttribute('src'),bg('ancient'));
+  assert.equal(await page.locator('.an-reel img[src="'+bg('ancient')+'"]').count(),1,'static cover and first live plate are the same DOM image');
+  if(output) mkdirSync(output,{recursive:true});
+  const waitFade = async era => {
+    await page.waitForFunction(src=>{
+      const menu=document.querySelector('#start-menu'), incoming=menu.querySelector('.an-slide.in'), outgoing=menu.querySelector('.an-slide.on:not(.in)');
+      if (!incoming || incoming.querySelector('img').getAttribute('src')!==src) return false;
+      const opacity=Number(getComputedStyle(incoming).opacity);
+      if(opacity<=0 || opacity>=1) return false;
+      return incoming.querySelector('img').naturalWidth>0 && outgoing?.querySelector('img').naturalWidth>0 &&
+        Number(getComputedStyle(outgoing).opacity)===1 && getComputedStyle(menu.querySelector('.an-reel')).filter==='none' &&
+        !menu.querySelector('.an-shutter,.an-sweep');
+    },bg(era),{timeout:8000});
+  };
+  await waitPlate(page,'ancient','mineral');
+  // No app load or subsequent state poll may force a jump to a world's era.
+  for(let i=1;i<order.length;i++){
+    await waitFade(order[i]);
+    await waitPlate(page,order[i],media[i]);
   }
+  await page.waitForFunction(()=>window.__appBooted);
+  assert(delayed, 'a real delayed game state returned during the reel test');
+  console.log('PASS real title: Ancient first paint, every era once in chronological order, then back to Ancient; both plates decoded and outgoing opaque during each fade.');
+
+  // Warm up the real Continue → map → return flow, then leave during an in-progress fade.
+  await page.locator('#menu-continue').click();
+  await page.waitForFunction(()=>window.__civ?.game&&!window.__civ.menuShown,{},{timeout:45000});
+  // UI B provides the visible back-to-title action; call its regular button.
+  async function returnToMenu() {
+    await page.locator('#b-hud [data-b4-mainmenu]').click();
+    await page.getByRole('button',{name:'回到菜单',exact:true}).click();
+    await page.waitForFunction(()=>window.__civ?.menuShown===true,{},{timeout:12000});
+  }
+  await returnToMenu();
+  const committed = await page.locator('.an-slide.on:not(.in) img').getAttribute('src');
+  assert.equal(await page.locator('.an-curtain').count(),0);
+  await page.waitForSelector('.an-slide.in');
+  const justBeforeLeave = await page.locator('.an-slide.on:not(.in) img').getAttribute('src');
+  assert.equal(justBeforeLeave,committed);
+  await page.locator('#menu-continue').click();
+  await page.waitForFunction(()=>window.__civ?.menuShown===false);
+  await page.waitForTimeout(760);
+  assert.equal(await page.locator('.an-slide.in').count(),0);
+  assert.equal(await page.locator('.an-sketch').count(),0);
+  await returnToMenu();
+  assert.equal(await page.locator('.an-slide.on').count(),1);
+  assert.equal(await page.locator('.an-slide.on img').getAttribute('src'),justBeforeLeave);
+  await waitFade(order[order.findIndex(era=>bg(era)===justBeforeLeave)+1]);
+  console.log('PASS leaving mid-fade cancels pending visuals and keeps the last completed plate; returning resumes the chronological reel.');
   assert.deepEqual(errors,[]);
+  await page.close();
   const still=await browser.newPage({viewport:{width:768,height:768},reducedMotion:'reduce'});
-  await still.goto(url);
-  await still.waitForFunction(()=>document.querySelector('.an-slide.on img')?.naturalWidth===1920);
-  assert.equal(await still.locator('#start-menu').getAttribute('data-medium'),'terracotta');
+  await still.goto(url,{waitUntil:'domcontentloaded'});
+  await waitPlate(still,'ancient','mineral');
   assert.equal(await still.locator('.an-slide.on').count(),1);
-  if(output)await still.screenshot({path:path.join(output,'classical-reduced-square.jpg'),type:'jpeg',quality:90});
-  console.log('PASS production title page: new static cover and four painted plates; all nine eras decoded in order; reduced-motion square viewport.');
-}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+  assert.deepEqual(await still.locator('.an-slide.on img').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1920,1080]);
+  assert.equal(await still.locator('.an-slide.in').count(),0);
+  await capture(still,'ancient-reduced-square');
+  console.log('PASS reduced motion stays on the single Ancient cover.');
+} catch (error) {
+  throw Error(error.stack+'\n'+serviceMessages.slice(-4).join('').replace(/(?:setup|access|token)=[^&\s]+/gi,'[redacted]'));
+} finally {
+  await browser?.close();
+  if(host) {host.kill();await Promise.race([new Promise(resolve=>host.once('exit',resolve)),pause(1500)]);}
+  rmSync(fixture,{recursive:true,force:true});
+}
