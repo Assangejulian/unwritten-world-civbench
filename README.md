@@ -56,9 +56,9 @@
 
 ## 下载试玩
 
-[下载 Windows x64 试玩版](https://github.com/Assangejulian/unwritten-world-civbench/releases/tag/v2.50.1-preview.1)，完整解压后打开 `Start.cmd` 即可，运行时和内置对手都已打包在内。说明见 [试玩版指南](docs/PLAYABLE_PREVIEW.md)。
+[下载 Windows x64 试玩版](https://github.com/Assangejulian/unwritten-world-civbench/releases/tag/v2.50.1-preview.2)，完整解压后打开 `Start.cmd` 即可，运行时和内置对手都已打包在内。说明见 [试玩版指南](docs/PLAYABLE_PREVIEW.md)。
 
-试玩包是较早构建的版本，不包含之后提交到源码里的更新（包括纪元律典）。想体验最新内容请按下一节从源码运行。
+试玩包基于提交 `f0535fe` 构建，包含「纪元律典」规则集。要运行此后更新的代码，请按下一节从源码启动。
 
 ## 从源码运行
 
