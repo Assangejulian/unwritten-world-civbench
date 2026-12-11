@@ -5,7 +5,7 @@ const net=require('node:net');
 const os=require('node:os');
 const path=require('node:path');
 const {spawn}=require('node:child_process');
-const {load,chromiumExecutable}=require('./browser-runtime.cjs');
+const {load,chromiumExecutable,mountFixturePath}=require('./browser-runtime.cjs');
 const root=path.resolve(__dirname,'..');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const output=process.env.CIV_MATCH_HISTORY_OUTPUT;
@@ -48,13 +48,26 @@ async function generateFixture() {
   let server,browser;
   try {
     const [live,finished,legacy]=await generateFixture();
+    const {compiler,driverInfo}=await import('../src/drivers.mjs');
+    const tool=await compiler();
+    if(!process.env.CIV_CPP_COMPILER){
+      fs.mkdirSync(path.join(temp,'tools'));
+      mountFixturePath(path.dirname(tool.executable),path.join(temp,'tools',tool.name));
+    }
+    const driver=await driverInfo(JSON.parse(live).players[0].driver.file);
+    if(driver.status==='ready'){
+      const bin=path.join(temp,'bin'),binary=path.join(bin,driver.file.replace(/\.cpp$/,process.platform==='win32'?'.exe':''));
+      fs.mkdirSync(bin);
+      fs.copyFileSync(driver.binary,binary);
+      fs.writeFileSync(binary+'.json',JSON.stringify({hash:driver.hash,compiler:tool.name}));
+    }
     for(const file of ['server.mjs','package.json'])fs.copyFileSync(path.join(root,file),path.join(temp,file));
     for(const dir of ['src','players','sdk','scripts','environment'])fs.symlinkSync(path.join(root,dir),path.join(temp,dir),'junction');
     if(assetDir){
       fs.mkdirSync(path.join(temp,'web'));
       for(const file of fs.readdirSync(path.join(root,'web')))if(file!=='assets'){
         const src=path.join(root,'web',file);
-        fs.symlinkSync(src,path.join(temp,'web',file),fs.statSync(src).isDirectory()?'junction':'file');
+        mountFixturePath(src,path.join(temp,'web',file));
       }
       fs.symlinkSync(assetDir,path.join(temp,'web','assets'),'junction');
     }else fs.symlinkSync(path.join(root,'web'),path.join(temp,'web'),'junction');

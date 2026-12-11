@@ -79,7 +79,8 @@ function reel() {
   slides[0].el = box.querySelector('.an-slide.on');
   let index = 0, timer = 0, active = false, revision = 0;
   let fade = null, line = null, veil = null, cancelIntro = null;
-  const canRun = () => !menu.hidden && !document.hidden && !reduced.matches;
+  const loading = $('menu-loading');
+  const canRun = () => !menu.hidden && loading?.hidden !== false && !document.hidden && !reduced.matches;
   const pips = chron?.querySelector('.an-chron-pips');
   const caption = (s, animate) => {
     if (!chron) return;
@@ -211,7 +212,9 @@ function reel() {
   };
   show();
   if (!menu.hidden && !document.hidden) cancelIntro = intro(menu);
-  new MutationObserver(sync).observe(menu, {attributes: true, attributeFilter: ['hidden']});
+  const observer = new MutationObserver(sync);
+  observer.observe(menu, {attributes: true, attributeFilter: ['hidden']});
+  if (loading) observer.observe(loading, {attributes: true, attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', sync);
   addEventListener('online', () => {
     for(const slide of slides) if(slide.ok === false) slide.retryAt = 0;

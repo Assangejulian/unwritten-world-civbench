@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net');
 const {spawn}=require('node:child_process');
-const {load,chromiumExecutable}=require('./browser-runtime.cjs');
+const {load,chromiumExecutable,mountFixturePath}=require('./browser-runtime.cjs');
 const root=path.resolve(__dirname,'..'),assets=process.env.CIV_MENU_AUDIO_ASSETS||path.join(root,'web','assets');
 async function freePort(){const s=net.createServer();await new Promise((ok,bad)=>{s.on('error',bad);s.listen(0,'127.0.0.1',ok);});const {port}=s.address();await new Promise(r=>s.close(r));return port;}
 async function run(){
@@ -12,7 +12,7 @@ async function run(){
     for(const f of ['server.mjs','package.json'])fs.copyFileSync(path.join(root,f),path.join(w,f));
     for(const d of ['src','players','sdk','environment'])fs.symlinkSync(path.join(root,d),path.join(w,d),'junction');
     fs.mkdirSync(path.join(w,'web'));
-    for(const file of fs.readdirSync(path.join(root,'web')))if(file!=='assets'){const from=path.join(root,'web',file);fs.symlinkSync(from,path.join(w,'web',file),fs.statSync(from).isDirectory()?'junction':'file');}
+    for(const file of fs.readdirSync(path.join(root,'web')))if(file!=='assets'){const from=path.join(root,'web',file);mountFixturePath(from,path.join(w,'web',file));}
     fs.symlinkSync(assets,path.join(w,'web','assets'),'junction');
     fs.mkdirSync(path.join(w,'saves'));
     const E=await import('../src/engine.mjs');

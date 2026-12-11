@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtempSync, mkdirSync, copyFileSync, readdirSync, statSync, symlinkSync, writeFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, copyFileSync, readdirSync, symlinkSync, writeFileSync, rmSync} from 'node:fs';
 import {createServer} from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,7 +27,7 @@ try {
   mkdirSync(path.join(fixture,'web'));
   for (const file of readdirSync(path.join(root,'web'))) if(file!=='assets') {
     const src=path.join(root,'web',file);
-    symlinkSync(src,path.join(fixture,'web',file),statSync(src).isDirectory()?'junction':'file');
+    runtime.mountFixturePath(src,path.join(fixture,'web',file));
   }
   symlinkSync(assets,path.join(fixture,'web','assets'),'junction');
   mkdirSync(path.join(fixture, 'saves'));
@@ -108,13 +108,28 @@ try {
   await page.waitForFunction(()=>window.__civ.menuShown);
   assert.equal(pauseRequests-pausesBefore,1,'concurrent menu open requests share one pause');
   await page.unroute('**/api/pause');
-  const committed = await page.locator('.an-slide.on:not(.in) img').getAttribute('src');
   assert.equal(await page.locator('.an-curtain').count(),0);
-  await page.waitForSelector('.an-slide.in');
-  const justBeforeLeave = await page.locator('.an-slide.on:not(.in) img').getAttribute('src');
-  assert.equal(justBeforeLeave,committed);
-  await page.locator('#menu-continue').click();
-  await page.waitForFunction(()=>window.__civ?.menuShown===false);
+  // Leave during a real fade and keep map startup pending past its duration.
+  const departure=await page.waitForFunction(()=>{
+    const menu=document.querySelector('#start-menu');
+    const button=menu.querySelector('#menu-continue');
+    if(!menu.querySelector('.an-slide.in')||button.disabled)return false;
+    const committed=menu.querySelector('.an-slide.on:not(.in) img').getAttribute('src');
+    const frame=window.requestAnimationFrame;
+    window.requestAnimationFrame=callback=>window.setTimeout(()=>frame(callback),480);
+    window.__restoreMenuFrame=()=>{window.requestAnimationFrame=frame;};
+    button.click();
+    return committed;
+  });
+  const justBeforeLeave=await departure.jsonValue();
+  try {
+    await page.waitForFunction(src=>{
+      const menu=document.querySelector('#start-menu');
+      return !menu.querySelector('#menu-loading').hidden && !menu.querySelector('.an-slide.in') &&
+        menu.querySelector('.an-slide.on img')?.getAttribute('src')===src;
+    },justBeforeLeave,{polling:100,timeout:650});
+    await page.waitForFunction(()=>window.__civ?.menuShown===false);
+  } finally {await page.evaluate(()=>window.__restoreMenuFrame());}
   await page.waitForTimeout(760);
   assert.equal(await page.locator('.an-slide.in').count(),0);
   assert.equal(await page.locator('.an-sketch').count(),0);

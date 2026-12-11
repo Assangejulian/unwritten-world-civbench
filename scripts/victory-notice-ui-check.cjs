@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net');
-const {spawn}=require('node:child_process'),{load,chromiumExecutable}=require('./browser-runtime.cjs');
+const {spawn}=require('node:child_process'),{load,chromiumExecutable,mountFixturePath}=require('./browser-runtime.cjs');
 const root=path.resolve(__dirname,'..'), sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 async function port(){
@@ -22,7 +22,7 @@ async function main(){
     for(const item of ['server.mjs','package.json'])fs.copyFileSync(path.join(root,item),path.join(dir,item));
     for(const item of fs.readdirSync(path.join(root,'web'),{withFileTypes:true})){
       const from=item.name==='assets'&&process.env.CIV_VICTORY_ASSETS?path.resolve(process.env.CIV_VICTORY_ASSETS):path.join(root,'web',item.name);
-      fs.symlinkSync(from,path.join(dir,'web',item.name),item.isDirectory()?'junction':'file');
+      mountFixturePath(from,path.join(dir,'web',item.name));
     }
     fs.writeFileSync(path.join(dir,'saves','autosave.json'),state);
     const n=await port(),url='http://127.0.0.1:'+n;
