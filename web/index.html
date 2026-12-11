@@ -8,6 +8,7 @@
   <link rel="icon" href="/assets/branding/favicon.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/victory-panel.css">
+  <link rel="stylesheet" href="/match-history.css">
   <link rel="stylesheet" href="/civ-hud.css">
   <link rel="stylesheet" href="/scene.css">
   <link rel="stylesheet" href="/heritage.css">
@@ -109,6 +110,10 @@
         <button data-modal="help" title="玩法说明"><svg><use href="#i-help"/></svg></button>
       </nav>
     </header>
+    <aside id="victory-threat" hidden>
+      <button type="button" aria-expanded="false" aria-controls="victory-threat-detail" aria-describedby="victory-threat-detail"><svg aria-hidden="true"><use href="#i-m-seal"/></svg><span aria-live="polite"></span></button>
+      <div id="victory-threat-detail" data-victory-detail hidden><strong></strong><span></span></div>
+    </aside>
     <aside id="council" class="council panel">
       <button id="council-toggle" class="panel-heading" aria-expanded="true" title="收起整个文明面板"><span>世界议会</span><small id="civilization-count">8 个文明</small><span class="panel-hide-mark">‹</span></button>
       <div id="players" class="player-list"></div>

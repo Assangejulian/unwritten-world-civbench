@@ -56,7 +56,10 @@ async function port(){
     await page.waitForFunction(()=>window.__civ?.game&&!window.__civ.menuShown&&window.__hexUiState?.view===0);
     // Pause only the background renderer after its normal initialization; the tested HUD is live server data.
     await page.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
-    await page.waitForFunction(()=>window.__capturedRaceWarnings.some(text=>text.includes('还需 6 回合')));
+    await page.locator('#victory-threat button').waitFor();
+    await page.locator('#victory-threat button').hover();
+    assert.match(await page.locator('#victory-threat-detail').innerText(),/预计 6 回合抵达/);
+    assert.equal(await page.evaluate(()=>window.__capturedRaceWarnings.length),0,'The new HUD must not duplicate the old urgent toast');
     assert.equal(requests.length,0);
     console.log('PASS a normal Continue reaches seat zero and warns, without issuing any game orders');
 

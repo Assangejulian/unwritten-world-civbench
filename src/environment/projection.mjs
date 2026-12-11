@@ -141,6 +141,8 @@ export function summarize(projected) {
     gameSpeed: projected.settings?.gameSpeed,
     pace: {...gamePace(projected), defaultMaxTurns: gamePace(projected).maxTurns, maxTurns: projected.maxTurns},
     winner: projected.winner,
+    ...(projected.victoryThreat ? {victoryThreat: projected.victoryThreat} : {}),
+    ...(projected.victoryOutcome ? {victoryOutcome: projected.victoryOutcome} : {}),
     ...(projected.scienceRace?.signals?.length ? {scienceRace: projected.scienceRace} : {}),
     seed: projected.seed === undefined ? undefined : projected.seed,
     profile: projected.environment?.profile,

@@ -1,3 +1,4 @@
+import {mountVictoryNotice,victoryIcon} from './victory-notice.js';
 import {cityOwnerView} from './city-owner-view.js';
 import {ruleHelp} from './rule-help.js';
 import {congressOpeningLabel} from '/congress.mjs';
@@ -6,6 +7,7 @@ import {confirmConstructionClearance,dismissConstructionConsent} from './constru
 import {mountTrackLibrary,updateTrackLibrary} from './audio-library.js';
 import {mountModelApiSetup} from './model-api-setup.js';
 import {VICTORY_NAMES} from '/victory-rules.mjs';
+import {mountMatchHistory,mountMatchHistoryButton,showResultShortcut} from './match-history.js';
 import {estimateResearch} from '/research-estimate.mjs';
 import {updateUnitDock,openRankings,refreshRankings,mountRankingsButton} from './civ-hud.js';
 import {markMarchStop,marchArrivalText} from './march-presentation.js';
@@ -63,6 +65,7 @@ let refreshWaiter=Promise.resolve(),pollTimer,mutationDone=Promise.resolve();
 let commandTrigger=null;
 const pendingCommands=new Map();
 const gameTimeLabels=installGameTimeLabels(()=>session);
+const syncVictoryThreat=mountVictoryNotice($('victory-threat'));
 const renderer=new LazyMapRenderer($('map'),$('minimap'),selectTile,hoverTile);
 const mapTacks=mountMapTacks({root:$('app'),canvas:$('map'),renderer,context:()=>({game,session,view,menuShown}),cancelOrder});
 const movementReplay=createSpectatorReplay({root:$('movement-replay'),renderer,describe:({turn,actor})=>{
@@ -71,7 +74,7 @@ const movementReplay=createSpectatorReplay({root:$('movement-replay'),renderer,d
 }});
 let viewGeneration=0,spectatorVisibilityGeneration=0;
 function setGameView(next){
-  if(view!==next){mapTacks.suspend();view=next;viewGeneration++;renderer.marchOrder=null;renderer.orderPreview=null;movementReplay.invalidate();renderer.clearMovementPresentation(next);}
+  if(view!==next){syncVictoryThreat(null);mapTacks.suspend();view=next;viewGeneration++;renderer.marchOrder=null;renderer.orderPreview=null;movementReplay.invalidate();renderer.clearMovementPresentation(next);}
   return viewGeneration;
 }
 const audio=new GameAudio();
@@ -168,7 +171,7 @@ async function pauseAutonomousTurns(){
 // Publish the current client snapshot for the Universe presentation.
 // Shared command bridge: all presentation actions use existing legal entry points.
 window.__hexUi={act:(action,player)=>act(action,player),mutate:(r,d)=>mutate(r,d),api:(r,d)=>api(r,d),openModal:(n,opts)=>openModal(n,opts),openLeader:id=>openLeader(id),closeModal:()=>closeModal(),showStartMenu:()=>showStartMenu(),focusTile:t=>renderer.focus(t),selectTile:(t,unitId)=>{const tile=typeof t==='number'?game?.map.tiles[t]:t;if(!tile)return;const unit=Number.isInteger(unitId)?game.units.find(u=>u.id===unitId&&u.tile===tile.id):null;selectTile(tile,null,unit||undefined);},toast:(m,e)=>toast(m,e),openOffer:id=>openAudience(id),canControl:o=>canControl(o),openWorkshop:(id,mode)=>openCityWorkshop(id,['production','gold','faith'].includes(mode)?mode:'production'),modal:()=>activeModal};
-function emitRendered(){planner.sync();planner.syncMarch();taskDock.sync();syncWorkshopLauncher();if(activeModal==='cityWorkshop')renderCityWorkshop();window.__hexUiState={game,view,selectedPlayer,selection,session};window.dispatchEvent(new CustomEvent('hex:rendered',{detail:window.__hexUiState}));}
+function emitRendered(){syncVictoryThreat(game.visuals?.view===view?game.victoryThreat:null);planner.sync();planner.syncMarch();taskDock.sync();syncWorkshopLauncher();if(activeModal==='cityWorkshop')renderCityWorkshop();window.__hexUiState={game,view,selectedPlayer,selection,session};window.dispatchEvent(new CustomEvent('hex:rendered',{detail:window.__hexUiState}));}
 function renderAll(){mapTacks.sync();renderer.setYieldPlayer(view>=0?game.players[view]:currentPlayer(),view);renderHeader();renderPlayers();renderInspector();renderResearch();renderEvents();$('map-seed').textContent=`${{random:'随机世界',continents:'随机大陆',pangaea:'盘古大陆',islands:'随机群岛'}[game.map.type]||'随机世界'} · ${seedLabel()}`;renderer.selected=selection;renderer.dirty=true;emitRendered();}
 function renderUpdatedPanels(previous,wasBusy){
   renderer.setYieldPlayer(view>=0?game.players[view]:currentPlayer(),view);
@@ -539,6 +542,7 @@ function renderResearch(){
 function renderTransport(){
   if(!session)return;updateMenu();if(activeModal==='leaders')updateLeaderClock();if(activeModal==='diplomacy'&&modalTab==='relations'&&Math.floor(session.time||0)!==diplomacySecond){diplomacySecond=Math.floor(session.time||0);renderDiplomacy();}updateEconomyEstimates();const playing=session.running,turns=session.mode==='turns',native=turns&&session.autonomous===true,manualTurns=turns&&!native;
   $('play').classList.toggle('running',playing);$('play').innerHTML=icon(manualTurns?'arrow':playing?'pause':'play')+`<span>${manualTurns?session.phase==='ai'?'AI 行动中…':'结束回合':playing?'暂停对局':'继续模拟'}</span>`;$('play').disabled=!(native&&playing)&&(actionBusy||session.busy)||!!game.winner||manualTurns&&!session.canEndTurn;
+  showResultShortcut($('app'),!!game.winner,()=>openModal('victory'));
   $('app').classList.toggle('turn-based',turns);$('app').classList.toggle('native-turn-spectator',native);$('step').hidden=manualTurns;$('speed').closest('label')?$('speed').closest('label').hidden=turns:$('speed').hidden=turns;
   $('step').disabled=actionBusy||session.busy||!!game.winner||playing;$('step').querySelector('span').textContent=native?'推进一轮':'推进 1 秒';
   $('run-status').textContent=game.winner?'历史已写下结局':native?playing?'串行观战 · 各文明依次行动':session.busy?(session.presentationPaused?'已暂停 · 当前决策收尾':'正在完成当前轮'):'串行观战 · 已暂停':turns?session.phase==='ai'?'AI 依次行动中':session.canEndTurn?'你的回合 · 等待命令':'等待当前文明行动':session.busy?'正在准备世界':playing?'所有文明实时并行':'已暂停 · 可下达命令';$('run-status').parentElement.classList.toggle('active',playing);
@@ -577,7 +581,9 @@ async function openModal(name,opts){
   if(['setup','drivers','saves','round'].includes(name)&&session?.running)await api('pause');
   $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'领袖与议题',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',help:'文明的第一步',victory:'历史铭记此刻'}[name]||'';
   if(name==='round')$('modal-title').textContent='经济结算报告';
+  if(name==='matchHistory')$('modal-title').textContent='赛后复盘';
   $('modal-kicker').textContent={audience:'PACTA ET LEGATIONES',governors:'MAGISTRATUS IMPERII',worldsystems:'ORBIS ET HOMINES',setup:'A WORLD WAITING TO BE WRITTEN',wonders:'MONUMENTA MUNDI',greatpeople:'VITAE ILLUSTRIUM',religion:'FIDE ET HISTORIA',tech:'THE PURSUIT OF KNOWLEDGE',age:'AN AGE DEDICATED',civic:'THE SHAPE OF SOCIETY',diplomacy:'THE WORLD COUNCIL',drivers:'EIGHT MINDS. ONE WORLD.',saves:'THE ARCHIVE OF HISTORY',help:'THE FIRST HORIZON',victory:'AN AGE REMEMBERED'}[name]||'THE COUNCIL';
+  if(name==='matchHistory')$('modal-kicker').textContent='THE ANNALS';
   $('modal-body').innerHTML='<div class="modal-busy">正在载入议会档案…</div>';if(!$('modal').open)$('modal').showModal();
   try{if(name==='setup'||name==='drivers')drivers=(await api('drivers')).drivers;await renderModal();}catch(e){$('modal-body').innerHTML=`<p class="driver-error">${esc(e.message)}</p>`;}
 }
@@ -589,7 +595,7 @@ async function renderModal(){
   if(activeModal==='cityWorkshop'){renderCityWorkshop();return;}
 
   if(['audience','governors','worldsystems'].includes(activeModal)){renderImperial();return;}
-  if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory')renderVictory();else if(activeModal==='round')renderRound();
+  if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory'){renderVictory();mountMatchHistoryButton($('modal-body'),game,()=>openModal('matchHistory'));}else if(activeModal==='matchHistory'&&game?.winner)mountMatchHistory($('modal-body'),game,{back:async()=>{await openModal('victory');$('victory-replay')?.focus({preventScroll:true});}});else if(activeModal==='round')renderRound();
 }
 function driverOptions(selected){return drivers.map(d=>`<option value="${esc(d.file)}" ${d.file===selected?'selected':''}>${esc(d.file)}${d.status==='ready'?'':' · 需编译'}</option>`).join('');}
 async function renderModelApi(){
@@ -929,7 +935,18 @@ function renderAudio(){
 function renderHelp(){
   $('modal-body').innerHTML=`<div class="help-columns"><div><h3>观战与亲自指挥</h3><p>亲自游玩采用回合制：你的回合下达命令，点击「结束回合」后 AI 按顺序行动；完整一轮结算一次收入、生产与研究。移动花费实际移动力，攻击或工作消耗本回合行动；技能时长与冷却按回合显示。AI 观战默认暂停，点击「继续模拟」后，所有文明同时行动；空格可随时暂停并安排命令，「推进 1 秒」用于细看战况。单位逐格移动，攻击在命中时检查射程，每次攻击后独立冷却。每 20 秒模拟时间结算收入、研究、人口和生产，「经济报告」显示结果。点击左侧文明可以追踪它，再点「接管所选文明」切换为手动指挥。接管后，选择城市安排生产，选择单位下达命令，命令进入本文明队列，暂停期间排队，继续后执行。</p><h3>地图与扩张</h3><p>默认镜头的地块约 120 × 83 像素。极大地图为 106 × 66，另有 128 × 80 的超大地图。拖动或 WASD / 方向键平移，滚轮或双指缩放；点击小地图跳转，F 全览，Home 返回首都。开拓者在陆地上建城，城市之间至少相隔四格。选中开拓者会显示已探索地块的建城色图，深绿是推荐选址、浅绿是普通可建，白色未评估，红色不可建。右键较远的已探索地块可预设连续行军，路线标记预计到达回合，遇敌或堵路自动暂停。小地图可按住连续拖动。建造者消耗使用次数建设农场、矿山等改良；战略资源需要相应科技与改良才能用于训练部队。</p><h3>地图标识与动作</h3><p>资源圆形标识显示图案，悬停或选中地块显示名称，◆ 可隐藏资源标识；战略资源使用较粗的外圈；所需科技未解锁时仍保持隐藏。城市范围边界默认高亮，选中城市后变为金色；地图工具的六边形按钮可切换边界。部队移动时有步伐或船身起伏，攻击时有挥击或弹道，受击闪白并显示伤害，阵亡后淡出。平民有建城、改良或传教动作。</p><h3>城市经济</h3><p>人口每周期消耗 2 食物。盈余食物带来增长，住房不足会减慢增长，奢侈资源改善宜居度。城市工作地块自动选择；文化逐渐扩张领土。工坊点区域或奇观即打开选址，左键绿格开工，右键或 Esc 返回。区域受人口数量限制。</p></div><div><h3>游戏节奏</h3><p>新世界默认使用标准规则，研究成本随时代提高，城区与航天项目需要更多生产投入。史诗成本为标准的 1.5 倍，马拉松为 3 倍，同时放慢人口增长和领土扩张。模拟速度影响所有文明的移动、战斗和经济时间。旧存档保留已投入的生产与地图进度，后续研究和新订单使用放慢后的成本曲线。</p><h3>科技、市政与政府</h3><p>科技解锁单位、建筑和海上通行。市政解锁政府与政策。尤里卡和灵感降低研究成本。学院靠近山脉、商业中心靠近河流、工业区靠近矿山，会得到相邻加成。 建造者的砍伐与建造设施是两次独立行动，各消耗一次建造次数。森林伐木场需要「机械」，雨林还需要「批量生产」；砍伐森林需要「采矿业」，清理雨林需要「青铜铸造」。</p><h3>外交与战争</h3><p>先遇见文明，再宣战。近战可以占城，远程可摧毁防御但无法占领城市。攻城单位擅长破墙，城墙使城市可以攻击。驻防恢复生命；单位通过战斗晋升，可以用金币升级装备。</p><h3>写下文明的结局</h3><p>征服：控制全部原始首都。科技：卫星、登月、外星殖民。文化：旅游积累超过目标。宗教：让每个存活文明（包括本国）的多数城市接受你的信条。经济周期上限到达时，最高分获胜。单文明模式可用于测试驱动。</p></div></div><p class="modal-intro">快捷键：真人回合中，空格 / Enter 结束回合；Shift + Enter 强制跳过待办；观战中空格 / Enter 暂停或继续，N 推进 1 秒；WASD / 方向键或拖动平移，F 全览，Home 返回首都，Tab 收起 / 展开面板，Esc 取消命令。真人回合中，右键单位图片、旗标或名称选中，右键地块移动或攻击；左键取消选中。右下角印记切换生产、单位命令、万神殿、城防或占城处置，旁边显示建城与晋升等快捷动作。观战中点击单位查看详情；Shift 点击城市可循环查看驻守单位。</p><div class="modal-actions"><button id="help-saves" class="button-secondary">存档管理</button><button id="help-new" class="button-primary">创建新世界</button></div>`;$('help-saves').onclick=()=>openModal('saves');$('help-new').onclick=()=>openModal('setup');$('modal-body').insertAdjacentHTML('beforeend',`<h3 class="section-label">单位图鉴 · 徽章颜色表示所属文明</h3><p class="modal-intro">${Object.keys(UNITS).length} 种单位使用不同图片，旗标颜色表示所属文明；绿点表示可行动，灰点表示行动中或冷却中。地图上的名称下方显示剩余行动力，悬停可查看所属文明与生命值。</p><div class="unit-guide">${Object.entries(UNITS).map(([type,spec])=>`<div>${unitGlyph(type)}<span><strong>${spec.name}</strong><small>${UNIT_SYMBOLS[type].role} · ${spec.moves} 移动力</small></span></div>`).join('')}</div>`);
 }
-function renderVictory(){const winner=game.winner,p=game.players[winner.player],names=VICTORY_NAMES;$('modal-body').innerHTML=`<div class="victory-banner"><div class="symbol" style="color:${safeColor(p.color)}">${esc(p.symbol)}</div><h3>${esc(p.name)}</h3><p>${identityKnown(p)?leaderMarkup(p):''}在第 ${winner.turn} 回合，赢得了 ${names[winner.type]}。<br>最终分数 ${winner.score} · 世界种子 ${esc(seedLabel())}</p></div><div class="modal-actions" style="justify-content:center"><button id="victory-inspect" class="button-secondary">查看世界</button><button id="victory-new" class="button-primary">开启新的纪元 ${icon('arrow')}</button></div>`;$('victory-inspect').onclick=closeModal;$('victory-new').onclick=()=>openModal('setup');}
+function renderVictory(){
+  const winner=game.winner,p=game.players[winner.player],result=game.victoryOutcome;
+  const metrics=result?[result.primary,result.comparison].filter(Boolean):[{label:'最终分数',value:winner.score}];
+  $('modal-body').innerHTML=`<div class="victory-banner victory-result">
+    <div class="victory-emblem">${icon(victoryIcon(winner.type))}</div>
+    <h3>${esc(p.name)} <span>${esc(VICTORY_NAMES[winner.type])}</span></h3>
+    <p class="victory-result-round">${identityKnown(p)?leaderMarkup(p)+' · ':''}第 ${winner.turn} 回合</p>
+    <dl class="victory-result-metrics">${metrics.map(m=>`<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`).join('')}</dl>
+    ${result?.note?`<p class="victory-result-note">${esc(result.note)}</p>`:''}
+  </div><div class="modal-actions victory-result-actions"><button id="victory-inspect" class="button-secondary">查看世界</button><span id="victory-replay-slot"></span><button id="victory-new" class="button-primary">开启新的纪元 ${icon('arrow')}</button></div>`;
+  $('victory-inspect').onclick=closeModal;$('victory-new').onclick=()=>openModal('setup');
+}
 
 $('brand').onclick=()=>showStartMenu();document.querySelectorAll('[data-modal]').forEach(b=>b.onclick=()=>openModal(b.dataset.modal));$('close-modal').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const rect=$('modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeModal();}});$('modal').addEventListener('cancel',()=>{const page=activeModal;activeModal=null;if(page==='setup')cancelPendingLobby();});$('modal').addEventListener('close',()=>audio.stopPreview());
 $('play').onclick=async()=>{if(session.mode==='turns'&&!session.autonomous){await mutate('end-turn',turnEnvelope({player:view,view}));return;}if(session.autonomous&&session.running)await pauseAutonomousTurns();else if(session.running)await mutate('pause');else await mutate('play');};$('step').onclick=()=>mutate('step',{seconds:1});$('speed').onchange=()=>mutate('speed',{rate:Number($('speed').value)});
@@ -960,7 +977,7 @@ $('chronicle-toggle').onclick=()=>{const open=$('chronicle').classList.toggle('o
 $('council-toggle').onclick=()=>setPanel('left',false);
 $('cpp-file').onchange=async()=>{const file=$('cpp-file').files[0];if(!file)return;if(file.size>512*1024){toast('C++ 文件不得超过 512 KB。',true);return;}toast('正在编译导入的 C++ 玩家…');const result=await mutate('import-driver',{name:file.name,source:await file.text()});if(result){drivers=(await api('drivers')).drivers;renderDrivers();toast('驱动已导入并编译，可从玩家下拉框选择。');}$('cpp-file').value='';};
 $('save-file').onchange=async()=>{const file=$('save-file').files[0];if(!file)return;try{const save=JSON.parse(await file.text()),result=await mutate('load',{save});if(result){started=true;selection=null;setGameView(-1);await refresh(true);closeModal();await hideStartMenu();focusPlayer(0);toast('存档已载入，镜头已定位首都。');}}catch(e){toast(e.message,true);}$('save-file').value='';};
-addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||menuShown)return;if(e.key==='Escape'){if(orderMode?.placement){e.preventDefault();cancelCityPlacement();}else cancelOrder();return;}if(!e.repeat&&e.shiftKey&&e.code==='Enter'&&view>=0&&session.mode==='turns'&&session.canEndTurn&&!session.busy){e.preventDefault();cancelOrder();closeModal();mutate('end-turn',turnEnvelope({player:view,view,force:true}));return;}if($('modal').open||e.repeat)return;if((e.code==='Space'||e.code==='Enter')&&e.target.closest('button,a'))return;if(e.code==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();togglePanels();}else if(e.repeat)return;else if(e.code==='Space'||e.code==='Enter'){e.preventDefault();if(!$('play').disabled)$('play').click();}else if(e.key.toLowerCase()==='n'&&!$('step').disabled)$('step').click();else if(e.key.toLowerCase()==='f')renderer.fit();else if(e.code==='Home'){e.preventDefault();focusPlayer(selectedPlayer);}});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||menuShown)return;if(e.key==='Escape'){if(orderMode?.placement){e.preventDefault();cancelCityPlacement();}else cancelOrder();return;}if(!e.repeat&&e.shiftKey&&e.code==='Enter'&&view>=0&&session.mode==='turns'&&session.canEndTurn&&!session.busy){e.preventDefault();cancelOrder();closeModal();mutate('end-turn',turnEnvelope({player:view,view,force:true}));return;}if($('modal').open||e.repeat)return;if((e.code==='Space'||e.code==='Enter')&&e.target.closest('button,a'))return;if(e.code==='Tab'){if(e.shiftKey||e.target.closest?.('button,a,summary,[tabindex]:not(canvas)'))return;e.preventDefault();togglePanels();}else if(e.repeat)return;else if(e.code==='Space'||e.code==='Enter'){e.preventDefault();if(!$('play').disabled)$('play').click();}else if(e.key.toLowerCase()==='n'&&!$('step').disabled)$('step').click();else if(e.key.toLowerCase()==='f')renderer.fit();else if(e.code==='Home'){e.preventDefault();focusPlayer(selectedPlayer);}});
 $('map').addEventListener('contextmenu',async e=>{
  e.preventDefault();if(menuShown||$('modal').open||!renderer.initialized)return;if(orderMode?.placement){cancelCityPlacement();return;}const selectedBeforeWait=selection?.id;while(actionBusy)await mutationDone;if(selectedBeforeWait!==selection?.id||menuShown||$('modal').open)return;
  const painted=renderer.hitUnit(e.clientX,e.clientY,true),hit=painted&&game.units.find(u=>u.id===painted.id),tile=hit?game.map.tiles[hit.tile]:renderer.hitCityLabel(e.clientX,e.clientY)||renderer.pick(e.clientX,e.clientY);if(!tile)return;

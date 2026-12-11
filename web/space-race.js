@@ -25,6 +25,9 @@ export function createSpaceRaceWarnings(){
    const next=g.scienceRace?.signals.find(s=>s.player!==view&&!s.arrived);
    if(!next)return null;
    const alarming=next.remaining<=g.scienceRace.warningRounds;
+   // A named dispatch already occupies the compact HUD. Keep the fallback
+   // for a publicly visible but unidentified expedition, not a second alert.
+   if(alarming&&g.victoryThreat)return null;
    if(alarming?urgent:announced)return null;
    announced=true;if(alarming)urgent=true;
    const name=raceSignalName(g,next);

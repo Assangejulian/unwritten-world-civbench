@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createGame,finishTurn,restore,serialize,snapshot} from '../src/engine.mjs';
+import {matchHistoryView} from '../src/match-history.mjs';
+import {projectSeat} from '../src/environment/projection.mjs';
+import {StateTransport} from '../src/state-transport.mjs';
+import {metricScale,timelineSeries} from '../web/match-history.js';
+
+const options={size:'small',seed:'TIMELINE-REVIEW',players:2,playMode:'turns',barbarians:false,naturalWondersEnabled:false,victories:['score'],maxTurns:40};
+test('ordinary rounds stay private, terminal history uses the victory round and round-trips exactly',()=>{
+  const g=createGame(options);
+  for(let i=0;i<39;i++)finishTurn(g,{actions:false});
+  assert.equal(g.turn,40);assert.equal(g.winner,null);
+  const before=serialize(g),lim=new StateTransport(3);
+  const publish=(revision,base)=>lim.response(g.id,revision,0,base,g.id,()=>snapshot(g,0));
+  assert.equal(publish(1,0).game.reviewTimeline,null);
+  const live=projectSeat(g,0);
+  assert.equal(live.reviewTimeline,null);
+  assert(live.history.every(row=>row.players.every(p=>p.id===0)));
+  finishTurn(g,{actions:false});
+  const last=publish(2,1).delta.fields.reviewTimeline;
+  assert.equal(g.turn,41);assert.equal(g.winner.turn,40);
+  assert.equal(last.total,41);
+  assert.deepEqual(last.rows.map(o=>o.turn),Array.from({length:41},(_,i)=>i));
+  assert(last.rows.every(row=>row.players.length===2));
+  assert.equal(last.rows.at(-1).players.find(p=>p.id===g.winner.player).score,g.winner.score);
+  assert.deepEqual(projectSeat(g,0).reviewTimeline,last);
+  const saved=serialize(g);
+  assert.deepEqual(snapshot(restore(saved),0).reviewTimeline,last);
+  assert.equal(serialize(g),saved,'review projection must not modify replay or save state');
+  const rollBack=lim.response(g.id,3,0,2,g.id,()=>snapshot(restore(before),0));
+  assert.equal(rollBack.delta.fields.reviewTimeline,null,'a same-id restore removes the old terminal data');
+});
+test('long and partial legacy timelines preserve genuine endpoints and numbers only',()=>{
+  const players=[{id:0,name:'甲'},{id:1,name:'乙'},{id:2,name:'丙'}];
+  const history=Array.from({length:1901},(_,i)=>({turn:101+i,players:[{id:0,science:i/10,private:7},{id:1,...(i%20===0?{science:2}:{})},{id:100,science:1}]}));
+  let g={players,history,winner:{turn:2000}};
+  const result=matchHistoryView(g);
+  assert.equal(result.total,1901);
+  assert.equal(result.rows.length,241);
+  assert.equal(result.rows[0].turn,100);
+  assert.equal(result.rows.at(-1).turn,2000);
+  assert.deepEqual(result.rows[0].players,[{id:0,science:0},{id:1,science:2}]);
+  const points=timelineSeries(result,players,'science');
+  assert.deepEqual(points.map(o=>o.id),[0,1]);
+  assert(points[1].values.some(v=>v===null));
+  assert.deepEqual(matchHistoryView({...g,history:[]}).rows,[]);
+  const malformed=matchHistoryView({...g,history:[{turn:20,players:[{id:1,gold:NaN,science:2},null]},null,{turn:3000,players:[{id:0,gold:42}]}]});
+  assert.deepEqual(malformed.rows,[{turn:19,players:[{id:1,science:2}]}]);
+});
+test('chart ticks retain integer metrics, negative balances and a non-zero range',()=>{
+  assert.deepEqual(metricScale([0,0],true),{min:0,max:1,ticks:[0,1]});
+  const balance=metricScale([0,-22,300],true);
+  assert(balance.min<=-22&&balance.max>=300&&balance.ticks.includes(0));
+  assert(balance.ticks.every(Number.isInteger));
+  const science=metricScale([0,0.03,0.07],false);
+  assert(science.max>=0.07&&science.min===0);
+});
