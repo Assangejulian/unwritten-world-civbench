@@ -4,7 +4,7 @@ import {REWORKED_LEADERS,HISTORICAL_TRADITIONS} from './leader-rework.mjs';
 import {registerUniqueUnits,registerUniqueBuildings,baseItem,hasBuilding,UNIQUE_BUILDINGS,buildingOperational} from './unique-content.mjs';
 export const VERSION = 1;
 import {NEW_UNITS,NEW_TECHS,TECH_REQUIRES,TECH_DESIGN,NEW_CIVICS,CIVIC_REQUIRES,CIVIC_DESIGN,POLICY_DESIGN,GOVERNMENT_DESIGN,NEW_BUILDINGS,TECH_EXTRA_TEXT,CIVIC_EXTRA_TEXT,RETIRED_POLICIES,describeSpec,describeBoost,EPOCH_RULES_VERSION} from './epoch-data.mjs';
-import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE} from './epoch-content.mjs';
+import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE,GP_EPOCH_LEGACIES} from './epoch-content.mjs';
 export {EPOCH_RULES_VERSION,RETIRED_POLICIES};
 // Content capability ledger is shared by both research interfaces (纪元律典: non-numeric unlock notes).
 export const RESEARCH_FEATURES=Object.fromEntries([...Object.entries(TECH_EXTRA_TEXT).map(([k,v])=>['t:'+k,v]),...Object.entries(CIVIC_EXTRA_TEXT).map(([k,v])=>['c:'+k,v])]);
@@ -112,7 +112,7 @@ export function nationalEffects(player,time){const effects={...NATIONAL_POLICIES
 // 纪元律典: national effects and worked-tile rules that depend only on the player's own state (advances,
 // cards and combos, government and legacies, leader signature, active timed states) plus the persisted
 // wonder share (p.epochWonder, refreshed by src/epoch.mjs). Always current after direct state edits.
-const EPOCH_GP=new Map(NEW_GREAT_PEOPLE.filter(v=>v.epoch).map(v=>[v.key,v.epoch])),epochSpecCache=new WeakMap();
+const EPOCH_GP=new Map([...NEW_GREAT_PEOPLE.filter(v=>v.epoch).map(v=>[v.key,v.epoch]),...Object.entries(GP_EPOCH_LEGACIES)]),epochSpecCache=new WeakMap();
 let observationEpochSpecs;
 // Only static (no-time) effects, during synchronous native observation/candidate generation.
 // Mutators outside that scope still run the advanced-state signature checks on every access.
@@ -126,7 +126,7 @@ export function epochPlayerSpecs(p,time=0){
  if(stable)return stable;
  const s=p?.epochState,buffs=time&&s?.buffs?s.buffs.filter(b=>b.until>time):[],techs=p?.techs||[],civics=p?.civics||[],policies=p?.policies||[];
  const mpm=militaryPolicyMultiplier(p),sig=[techs.join(),civics.join(),policies.join(),p?.government,s?.legacies?.join(),buffs.map(b=>b.id).join(),p?.leaderKey,p?.leaderRulesVersion,p?.epochWonder?.sig,mpm].join('|');
- const hit=p&&epochSpecCache.get(p);if(hit&&hit.sig===sig){scoped?.set(p,hit);return hit;}
+ const hit=p&&epochSpecCache.get(p);if(hit&&hit.result.sig===sig&&hit.wonder===p.epochWonder){scoped?.set(p,hit.result);return hit.result;}
  const national={},tiles=[],add=(spec,scale=1)=>{if(!spec)return;for(const k in spec.national||{})national[k]=Math.round(((national[k]||0)+spec.national[k]*scale)*1000)/1000;for(const t of spec.tiles||[])tiles.push(t);};
  for(const k of techs)add(TECHS[k]?.epoch);for(const k of civics)add(CIVICS[k]?.epoch);
  for(const k of policies){const c=POLICIES[k];if(!c)continue;const scale=c.type==='military'?mpm:1;add(c.epoch,scale);if(c.combo&&c.combo.with.every(w=>policies.includes(w)))add(c.combo.epoch,scale);}
@@ -134,7 +134,7 @@ export function epochPlayerSpecs(p,time=0){
  for(const legacy of s?.legacies||[]){const [kind,id]=legacy.split(':');add(kind==='gov'?GOVERNMENTS[id]?.legacy?.epoch:kind==='gp'?EPOCH_GP.get(id):null);}
  if(p?.leaderRulesVersion===2)add(LEADER_SIGNATURES[p.leaderKey]?.e);
  for(const b of buffs)add(b.spec);if(p?.epochWonder)add(p.epochWonder);
- const out={sig,national,tiles};if(p){epochSpecCache.set(p,out);scoped?.set(p,out);}return out;
+ const out={sig,national,tiles};if(p){epochSpecCache.set(p,{result:out,wonder:p.epochWonder});scoped?.set(p,out);}return out;
 }
 export const TERRAINS = {
   ocean:{name:'深海',color:'#193e53',food:1,production:0,gold:0},
@@ -533,7 +533,7 @@ for(const w of HERITAGE_WONDERS)WONDERS[w.key]={...w,kind:'wonder',yields:w.recu
 UNITS.great_person={name:'伟人',cost:0,kind:'unit',civilian:true,heritage:true,moves:3,strength:0,domain:'land',description:'历史伟人；前往适宜的城市激活能力。'};
 UNITS.great_admiral={...UNITS.great_person,name:'大海军家',domain:'sea'};
 export const PROJECTS = {
-  carbonrecapture:{name:'碳捕集',cost:120,kind:'project',tech:'computers',civic:'conservation',building:'factory',description:'从大气中移除 80 标准速度单位的累计碳；已发生的海平面上升不会倒退。可重复进行。'},
+  carbonrecapture:{name:'碳捕集',cost:120,kind:'project',tech:'computers',civic:'conservation',building:'factory',description:'封存工业排放、延缓海平面上涨（已淹没海岸无法退回），可重复运行。'},
   atomicbomb:{name:'原子弹',cost:700,kind:'project',tech:'nuclearfission',resource:'uranium',description:'增加一枚核弹头，最多储备三枚；杀伤范围 5×5 格。'},
   research:{name:'科研资助',cost:45,kind:'project',repeatable:true,building:'campus',description:'完成获得 45 科技。'},
   festival:{name:'文化节',cost:45,kind:'project',repeatable:true,building:'theater',description:'完成获得 40 文化和 25 旅游积累。'},
@@ -546,7 +546,18 @@ export const PROJECTS = {
   ground_laser:{name:'地面激光站',cost:265,kind:'project',tech:'lasers',building:'spaceport',accelerator:'ground',description:'需在完全供电的航天港建造。给已启航的远征增加一档速度，全国限一次。'},
   orbital_laser:{name:'轨道激光站',cost:290,kind:'project',tech:'fusion',building:'spaceport',resource:'aluminum',accelerator:'orbital',description:'消耗铝，为已启航的远征增加一档速度，不要求航天港供电，全国限两次。'}
 };
-export const RELIGIONS = {harvest:{name:'丰收信条',yield:'food',description:'主流信仰城市 +3 食物。'},wisdom:{name:'智慧信条',yield:'science',description:'主流信仰城市 +3 科技。'},art:{name:'艺术信条',yield:'culture',description:'主流信仰城市 +3 文化。'},industry:{name:'勤勉信条',yield:'production',description:'主流信仰城市 +3 生产力。'},sea:{name:'海洋信条',yield:'gold',description:'主流信仰城市 +3 金币。'},healing:{name:'仁爱信条',yield:'faith',description:'主流信仰城市 +3 信仰。'},ancestors:{name:'先祖信条',yield:'culture',description:'主流信仰城市 +3 文化。'},stars:{name:'群星信条',yield:'science',description:'主流信仰城市 +3 科技。'},harmony:{name:'和合信条',yield:'food',description:'主流信仰城市 +3 食物。'},craft:{name:'匠心信条',yield:'production',description:'主流信仰城市 +3 生产力。'}};
+export const RELIGIONS = {
+  harvest:{name:'丰收信条',yield:'food',description:'主流信仰城市 +3 食物。春播秋收皆作祭礼，田垄丰登处即是神恩所钟。'},
+  wisdom:{name:'智慧信条',yield:'science',description:'主流信仰城市 +3 科技。将星轨与经卷并读，于追问真理中侍奉造物。'},
+  art:{name:'艺术信条',yield:'culture',description:'主流信仰城市 +3 文化。壁画、礼乐与雕塑替神明代言，让圣殿成为美之殿堂。'},
+  industry:{name:'勤勉信条',yield:'production',description:'主流信仰城市 +3 生产力。锻锤与织机之声皆为祷词，百工兴旺即是最虔敬的献祭。'},
+  sea:{name:'海洋信条',yield:'gold',description:'主流信仰城市 +3 金币。向潮汐与季风祈愿顺帆，每一艘满载而归的商船都带回祝福。'},
+  healing:{name:'仁爱信条',yield:'faith',description:'主流信仰城市 +3 信仰。设医馆、施粥棚，以济世怜悯聚拢人心，香火自四方来。'},
+  ancestors:{name:'先祖信条',yield:'culture',description:'主流信仰城市 +3 文化。祠堂长明、谱牒不断，先人的名字比高墙更能守住邦国。'},
+  stars:{name:'群星信条',yield:'science',description:'主流信仰城市 +3 科技。在静夜仰望天穹坐标，以历算与几何叩问宇宙法则。'},
+  harmony:{name:'和合信条',yield:'food',description:'主流信仰城市 +3 食物。顺应四时山川、人与万物相安，仓廪足而礼教兴。'},
+  craft:{name:'匠心信条',yield:'production',description:'主流信仰城市 +3 生产力。一凿一斧皆求极致，不朽器物自会替工匠传颂教义。'}
+};
 for(const [k,v]of Object.entries(NEW_BUILDINGS))BUILDINGS[k]={...v};
 registerUniqueBuildings(BUILDINGS);
 export const PRODUCTION = {...UNITS,...BUILDINGS,...WONDERS,...PROJECTS};
@@ -694,7 +705,16 @@ export const NATURAL_WONDERS = {
       "theater": 2,
       "holy": 1
     },
-    "description": "相邻森林、雨林或丘陵 +1 文化；相邻剧院 +2 文化；相邻圣地 +1 信仰。"
+    "description": "相邻森林、雨林或丘陵 +1 文化；相邻剧院 +2 文化；相邻圣地 +1 信仰；奇观特性：所属城市 +2 旅游、文化 +8%。",
+    "flavor": "三千砂岩峰柱插进云海，连画师的笔墨都嫌太狂。",
+    "perk": {
+      "cityFlat": {
+        "tourism": 2
+      },
+      "cityMult": {
+        "culture": 0.08
+      }
+    }
   },
   "great_barrier_reef": {
     "name": "大堡礁",
@@ -717,7 +737,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 2
     },
-    "description": "本格 +1 食物、+2 科研；相邻学院 +2 科研。"
+    "description": "本格 +1 食物、+2 科技；相邻学院 +2 科技；奇观特性：所属城市 +2 金币、+2 旅游。",
+    "flavor": "从近地轨道也能看见的蓝绿珊瑚长墙。",
+    "perk": {
+      "cityFlat": {
+        "gold": 2,
+        "tourism": 2
+      }
+    }
   },
   "iguazu_falls": {
     "name": "伊瓜苏瀑布",
@@ -739,7 +766,16 @@ export const NATURAL_WONDERS = {
       "river": true,
       "connectedRiver": true
     },
-    "description": "本格 +2 食物、+1 文化；仍受普通河流洪水影响。"
+    "description": "本格 +2 食物、+1 文化；仍受普通河流洪水影响；相邻剧院 +2 文化、圣地 +1 信仰；所属城市住房 +2、宜居度 +1。",
+    "flavor": "魔鬼咽喉吞下整条大河，雾气在十里外就先湿了衣襟。",
+    "perk": {
+      "housing": 2,
+      "amenities": 1
+    },
+    "adjacency": {
+      "theater": 2,
+      "holy": 1
+    }
   },
   "eye_of_the_sahara": {
     "name": "撒哈拉之眼",
@@ -761,7 +797,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 2
     },
-    "description": "本格 +2 科研、+2 金币；相邻学院 +2 科研。"
+    "description": "本格 +2 科技、+2 金币；相邻学院 +2 科技；奇观特性：所属城市 +2 科技，航天项目生产 +10%。",
+    "flavor": "黄沙之海里一只面向宇宙睁开的同心圆石眼。",
+    "perk": {
+      "spaceProd": 0.1,
+      "cityFlat": {
+        "science": 2
+      }
+    }
   },
   "mount_everest": {
     "name": "珠穆朗玛峰",
@@ -786,7 +829,14 @@ export const NATURAL_WONDERS = {
       "holy": 2,
       "campus": 1
     },
-    "description": "相邻森林、雨林或丘陵 +1 信仰；相邻圣地 +2 信仰；相邻学院 +1 科研。"
+    "description": "相邻森林、雨林或丘陵 +1 信仰；相邻圣地 +2 信仰；相邻学院 +1 科技；奇观特性：2 格内己方宗教与侦察单位移动力 +1。",
+    "flavor": "风把雪吹成旗帜，只有朝圣者和孤勇者肯向上迈步。",
+    "perk": {
+      "unitMove": {
+        "kind": "religiousOrRecon",
+        "bonus": 1
+      }
+    }
   },
   "mount_kilimanjaro": {
     "name": "乞力马扎罗山",
@@ -813,7 +863,14 @@ export const NATURAL_WONDERS = {
       "holy": 1,
       "theater": 1
     },
-    "description": "相邻普通陆地 +1 食物、+1 文化；相邻圣地 +1 信仰；相邻剧院 +1 文化。"
+    "description": "相邻普通陆地 +1 食物、+1 文化；相邻圣地 +1 信仰；相邻剧院 +1 文化；奇观特性：2 格内己方单位在丘陵上战斗力 +3。",
+    "flavor": "赤道稀树草原尽头，独自顶着冰冠的火山巨人。",
+    "perk": {
+      "unitCombat": {
+        "hill": true,
+        "bonus": 3
+      }
+    }
   },
   "mount_fuji": {
     "name": "富士山",
@@ -839,7 +896,13 @@ export const NATURAL_WONDERS = {
       "theater": 2
     },
     "volcano": true,
-    "description": "相邻普通陆地 +1 文化；相邻圣地 +2 信仰；相邻剧院 +2 文化；可能喷发，造成损害并留下肥力。"
+    "description": "相邻普通陆地 +1 文化；相邻圣地 +2 信仰；相邻剧院 +2 文化；可能喷发，造成损害并留下肥力；奇观特性：所属城市旅游 +15%。",
+    "flavor": "对称得像版画的火山锥，四季换衣却从不失端庄。",
+    "perk": {
+      "cityMult": {
+        "tourism": 0.15
+      }
+    }
   },
   "uluru": {
     "name": "乌鲁鲁",
@@ -862,7 +925,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "holy": 2
     },
-    "description": "本格 +2 信仰、+2 文化；相邻圣地 +2 信仰。"
+    "description": "本格 +2 信仰、+2 文化；相邻圣地 +2 信仰；奇观特性：所属城市 +2 信仰、每周期忠诚 +2。",
+    "flavor": "落日把整座沙漠巨岩烧成炽红，也把古老歌谣烤进岩纹。",
+    "perk": {
+      "loyalty": 2,
+      "cityFlat": {
+        "faith": 2
+      }
+    }
   },
   "grand_canyon": {
     "name": "科罗拉多大峡谷",
@@ -888,7 +958,14 @@ export const NATURAL_WONDERS = {
       "theater": 1,
       "campus": 1
     },
-    "description": "本格 +2 金币、+1 科研、+1 文化；相邻剧院 +1 文化；相邻学院 +1 科研。"
+    "description": "本格 +2 金币、+1 科技、+1 文化；相邻剧院 +1 文化；相邻学院 +1 科技；奇观特性：从所属城市出发的每条商路 +2 金币、+1 文化。",
+    "flavor": "一条河花了千万年，把整部地球年鉴切开给你看。",
+    "perk": {
+      "routeBonus": {
+        "gold": 2,
+        "culture": 1
+      }
+    }
   },
   "grand_prismatic_spring": {
     "name": "大棱镜温泉",
@@ -913,7 +990,13 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 2
     },
-    "description": "本格 +2 科研、+2 信仰；相邻学院 +2 科研。"
+    "description": "本格 +2 科技、+2 信仰；相邻学院 +2 科技；奇观特性：所属文明每周期大科学家点数 +2。",
+    "flavor": "嗜热菌在地热汤池里铺出彩虹，也把生命答案端上水面。",
+    "perk": {
+      "gp": {
+        "scientist": 2
+      }
+    }
   },
   "yosemite_valley": {
     "name": "约塞米蒂谷",
@@ -940,7 +1023,15 @@ export const NATURAL_WONDERS = {
       "theater": 2,
       "campus": 1
     },
-    "description": "本格 +2 文化、+1 金币、+1 科研；相邻剧院 +2 文化；相邻学院 +1 科研。"
+    "description": "本格 +2 文化、+1 金币、+1 科技；相邻剧院 +2 文化；相邻学院 +1 科技；奇观特性：所属城市宜居度 +1；全国每周期大科学家、大艺术家点数各 +1。",
+    "flavor": "花岗岩绝壁锁住冰川溪谷，瀑布从半空碎成雾。",
+    "perk": {
+      "amenities": 1,
+      "gp": {
+        "scientist": 1,
+        "artist": 1
+      }
+    }
   },
   "victoria_falls": {
     "name": "维多利亚瀑布",
@@ -965,7 +1056,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "theater": 1
     },
-    "description": "本格 +2 食物、+2 金币；相邻剧院 +1 文化；仍受普通河流洪水影响。"
+    "description": "本格 +2 食物、+2 金币；相邻剧院 +1 文化；仍受普通河流洪水影响；奇观特性：从所属城市出发的每条商路 +2 金币、+1 食物。",
+    "flavor": "“雷鸣之烟”——水声在未见河岸前早已震动胸膛。",
+    "perk": {
+      "routeBonus": {
+        "gold": 2,
+        "food": 1
+      }
+    }
   },
   "niagara_falls": {
     "name": "尼亚加拉瀑布",
@@ -991,7 +1089,11 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "industrial": 2
     },
-    "description": "本格 +1 食物、+2 生产、+1 金币；相邻工业区 +2 生产；仍受普通河流洪水影响。"
+    "description": "本格 +1 食物、+2 生产、+1 金币；相邻工业区 +2 生产；仍受普通河流洪水影响；奇观特性：为所属城市提供 2 点零排放洁净电力。",
+    "flavor": "水幕轰鸣不只是奇景，更是不用燃煤的百兆瓦水轮。",
+    "perk": {
+      "cleanPower": 2
+    }
   },
   "mount_roraima": {
     "name": "罗赖马山",
@@ -1016,7 +1118,14 @@ export const NATURAL_WONDERS = {
       "campus": 2,
       "holy": 1
     },
-    "description": "相邻森林、雨林或丘陵 +1 科研、+1 信仰；相邻学院 +2 科研；相邻圣地 +1 信仰。"
+    "description": "相邻森林、雨林或丘陵 +1 科技、+1 信仰；相邻学院 +2 科技；相邻圣地 +1 信仰；奇观特性：所属文明每周期大科学家、大预言家点数各 +1。",
+    "flavor": "云层之上的平坦桌面山，困住了自成一界的奇花异兽。",
+    "perk": {
+      "gp": {
+        "scientist": 1,
+        "prophet": 1
+      }
+    }
   },
   "torres_del_paine": {
     "name": "百内山群",
@@ -1042,7 +1151,14 @@ export const NATURAL_WONDERS = {
       "theater": 2,
       "campus": 1
     },
-    "description": "相邻普通陆地 +1 生产、+1 文化；相邻剧院 +2 文化；相邻学院 +1 科研。"
+    "description": "相邻普通陆地 +1 生产、+1 文化；相邻剧院 +2 文化；相邻学院 +1 科技；奇观特性：2 格内己方陆地单位移动力 +1。",
+    "flavor": "巴塔哥尼亚狂风雕出的花岗岩塔尖，教会旅人如何走过绝境。",
+    "perk": {
+      "unitMove": {
+        "domain": "land",
+        "bonus": 1
+      }
+    }
   },
   "ha_long_bay": {
     "name": "下龙湾",
@@ -1066,7 +1182,15 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "theater": 2
     },
-    "description": "本格 +1 食物、+2 文化、+1 金币；相邻剧院 +2 文化。"
+    "description": "本格 +1 食物、+2 文化、+1 金币；相邻剧院 +2 文化；奇观特性：2 格内己方海军防守战斗力 +5。",
+    "flavor": "千座翠绿喀斯特岛屿浮在翡翠海湾，天然的隐蔽锚地。",
+    "perk": {
+      "unitCombat": {
+        "domain": "sea",
+        "defending": true,
+        "bonus": 5
+      }
+    }
   },
   "li_river_karst": {
     "name": "桂林漓江",
@@ -1092,7 +1216,14 @@ export const NATURAL_WONDERS = {
       "theater": 2,
       "holy": 1
     },
-    "description": "本格 +1 食物、+2 文化、+1 金币；相邻剧院 +2 文化；相邻圣地 +1 信仰。"
+    "description": "本格 +1 食物、+2 文化、+1 金币；相邻剧院 +2 文化；相邻圣地 +1 信仰；奇观特性：从所属城市出发的每条商路 +1 文化、+1 旅游。",
+    "flavor": "江水绕青峰流成一轴长卷，行船的人都在画里走。",
+    "perk": {
+      "routeBonus": {
+        "culture": 1,
+        "tourism": 1
+      }
+    }
   },
   "milford_sound": {
     "name": "米尔福德峡湾",
@@ -1117,7 +1248,14 @@ export const NATURAL_WONDERS = {
       "theater": 1,
       "campus": 1
     },
-    "description": "本格 +1 食物、+1 生产、+2 文化；相邻剧院 +1 文化；相邻学院 +1 科研。"
+    "description": "本格 +1 食物、+1 生产、+2 文化；相邻剧院 +1 文化；相邻学院 +1 科技；奇观特性：2 格内己方海军移动力 +1。",
+    "flavor": "冰川凿出深水峡湾，绝壁夹风把船帆一路推向公海。",
+    "perk": {
+      "unitMove": {
+        "domain": "sea",
+        "bonus": 1
+      }
+    }
   },
   "lake_baikal": {
     "name": "贝加尔湖",
@@ -1140,7 +1278,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 2
     },
-    "description": "本格 +2 食物、+2 科研；相邻学院 +2 科研。"
+    "description": "本格 +2 食物、+2 科技；相邻学院 +2 科技；奇观特性：所属城市住房 +2、科技 +10%。",
+    "flavor": "西伯利亚的深蓝月亮井，一湖装下地球五分之一的淡水。",
+    "perk": {
+      "housing": 2,
+      "cityMult": {
+        "science": 0.1
+      }
+    }
   },
   "lake_titicaca": {
     "name": "的的喀喀湖",
@@ -1163,7 +1308,12 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "holy": 2
     },
-    "description": "本格 +2 食物、+2 信仰；相邻圣地 +2 信仰。"
+    "description": "本格 +2 食物、+2 信仰；相邻圣地 +2 信仰；奇观特性：所属城市住房 +2，外国宗教传播压力降低 25%。",
+    "flavor": "雪山怀抱的高原圣湖，芦苇浮岛上炊烟千年不灭。",
+    "perk": {
+      "housing": 2,
+      "religiousResistance": 0.25
+    }
   },
   "dead_sea": {
     "name": "死海",
@@ -1187,7 +1337,11 @@ export const NATURAL_WONDERS = {
       "holy": 1,
       "campus": 1
     },
-    "description": "本格 +2 信仰、+2 金币；相邻圣地 +1 信仰；相邻学院 +1 科研。"
+    "description": "本格 +2 信仰、+2 金币；相邻圣地 +1 信仰；相邻学院 +1 科技；奇观特性：2 格内己方伤兵每周期额外恢复 15 生命。",
+    "flavor": "高盐水面托起疲惫旅人，矿泥与烈日替伤兵封上伤口。",
+    "perk": {
+      "unitHeal": 15
+    }
   },
   "salar_de_uyuni": {
     "name": "乌尤尼盐沼",
@@ -1212,7 +1366,11 @@ export const NATURAL_WONDERS = {
       "industrial": 2,
       "campus": 1
     },
-    "description": "本格 +2 生产、+2 科研；相邻工业区 +2 生产；相邻学院 +1 科研。"
+    "description": "本格 +2 生产、+2 科技；相邻工业区 +2 生产；相邻学院 +1 科技；奇观特性：所属文明算力 +2。",
+    "flavor": "雨后变成天地无界的大镜子，如今镜下躺着动力电池的锂卤。",
+    "perk": {
+      "compute": 2
+    }
   },
   "pamukkale": {
     "name": "棉花堡",
@@ -1238,7 +1396,12 @@ export const NATURAL_WONDERS = {
       "holy": 2,
       "theater": 1
     },
-    "description": "本格 +2 文化、+1 信仰、+1 食物；相邻圣地 +2 信仰；相邻剧院 +1 文化。"
+    "description": "本格 +2 文化、+1 信仰、+1 食物；相邻圣地 +2 信仰；相邻剧院 +1 文化；奇观特性：所属城市宜居度 +2，城防耐久每周期额外恢复 +10。",
+    "flavor": "雪白钙华梯池蓄满温泉水，连凯撒的士兵都来此养伤歇脚。",
+    "perk": {
+      "amenities": 2,
+      "cityHeal": 10
+    }
   },
   "chocolate_hills": {
     "name": "巧克力山",
@@ -1260,7 +1423,15 @@ export const NATURAL_WONDERS = {
       "hill": true,
       "minTemperate": 2
     },
-    "description": "本格 +2 食物、+1 生产、+1 文化。"
+    "description": "本格 +2 食物、+1 生产、+1 文化；相邻剧院 +1 文化、商业 +1 金币；所属城市区域与奇观生产 +10%。",
+    "flavor": "上千座圆丘在旱季变成可可色，仿佛大地摆满工匠模具。",
+    "perk": {
+      "wonderAndDistrictProd": 0.1
+    },
+    "adjacency": {
+      "theater": 1,
+      "commercial": 1
+    }
   },
   "giants_causeway": {
     "name": "巨人堤道",
@@ -1285,7 +1456,14 @@ export const NATURAL_WONDERS = {
       "industrial": 1,
       "theater": 1
     },
-    "description": "本格 +2 生产、+2 文化；相邻工业区 +1 生产；相邻剧院 +1 文化。"
+    "description": "本格 +2 生产、+2 文化；相邻工业区 +1 生产；相邻剧院 +1 文化；奇观特性：2 格内己方陆地军事单位战斗力 +4。",
+    "flavor": "四万根六角玄武岩石柱齐整得像古神列阵，战士踏之士气自盛。",
+    "perk": {
+      "unitCombat": {
+        "domain": "land",
+        "bonus": 4
+      }
+    }
   },
   "lena_pillars": {
     "name": "勒拿河柱",
@@ -1310,7 +1488,15 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 2
     },
-    "description": "本格 +2 科研、+1 生产、+1 文化；相邻学院 +2 科研。"
+    "description": "本格 +2 科技、+1 生产、+1 文化；相邻学院 +2 科技；奇观特性：所属城市住房 +1、+2 食物、+1 生产力。",
+    "flavor": "寒江两岸矗立百米石壁，冻土与夏林在石缝里轮番做主。",
+    "perk": {
+      "housing": 1,
+      "cityFlat": {
+        "food": 2,
+        "production": 1
+      }
+    }
   },
   "tsingy_de_bemaraha": {
     "name": "贝马拉哈石林",
@@ -1335,7 +1521,15 @@ export const NATURAL_WONDERS = {
       "campus": 1,
       "industrial": 1
     },
-    "description": "相邻森林、雨林或丘陵 +1 科研、+1 生产；相邻学院 +1 科研；相邻工业区 +1 生产。"
+    "description": "相邻森林、雨林或丘陵 +1 科技、+1 生产；相邻学院 +1 科技；相邻工业区 +1 生产；奇观特性：2 格内己方陆地单位防守战斗力 +4。",
+    "flavor": "刀锋般的石灰岩迷宫，天然把外来军靴挡在石林之外。",
+    "perk": {
+      "unitCombat": {
+        "domain": "land",
+        "defending": true,
+        "bonus": 4
+      }
+    }
   },
   "namib_sand_sea": {
     "name": "纳米布沙海",
@@ -1358,7 +1552,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 1
     },
-    "description": "本格 +2 金币、+1 食物、+1 科研；相邻学院 +1 科研。"
+    "description": "本格 +2 金币、+1 食物、+1 科技；相邻学院 +1 科技；奇观特性：所属城市 +2 金币，海军生产 +10%。",
+    "flavor": "大西洋寒流吻上炽热沙丘，海雾替航海者记下岸线轮廓。",
+    "perk": {
+      "navalProd": 0.1,
+      "cityFlat": {
+        "gold": 2
+      }
+    }
   },
   "dallol": {
     "name": "达洛尔热泉",
@@ -1381,7 +1582,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "industrial": 2
     },
-    "description": "本格 +2 生产、+2 科研；相邻工业区 +2 生产。"
+    "description": "本格 +2 生产、+2 科技；相邻工业区 +2 生产；奇观特性：所属城市 +2 生产力、+2 金币。",
+    "flavor": "地球最炽热的硫磺炼丹炉，沸腾出矿盐与金属矿脉的秘密。",
+    "perk": {
+      "cityFlat": {
+        "production": 2,
+        "gold": 2
+      }
+    }
   },
   "lencois_maranhenses": {
     "name": "伦索伊斯沙丘",
@@ -1405,7 +1613,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "theater": 2
     },
-    "description": "本格 +2 食物、+2 文化；相邻剧院 +2 文化。"
+    "description": "本格 +2 食物、+2 文化；相邻剧院 +2 文化；奇观特性：所属城市宜居度 +1、旅游 +10%。",
+    "flavor": "洁白沙丘间蓄着千百座雨水泻湖，像大地打翻的调色盘。",
+    "perk": {
+      "amenities": 1,
+      "cityMult": {
+        "tourism": 0.1
+      }
+    }
   },
   "blyde_river_canyon": {
     "name": "布莱德河峡谷",
@@ -1430,7 +1645,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "theater": 2
     },
-    "description": "本格 +1 食物、+1 生产、+2 文化；相邻剧院 +2 文化。"
+    "description": "本格 +1 食物、+1 生产、+2 文化；相邻剧院 +2 文化；奇观特性：所属城市 +2 食物、+2 金币。",
+    "flavor": "绿植披满赤红崖壁，南非高原在峡谷口放缓了脚步。",
+    "perk": {
+      "cityFlat": {
+        "food": 2,
+        "gold": 2
+      }
+    }
   },
   "mount_bromo": {
     "name": "婆罗摩火山",
@@ -1456,7 +1678,13 @@ export const NATURAL_WONDERS = {
       "industrial": 1
     },
     "volcano": true,
-    "description": "相邻普通陆地 +1 生产、+1 信仰；相邻圣地 +2 信仰；相邻工业区 +1 生产；可能喷发，造成损害并留下肥力。"
+    "description": "相邻普通陆地 +1 生产、+1 信仰；相邻圣地 +2 信仰；相邻工业区 +1 生产；可能喷发，造成损害并留下肥力；奇观特性：所属城市信仰 +12%。",
+    "flavor": "火山灰云日夜盘旋在沙海祭坛上，山民年年向火山口投献五谷。",
+    "perk": {
+      "cityMult": {
+        "faith": 0.12
+      }
+    }
   },
   "mount_vesuvius": {
     "name": "维苏威火山",
@@ -1483,7 +1711,17 @@ export const NATURAL_WONDERS = {
       "campus": 1
     },
     "volcano": true,
-    "description": "相邻普通陆地 +1 食物、+1 文化；相邻剧院 +2 文化；相邻学院 +1 科研；可能喷发，造成损害并留下肥力。"
+    "description": "相邻普通陆地 +1 食物、+1 文化；相邻剧院 +2 文化；相邻学院 +1 科技；可能喷发，造成损害并留下肥力；奇观特性：所属城市文化 +10%；全国每周期大作家、大艺术家点数各 +1。",
+    "flavor": "把庞贝定格在灰烬里的火山，却也让葡萄园在火山灰上疯长，养出诗人与画匠。",
+    "perk": {
+      "cityMult": {
+        "culture": 0.1
+      },
+      "gp": {
+        "writer": 1,
+        "artist": 1
+      }
+    }
   },
   "mount_etna": {
     "name": "埃特纳火山",
@@ -1510,7 +1748,14 @@ export const NATURAL_WONDERS = {
       "holy": 1
     },
     "volcano": true,
-    "description": "相邻普通陆地 +1 食物、+1 生产；相邻工业区 +2 生产；相邻圣地 +1 信仰；可能喷发，造成损害并留下肥力。"
+    "description": "相邻普通陆地 +1 食物、+1 生产；相邻工业区 +2 生产；相邻圣地 +1 信仰；可能喷发，造成损害并留下肥力；奇观特性：所属城市 +2 生产力，军事单位生产 +10%。",
+    "flavor": "传说赫淮斯托斯的熔炉就藏在山腹，夜夜敲打神兵利器。",
+    "perk": {
+      "militaryProd": 0.1,
+      "cityFlat": {
+        "production": 2
+      }
+    }
   },
   "vatnajokull_glacier": {
     "name": "瓦特纳冰原",
@@ -1538,7 +1783,14 @@ export const NATURAL_WONDERS = {
     "adjacency": {
       "campus": 2
     },
-    "description": "本格 +2 科研、+1 生产、+1 信仰；相邻雪原或冻土 +1 食物；相邻学院 +2 科研。"
+    "description": "本格 +2 科技、+1 生产、+1 信仰；相邻雪原或冻土 +1 食物；相邻学院 +2 科技；奇观特性：所属城市科技 +8%，全国发电排放降低 15%。",
+    "flavor": "盖在火山之上的欧洲最大冰帽，冷热交锋写下大气档案。",
+    "perk": {
+      "cityMult": {
+        "science": 0.08
+      },
+      "emissionCut": 0.15
+    }
   }
 };
 
@@ -1678,7 +1930,7 @@ for(const [civic,cat]of [[false,TECHS],[true,CIVICS]])for(const [key,spec]of Obj
 for(const spec of Object.values(POLICIES))spec.description=describeEpoch(spec.epoch).join('；')+'。'+(spec.combo?`组合「${spec.combo.name}」（同时装备${spec.combo.with.map(k=>POLICIES[k]?.name||k).join('、')}）：${describeEpoch(spec.combo.epoch).join('；')}。`:'')+(spec.note?spec.note:'');
 for(const spec of Object.values(GOVERNMENTS))spec.description=describeEpoch(spec.epoch).join('；')+'。'+(spec.legacy?`传承「${spec.legacy.name}」：执政满 ${spec.legacy.periods} 周期后永久获得——${describeEpoch(spec.legacy.epoch).join('；')}。`:'');
 for(const w of Object.values(WONDERS))if(w.epoch)w.description=(w.description||'')+' 传奇：'+describeEpoch(w.epoch).join('；')+'。';
-for(const person of GREAT_PEOPLE)if(person.epoch&&!person.effectDescription){const p=person.recipeParams||{},parts=[];if(p.eurekaTechs?.length)parts.push('立即获得'+p.eurekaTechs.map(k=>'《'+(TECHS[k]?.name||k)+'》').join('、')+'尤里卡');if(p.instantScienceBurst)parts.push(p.instantScienceBurst+' 科技储备');if(p.instantCityProduction)parts.push('所在城市 '+p.instantCityProduction+' 生产力');if(p.instantGold)parts.push(p.instantGold+' 金币');if(p.works)parts.push('创作'+p.works.map(w=>w.title).join('、'));person.effectDescription=(parts.length?parts.join('；')+'。':'')+'永久传承：'+describeEpoch(person.epoch).join('；')+'。';}
+for(const person of GREAT_PEOPLE)if(person.epoch){if(!person.effectDescription){const p=person.recipeParams||{},parts=[];if(p.eurekaTechs?.length)parts.push('立即获得'+p.eurekaTechs.map(k=>'《'+(TECHS[k]?.name||k)+'》').join('、')+'尤里卡');if(p.instantScienceBurst)parts.push(p.instantScienceBurst+' 科技储备');if(p.instantCityProduction)parts.push('所在城市 '+p.instantCityProduction+' 生产力');if(p.instantGold)parts.push(p.instantGold+' 金币');if(p.works)parts.push('创作'+p.works.map(w=>w.title).join('、'));person.effectDescription=(parts.length?parts.join('；')+'。':'')+'永久传承：'+describeEpoch(person.epoch).join('；')+'。';}else if(!person.effectDescription.includes('永久传承'))person.effectDescription+=' 永久传承：'+describeEpoch(person.epoch).join('；')+'。';}
 const researchRewardCache=new Map();
 // Civ6-style research path: the unfinished prerequisites of `target` and the target itself, ordered so that every
 // step only needs finished items or earlier steps (cheaper branches first). Keys outside the catalogue are skipped.

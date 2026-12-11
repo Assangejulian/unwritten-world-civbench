@@ -1,5 +1,5 @@
 // Accepted heritage catalogue with scoped user-authorized religion/movement revisions.
-import {NEW_WONDERS,NEW_GREAT_PEOPLE,NEW_POINT_SOURCES} from './epoch-content.mjs';
+import {NEW_WONDERS,NEW_GREAT_PEOPLE,NEW_POINT_SOURCES,GP_EPOCH_LEGACIES} from './epoch-content.mjs';
 export const HERITAGE_DESIGN = {
   "version": "3.0.2",
   "gameVersion": "2.26.0",
@@ -1469,7 +1469,9 @@ export const HERITAGE_DESIGN = {
         "music": 0,
         "relic": 0
       },
-      "archaeological_museum": {"artifact":3},
+      "archaeological_museum": {
+        "artifact": 3
+      },
       "opera": {
         "wildcard": 0,
         "writing": 0,
@@ -1994,7 +1996,7 @@ export const HERITAGE_DESIGN = {
       "targetRequirement": "adjacent_mountain_or_campus",
       "scope": "empire",
       "timing": "instant",
-      "description": "在相邻山脉的学院或地块激活。根据相邻山脉六角格数量获得巨额瞬时科研点数爆发，并获得固定科技储备。",
+      "description": "在相邻山脉的学院或地块激活。按相邻山脉数量立即获得丰厚科研爆发，并获得固定科技储备。",
       "parameters": [
         "scienceBurstPerAdjacentMountain",
         "flatScienceBonus"
@@ -2005,7 +2007,7 @@ export const HERITAGE_DESIGN = {
       "targetRequirement": "natural_wonder_or_coast_campus",
       "scope": "empire",
       "timing": "instant",
-      "description": "在自然奇观或沿海学院激活。立即获得巨额科技点数储备，并根据当前已探明的外交已知文明数量获得额外科研奖赏。",
+      "description": "在自然奇观或沿海学院激活。立即获得大笔科技储备，并按当前已结识文明数量获得额外科研奖赏。",
       "parameters": [
         "instantScienceBurst",
         "scienceBonusPerDiscoveredCiv"
@@ -2108,7 +2110,7 @@ export const HERITAGE_DESIGN = {
       "targetRequirement": "city_with_wonder_or_industrial",
       "scope": "city",
       "timing": "instant_and_permanent",
-      "description": "向当前城市正在建造的世界奇观注入巨额绝对生产力点数；若处于特定时代或附带文化灵感，额外注入文化储备或强化作坊文化。",
+      "description": "向当前城市正在建造的世界奇观注入大量生产力；若满足时代或文化条件，额外获得文化储备或强化作坊文化。",
       "parameters": [
         "wonderProductionRush",
         "workshopCultureBonus",
@@ -2222,7 +2224,7 @@ export const HERITAGE_DESIGN = {
       "targetRequirement": "commercial_hub",
       "scope": "empire",
       "timing": "instant_and_permanent",
-      "description": "在商业中心激活。获得巨额瞬时国库注资，并对全国所有对外商路提供每周期永久金币加成。",
+      "description": "在商业中心激活。立即获得一笔国库注资，并永久提升全国所有国外商路的每周期金币收入。",
       "parameters": [
         "instantGold",
         "foreignRouteGoldBonus"
@@ -2245,7 +2247,7 @@ export const HERITAGE_DESIGN = {
       "targetRequirement": "commercial_or_harbor",
       "scope": "city_and_empire",
       "timing": "instant_and_permanent",
-      "description": "在商业中心或港口激活。获得巨额金币储备；全国所有沿海水上商路金币产出永久提升，本城商业产出倍率永久提高。",
+      "description": "在商业中心或港口激活。立即获得充盈金币储备；全国沿海及水上商路金币永久提升，本城商业金币产出倍率永久提高。",
       "parameters": [
         "instantGold",
         "waterRouteGoldBonus",
@@ -2958,16 +2960,22 @@ export const HERITAGE_DESIGN = {
       "footprintHexes": 1,
       "placement": {
         "validTerrains": [
-          "coast"
+          "grass",
+          "plains"
         ],
         "hill": false,
         "requiresAdjacentDistrict": null,
         "requiresDistrictBuilding": null,
         "requiresAdjacentResource": null,
         "requiresAdjacentFeature": null,
-        "requiresAdjacentAny": [],
+        "requiresAdjacentAny": [
+          {
+            "type": "feature",
+            "key": "coast"
+          }
+        ],
         "requiresRiver": false,
-        "requiresAdjacentLand": true,
+        "requiresAdjacentLand": false,
         "requiresAdjacentCityCenter": false,
         "requiresWaterTransit": false,
         "maxCityDistance": 2
@@ -2982,7 +2990,7 @@ export const HERITAGE_DESIGN = {
         "greatMerchantPoints": 1,
         "cityCultureMultiplier": 0.15,
         "cityAmenityBonus": 1,
-        "description": "必须建造在沿海地块。所在城市文化产出提升 15%，宜居度 +1；每周期 +4 文化、+3 金币、+4 旅游、+1 大商人点数。"
+        "description": "须建在邻接海岸的草原或平原地块。所在城市文化产出提升 15%，宜居度 +1；每周期 +4 文化、+3 金币、+4 旅游、+1 大商人点数。"
       },
       "optionalExtendedDesign": {
         "originalField": "waterTradeRouteGoldBonus: 2",
@@ -4005,7 +4013,7 @@ export const HERITAGE_DESIGN = {
         "greatGeneralPoints": 2,
         "cityProductionMultiplier": 0.15,
         "regionalLoyaltyRadius6": 4,
-        "description": "必须建造在丘陵地块。所在城市军工生产力提升 15%，向周围 6 格半径内所有己方城市辐射提供 +4 稳固忠诚度；每周期 +4 文化、+4 生产力、+5 旅游、+2 大统帅点数。"
+        "description": "须建在丘陵地块。所在城市生产力提升 15%，周围 6 格内己方城市每周期忠诚 +4；每周期 +4 文化、+4 生产力、+5 旅游、+2 大统帅点数。"
       },
       "optionalExtendedDesign": {
         "originalField": "cityDefenseStrengthBonus: 10, domesticTerritoryCombatBonus: 3",
@@ -4607,16 +4615,22 @@ export const HERITAGE_DESIGN = {
       "footprintHexes": 1,
       "placement": {
         "validTerrains": [
-          "coast"
+          "grass",
+          "plains"
         ],
         "hill": true,
         "requiresAdjacentDistrict": null,
         "requiresDistrictBuilding": null,
         "requiresAdjacentResource": null,
         "requiresAdjacentFeature": null,
-        "requiresAdjacentAny": [],
+        "requiresAdjacentAny": [
+          {
+            "type": "feature",
+            "key": "coast"
+          }
+        ],
         "requiresRiver": false,
-        "requiresAdjacentLand": true,
+        "requiresAdjacentLand": false,
         "requiresAdjacentCityCenter": false,
         "requiresWaterTransit": false,
         "maxCityDistance": 2
@@ -4632,7 +4646,7 @@ export const HERITAGE_DESIGN = {
         "greatWorkArtSlots": 1,
         "cityProductionMultiplier": 0.15,
         "cityCultureMultiplier": 0.15,
-        "description": "必须建造在沿海丘陵地块。提供 1 个艺术巨作槽位；所在城市基础生产力提升 15%，文化产出提升 15%；每周期 +6 金币、+5 文化、+6 旅游、+2 大商人点数。"
+        "description": "须建在邻接海岸的草原或平原丘陵上。提供 1 个艺术巨作槽位；所在城市基础生产力提升 15%，文化产出提升 15%；每周期 +6 金币、+5 文化、+6 旅游、+2 大商人点数。"
       },
       "optionalExtendedDesign": {
         "originalField": "waterTradeRouteGoldBonus: 3",
@@ -4720,7 +4734,7 @@ export const HERITAGE_DESIGN = {
       "passiveEffects": {
         "extraEconomicPolicySlot": 1,
         "greatMerchantPoints": 3,
-        "description": "全国政治体制额外获得 +1 经济政策槽位；建成时国库现有金币立即增加 50%（最高暴增 1000 金币）；每周期 +12 金币、+3 文化、+4 旅游、+3 大商人点数。"
+        "description": "额外获得 +1 经济政策槽位；建成时国库现有金币增加 50%（上限 +1000 金币）；每周期 +12 金币、+3 文化、+4 旅游、+3 大商人点数。"
       },
       "historicalBackground": "伦敦泰晤士河畔英国国会大厦附属的标志性新哥特式四面报时钟塔（伊丽莎白塔），维多利亚时代大英帝国金融与制度顶峰的象征。",
       "artBrief": "泰晤士河浓雾晨曦中耸立的庄严哥特式砂岩钟楼，巨大的四面发光镀金指针表盘俯瞰威斯敏斯特大桥往来马车。",
@@ -5311,7 +5325,7 @@ export const HERITAGE_DESIGN = {
           "grass"
         ],
         "hill": false,
-        "requiresAdjacentDistrict": null,
+        "requiresAdjacentDistrict": "holy",
         "requiresDistrictBuilding": null,
         "requiresAdjacentResource": null,
         "requiresAdjacentFeature": null,
@@ -5611,7 +5625,7 @@ export const HERITAGE_DESIGN = {
         "cityPermanentScience": 3
       },
       "effectDescription": "在拥有学院的城市激活：立即解锁《工程》与《天文学》两项科技的尤里卡提升；该城市永久每周期 +3 科技。",
-      "historicalBiography": "东汉杰出天文学家、数学家、发明家与文学家，创制水运浑天仪与候风地动仪，正确解释月食成因，开创定量天文学先河。",
+      "historicalBiography": "东汉太史令，在洛阳观星测地。他用八条铜龙吐珠感知千里外的地动，也算出比同时代西方更圆的圆周率。",
       "effectScopes": {
         "eurekaTechs": "empire",
         "cityPermanentScience": "activation_city"
@@ -5632,7 +5646,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 150,
+      "baseThreshold": 140,
       "targetRequirement": "city_with_campus",
       "recipeType": "free_building",
       "recipeParams": {
@@ -5663,7 +5677,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 180,
+      "baseThreshold": 160,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -5697,7 +5711,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 210,
+      "baseThreshold": 180,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -5729,7 +5743,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 240,
+      "baseThreshold": 200,
       "targetRequirement": "natural_wonder_or_coast_campus",
       "recipeType": "science_burst_exploration",
       "recipeParams": {
@@ -5758,7 +5772,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 270,
+      "baseThreshold": 220,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -5824,7 +5838,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 270,
       "targetRequirement": "campus_district",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -5855,7 +5869,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 360,
+      "baseThreshold": 300,
       "targetRequirement": "city_with_campus",
       "recipeType": "free_building",
       "recipeParams": {
@@ -5886,7 +5900,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 420,
+      "baseThreshold": 330,
       "targetRequirement": "adjacent_mountain_or_campus",
       "recipeType": "mountain_science_burst",
       "recipeParams": {
@@ -5915,7 +5929,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 480,
+      "baseThreshold": 360,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -5948,7 +5962,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 540,
+      "baseThreshold": 390,
       "targetRequirement": "campus_with_university",
       "recipeType": "free_tech_and_building_boost",
       "recipeParams": {
@@ -6020,7 +6034,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 510,
+      "baseThreshold": 460,
       "targetRequirement": "adjacent_mountain_or_campus",
       "recipeType": "mountain_science_burst",
       "recipeParams": {
@@ -6049,7 +6063,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 600,
+      "baseThreshold": 500,
       "targetRequirement": "campus_district",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -6082,7 +6096,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 690,
+      "baseThreshold": 540,
       "targetRequirement": "campus_with_university",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -6114,7 +6128,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 580,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -6146,7 +6160,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 870,
+      "baseThreshold": 620,
       "targetRequirement": "campus_with_university",
       "recipeType": "free_tech_and_building_boost",
       "recipeParams": {
@@ -6183,7 +6197,7 @@ export const HERITAGE_DESIGN = {
       "eraIndex": 0,
       "charges": 1,
       "baseThreshold": 650,
-      "targetRequirement": "campus_with_lab",
+      "targetRequirement": "campus_with_university",
       "recipeType": "eureka_grant",
       "recipeParams": {
         "eurekaTechs": [
@@ -6192,7 +6206,7 @@ export const HERITAGE_DESIGN = {
         ],
         "empireLabScienceBonus": 2
       },
-      "effectDescription": "在建有研究实验室的学院激活：立即解锁《电力》与《无线电》尤里卡；全国所有研究实验室每周期科技产出额外 +2。",
+      "effectDescription": "在建有大学的学院激活：立即解锁《电力》与《无线电》尤里卡；全国所有研究实验室每周期科技产出额外 +2。",
       "historicalBiography": "苏格兰理论物理学家与数学家，提出经典电磁理论麦克斯韦方程组，预言电磁波存在，实现物理学史上第二次伟大理论大统一。",
       "effectScopes": {
         "eurekaTechs": "empire",
@@ -6214,7 +6228,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 695,
       "targetRequirement": "natural_wonder_or_coast_campus",
       "recipeType": "science_burst_exploration",
       "recipeParams": {
@@ -6243,8 +6257,8 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 910,
-      "targetRequirement": "campus_with_lab",
+      "baseThreshold": 740,
+      "targetRequirement": "campus_with_university",
       "recipeType": "free_tech_grant",
       "recipeParams": {
         "freeRandomTechCount": 1,
@@ -6280,7 +6294,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1040,
+      "baseThreshold": 785,
       "targetRequirement": "city_with_campus",
       "recipeType": "free_tech_grant",
       "recipeParams": {
@@ -6315,7 +6329,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1170,
+      "baseThreshold": 830,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -6347,8 +6361,8 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 1300,
-      "targetRequirement": "campus_with_lab",
+      "baseThreshold": 875,
+      "targetRequirement": "campus_with_university",
       "recipeType": "free_tech_grant",
       "recipeParams": {
         "freeRandomTechCount": 1,
@@ -6383,7 +6397,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 6,
       "charges": 1,
-      "baseThreshold": 1430,
+      "baseThreshold": 920,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -6444,7 +6458,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 1130,
+      "baseThreshold": 1010,
       "targetRequirement": "campus_with_lab",
       "recipeType": "nuclear_science_grant",
       "recipeParams": {
@@ -6478,7 +6492,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 1310,
+      "baseThreshold": 1075,
       "targetRequirement": "campus_with_lab",
       "recipeType": "nuclear_science_grant",
       "recipeParams": {
@@ -6512,7 +6526,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1490,
+      "baseThreshold": 1135,
       "targetRequirement": "campus_with_lab",
       "recipeType": "modern_atomic_eurekas",
       "recipeParams": {
@@ -6541,7 +6555,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1670,
+      "baseThreshold": 1200,
       "targetRequirement": "city_with_campus",
       "recipeType": "eureka_grant",
       "recipeParams": {
@@ -6573,7 +6587,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 1850,
+      "baseThreshold": 1260,
       "targetRequirement": "city_with_spaceport_or_industrial",
       "recipeType": "space_production_rush",
       "recipeParams": {
@@ -6618,8 +6632,8 @@ export const HERITAGE_DESIGN = {
         ],
         "instantScienceBurst": 800
       },
-      "effectDescription": "在学院区域激活：立即获得《计算机》、《电信》与《卫星技术》三项未来先导科技的尤里卡提升，并获得 800 科技储备。",
-      "historicalBiography": "英国数学家、逻辑学家、密码学家与计算机科学之父，设计破译“恩尼格玛”密码机，提出图灵机计算模型与图灵测试奠定人工智能基石。",
+      "effectDescription": "在建有研究实验室的学院激活：解锁《可编程计算机》与《无线电》尤里卡，并获得 600 科技储备。",
+      "historicalBiography": "在布莱切利园用机械轰鸣破解恩尼格玛的数学家。他写下“图灵机”的纸带，教会冰冷电路思考，却没等到世界真正读懂他。",
       "effectScopes": {
         "eurekaTechs": "empire",
         "instantScienceBurst": "empire"
@@ -6640,7 +6654,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "原子能时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 1540,
+      "baseThreshold": 1470,
       "targetRequirement": "campus_with_lab",
       "recipeType": "information_tech_burst",
       "recipeParams": {
@@ -6672,7 +6686,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "原子能时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 1780,
+      "baseThreshold": 1640,
       "targetRequirement": "campus_with_lab",
       "recipeType": "information_tech_burst",
       "recipeParams": {
@@ -6692,7 +6706,7 @@ export const HERITAGE_DESIGN = {
         "radius": null,
         "stackingPolicy": "idempotent_unique_key"
       },
-      "effectDescription": "在研究实验室激活：立即解锁信息时代前沿尤里卡，获得巨额 950 科技储备，并在全国广播科学文明曙光。",
+      "effectDescription": "在建有研究实验室的学院激活：解锁信息时代前沿科技尤里卡，并获得 950 科技储备。",
       "historicalBiography": "英国著名理论物理学家与宇宙学家，提出黑洞霍金辐射学说与无边界宇宙理论，著有广为流传的《时间简史》。"
     },
     {
@@ -6725,8 +6739,8 @@ export const HERITAGE_DESIGN = {
         "radius": null,
         "stackingPolicy": "idempotent_unique_key"
       },
-      "effectDescription": "2次激活次数。向当前城市在建的奇观立即注入 90 生产力（可直接秒建早期远古奇观）。",
-      "historicalBiography": "古埃及第三王朝左塞尔法老宰相与大祭司，设计萨卡拉阶梯金字塔，人类历史上第一位被载入史册的建筑家与工程师。"
+      "effectDescription": "2 次激活：为所在城市在建奇观注入 90 生产力，助力早期大型营造速成。",
+      "historicalBiography": "古埃及第三王朝宰相、御医与金字塔总设计师。他把泥砖坟冢堆叠成直刺苍穹的阶梯石塔，后世甚至将他尊为智慧之神。"
     },
     {
       "key": "hemiunu",
@@ -6800,7 +6814,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 150,
+      "baseThreshold": 145,
       "targetRequirement": "city_with_district",
       "recipeType": "district_production_permanent",
       "recipeParams": {
@@ -6829,7 +6843,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 180,
+      "baseThreshold": 170,
       "targetRequirement": "city_center_or_industrial",
       "recipeType": "eureka_and_production_burst",
       "recipeParams": {
@@ -6861,7 +6875,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 210,
+      "baseThreshold": 195,
       "targetRequirement": "city_with_district",
       "recipeType": "district_production_permanent",
       "recipeParams": {
@@ -6890,7 +6904,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 240,
+      "baseThreshold": 220,
       "targetRequirement": "city_with_wonder_or_industrial",
       "recipeType": "wonder_production_rush",
       "recipeParams": {
@@ -6954,7 +6968,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 270,
       "targetRequirement": "city_with_library_or_workshop",
       "recipeType": "printing_culture_science_burst",
       "recipeParams": {
@@ -6987,7 +7001,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 360,
+      "baseThreshold": 300,
       "targetRequirement": "city_center_or_industrial",
       "recipeType": "eureka_and_production_burst",
       "recipeParams": {
@@ -7019,7 +7033,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 420,
+      "baseThreshold": 330,
       "targetRequirement": "city_with_library_or_workshop",
       "recipeType": "printing_culture_science_burst",
       "recipeParams": {
@@ -7052,7 +7066,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 480,
+      "baseThreshold": 360,
       "targetRequirement": "city_with_wonder_or_industrial",
       "recipeType": "wonder_production_rush",
       "recipeParams": {
@@ -7085,7 +7099,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 2,
-      "baseThreshold": 540,
+      "baseThreshold": 390,
       "targetRequirement": "river_or_district_tile",
       "recipeType": "infrastructure_rush",
       "recipeParams": {
@@ -7104,7 +7118,7 @@ export const HERITAGE_DESIGN = {
         "radius": null,
         "stackingPolicy": "idempotent_unique_key"
       },
-      "effectDescription": "2次激活次数。第1次秒建工程（注入150产能）；第2次永久使所在城市全部沿河地块每周期 +2 生产力、+1 金币。",
+      "effectDescription": "2 次激活：第 1 次为在建奇观注入 150 生产力；第 2 次使本城沿河地块永久 +2 生产力、+1 金币。",
       "historicalBiography": "元代著名水利工程与天文学大师，主持开凿京杭大运河北段通惠河，创制简仪与高表，测定《授时历》一年为365.2425天。"
     },
     {
@@ -7124,7 +7138,7 @@ export const HERITAGE_DESIGN = {
         "workshopCultureBonus": 3
       },
       "effectDescription": "在正在建造奇观的城市或工业区激活：立即为当前在建奇观注入 240 生产力；所在城市工坊永久 +3 文化。",
-      "historicalBiography": "意大利文艺复兴三杰之一，博学通才，手稿中精巧的机械水利设计、齿轮传动、飞行器与防御要塞图样远超时代数百年。",
+      "historicalBiography": "把解剖室、画室和兵工厂装进同一个脑袋的文艺复兴奇才。笔记本里写满反写镜像字，从微笑的轮廓一直画到飞翔的木翼。",
       "effectScopes": {
         "wonderProductionRush": "activation_city",
         "workshopCultureBonus": "activation_city"
@@ -7145,7 +7159,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 510,
+      "baseThreshold": 460,
       "targetRequirement": "city_with_wonder",
       "recipeType": "wonder_production_rush",
       "recipeParams": {
@@ -7174,7 +7188,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 600,
+      "baseThreshold": 500,
       "targetRequirement": "city_with_district",
       "recipeType": "district_amenity_housing_grant",
       "recipeParams": {
@@ -7207,7 +7221,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 690,
+      "baseThreshold": 540,
       "targetRequirement": "city_with_district",
       "recipeType": "amenity_and_tourism_burst",
       "recipeParams": {
@@ -7238,7 +7252,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 580,
       "targetRequirement": "city_with_library_or_workshop",
       "recipeType": "printing_culture_science_burst",
       "recipeParams": {
@@ -7272,7 +7286,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 870,
+      "baseThreshold": 620,
       "targetRequirement": "city_with_district",
       "recipeType": "district_production_permanent",
       "recipeParams": {
@@ -7330,7 +7344,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 695,
       "targetRequirement": "city_with_wonder_or_industrial",
       "recipeType": "wonder_production_rush",
       "recipeParams": {
@@ -7359,7 +7373,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 910,
+      "baseThreshold": 740,
       "targetRequirement": "city_with_entertainment_or_industrial",
       "recipeType": "amenity_and_tourism_burst",
       "recipeParams": {
@@ -7390,7 +7404,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1040,
+      "baseThreshold": 785,
       "targetRequirement": "city_center_or_industrial",
       "recipeType": "eureka_and_production_burst",
       "recipeParams": {
@@ -7422,7 +7436,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1170,
+      "baseThreshold": 830,
       "targetRequirement": "industrial_or_powerplant",
       "recipeType": "regional_power_boost",
       "recipeParams": {
@@ -7461,7 +7475,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 1300,
+      "baseThreshold": 875,
       "targetRequirement": "industrial_or_powerplant",
       "recipeType": "regional_power_boost",
       "recipeParams": {
@@ -7500,7 +7514,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 6,
       "charges": 2,
-      "baseThreshold": 1430,
+      "baseThreshold": 920,
       "targetRequirement": "city_with_district",
       "recipeType": "district_amenity_housing_grant",
       "recipeParams": {
@@ -7572,7 +7586,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 1130,
+      "baseThreshold": 1030,
       "targetRequirement": "city_with_spaceport_or_industrial",
       "recipeType": "space_production_rush",
       "recipeParams": {
@@ -7605,7 +7619,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 1310,
+      "baseThreshold": 1105,
       "targetRequirement": "city_with_district",
       "recipeType": "district_production_permanent",
       "recipeParams": {
@@ -7634,7 +7648,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1490,
+      "baseThreshold": 1185,
       "targetRequirement": "city_with_spaceport_or_industrial",
       "recipeType": "space_production_rush",
       "recipeParams": {
@@ -7668,7 +7682,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1670,
+      "baseThreshold": 1260,
       "targetRequirement": "city_with_spaceport_or_industrial",
       "recipeType": "space_production_rush",
       "recipeParams": {
@@ -7823,7 +7837,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 150,
+      "baseThreshold": 145,
       "targetRequirement": "commercial_hub",
       "recipeType": "market_trade_boost",
       "recipeParams": {
@@ -7854,7 +7868,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 180,
+      "baseThreshold": 170,
       "targetRequirement": "commercial_hub",
       "recipeType": "market_trade_boost",
       "recipeParams": {
@@ -7885,7 +7899,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 210,
+      "baseThreshold": 195,
       "targetRequirement": "commercial_hub",
       "recipeType": "patronage_culture_finance",
       "recipeParams": {
@@ -7916,7 +7930,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 240,
+      "baseThreshold": 220,
       "targetRequirement": "commercial_hub",
       "recipeType": "treasury_grant_and_foreign_route_gold",
       "recipeParams": {
@@ -7974,7 +7988,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 270,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "trade_capacity_and_vision",
       "recipeParams": {
@@ -8005,7 +8019,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 360,
+      "baseThreshold": 300,
       "targetRequirement": "commercial_or_capital",
       "recipeType": "trade_capacity_grant",
       "recipeParams": {
@@ -8026,7 +8040,7 @@ export const HERITAGE_DESIGN = {
         "radius": null,
         "stackingPolicy": "idempotent_unique_key"
       },
-      "effectDescription": "在商业中心或首都激活：帝国贸易路线容量永久 +2；立即注入巨额 500 金币储备，对外商路每周期额外 +3 金币。",
+      "effectDescription": "在商业中心或首都激活：贸易路线容量永久 +2，获得 500 金币，且国外商路每条额外 +3 金币。",
       "historicalBiography": "中世纪晚期意大利普拉托商人与金融家，在阿维尼翁、比萨、佛罗伦萨等地建立商业网络，广泛使用汇票并完整保存了反映中世纪地中海商业活动的庞大私人账簿文书。",
       "canonicalAlias": "francesco_datini"
     },
@@ -8039,7 +8053,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 420,
+      "baseThreshold": 330,
       "targetRequirement": "commercial_hub",
       "recipeType": "treasury_grant_and_foreign_route_gold",
       "recipeParams": {
@@ -8068,7 +8082,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 480,
+      "baseThreshold": 360,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "water_route_gold_burst",
       "recipeParams": {
@@ -8099,7 +8113,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 540,
+      "baseThreshold": 390,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "trade_capacity_and_vision",
       "recipeParams": {
@@ -8161,7 +8175,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 510,
+      "baseThreshold": 460,
       "targetRequirement": "city_with_bank_or_commercial",
       "recipeType": "patronage_culture_finance",
       "recipeParams": {
@@ -8192,7 +8206,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 600,
+      "baseThreshold": 500,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "water_route_gold_burst",
       "recipeParams": {
@@ -8223,8 +8237,8 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 690,
-      "targetRequirement": "commercial_with_exchange",
+      "baseThreshold": 540,
+      "targetRequirement": "city_with_bank_or_commercial",
       "recipeType": "treasury_interest_grant",
       "recipeParams": {
         "instantGold": 550,
@@ -8254,7 +8268,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 580,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "water_route_gold_burst",
       "recipeParams": {
@@ -8285,7 +8299,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 870,
+      "baseThreshold": 620,
       "targetRequirement": "commercial_or_capital",
       "recipeType": "trade_capacity_grant",
       "recipeParams": {
@@ -8349,7 +8363,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 695,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "project_production_and_transport_routes",
       "recipeParams": {
@@ -8384,7 +8398,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 910,
+      "baseThreshold": 740,
       "targetRequirement": "industrial_or_commercial",
       "recipeType": "steel_industrial_gold_grant",
       "recipeParams": {
@@ -8415,7 +8429,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1040,
+      "baseThreshold": 785,
       "targetRequirement": "commercial_hub",
       "recipeType": "corporate_finance_production",
       "recipeParams": {
@@ -8446,7 +8460,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1170,
+      "baseThreshold": 830,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "project_production_and_transport_routes",
       "recipeParams": {
@@ -8481,7 +8495,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 1300,
+      "baseThreshold": 875,
       "targetRequirement": "commercial_with_exchange",
       "recipeType": "treasury_interest_grant",
       "recipeParams": {
@@ -8512,7 +8526,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 6,
       "charges": 1,
-      "baseThreshold": 1430,
+      "baseThreshold": 920,
       "targetRequirement": "commercial_hub",
       "recipeType": "patronage_culture_finance",
       "recipeParams": {
@@ -8574,7 +8588,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 1130,
+      "baseThreshold": 1030,
       "targetRequirement": "commercial_hub",
       "recipeType": "corporate_finance_production",
       "recipeParams": {
@@ -8605,7 +8619,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 1310,
+      "baseThreshold": 1105,
       "targetRequirement": "commercial_or_harbor",
       "recipeType": "project_production_and_transport_routes",
       "recipeParams": {
@@ -8640,7 +8654,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1490,
+      "baseThreshold": 1185,
       "targetRequirement": "oil_city_or_exchange",
       "recipeType": "oil_improvement_and_exchange_double",
       "recipeParams": {
@@ -8671,7 +8685,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1670,
+      "baseThreshold": 1260,
       "targetRequirement": "commercial_hub",
       "recipeType": "corporate_finance_production",
       "recipeParams": {
@@ -8753,7 +8767,7 @@ export const HERITAGE_DESIGN = {
         "enemyCitySiegeCombatBonus": 4,
         "warKillGoldBonus": 10
       },
-      "effectDescription": "常态光环：2格范围内远古与古典陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：目标陆军战力永久 +6，攻城战力额外 +4，击杀敌军掠夺 10 金币战利品。",
+      "effectDescription": "常态光环：2格范围内远古与古典陆军战力 +5，移动力 +1。退役激活：目标陆军战力永久 +6，攻城战力额外 +4，击杀敌军掠夺 10 金币战利品。",
       "historicalBiography": "阿卡德帝国建立者，人类历史上首个已知庞大帝国的开创者，率先建立由王权统一指挥的常备军体制，奠定美索不达米亚青铜时代军事霸权。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -8798,7 +8812,7 @@ export const HERITAGE_DESIGN = {
         "targetAndAdjacentMovement": 1,
         "targetAndAdjacentAttackStrength": 4
       },
-      "effectDescription": "常态光环：2格范围内远古与古典陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：卡迭石战车冲击——目标部队及其1格相邻友军获得机动力 +1 与进攻战力 +4 爆发，持续 6 周期（120秒）。",
+      "effectDescription": "常态光环：2格范围内远古与古典陆军战力 +5，移动力 +1。退役激活：卡迭石战车冲击——目标部队及其1格相邻友军获得机动力 +1 与进攻战力 +4 爆发，持续 6 周期（120秒）。",
       "historicalBiography": "古埃及新王国第十八王朝军官与将军，随图特摩斯三世参加叙利亚战役，其在底比斯陵墓（TT85）自传中记载了在美吉多前哨战及叙利亚作战中的英勇战功。",
       "effectScopes": {
         "durationCycles": "meta",
@@ -8846,8 +8860,8 @@ export const HERITAGE_DESIGN = {
         "barracksInitialXpBonus": 5,
         "barracksCultureBonus": 2
       },
-      "effectDescription": "常态光环：2格范围内远古、古典与中古陆军战力 +5，移动力 +1（同类不叠加）。退役激活：使目标陆军满血恢复并免费获得 1 次晋升；军营所在城新编陆军永久获赠 +5 初始经验与 +2 文化。",
-      "historicalBiography": "春秋末期齐国人，吴国上将军兼杰出军事思想家，所著《孙子兵法》十三篇总结战争规律与战略计谋，被尊为百代兵家之祖与东方兵学圣典。",
+      "effectDescription": "常态光环：2格范围内远古、古典与中古陆军战力 +5，移动力 +1。退役激活：使目标陆军满血恢复并免费获得 1 次晋升；军营所在城新编陆军永久获赠 +5 初始经验与 +2 文化。",
+      "historicalBiography": "吴国竹简上的兵学宗师。“上兵伐谋，其次伐交，其下攻城”，十三篇不过五千余言，却成了两千年来所有战局的底稿。",
       "effectScopes": {
         "targetPromotion": "target_unit",
         "targetFullHeal": "target_unit",
@@ -8872,7 +8886,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 150,
+      "baseThreshold": 135,
       "targetRequirement": "cavalry_or_melee_unit",
       "aura": {
         "applicableEras": [
@@ -8893,7 +8907,7 @@ export const HERITAGE_DESIGN = {
         "targetAndAdjacentMovement": 1,
         "targetAndAdjacentAttackStrength": 4
       },
-      "effectDescription": "常态光环：2格范围内古典与中古陆军战力 +5，跨越河流与丘陵无移动减速惩罚（同类不叠加）。退役激活：目标单位及其相邻友军获得 +1 移动力与 +4 进攻战力（持续6个经济周期/120秒）。",
+      "effectDescription": "常态光环：2格范围内古典与中古陆军战力 +5，跨越河流与丘陵无移动减速惩罚。退役激活：目标单位及其相邻友军获得 +1 移动力与 +4 进攻战力（持续6个经济周期/120秒）。",
       "historicalBiography": "迦太基名将与军事统帅，第二次布匿战争率孤军翻越阿尔卑斯山奇袭意大利本土，坎尼会战以双翼反包抄歼灭八个罗马军团，古典机动战典范。",
       "effectScopes": {
         "durationCycles": "meta",
@@ -8918,7 +8932,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 180,
+      "baseThreshold": 150,
       "targetRequirement": "land_military_unit",
       "aura": {
         "applicableEras": [
@@ -8939,7 +8953,7 @@ export const HERITAGE_DESIGN = {
         "enemyCitySiegeCombatBonus": 4,
         "warKillGoldBonus": 10
       },
-      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，夹击包抄战力加成提升 50%（同类不叠加）。退役激活：目标单位战力永久 +6，并在对城攻坚战中获得 +4 破城战力。",
+      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，夹击包抄战力加成提升 50%。退役激活：目标单位战力永久 +6，并在对城攻坚战中获得 +4 破城战力。",
       "historicalBiography": "战国时期秦国名将，战国四名将之首，长平之战全歼赵军主力，伊阙之战大破魏韩联军，一生平生大小七十余战未尝一败，受封武安君。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -8964,7 +8978,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 210,
+      "baseThreshold": 165,
       "targetRequirement": "land_military_unit",
       "aura": {
         "applicableEras": [
@@ -8988,7 +9002,7 @@ export const HERITAGE_DESIGN = {
         "radius": 2,
         "levyCostDiscount": 0.25
       },
-      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，骑兵协同作战额外 +2 战力（同类不叠加）。退役激活：周围 2 格内所有友方陆军恢复 30 生命值并获得 +1 移动力（持续 4 周期）。 退役另永久降低城邦征用费用 25%，与其他征用折扣取最高项。",
+      "effectDescription": "常态光环：2 格范围内古典陆军战力 +5，骑兵额外 +2 战力。退役激活：周围 2 格友方陆军恢复 30 生命且移动力 +1（持续 4 周期），并永久降低城邦征用费 25%。",
       "historicalBiography": "罗马共和国执政官与统帅，扎马战役中以精妙骑兵两翼包抄战法彻底击败汉尼拔，终结第二次布匿战争，赢得“大西庇阿”尊号。",
       "effectScopes": {
         "targetUnitsHeal": "target_units_within_radius",
@@ -9016,7 +9030,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 240,
+      "baseThreshold": 175,
       "targetRequirement": "cavalry_or_melee_unit",
       "aura": {
         "applicableEras": [
@@ -9037,7 +9051,7 @@ export const HERITAGE_DESIGN = {
         "targetAndAdjacentMovement": 1,
         "targetAndAdjacentAttackStrength": 5
       },
-      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：伙伴骑兵破阵——目标部队及相邻友军机动力 +1、进攻战力 +5，持续 6 周期（120秒）。",
+      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1。退役激活：伙伴骑兵破阵——目标部队及相邻友军机动力 +1、进攻战力 +5，持续 6 周期（120秒）。",
       "historicalBiography": "马其顿王国资深将领，腓力二世与亚历山大大帝时期的首席副帅，在格拉尼库斯河战役、伊苏斯战役与高加米拉战役中指挥联军骑兵与左翼部队。",
       "effectScopes": {
         "durationCycles": "meta",
@@ -9063,7 +9077,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 270,
+      "baseThreshold": 190,
       "targetRequirement": "land_military_unit",
       "aura": {
         "applicableEras": [
@@ -9086,7 +9100,7 @@ export const HERITAGE_DESIGN = {
         "durationCycles": 4,
         "radius": 2
       },
-      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：罗马军团筑垒防卫——2格范围内友军恢复 30 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +3。",
+      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1。退役激活：罗马军团筑垒防卫——2格范围内友军恢复 30 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +3。",
       "historicalBiography": "罗马共和国将领与执政官，获誉“罗马之剑”。在第二次布匿战争中直面汉尼拔，并在阿基米德协助城防的叙拉古围城战中攻破要塞叙拉古。",
       "effectScopes": {
         "targetUnitsHeal": "target_units_in_radius",
@@ -9114,7 +9128,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 6,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 205,
       "targetRequirement": "cavalry_or_infantry_unit",
       "aura": {
         "applicableEras": [
@@ -9135,7 +9149,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitMovementBonus": 1,
         "ignoreZoc": true
       },
-      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：目标部队战力永久 +5、移动力 +1，且行动无视敌方控制区（ZOC）。",
+      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1。退役激活：目标部队战力永久 +5、移动力 +1，且行动无视敌方控制区（ZOC）。",
       "historicalBiography": "印度笈多帝国宫廷诗人兼高级官员，历任和战大臣（Sandhivigrahika）并兼领军事官阶（Mahadandanayaka），在著名的安拉阿巴德阿育王石柱上撰写了记录沙姆陀罗笈多征战伟绩的铭文颂辞。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -9161,7 +9175,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 7,
       "charges": 1,
-      "baseThreshold": 330,
+      "baseThreshold": 220,
       "targetRequirement": "land_military_unit_or_barracks",
       "aura": {
         "applicableEras": [
@@ -9183,7 +9197,7 @@ export const HERITAGE_DESIGN = {
         "barracksInitialXpBonus": 6,
         "barracksCultureBonus": 2
       },
-      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：不死军誓约——目标陆军部队满血恢复并免费晋升 1 次；所在城军营新编部队初始经验 +6、文化 +2。",
+      "effectDescription": "常态光环：2格范围内古典陆军战力 +5，移动力 +1。退役激活：不死军誓约——目标陆军部队满血恢复并免费晋升 1 次；所在城军营新编部队初始经验 +6、文化 +2。",
       "historicalBiography": "米底贵族与居鲁士大帝麾下重要将领。在波斯帝国建立过程中统领大军平定小亚细亚诸城邦，以使用土坡堆垒攻破围城工事著称于希罗多德记载。",
       "effectScopes": {
         "targetPromotion": "target_unit",
@@ -9231,7 +9245,7 @@ export const HERITAGE_DESIGN = {
         "cityWallRepairHp": 100,
         "instantFaith": 120
       },
-      "effectDescription": "常态光环：2格范围内中古与文艺复兴陆军战力 +5，要塞防守战力额外 +3（同类不叠加）。退役激活：目标城市忠诚度立即补满，城墙恢复 100 生命值，并获得 120 信仰储备。",
+      "effectDescription": "常态光环：2格范围内中古与文艺复兴陆军战力 +5，要塞防守战力额外 +3。退役激活：目标城市忠诚度立即补满，城墙恢复 100 生命值，并获得 120 信仰储备。",
       "historicalBiography": "英法百年战争中法国民族女英雄，以神启信仰重振法军士气，率军解奥尔良之围击溃英军，护送查理七世于兰斯主教座堂加冕。",
       "effectScopes": {
         "cityLoyaltyRestoreMax": "activation_city",
@@ -9254,7 +9268,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 260,
       "targetRequirement": "cavalry_or_infantry_unit",
       "aura": {
         "applicableEras": [
@@ -9275,7 +9289,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitMovementBonus": 1,
         "ignoreZoc": true
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，骑兵移动力额外 +1（同类不叠加）。退役激活：目标部队永久 +5 战力，+1 移动力，并获得无视敌方控制区（ZOC）穿行能力。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，骑兵移动力额外 +1。退役激活：目标部队永久 +5 战力，+1 移动力，并获得无视敌方控制区（ZOC）穿行能力。",
       "historicalBiography": "唐代初年开国名将与军事家，凌烟阁二十四功臣之一，南平萧铣、辅公祏，北灭东突厥夜袭定襄，西破吐谷浑，战法出奇制胜，封卫国公。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -9300,7 +9314,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 360,
+      "baseThreshold": 285,
       "targetRequirement": "melee_or_cavalry_unit",
       "aura": {
         "applicableEras": [
@@ -9321,7 +9335,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitsHeal": 25,
         "instantFaith": 100
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，驻扎防御时额外 +4 战力（同类不叠加）。退役激活：目标单位进攻战力永久 +8，相邻友军恢复 25 生命并提供 100 信仰储备。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，驻扎防御时额外 +4 战力。退役激活：目标单位进攻战力永久 +8，相邻友军恢复 25 生命并提供 100 信仰储备。",
       "historicalBiography": "英格兰金雀花王朝国王，第三次十字军东征核心统帅，阿尔苏夫会战击溃萨拉丁军团夺取雅法，以无畏勇猛与骑士典范闻名欧洲。",
       "effectScopes": {
         "targetUnitAttackStrengthBonus": "target_unit",
@@ -9346,7 +9360,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 420,
+      "baseThreshold": 305,
       "targetRequirement": "land_military_unit",
       "aura": {
         "applicableEras": [
@@ -9369,7 +9383,7 @@ export const HERITAGE_DESIGN = {
         "durationCycles": 4,
         "radius": 2
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：罗马光复防卫——2格内友军恢复 35 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +4。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1。退役激活：罗马光复防卫——2格内友军恢复 35 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +4。",
       "historicalBiography": "拜占庭帝国查士丁尼一世名将，“最后的罗马人”，以劣势兵力光复北非汪达尔王国与意大利东哥特王国，以卓越野战防守反击与坚守罗马城名垂战史。",
       "effectScopes": {
         "targetUnitsHeal": "target_units_in_radius",
@@ -9396,7 +9410,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 480,
+      "baseThreshold": 325,
       "targetRequirement": "cavalry_or_infantry_unit",
       "aura": {
         "applicableEras": [
@@ -9417,7 +9431,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitMovementBonus": 1,
         "ignoreZoc": true
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：真主之剑——目标部队战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1。退役激活：真主之剑——目标部队战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
       "historicalBiography": "阿拉伯帝国四大哈里发时期第一名将，被誉为“真主之剑”，一生百战不败，在耶尔穆克战役中以精妙骑兵两翼包抄彻底瓦解拜占庭主力军团。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -9442,7 +9456,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 540,
+      "baseThreshold": 345,
       "targetRequirement": "defending_city_or_unit",
       "aura": {
         "applicableEras": [
@@ -9463,7 +9477,7 @@ export const HERITAGE_DESIGN = {
         "cityWallRepairHp": 100,
         "instantFaith": 150
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：圣城宽厚之誓——目标城市忠诚度瞬时回满，城墙修复 100 生命值，获得 150 信仰储备。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1。退役激活：圣城宽厚之誓——目标城市忠诚度瞬时回满，城墙修复 100 生命值，获得 150 信仰储备。",
       "historicalBiography": "倭马亚王朝将领，公元711年率军渡过直布罗陀海峡（直布罗陀即源自其名），在瓜达莱特战役中击败西哥特国王罗德里克，拉开穆斯林经略伊比利亚半岛的序幕。",
       "effectScopes": {
         "cityLoyaltyRestoreMax": "target_city",
@@ -9489,7 +9503,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 6,
       "charges": 1,
-      "baseThreshold": 600,
+      "baseThreshold": 370,
       "targetRequirement": "land_military_unit_or_barracks",
       "aura": {
         "applicableEras": [
@@ -9509,7 +9523,7 @@ export const HERITAGE_DESIGN = {
         "empireLandMilitaryCombatBonus": 3,
         "militaryPolicyEffectiveness": 0.2
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：法兰克帝国动员——全国陆军基础战力永久 +3（最高取一），已装备军事政策卡效果提升 20%。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1。退役激活：法兰克帝国动员——全国陆军基础战力永久 +3（最高取一），已装备军事政策卡效果提升 20%。",
       "historicalBiography": "法兰克加洛林王朝国王、西欧中世纪奠基人，在位期间进行五十余次远征统一西欧大陆大部分土地，于公元800年加冕为“罗马人的皇帝”。",
       "effectScopes": {
         "empireLandMilitaryCombatBonus": "empire",
@@ -9533,7 +9547,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 7,
       "charges": 1,
-      "baseThreshold": 660,
+      "baseThreshold": 390,
       "targetRequirement": "cavalry_or_melee_unit",
       "aura": {
         "applicableEras": [
@@ -9554,7 +9568,7 @@ export const HERITAGE_DESIGN = {
         "targetAndAdjacentMovement": 1,
         "targetAndAdjacentAttackStrength": 4
       },
-      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：鹎越奇袭——目标部队及相邻友军机动力 +1、进攻战力 +4，持续 6 周期（120秒）。",
+      "effectDescription": "常态光环：2格范围内中古陆军战力 +5，移动力 +1。退役激活：鹎越奇袭——目标部队及相邻友军机动力 +1、进攻战力 +4，持续 6 周期（120秒）。",
       "historicalBiography": "日本平安时代末期源氏武将，军事奇才，在一之谷战役中亲率骑兵从悬崖策马疾驰突袭平氏大营，又在坛之浦海战彻底消灭平氏政权。",
       "effectScopes": {
         "durationCycles": "meta",
@@ -9601,7 +9615,7 @@ export const HERITAGE_DESIGN = {
         "pillageYieldMultiplier": 1,
         "durationCycles": 6
       },
-      "effectDescription": "常态光环：2格范围内骑兵战力 +5，掠夺地块不消耗额外移动力（同类不叠加）。退役激活：目标骑兵战力永久 +6、移动力 +1，所有部队掠夺收益翻倍（持续 6 周期）。",
+      "effectDescription": "常态光环：2格范围内骑兵战力 +5，掠夺地块不消耗额外移动力。退役激活：目标骑兵战力永久 +6、移动力 +1，所有部队掠夺收益翻倍（持续 6 周期）。",
       "historicalBiography": "蒙古帝国“四狗”名将之首，成吉思汗与拔都麾下统帅，征战亚欧数十国，赛约河会战击溃匈奴波兰联军，大范围大迂回闪电作战先驱。",
       "effectScopes": {
         "targetCavalryAttackBonus": "target_unit",
@@ -9627,7 +9641,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 510,
+      "baseThreshold": 455,
       "targetRequirement": "coastal_barracks_or_unit",
       "aura": {
         "applicableEras": [
@@ -9648,7 +9662,7 @@ export const HERITAGE_DESIGN = {
         "barracksInitialXpBonus": 8,
         "coastalCityDefenseBonus": 6
       },
-      "effectDescription": "常态光环：2格范围内文艺复兴陆军战力 +5，对抗近战与海盗掠夺者额外 +3 战力（同类不叠加）。退役激活：所在城军营新训练步兵初始经验 +8，沿海城市防御战力 +6。",
+      "effectDescription": "常态光环：2格范围内文艺复兴陆军战力 +5，对抗近战与海盗掠夺者额外 +3 战力。退役激活：所在城军营新训练步兵初始经验 +8，沿海城市防御战力 +6。",
       "historicalBiography": "明代著名抗倭名将与军事工程家，组建纪律严明火器精良的戚家军，独创“鸳鸯阵”战法于台州九战九捷肃清东南倭患，修筑北方长城空心敌台。",
       "effectScopes": {
         "targetUnitsDefensiveBonus": "target_units_within_radius",
@@ -9673,7 +9687,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 600,
+      "baseThreshold": 485,
       "targetRequirement": "ranged_or_siege_unit",
       "aura": {
         "applicableEras": [
@@ -9717,7 +9731,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 690,
+      "baseThreshold": 520,
       "targetRequirement": "ranged_or_siege_unit",
       "aura": {
         "applicableEras": [
@@ -9737,7 +9751,7 @@ export const HERITAGE_DESIGN = {
         "targetArtilleryCombatBonus": 8,
         "militaryProductionMultiplier": 0.25
       },
-      "effectDescription": "常态光环：2格范围内近代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：三段击铁炮阵——目标远程/火器部队战力永久 +8；激活所在城军工火器生产力提升 25%。",
+      "effectDescription": "常态光环：2格范围内近代陆军战力 +5，移动力 +1。退役激活：三段击铁炮阵——目标远程/火器部队战力永久 +8；激活所在城军工火器生产力提升 25%。",
       "historicalBiography": "日本战国三英杰之一，首开天下布武之业，在长筱之战中大规模使用铁炮三段击战术击溃武田氏无敌赤备骑兵，推动兵农分离与近世城堡筑城革命。",
       "effectScopes": {
         "targetArtilleryCombatBonus": "target_unit",
@@ -9761,7 +9775,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 555,
       "targetRequirement": "cavalry_unit",
       "aura": {
         "applicableEras": [
@@ -9783,7 +9797,7 @@ export const HERITAGE_DESIGN = {
         "pillageYieldMultiplier": 2,
         "durationCycles": 6
       },
-      "effectDescription": "常态光环：2格范围内近代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：军费自足掠夺战——目标骑兵进攻战力永久 +6、移动力 +1；全国部队掠夺地块产出翻倍持续 6 周期。",
+      "effectDescription": "常态光环：2 格范围内文艺复兴至工业陆军战力 +5，移动力 +1。退役激活：目标骑兵进攻战力 +6、移动力 +1，且全国掠夺收益翻倍（均持续 6 周期）。",
       "historicalBiography": "神圣罗马帝国三十年战争统帅与军事承包商，以“用战争供养战争”的大规模雇佣军后勤体制独霸中欧战场，在阿尔特维斯特战役中成功抵挡古斯塔夫二世。",
       "effectScopes": {
         "targetCavalryAttackBonus": "target_unit",
@@ -9809,7 +9823,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 870,
+      "baseThreshold": 585,
       "targetRequirement": "coastal_barracks_or_unit",
       "aura": {
         "applicableEras": [
@@ -9830,7 +9844,7 @@ export const HERITAGE_DESIGN = {
         "barracksInitialXpBonus": 8,
         "coastalCityDefenseBonus": 6
       },
-      "effectDescription": "常态光环：2格范围内近代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：莫里斯军事改革——目标部队防御战力永久 +6；军营新训步兵经验 +8，沿海要塞城防 +6。",
+      "effectDescription": "常态光环：2 格范围内文艺复兴至工业陆军战力 +5，移动力 +1。退役激活：目标部队防御战力永久 +6；所在城市新训陆军经验 +8，沿海城防 +6。",
       "historicalBiography": "奥兰治亲王兼荷兰联省执政，近代军事操典与线式战术奠基人，引入小编制方阵、反向行进轮射与标准化工程筑垒，击溃西班牙精锐陆军。",
       "effectScopes": {
         "targetUnitsDefensiveBonus": "target_unit",
@@ -9855,7 +9869,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 6,
       "charges": 1,
-      "baseThreshold": 960,
+      "baseThreshold": 620,
       "targetRequirement": "cavalry_or_infantry_unit",
       "aura": {
         "applicableEras": [
@@ -9876,7 +9890,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitMovementBonus": 1,
         "ignoreZoc": true
       },
-      "effectDescription": "常态光环：2格范围内近代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：胜战之学突击——目标部队战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
+      "effectDescription": "常态光环：2格范围内近代陆军战力 +5，移动力 +1。退役激活：胜战之学突击——目标部队战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
       "historicalBiography": "俄国大元帅、军事理论家，六十余战无一败绩，著有《致胜的科学》，推崇“子弹是懦夫，刺刀是好汉”的果断突击与阿尔卑斯山传奇翻越机动。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -9922,7 +9936,7 @@ export const HERITAGE_DESIGN = {
         "siegeCombatStrengthBonus": 10,
         "warWearinessReductionInstant": 0.5
       },
-      "effectDescription": "常态光环：2格范围内文艺复兴、工业与现代攻城陆军（时代3-5）战力 +5，攻城炮兵攻击射程 +1（同类不叠加；时代6火箭炮及防空兵种不受此光环影响，保持原射程）。退役激活：将目标攻城炮兵晋升为精锐近卫军（攻城战力永久 +10），并立即消除当前战争 50% 厌战度。",
+      "effectDescription": "常态光环：2 格范围内时代 3–5 攻城陆军战力 +5、射程 +1。退役激活：目标攻城部队攻城战力永久 +10，并消除本国 50% 厌战度。",
       "historicalBiography": "法兰西第一帝国皇帝，卓越的军事统帅与立法者，奥斯特里茨会战创造集中炮火与纵深穿插典范，横扫欧洲大陆建立大陆封锁体系，颁布《法国民法典》。",
       "effectScopes": {
         "siegeCombatStrengthBonus": "target_unit",
@@ -9946,7 +9960,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 720,
       "targetRequirement": "barracks_district",
       "aura": {
         "applicableEras": [
@@ -9966,7 +9980,7 @@ export const HERITAGE_DESIGN = {
         "empireLandMilitaryCombatBonus": 3,
         "militaryPolicyEffectiveness": 0.2
       },
-      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，本土防御作战额外 +3 战力（同类不叠加）。退役激活：全国所有陆军部队永久战斗力 +3，全国军事政策卡增益放大 20%。",
+      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，本土防御作战额外 +3 战力。退役激活：全国所有陆军部队永久战斗力 +3，全国军事政策卡增益放大 20%。",
       "historicalBiography": "普鲁士杰出军事理论家与将军，参与反法同盟解放战争，所著巨著《战争论》提出“战争是政治通过另一种手段的继续”经典论断，近代西方军事思想基石。",
       "effectScopes": {
         "empireLandMilitaryCombatBonus": "empire",
@@ -9990,7 +10004,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 910,
+      "baseThreshold": 785,
       "targetRequirement": "land_military_unit",
       "aura": {
         "applicableEras": [
@@ -10013,7 +10027,7 @@ export const HERITAGE_DESIGN = {
         "durationCycles": 4,
         "radius": 2
       },
-      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：逆斜面防守反击——2格内友军恢复 35 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +4。",
+      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，移动力 +1。退役激活：逆斜面防守反击——2格内友军恢复 35 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +4。",
       "historicalBiography": "英国陆军元帅、政治家，在半岛战争中依靠托雷斯韦德拉什防线拖垮法军，并在滑铁卢战役中指挥联军坚守反击彻底终结拿破仑时代。",
       "effectScopes": {
         "targetUnitsHeal": "target_units_in_radius",
@@ -10040,7 +10054,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1040,
+      "baseThreshold": 855,
       "targetRequirement": "cavalry_or_infantry_unit",
       "aura": {
         "applicableEras": [
@@ -10061,7 +10075,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitMovementBonus": 1,
         "ignoreZoc": true
       },
-      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：解放者军团行军——目标部队战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
+      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，移动力 +1。退役激活：解放者军团行军——目标部队战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
       "historicalBiography": "南美独立战争领袖、“解放者”，先后领导哥伦比亚、委内瑞拉、厄瓜多尔、秘鲁、玻利维亚推翻西班牙殖民统治，翻越安第斯山行军神速著称于世。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -10086,7 +10100,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1170,
+      "baseThreshold": 920,
       "targetRequirement": "land_military_unit",
       "aura": {
         "applicableEras": [
@@ -10107,7 +10121,7 @@ export const HERITAGE_DESIGN = {
         "enemyCitySiegeCombatBonus": 4,
         "warKillGoldBonus": 10
       },
-      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：牛角突击阵——目标陆军战力永久 +6，攻城战力额外 +4，消灭敌军获 10 金币战利品。",
+      "effectDescription": "常态光环：2格范围内工业陆军战力 +5，移动力 +1。退役激活：牛角突击阵——目标陆军战力永久 +6，攻城战力额外 +4，消灭敌军获 10 金币战利品。",
       "historicalBiography": "祖鲁王国早期资深军政头领（Induna）与前线将领，在沙卡统一祖鲁各部期间担任主力军团指挥官，多次统率伊布托军团执行作战任务。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -10155,7 +10169,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitsDefenseWallBonus": 10,
         "warWearinessReduction": 0.3
       },
-      "effectDescription": "常态光环：2格范围内现代装甲与炮兵战力 +5，攻打设防地块额外 +4 战力（同类不叠加）。退役激活：目标装甲军团战力永久 +7，攻城墙伤害 +10，消减 30% 厌战度。",
+      "effectDescription": "常态光环：2格范围内现代装甲与炮兵战力 +5，攻打设防地块额外 +4 战力。退役激活：目标装甲军团战力永久 +7，攻城墙伤害 +10，消减 30% 厌战度。",
       "historicalBiography": "苏联元帅，二战杰出统帅，指挥列宁格勒保卫战、莫斯科保卫战、斯大林格勒大会战反攻与柏林战役，以坚韧意志与大纵深装甲突击艺术重创法西斯轴心军。",
       "effectScopes": {
         "targetUnitsCombatBonus": "target_units_within_radius",
@@ -10180,7 +10194,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 1130,
+      "baseThreshold": 1030,
       "targetRequirement": "airfield_or_military_unit",
       "aura": {
         "applicableEras": [
@@ -10201,7 +10215,7 @@ export const HERITAGE_DESIGN = {
         "airSupportRangeBonus": 2,
         "unitUpkeepDiscount": 0.2
       },
-      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，后勤补给线移动力 +1（同类不叠加）。退役激活：全国军事生产力提升 25%，陆空支援协同射程 +2，全国陆军维护费降低 20%。",
+      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，后勤补给线移动力 +1。退役激活：全国军事生产力提升 25%，陆空支援协同射程 +2，全国陆军维护费降低 20%。",
       "historicalBiography": "美国五星上将，二战盟军欧洲最高远征军总司令，成功运筹组织人类史上最大规模两栖登陆诺曼底战役（霸王行动），后当选第34任美国总统。",
       "effectScopes": {
         "empireMilitaryProductionBonus": "empire",
@@ -10224,7 +10238,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 1310,
+      "baseThreshold": 1105,
       "targetRequirement": "cavalry_or_infantry_unit",
       "aura": {
         "applicableEras": [
@@ -10245,7 +10259,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitMovementBonus": 1,
         "ignoreZoc": true
       },
-      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：沙漠之狐穿插——目标装甲或步兵战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
+      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，移动力 +1。退役激活：沙漠之狐穿插——目标装甲或步兵战力永久 +6、移动力 +1，且行动无视敌方控制区（ZOC）。",
       "historicalBiography": "二战装甲名将，以北非战役中大胆的高速侧翼包抄与以弱敌强著称，著有经典步兵战术专著《步兵攻击》，深受各方军事学者深入研读。",
       "effectScopes": {
         "targetUnitCombatBonus": "target_unit",
@@ -10270,7 +10284,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1490,
+      "baseThreshold": 1185,
       "targetRequirement": "tank_or_artillery_unit",
       "aura": {
         "applicableEras": [
@@ -10291,7 +10305,7 @@ export const HERITAGE_DESIGN = {
         "targetUnitsDefenseWallBonus": 10,
         "warWearinessReduction": 0.3
       },
-      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：阿拉曼攻坚推进——目标火炮/装甲战力永久 +7，破墙伤害 +10，对外厌战累积速度降低 30%。",
+      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，移动力 +1。退役激活：阿拉曼攻坚推进——目标火炮/装甲战力永久 +7，破墙伤害 +10，对外厌战累积速度降低 30%。",
       "historicalBiography": "英国陆军第一子爵元帅，二战盟军杰出指挥官，在第二次阿拉曼战役中以周密火炮协同与装甲攻坚粉碎德意联军，扭转北非战局走向。",
       "effectScopes": {
         "targetUnitsCombatBonus": "target_unit",
@@ -10316,7 +10330,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1670,
+      "baseThreshold": 1260,
       "targetRequirement": "cavalry_or_melee_unit",
       "aura": {
         "applicableEras": [
@@ -10337,7 +10351,7 @@ export const HERITAGE_DESIGN = {
         "targetAndAdjacentMovement": 1,
         "targetAndAdjacentAttackStrength": 5
       },
-      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：铁胆第三集团军——目标部队及相邻友军机动力 +1、进攻战力 +5，持续 6 周期（120秒）。",
+      "effectDescription": "常态光环：2格范围内现代陆军战力 +5，移动力 +1。退役激活：铁胆第三集团军——目标部队及相邻友军机动力 +1、进攻战力 +5，持续 6 周期（120秒）。",
       "historicalBiography": "美国陆军四星上将，二战盟军最富传奇色彩的装甲突击指挥官，诺曼底登陆后率领第三集团军以极高推进速度横扫法国并解围巴斯托涅突出部。",
       "effectScopes": {
         "durationCycles": "meta",
@@ -10367,7 +10381,9 @@ export const HERITAGE_DESIGN = {
       "aura": {
         "applicableEras": [
           5,
-          6
+          6,
+          7,
+          8
         ],
         "radius": 2,
         "combatStrength": 5,
@@ -10384,7 +10400,7 @@ export const HERITAGE_DESIGN = {
         "durationCycles": 4,
         "radius": 2
       },
-      "effectDescription": "常态光环：2格范围内现代与信息陆军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：奠边府纵深隐蔽——2格内友军恢复 35 生命值且机动力 +1 持续 4 周期，防守时城市忠诚度 +4。",
+      "effectDescription": "常态光环：2 格范围内现代至未来陆军战力 +5，移动力 +1。退役激活：纵深抗击——2 格内友军恢复 35 生命且移动力 +1（持续 4 周期），防守时城市忠诚 +4。",
       "historicalBiography": "越南军事家与陆军大将，奠边府战役总指挥，擅长将重型火炮人力拆卸运上高山分散构筑工事并实施精确火力覆盖，击败现代化远征军团。",
       "effectScopes": {
         "targetUnitsHeal": "target_units_in_radius",
@@ -10431,7 +10447,7 @@ export const HERITAGE_DESIGN = {
         "instantGold": 150,
         "revealWaterRadius": 8
       },
-      "effectDescription": "常态光环：2格范围内远古海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：北大西洋锡路探航——帝国贸易容量 +1，获 150 金币，驱散周围 8 格水域迷雾。",
+      "effectDescription": "常态光环：2格范围内远古海军战力 +5，移动力 +1。退役激活：北大西洋锡路探航——帝国贸易容量 +1，获 150 金币，驱散周围 8 格水域迷雾。",
       "historicalBiography": "迦太基航海家兼探索舰队司令，率船队沿大西洋西北海岸北上探险直达不列颠群岛，开辟古代通往北欧大西洋锡矿贸易航线。",
       "effectScopes": {
         "tradeCapacityBonus": "empire",
@@ -10476,7 +10492,7 @@ export const HERITAGE_DESIGN = {
         "freeNavalUnit": "galley",
         "harborCityDefenseStrength": 5
       },
-      "effectDescription": "常态光环：2格范围内远古与古典海军战力 +5，移动力 +1（同类不叠加）。退役激活：立即在所在港口获赠一艘免费三列桨座战船，所在城市防御战力永久 +5。",
+      "effectDescription": "常态光环：2格范围内远古与古典海军战力 +5，移动力 +1。退役激活：立即在所在港口获赠一艘免费三列桨座战船，所在城市防御战力永久 +5。",
       "historicalBiography": "雅典著名政治家与海军统帅，倡导建立雅典强大海军舰队，并在萨拉米斯海战中以智谋诱敌入狭窄海峡歼灭波斯庞大舰队。",
       "effectScopes": {
         "freeNavalUnit": "empire",
@@ -10500,7 +10516,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 150,
+      "baseThreshold": 155,
       "targetRequirement": "naval_unit",
       "aura": {
         "applicableEras": [
@@ -10523,7 +10539,7 @@ export const HERITAGE_DESIGN = {
         "coastalRaidGoldBonus": 50,
         "lowHpEvasionChance": 0.5
       },
-      "effectDescription": "常态光环：2格范围内古典海军战力 +5，受重伤时脱离战场判定成功率提升 50%（同类不叠加）。退役激活：目标战舰战力永久 +4、移动力 +1，沿海掠夺额外获赠 50 金币。",
+      "effectDescription": "常态光环：2格范围内古典海军战力 +5，受重伤时脱离战场判定成功率提升 50%。退役激活：目标战舰战力永久 +4、移动力 +1，沿海掠夺额外获赠 50 金币。",
       "historicalBiography": "卡里亚女王兼哈利卡纳苏斯舰队司令，萨拉米斯海战中展现高超航海操舰术与战术决断，深得波斯国王薛西斯一世赞许感叹“男人变成了女人”。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_unit",
@@ -10549,7 +10565,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 180,
+      "baseThreshold": 185,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -10570,7 +10586,7 @@ export const HERITAGE_DESIGN = {
         "navalRammingAttackBonus": 12,
         "cityLoyaltyRestored": 30
       },
-      "effectDescription": "常态光环：2格范围内古典海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：乌鸦吊桥跳帮——目标战舰战力永久 +6、近战突击战力 +12；所在港口城市忠诚度回升 30 点。",
+      "effectDescription": "常态光环：2格范围内古典海军战力 +5，移动力 +1。退役激活：乌鸦吊桥跳帮——目标战舰战力永久 +6、近战突击战力 +12；所在港口城市忠诚度回升 30 点。",
       "historicalBiography": "罗马共和国执政官，第一次布匿战争米利海战指挥官，为战船装备“乌鸦”跳帮吊桥将海战转为陆战步兵格斗，赢得以少胜多的罗马海军史上首场大捷。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_naval_unit",
@@ -10595,7 +10611,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 210,
+      "baseThreshold": 220,
       "targetRequirement": "harbor_or_naval_unit",
       "aura": {
         "applicableEras": [
@@ -10615,7 +10631,7 @@ export const HERITAGE_DESIGN = {
         "freeNavalUnit": "galley",
         "harborCityDefenseStrength": 6
       },
-      "effectDescription": "常态光环：2格范围内古典海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：尤里乌斯港筑垒——港口获赠一艘免费桨帆船，所在港口城防战力永久 +6。",
+      "effectDescription": "常态光环：2格范围内古典海军战力 +5，移动力 +1。退役激活：尤里乌斯港筑垒——港口获赠一艘免费桨帆船，所在港口城防战力永久 +6。",
       "historicalBiography": "罗马帝国奠基重臣与海军主帅，发明铁锚投射器（Harpax），在亚克兴海战中彻底击溃安东尼与克利奥帕特拉舰队，为主公屋大维开创罗马和平时代。",
       "effectScopes": {
         "freeNavalUnit": "empire",
@@ -10659,7 +10675,7 @@ export const HERITAGE_DESIGN = {
         "targetNavalUnitCombatBonus": 6,
         "coastalRaidGoldAndCultureBurst": 120
       },
-      "effectDescription": "常态光环：2格范围内中古海军战力 +5，浅海及沿河航行移动力额外 +1（同类不叠加）。退役激活：目标海船战力永久 +6，沿海掠夺一次性抢夺 120 金币与文化储备。",
+      "effectDescription": "常态光环：2格范围内中古海军战力 +5，浅海及沿河航行移动力额外 +1。退役激活：目标海船战力永久 +6，沿海掠夺一次性抢夺 120 金币与文化储备。",
       "historicalBiography": "斯堪的纳维亚半岛传奇维京海王，率领敏捷吃水浅的维京长船溯塞纳河洗劫巴黎并远征英格兰诸国，开创北欧维京海上大航海掠夺纪元。",
       "effectScopes": {
         "targetNavalUnitCombatBonus": "target_unit",
@@ -10683,7 +10699,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 280,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -10704,7 +10720,7 @@ export const HERITAGE_DESIGN = {
         "targetArmorDefenseBonus": 6,
         "freeNavalPromotion": 1
       },
-      "effectDescription": "常态光环：2格范围内战舰战力 +5，受到远程射击防御战力额外 +4（同类不叠加）。退役激活：目标战舰永久战力 +8、防御战力 +6 并获 1 次免费晋升（化为不沉龟甲战舰）。",
+      "effectDescription": "常态光环：2格范围内战舰战力 +5，受到远程射击防御战力额外 +4。退役激活：目标战舰永久战力 +8、防御战力 +6 并获 1 次免费晋升（化为不沉龟甲战舰）。",
       "historicalBiography": "朝鲜李朝一代名将、海军都体察使，万历朝鲜之役中改良龟船装置铁甲尖刺与火炮，鸣梁海战以十二艘战船击溃日本三百三十余艘庞大水军奇迹。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_unit",
@@ -10729,7 +10745,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 360,
+      "baseThreshold": 315,
       "targetRequirement": "naval_unit",
       "aura": {
         "applicableEras": [
@@ -10751,7 +10767,7 @@ export const HERITAGE_DESIGN = {
         "coastalRaidGoldBonus": 60,
         "lowHpEvasionChance": 0.25
       },
-      "effectDescription": "常态光环：2格范围内中古海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：地中海桨帆伏击——目标战船战力永久 +5、移动力 +1，沿海掠夺额外获 60 金，重伤脱离率提升。",
+      "effectDescription": "常态光环：2格范围内中古海军战力 +5，移动力 +1。退役激活：地中海桨帆伏击——目标战船战力永久 +5、移动力 +1，沿海掠夺额外获 60 金，重伤脱离率提升。",
       "historicalBiography": "阿拉贡王国海军大将，中世纪地中海海战常胜统帅，在西西里晚祷战争中以精熟的桨帆船佯退与弩手伏击战术横扫法国与安茹庞大舰队。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_naval_unit",
@@ -10777,7 +10793,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 420,
+      "baseThreshold": 355,
       "targetRequirement": "harbor_district",
       "aura": {
         "applicableEras": [
@@ -10799,7 +10815,7 @@ export const HERITAGE_DESIGN = {
         "navalUpkeepDiscount": 0.15,
         "boardingCaptureChance": 0.2
       },
-      "effectDescription": "常态光环：2格范围内中古海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：热那亚海军执政——港口获赠战船，港口城每周期 +8 金，全国海军维护费降低 15%。",
+      "effectDescription": "常态光环：2格范围内中古海军战力 +5，移动力 +1。退役激活：热那亚海军执政——港口获赠战船，港口城每周期 +8 金，全国海军维护费降低 15%。",
       "historicalBiography": "热那亚共和国海军大将与政治领袖，重建热那亚独立宪法，率领重型排桨舰队与奥斯曼帝国海盗激烈争夺西地中海制海权，被尊为祖国之父。",
       "effectScopes": {
         "freeNavalUnit": "empire",
@@ -10825,7 +10841,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 480,
+      "baseThreshold": 390,
       "targetRequirement": "naval_unit_or_coastal_city",
       "aura": {
         "applicableEras": [
@@ -10845,7 +10861,7 @@ export const HERITAGE_DESIGN = {
         "targetNavalUnitCombatBonus": 6,
         "coastalRaidGoldAndCultureBurst": 120
       },
-      "effectDescription": "常态光环：2格范围内中古海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：维京长船跨洋劫掠——目标战船战力永久 +6，沿海掠夺瞬时斩获 120 金币与文化储备。",
+      "effectDescription": "常态光环：2格范围内中古海军战力 +5，移动力 +1。退役激活：维京长船跨洋劫掠——目标战船战力永久 +6，沿海掠夺瞬时斩获 120 金币与文化储备。",
       "historicalBiography": "诺斯维京探险家与殖民航海家，率领船队勇闯北大西洋风暴发现格陵兰岛并建立首批斯堪的纳维亚永久定居点，为其子莱夫·埃里克松远航美洲奠定基石。",
       "effectScopes": {
         "targetNavalUnitCombatBonus": "target_naval_unit",
@@ -10890,8 +10906,8 @@ export const HERITAGE_DESIGN = {
         "instantGold": 300,
         "revealWaterRadius": 10
       },
-      "effectDescription": "常态光环：2格范围内中古与文艺复兴海军战力 +5，水上视野 +2（同类不叠加）。退役激活：帝国永久增加 +1 贸易路线容量；立即获得 300 金币储备，并揭示周围 10 格未探索水域。",
-      "historicalBiography": "明代三保太监、伟大的航海家与外交家，率领由数百艘巨型宝船组成的庞大舰队七下西洋，遍访三十余国，开创人类和平朝贡与跨洋远航壮举。",
+      "effectDescription": "常态光环：2格范围内中古与文艺复兴海军战力 +5，水上视野 +2。退役激活：帝国永久增加 +1 贸易路线容量；立即获得 300 金币储备，并揭示周围 10 格未探索水域。",
+      "historicalBiography": "七下西洋的明代宝船统帅。船队载着瓷器、丝绸与历书驶过印度洋，带回长颈鹿“麒麟”，也把星图刻进季风航线。",
       "effectScopes": {
         "tradeCapacityBonus": "empire",
         "instantGold": "empire",
@@ -10913,7 +10929,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 510,
+      "baseThreshold": 455,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -10934,7 +10950,7 @@ export const HERITAGE_DESIGN = {
         "killEnemyNavalGoldBonus": 60,
         "instantGold": 200
       },
-      "effectDescription": "常态光环：2格范围内私掠船与战舰战力 +5，移动力 +1（同类不叠加）。退役激活：目标舰战力永久 +5，击沉敌舰额外掠取 60 金币赏金，立即获得 200 金币。",
+      "effectDescription": "常态光环：2格范围内私掠船与战舰战力 +5，移动力 +1。退役激活：目标舰战力永久 +5，击沉敌舰额外掠取 60 金币赏金，立即获得 200 金币。",
       "historicalBiography": "英格兰伊丽莎白一世麾下私掠海盗船长与皇家海军副司令，完成人类第二次环球航行，格瑞福兰海战以火船战术击溃西班牙无敌舰队。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_unit",
@@ -10959,7 +10975,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 600,
+      "baseThreshold": 485,
       "targetRequirement": "harbor_district",
       "aura": {
         "applicableEras": [
@@ -10981,7 +10997,7 @@ export const HERITAGE_DESIGN = {
         "navalUpkeepDiscount": 0.15,
         "boardingCaptureChance": 0.25
       },
-      "effectDescription": "常态光环：2格范围内海军海战击沉敌方水面作战舰艇时，有 25% 概率将其俘获转化为残血自舰（同类不叠加）。退役激活：所在港口获赠一艘护卫舰，本港口城市每周期 +8 金币，全国海军维护费降低 15%。",
+      "effectDescription": "常态光环：2格范围内海军海战击沉敌方水面作战舰艇时，有 25% 概率将其俘获转化为残血自舰。退役激活：所在港口获赠一艘护卫舰，本港口城市每周期 +8 金币，全国海军维护费降低 15%。",
       "historicalBiography": "奥斯曼帝国红胡子大元帅兼地中海舰队总司令，普雷韦扎海战大破神圣同盟基督徒联合舰队，确立奥斯曼帝国对地中海制海权长达数十年。",
       "effectScopes": {
         "freeNavalUnit": "empire",
@@ -11005,7 +11021,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 690,
+      "baseThreshold": 520,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11027,7 +11043,7 @@ export const HERITAGE_DESIGN = {
         "ignoreEnemyTerritoryWaterPenalty": true,
         "durationCycles": 5
       },
-      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：梅德韦河奇袭——水面舰队炮轰战力 +8、移动 +1 且无视敌区惩罚，持续 5 周期（100秒）。",
+      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1。退役激活：梅德韦河奇袭——水面舰队炮轰战力 +8、移动 +1 且无视敌区惩罚，持续 5 周期（100秒）。",
       "historicalBiography": "荷兰黄金时代海军上将，三次英荷战争民族英雄，在梅德韦河奇袭中直捣英国泰晤士河口焚毁并俘获英国主力舰队，确立近代战列线战术经典范式。",
       "effectScopes": {
         "harborBombardStrengthBonus": "all_naval_units",
@@ -11053,7 +11069,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 555,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11074,7 +11090,7 @@ export const HERITAGE_DESIGN = {
         "flagshipOncePerLifetimeShield": true,
         "deathDefyingShieldSeconds": 3
       },
-      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：大帆船旗舰护航——目标旗舰战力永久 +5，赋予一生一次的濒死锁定保命护盾（3秒无敌脱离）。",
+      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1。退役激活：大帆船旗舰护航——目标旗舰战力永久 +5，赋予一生一次的濒死锁定保命护盾（3秒无敌脱离）。",
       "historicalBiography": "西班牙常胜海军上将，在勒班陀战役中担任预备队指挥精准切入战局扭转乾坤，首创跨大西洋珍宝船队护航体制，一生经历五十余次重大海战未尝一败。",
       "effectScopes": {
         "targetNavalCombatPermanentBonus": "target_naval_unit",
@@ -11099,7 +11115,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 870,
+      "baseThreshold": 585,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11120,7 +11136,7 @@ export const HERITAGE_DESIGN = {
         "killEnemyNavalGoldBonus": 60,
         "instantGold": 200
       },
-      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：我才刚刚开始战斗——目标战舰战力永久 +5，击沉敌舰掠取 60 金，立即获 200 金币。",
+      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1。退役激活：我才刚刚开始战斗——目标战舰战力永久 +5，击沉敌舰掠取 60 金，立即获 200 金币。",
       "historicalBiography": "美国独立战争海军英雄、美国海军之父，率领“好人理查号”在英国本土海岸直面强敌塞拉比斯号并以贴身近战迫敌投降，以“我还没开始战斗呢！”传颂后世。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_naval_unit",
@@ -11145,7 +11161,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 6,
       "charges": 1,
-      "baseThreshold": 960,
+      "baseThreshold": 620,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11166,7 +11182,7 @@ export const HERITAGE_DESIGN = {
         "targetArmorDefenseBonus": 6,
         "freeNavalPromotion": 1
       },
-      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：唐斯海战战列线——目标战舰永久战力 +8、装甲防御 +6，免费获得 1 次战术晋升。",
+      "effectDescription": "常态光环：2格范围内近代海军战力 +5，移动力 +1。退役激活：唐斯海战战列线——目标战舰永久战力 +8、装甲防御 +6，免费获得 1 次战术晋升。",
       "historicalBiography": "荷兰联省共和国海军中将，在1639年唐斯海战中首创严整的双纵队战列线战术击溃西班牙第二无敌舰队，奠定荷兰海军在欧洲海域霸主地位。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_naval_unit",
@@ -11212,7 +11228,7 @@ export const HERITAGE_DESIGN = {
         "flagshipOncePerLifetimeShield": true,
         "deathDefyingShieldSeconds": 3
       },
-      "effectDescription": "常态光环：2格范围内工业海军战力 +5，海军包夹攻击收益 +50%（同类不叠加）。退役激活：目标战舰永久战力 +5，并赋予其终生仅有 1 次的致命护盾（当受到致命伤害时锁定保留 1 点生命，触发 3 秒无敌金身脱险，触发后护盾失效，不可重复触发）。",
+      "effectDescription": "常态光环：2 格范围内工业海军战力 +5，海军夹击收益 +50%。退役激活：目标战舰永久战力 +5，并获得一次免于沉没的护体屏障（受致命伤时保留 1 点生命并在随后 3 秒内免疫伤害）。",
       "historicalBiography": "英国皇家海军一代战神，在特拉法尔加海战中首创穿透列阵战术彻底歼灭法西联合舰队，确立英国长达一个世纪的全球海洋霸权。",
       "effectScopes": {
         "targetNavalCombatPermanentBonus": "target_unit",
@@ -11237,7 +11253,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 780,
+      "baseThreshold": 705,
       "targetRequirement": "naval_ironclad_or_cruiser",
       "aura": {
         "applicableEras": [
@@ -11258,7 +11274,7 @@ export const HERITAGE_DESIGN = {
         "navalRammingAttackBonus": 12,
         "cityLoyaltyRestored": 30
       },
-      "effectDescription": "常态光环：2格范围内战舰战力 +5，受伤单位无战力减损惩罚（同类不叠加）。退役激活：目标战舰永久战力 +6，近距突击战力 +12；沿海基地忠诚度提升 30。",
+      "effectDescription": "常态光环：2格范围内战舰战力 +5，受伤单位无战力减损惩罚。退役激活：目标战舰永久战力 +6，近距突击战力 +12；沿海基地忠诚度提升 30。",
       "historicalBiography": "清朝北洋水师中军中副将兼致远舰管带，黄海海战中在致远舰弹药告罄且遭重创倾斜之际，毅然开足马力决绝撞击日军主力旗舰吉野舰壮烈殉国。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_unit",
@@ -11283,7 +11299,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 910,
+      "baseThreshold": 760,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11332,7 +11348,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1040,
+      "baseThreshold": 810,
       "targetRequirement": "coastal_city_or_harbor",
       "aura": {
         "applicableEras": [
@@ -11353,7 +11369,7 @@ export const HERITAGE_DESIGN = {
         "instantGold": 300,
         "revealWaterRadius": 10
       },
-      "effectDescription": "常态光环：2格范围内工业海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：黑船通商通渠——帝国贸易路线容量 +1，获 300 金币，驱散周围 10 格水域迷雾。",
+      "effectDescription": "常态光环：2格范围内工业海军战力 +5，移动力 +1。退役激活：黑船通商通渠——帝国贸易路线容量 +1，获 300 金币，驱散周围 10 格水域迷雾。",
       "historicalBiography": "美国海军准将，推动美国海军从风帆向蒸汽化转型，1853年率领蒸汽铁甲黑船舰队进入江户湾打破日本锁国政策，开启远东近代门户开放与通商航线。",
       "effectScopes": {
         "tradeCapacityBonus": "empire",
@@ -11378,7 +11394,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 1170,
+      "baseThreshold": 865,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11399,7 +11415,7 @@ export const HERITAGE_DESIGN = {
         "navalRammingAttackBonus": 12,
         "cityLoyaltyRestored": 30
       },
-      "effectDescription": "常态光环：2格范围内工业海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：利萨铁甲撞角——目标铁甲舰战力永久 +6、近距冲撞战力 +12；基地城市忠诚度回升 30 点。",
+      "effectDescription": "常态光环：2格范围内工业海军战力 +5，移动力 +1。退役激活：利萨铁甲撞角——目标铁甲舰战力永久 +6、近距冲撞战力 +12；基地城市忠诚度回升 30 点。",
       "historicalBiography": "奥地利帝国海军中将，在1866年利萨海战中指挥劣势铁甲舰队首创楔形撞击战术，亲驾旗舰撞沉意大利精锐装甲舰，改写近代铁甲舰海战战术史。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_naval_unit",
@@ -11424,7 +11440,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 1300,
+      "baseThreshold": 920,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11445,7 +11461,7 @@ export const HERITAGE_DESIGN = {
         "flagshipOncePerLifetimeShield": true,
         "deathDefyingShieldSeconds": 3
       },
-      "effectDescription": "常态光环：2格范围内工业海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：三笠旗舰齐射——目标主力舰战力永久 +5，赋予一生一次的濒死锁定保命护盾（3秒无敌脱离）。",
+      "effectDescription": "常态光环：2格范围内工业海军战力 +5，移动力 +1。退役激活：三笠旗舰齐射——目标主力舰战力永久 +5，赋予一生一次的濒死锁定保命护盾（3秒无敌脱离）。",
       "historicalBiography": "日本海军元帅大将，在1905年对马海峡海战中率领联合舰队实施著名敌前“大回转”抢占T字横头，近乎全歼俄国第二太平洋舰队，震惊近代军界。",
       "effectScopes": {
         "targetNavalCombatPermanentBonus": "target_naval_unit",
@@ -11491,7 +11507,7 @@ export const HERITAGE_DESIGN = {
         "carrierBomberDamageMultiplier": 0.25,
         "freeFighterAircraft": 1
       },
-      "effectDescription": "常态光环：2格范围内现代与原子能时代战舰及航母战力 +5，舰载机攻击范围 +2（同类不叠加）。退役激活：驻扎航母或该港口基地的战机伤害提升 25%，并立即免费补充 1 架满编战机。",
+      "effectDescription": "常态光环：2格范围内现代与原子能时代战舰及航母战力 +5，舰载机攻击范围 +2。退役激活：驻扎航母或该港口基地的战机伤害提升 25%，并立即免费补充 1 架满编战机。",
       "historicalBiography": "美国海军五星上将，二战太平洋战区总司令，指挥中途岛空海决战逆转战局，部署珊瑚海、马里亚纳海战与跳岛反攻，开创现代化航空母舰机动大编队作战模式。",
       "effectScopes": {
         "carrierBomberDamageMultiplier": "activation_city",
@@ -11515,7 +11531,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 1130,
+      "baseThreshold": 1055,
       "targetRequirement": "naval_submarine_or_destroyer",
       "recipeType": "nuclear_navy_propulsion",
       "recipeParams": {
@@ -11562,7 +11578,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 1310,
+      "baseThreshold": 1155,
       "targetRequirement": "carrier_or_naval_base",
       "aura": {
         "applicableEras": [
@@ -11579,10 +11595,10 @@ export const HERITAGE_DESIGN = {
       },
       "recipeType": "retire_carrier_strike_and_free_aircraft",
       "recipeParams": {
-        "carrierBomberDamageMultiplier": 1.25,
+        "carrierBomberDamageMultiplier": 0.25,
         "freeFighterAircraft": 1
       },
-      "effectDescription": "常态光环：2格范围内现代海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：塔兰托舰载机夜袭——驻泊航母战机伤害提升 25%，并立即免费获赠 1 架编制战机。",
+      "effectDescription": "常态光环：2格范围内现代海军战力 +5，移动力 +1。退役激活：塔兰托舰载机夜袭——驻泊航母战机伤害提升 25%，并立即免费获赠 1 架编制战机。",
       "historicalBiography": "英国海军元帅，二战地中海舰队司令，以塔兰托战役首开航母舰载机夜袭敌港先河，并在马塔潘角海战中沉重打击意大利海军，保障盟军地中海航线安全。",
       "effectScopes": {
         "carrierBomberDamageMultiplier": "carrier_or_base",
@@ -11606,7 +11622,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 1490,
+      "baseThreshold": 1260,
       "targetRequirement": "naval_warship",
       "aura": {
         "applicableEras": [
@@ -11627,7 +11643,7 @@ export const HERITAGE_DESIGN = {
         "targetArmorDefenseBonus": 6,
         "freeNavalPromotion": 1
       },
-      "effectDescription": "常态光环：2格范围内现代海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：第三舰队狂飙——目标战舰永久战力 +8、防御 +6，并免费获得 1 次战术晋升。",
+      "effectDescription": "常态光环：2格范围内现代海军战力 +5，移动力 +1。退役激活：第三舰队狂飙——目标战舰永久战力 +8、防御 +6，并免费获得 1 次战术晋升。",
       "historicalBiography": "美国海军五星上将，绰号“蛮牛”，二战太平洋战争第三舰队司令，在瓜达尔卡纳尔岛海战与莱特湾海战中以极具侵略性的航母快速特混舰队作战闻名于世。",
       "effectScopes": {
         "targetNavalCombatBonus": "target_naval_unit",
@@ -11657,7 +11673,9 @@ export const HERITAGE_DESIGN = {
       "aura": {
         "applicableEras": [
           5,
-          6
+          6,
+          7,
+          8
         ],
         "radius": 2,
         "combatStrength": 5,
@@ -11671,10 +11689,10 @@ export const HERITAGE_DESIGN = {
         "submarineSpeedBonus": 2,
         "submarineStealthBonus": 1,
         "eurekaTechs": [
-          "nuclearfission"
+          "guidance"
         ]
       },
-      "effectDescription": "常态光环：2格范围内信息海军战力 +5，移动力 +1（最高取一，不叠加）。退役激活：蓝水核潜大洋学说——全国潜艇移动力 +2、隐匿侦测 +1 格，解锁《核裂变》尤里卡。",
+      "effectDescription": "常态光环：2 格范围内现代至未来海军战力 +5，移动力 +1。退役激活：蓝水舰队学说——全国潜艇移动力 +2、潜行侦测半径 +1 格，获得《精确制导》尤里卡。",
       "historicalBiography": "苏联海军元帅，现代远洋导弹核海军奠基人，著有经典巨作《国家的海上威力》，将苏联近岸防御海军转变为由核动力潜艇与导弹巡洋舰组成的全球蓝水远洋舰队。",
       "effectScopes": {
         "submarineSpeedBonus": "empire",
@@ -11730,7 +11748,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "远古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 75,
+      "baseThreshold": 70,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -11761,7 +11779,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "远古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 90,
+      "baseThreshold": 75,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -11827,7 +11845,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 150,
+      "baseThreshold": 140,
       "targetRequirement": "holy_site_or_capital",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -11837,7 +11855,7 @@ export const HERITAGE_DESIGN = {
         "cityLoyaltyBonus": 2
       },
       "effectDescription": "在圣地或首都激活：免费创立宗教（或获 100 信仰）；全国每座城市文化每周期 +1，全国城市抗叛乱忠诚度每周期 +2。",
-      "historicalBiography": "春秋末期鲁国著名思想家、教育家与政治家，儒家学派创始人，主张“仁”与“礼”，开创有教无类平民私学，被尊为至圣先师。",
+      "historicalBiography": "驾着牛车周游列国的鲁国师者。礼崩乐坏的年代里，他一遍遍讲“仁者爱人”与“有教无类”，把私塾的竹简传成了东亚底色。",
       "effectScopes": {
         "freeReligionFounding": "empire",
         "instantFaith": "empire",
@@ -11860,7 +11878,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 180,
+      "baseThreshold": 160,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -11893,7 +11911,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 210,
+      "baseThreshold": 180,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -11924,7 +11942,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 240,
+      "baseThreshold": 200,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -11957,7 +11975,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 270,
+      "baseThreshold": 220,
       "targetRequirement": "holy_site_or_campus",
       "recipeType": "theology_philosophy_fusion",
       "recipeParams": {
@@ -12019,7 +12037,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 270,
       "targetRequirement": "holy_site_district",
       "recipeType": "religious_reform_burst",
       "recipeParams": {
@@ -12050,7 +12068,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 1,
-      "baseThreshold": 360,
+      "baseThreshold": 300,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -12083,7 +12101,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 1,
-      "baseThreshold": 420,
+      "baseThreshold": 330,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -12116,7 +12134,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 1,
-      "baseThreshold": 480,
+      "baseThreshold": 360,
       "targetRequirement": "holy_site_or_campus",
       "recipeType": "theology_philosophy_fusion",
       "recipeParams": {
@@ -12147,7 +12165,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 1,
-      "baseThreshold": 540,
+      "baseThreshold": 390,
       "targetRequirement": "holy_site_district",
       "recipeType": "evangelize_religion_burst",
       "recipeParams": {
@@ -12229,7 +12247,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部人类最早署名传世泥板文学巨作（《因奈娜的赞歌》、《苏美尔神庙赞歌》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《因奈娜的赞歌》、《苏美尔神庙赞歌》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "阿卡德帝国公主、乌尔月神南纳神庙最高女祭司，人类历史上已知首位留下独立署名的女性文学家与诗人，创作大量赞美苏美尔女神因奈娜的庄严灵性诗篇。",
       "effectScopes": {
         "workType": "meta",
@@ -12269,8 +12287,8 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部传世文学巨作（《伊利亚特》、《奥德赛》），每部产出 +2 文化、+2 旅游。",
-      "historicalBiography": "古希腊盲诗人，相传为西方古典叙事史诗《伊利亚特》与《奥德赛》作者，特洛伊战争与奥德修斯历险故事成为西方文学滥觞源泉。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《伊利亚特》、《奥德赛》，每件 +2 文化、+2 旅游。",
+      "historicalBiography": "传说中行吟爱琴海诸岛的盲诗人。一部《伊利亚特》写尽特洛伊城下的怒火与荣光，一部《奥德赛》记下漂泊者回家的漫长航路。",
       "effectScopes": {
         "workType": "meta",
         "works": "meta"
@@ -12291,7 +12309,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 150,
+      "baseThreshold": 145,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12331,7 +12349,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 180,
+      "baseThreshold": 170,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12349,7 +12367,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部古罗马黄金时代史诗巨作（《埃涅阿斯纪》、《农事诗》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《埃涅阿斯纪》、《农事诗》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "古罗马奥古斯都时代最伟大的抒情与叙事诗人，创作史诗《埃涅阿斯纪》为罗马文明奠定崇高史诗神话起源，深刻影响后世西方古典文学数千年。",
       "effectScopes": {
         "workType": "meta",
@@ -12371,7 +12389,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 210,
+      "baseThreshold": 195,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12389,7 +12407,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部纪传体通史传世巨作（《史记》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《史记》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "西汉史学家、文学家，太史令，忍辱负重历经十余年著成中国第一部纪传体通史《史记》，被鲁迅誉为“史家之绝唱，无韵之《离骚》”。",
       "effectScopes": {
         "workType": "meta",
@@ -12411,7 +12429,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 240,
+      "baseThreshold": 220,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12429,7 +12447,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部古印度梵语古典戏剧与抒情诗巨作（《沙恭达罗》、《云使》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《沙恭达罗》、《云使》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "古印度笈多王朝最伟大的梵语诗人和剧作家，被誉为“印度的莎士比亚”，其戏剧《沙恭达罗》与抒情长诗《云使》格律严整、辞藻清丽，为东方文学明珠。",
       "effectScopes": {
         "workType": "meta",
@@ -12491,7 +12509,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 300,
+      "baseThreshold": 270,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12531,7 +12549,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 360,
+      "baseThreshold": 300,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12549,7 +12567,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部盛唐浪漫主义绝唱诗歌巨作（《将进酒》、《蜀道难》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《将进酒》、《蜀道难》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "唐代伟大的浪漫主义诗人，字太白，号青莲居士，被后世尊为“诗仙”，其诗歌奔放豪迈、意象神奇莫测，将盛唐文化自信推至中国古典文学巅峰。",
       "effectScopes": {
         "workType": "meta",
@@ -12571,7 +12589,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 420,
+      "baseThreshold": 330,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12589,7 +12607,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部世界上最早的长篇写实小说巨作（《源氏物语》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《源氏物语》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "日本平安时代中期女性作家与宫廷女官，创作出世界上最早的长篇写实写情小说《源氏物语》，以物哀之美深刻奠定日本传统审美与文学心理结构。",
       "effectScopes": {
         "workType": "meta",
@@ -12611,7 +12629,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 480,
+      "baseThreshold": 360,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12629,7 +12647,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部中古英语文学奠基巨作（《坎特伯雷故事集》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《坎特伯雷故事集》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "英国中世纪文学家与宫廷重臣，被尊为“英国诗歌之父”，率先使用伦敦方言中古英语写作，其《坎特伯雷故事集》生动描绘中世纪英国各阶层人物群像。",
       "effectScopes": {
         "workType": "meta",
@@ -12651,7 +12669,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 2,
-      "baseThreshold": 540,
+      "baseThreshold": 390,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12669,7 +12687,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部波斯民族不朽民族史诗巨作（《列王纪》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《列王纪》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "波斯中世纪伟大诗人，历时三十余载撰写六万余行民族史诗《列王纪》（波斯之王），在阿拉伯化浪潮中以纯净波斯语复活古代波斯神话与历史记忆。",
       "effectScopes": {
         "workType": "meta",
@@ -12710,7 +12728,7 @@ export const HERITAGE_DESIGN = {
         ]
       },
       "effectDescription": "2次激活次数。每次在拥有空槽的城市创作一部传世戏剧悲剧巨作（《哈姆雷特》、《罗密欧与朱丽叶》），每部产出 +2 文化、+2 旅游。",
-      "historicalBiography": "英国文艺复兴时期剧作家、诗人，雅号“艾芬河吟游诗人”，创作四大悲剧与四大喜剧，对英语语言与西方戏剧艺术产生不可磨灭的划时代影响。",
+      "historicalBiography": "泰晤士河南岸环球剧场的灵魂。他把君王的野心、恋人的叹息与丑角的冷笑揉成五幕悲喜剧，塑造了半个英语世界的表达。",
       "effectScopes": {
         "workType": "meta",
         "works": "meta"
@@ -12731,7 +12749,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 510,
+      "baseThreshold": 470,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12771,7 +12789,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 600,
+      "baseThreshold": 520,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12789,7 +12807,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部东方神魔奇幻浪漫主义通俗小说巨作（《西游记》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《西游记》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "明代著名文学家，字汝忠，号射阳山人，搜集民间传说融汇三教哲学著成四大名著之一《西游记》，以奇崛瑰丽想象构筑东方神话世界体系。",
       "effectScopes": {
         "workType": "meta",
@@ -12811,7 +12829,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 690,
+      "baseThreshold": 570,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12851,7 +12869,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 780,
+      "baseThreshold": 620,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12869,7 +12887,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部英国清教徒革命神圣史诗巨作（《失乐园》、《复乐园》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《失乐园》、《复乐园》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "英国诗人、政论家与思想家，在双目失明后口述完成宏伟史诗《失乐园》，以庄严无韵诗探索自由意志、原罪救赎与人类不屈的反抗精神。",
       "effectScopes": {
         "workType": "meta",
@@ -12931,7 +12949,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 780,
+      "baseThreshold": 705,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -12971,7 +12989,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 910,
+      "baseThreshold": 760,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13011,7 +13029,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 1040,
+      "baseThreshold": 810,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13029,7 +13047,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部法国浪漫主义人道主义长篇小说巨作（《悲惨世界》、《巴黎圣母院》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市写就《悲惨世界》《巴黎圣母院》等长篇巨著，每部产出 +2 文化、+2 旅游。",
       "historicalBiography": "法国浪漫主义文学运动领袖、人道主义思想巨擘，以雄浑博大的同情心描绘底层苦难与崇高人性，《悲惨世界》与《巴黎圣母院》享誉全球文明殿堂。",
       "effectScopes": {
         "workType": "meta",
@@ -13051,7 +13069,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 1170,
+      "baseThreshold": 865,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13069,7 +13087,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部哥特式恐怖悬疑与现代侦探推理开山巨作（《乌鸦》、《厄舍府的倒塌》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《乌鸦》、《厄舍府的倒塌》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "美国十九世纪诗人、短篇小说家与文学评论家，现代侦探小说之父与科幻小说先驱，其哥特式阴郁迷离诗文与严密心理推理深刻塑造现代通俗与象征主义文学。",
       "effectScopes": {
         "workType": "meta",
@@ -13091,7 +13109,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 5,
       "charges": 2,
-      "baseThreshold": 1300,
+      "baseThreshold": 920,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13180,7 +13198,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 1130,
+      "baseThreshold": 1055,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13198,7 +13216,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部东方哲理诗歌巨作（《吉檀迦利》、《飞鸟集》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《吉檀迦利》、《飞鸟集》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "印度近代伟大诗人、哲学家与社会活动家，首位获得诺贝尔文学奖的亚洲作家，其诗歌清澈灵动如晨曦甘露，倡导世界大同、人类精神博爱与自然和谐。",
       "effectScopes": {
         "workType": "meta",
@@ -13220,7 +13238,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 1310,
+      "baseThreshold": 1155,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13260,7 +13278,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 1490,
+      "baseThreshold": 1260,
       "targetRequirement": "city_with_writing_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13278,7 +13296,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在拥有可用文学槽位的城市创作一部拉丁美洲魔幻现实主义长篇巅峰巨作（《百年孤独》、《霍乱时期的爱情》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有文学槽位的城市创作《百年孤独》、《霍乱时期的爱情》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "哥伦比亚作家、记者，拉丁美洲文学爆炸领军人物，1982年诺贝尔文学奖得主，以魔幻与写实交织的布恩迪亚家族七代兴衰折射拉美大陆近代沧桑历史命运。",
       "effectScopes": {
         "workType": "meta",
@@ -13349,12 +13367,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《娜芙蒂蒂半身像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           },
           {
             "title": "《阿肯那顿雕像残片》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           }
         ]
       },
@@ -13389,12 +13409,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《洛神赋图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《女史箴图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -13420,7 +13442,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 150,
+      "baseThreshold": 145,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13429,12 +13451,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《兰亭集序》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "《快雪时晴帖》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ],
         "bonusEffect": {
@@ -13469,7 +13493,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 180,
+      "baseThreshold": 170,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13478,12 +13502,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《奥林匹亚宙斯巨像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           },
           {
             "title": "《雅典娜·帕特农神像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           }
         ]
       },
@@ -13509,7 +13535,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 210,
+      "baseThreshold": 195,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13518,12 +13544,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《持矛者》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           },
           {
             "title": "《系发带者》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           }
         ]
       },
@@ -13549,7 +13577,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "古典时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 240,
+      "baseThreshold": 220,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13558,12 +13586,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《出水芙蓉的阿芙罗狄忒》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《手持雷电的亚历山大》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -13598,12 +13628,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《送子天王图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           },
           {
             "title": "《八十七神仙卷》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           }
         ]
       },
@@ -13629,7 +13661,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 1,
-      "baseThreshold": 300,
+      "baseThreshold": 270,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13638,7 +13670,8 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《清明上河图》",
             "culture": 4,
-            "tourism": 4
+            "tourism": 4,
+            "artCategory": "landscape"
           }
         ],
         "bonusEffect": {
@@ -13650,7 +13683,7 @@ export const HERITAGE_DESIGN = {
           "description": "激活城市永久获得 +15% 金币产出（随首次激活绑定该城）。"
         }
       },
-      "effectDescription": "在建有艺术馆的城市创作北宋市井全景艺术长卷《清明上河图》，单部巨作产出 +4 文化、+4 旅游，本城金币产出 +15%。",
+      "effectDescription": "在有艺术槽位的城市绘就长卷《清明上河图》（+4 文化、+4 旅游），并使所在城市金币产出永久提升 15%。",
       "historicalBiography": "北宋徽宗朝翰林图画院画家，精工界画、车马人物与桥梁市井，以高超全景散点透视描绘北宋都城汴京汴河两岸繁盛风貌与平民百态。",
       "effectScopes": {
         "workType": "meta",
@@ -13673,7 +13706,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 360,
+      "baseThreshold": 300,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13682,12 +13715,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《历代帝王图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《步辇图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -13713,7 +13748,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 420,
+      "baseThreshold": 330,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13722,12 +13757,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《哀悼基督》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           },
           {
             "title": "《犹大之吻》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           }
         ]
       },
@@ -13753,7 +13790,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 480,
+      "baseThreshold": 360,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13762,12 +13799,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《溪山行旅图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "《雪景寒林图》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ]
       },
@@ -13793,7 +13832,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 5,
       "charges": 2,
-      "baseThreshold": 540,
+      "baseThreshold": 390,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13802,12 +13841,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《三位一体圣像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           },
           {
             "title": "《救世主像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           }
         ]
       },
@@ -13842,12 +13883,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "雕塑《大卫》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           },
           {
             "title": "壁画《创世纪（西斯廷天顶画）》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           }
         ],
         "bonusEffect": {
@@ -13882,7 +13925,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 510,
+      "baseThreshold": 460,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13891,12 +13934,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "壁画《雅典学院》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "油画《西斯廷圣母》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "religious"
           }
         ],
         "bonusEffect": {
@@ -13931,7 +13976,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 600,
+      "baseThreshold": 500,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13940,12 +13985,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "油画《夜巡》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "油画《自画像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ],
         "bonusEffect": {
@@ -13980,7 +14027,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 690,
+      "baseThreshold": 540,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -13989,12 +14036,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《维纳斯的诞生》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《春》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -14020,7 +14069,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 780,
+      "baseThreshold": 580,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14029,12 +14078,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《忧郁 I》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《野兔》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ]
       },
@@ -14060,7 +14111,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 5,
       "charges": 2,
-      "baseThreshold": 870,
+      "baseThreshold": 620,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14069,12 +14120,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《戴珍珠耳环的少女》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《倒牛奶的女仆》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -14109,12 +14162,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "浮世绘《神奈川冲浪里》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "浮世绘《凯风快晴（红富士）》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ]
       },
@@ -14140,7 +14195,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 780,
+      "baseThreshold": 720,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14149,12 +14204,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "油画《日出·印象》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "油画《睡莲》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ],
         "bonusEffect": {
@@ -14190,7 +14247,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 910,
+      "baseThreshold": 785,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14199,17 +14256,19 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《星夜》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "《向日葵》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有艺术馆或奇观空槽的城市创作一部后印象派炽烈情感与旋转星空油画巨作（《星夜》、《向日葵》），每部产出 +2 文化、+2 旅游。",
-      "historicalBiography": "荷兰后印象派先驱画家，以极其浓烈纯粹的色彩笔触与奔涌激荡的生命情感作画，《星夜》与《向日葵》对二十世纪野兽派与表现主义产生决定性奠基影响。",
+      "effectDescription": "2 次激活：在有艺术槽位的城市创作《星夜》《向日葵》等后印象派名作，每件产出 +2 文化、+2 旅游。",
+      "historicalBiography": "在阿尔勒炙热麦田与星空下燃烧生命作画的旅人。生前只卖出一幅画，却用旋涡状的钴蓝与铬黄照亮了整座现代艺术史。",
       "effectScopes": {
         "workType": "meta",
         "works": "meta"
@@ -14230,7 +14289,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 1040,
+      "baseThreshold": 855,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14239,12 +14298,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《战舰无畏号解体》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "《雨、蒸汽和速度》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ]
       },
@@ -14270,7 +14331,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 1170,
+      "baseThreshold": 920,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14279,12 +14340,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《思想者》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           },
           {
             "title": "《吻》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "sculpture"
           }
         ]
       },
@@ -14319,12 +14382,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "油画《格尔尼卡》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "油画《亚威农的少女》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ],
         "bonusEffect": {
@@ -14359,7 +14424,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 1130,
+      "baseThreshold": 1055,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14368,12 +14433,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《墨虾》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           },
           {
             "title": "《蛙声十里出山泉》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "landscape"
           }
         ]
       },
@@ -14399,7 +14466,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 1310,
+      "baseThreshold": 1155,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14408,12 +14475,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《记忆的永恒》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《圣安东尼的诱惑》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -14439,7 +14508,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 1490,
+      "baseThreshold": 1260,
       "targetRequirement": "city_with_art_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14448,12 +14517,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《两个弗里达》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《带荆棘项链的自画像》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -14488,12 +14559,14 @@ export const HERITAGE_DESIGN = {
           {
             "title": "《金宝汤罐头》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           },
           {
             "title": "《玛丽莲双联画》",
             "culture": 2,
-            "tourism": 2
+            "tourism": 2,
+            "artCategory": "portrait"
           }
         ]
       },
@@ -14537,7 +14610,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部汉代乐府传世音乐巨作（《佳人歌》、《天马歌》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《佳人歌》、《天马歌》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "西汉汉武帝时期杰出音乐家、协律都尉，《史记》与《汉书》均有确凿详实传记，主持汉代乐府采集整理各地民间歌谣，融合西域新声创制二十八首乐府新曲。",
       "effectScopes": {
         "workType": "meta",
@@ -14577,7 +14650,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部中世纪单声圣歌与灵性戏剧音乐巨作（《美德之戏》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《美德之戏》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "中世纪德意志莱茵河畔本笃会女修道院长、通才哲学家与作曲家，西方音乐史上留名最早的女作曲家，其圣乐旋律自由翱翔如天国回响，《美德之戏》为最早音乐戏剧先声。",
       "effectScopes": {
         "workType": "meta",
@@ -14599,7 +14672,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "中古时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 300,
+      "baseThreshold": 390,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14617,7 +14690,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部中世纪新艺术（Ars Nova）复调弥撒音乐巨作（《圣母弥撒》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《圣母弥撒》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "法国十四世纪中世纪作曲家与诗人，“新艺术”运动最杰出的代表人物，创作了西方音乐史上首部由单一作曲家完整创作的复调常规弥撒曲《圣母弥撒》。",
       "effectScopes": {
         "workType": "meta",
@@ -14657,7 +14730,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院、广播中心或奇观音乐槽位的城市创作一部巴洛克小提琴协奏曲巨作（《四季》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《四季》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "威尼斯巴洛克作曲家与小提琴演奏大师，绰号“红发神甫”，确立快-慢-快三乐章协奏曲经典结构，小提琴套曲《四季》旋律优美生动描摹自然。",
       "effectScopes": {
         "workType": "meta",
@@ -14679,7 +14752,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 510,
+      "baseThreshold": 485,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14728,7 +14801,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 600,
+      "baseThreshold": 555,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14768,7 +14841,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "文艺复兴",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 690,
+      "baseThreshold": 620,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14786,7 +14859,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部文艺复兴转向巴洛克戏剧近代歌剧开山巨作（《奥菲欧》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《奥菲欧》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "意大利文艺复兴晚期向巴洛克过渡的重要作曲家，歌剧艺术奠基人，首创“第二实践”（以歌词统领音乐）与丰富管弦戏剧配器，其《奥菲欧》为歌剧成熟标志。",
       "effectScopes": {
         "workType": "meta",
@@ -14857,7 +14930,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 780,
+      "baseThreshold": 695,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14907,7 +14980,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 910,
+      "baseThreshold": 740,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -14957,7 +15030,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 1040,
+      "baseThreshold": 785,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15006,7 +15079,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 4,
       "charges": 2,
-      "baseThreshold": 1170,
+      "baseThreshold": 830,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15046,7 +15119,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 5,
       "charges": 2,
-      "baseThreshold": 1300,
+      "baseThreshold": 875,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15086,7 +15159,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "工业时代",
       "eraIndex": 6,
       "charges": 2,
-      "baseThreshold": 1430,
+      "baseThreshold": 920,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15170,7 +15243,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 1130,
+      "baseThreshold": 1055,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15188,7 +15261,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部印象主义和声朦胧诗意管弦乐巨作（《月光》、《大海》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《月光》、《大海》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "法国十九世纪末二十世纪初印象主义音乐开创者，打破传统大调小调功能和声限制，运用全音阶、五声音阶与丰富色彩和弦营造流动变幻的朦胧声响意境。",
       "effectScopes": {
         "workType": "meta",
@@ -15210,7 +15283,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 2,
       "charges": 2,
-      "baseThreshold": 1310,
+      "baseThreshold": 1155,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15228,7 +15301,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部现代主义原始主义节奏革命芭蕾管弦巨作（《春之祭》、《火鸟》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《春之祭》、《火鸟》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "俄裔美籍现代音乐先锋大师，其芭蕾舞剧《春之祭》以强烈多节奏重音错位与原始力量彻底颠覆西方传统音乐韵律观念，成为二十世纪现代派音乐里程碑。",
       "effectScopes": {
         "workType": "meta",
@@ -15250,7 +15323,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "现代",
       "eraIndex": 3,
       "charges": 2,
-      "baseThreshold": 1490,
+      "baseThreshold": 1260,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15268,7 +15341,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部近代中国民族抗战壮阔交响合唱史诗巨作（《黄河大合唱》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《黄河大合唱》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "中国现代杰出人民音乐家、作曲家，留学法国巴黎音乐学院，抗战爆发后归国于延安仅用六天谱就旷世巨作《黄河大合唱》，以磅礴奔腾气势唤醒全民族救亡图存斗志。",
       "effectScopes": {
         "workType": "meta",
@@ -15334,7 +15407,7 @@ export const HERITAGE_DESIGN = {
       "eraName": "原子能时代",
       "eraIndex": 1,
       "charges": 2,
-      "baseThreshold": 1540,
+      "baseThreshold": 1640,
       "targetRequirement": "city_with_music_slot",
       "recipeType": "create_great_work",
       "recipeParams": {
@@ -15352,7 +15425,7 @@ export const HERITAGE_DESIGN = {
           }
         ]
       },
-      "effectDescription": "2次激活次数。每次在建有歌剧院或奇观音乐槽位的城市创作一部二十世纪后半叶调式爵士与融合爵士传世唱片巨作（《泛蓝调调》），每部产出 +2 文化、+2 旅游。",
+      "effectDescription": "2 次激活：在有音乐槽位的城市创作《泛蓝调调》，每件 +2 文化、+2 旅游。",
       "historicalBiography": "美国二十世纪传奇小号手、爵士乐改革家，先后开创冷爵士（Cool Jazz）、硬波普（Hard Bop）、调式爵士（Modal Jazz）与融合爵士（Fusion），其专辑《Kind of Blue》为爵士史上最畅销经典。",
       "effectScopes": {
         "workType": "meta",
@@ -15373,6 +15446,7 @@ export const GREAT_PERSON_CLASSES = HERITAGE_DESIGN.greatPeopleClasses;
 // 纪元律典 (ruleset 3): five modern wonders, information-age Great People and new point sources.
 HERITAGE_WONDERS.push(...NEW_WONDERS);
 GREAT_PEOPLE.push(...NEW_GREAT_PEOPLE);
+for(const p of GREAT_PEOPLE)if(!p.epoch&&GP_EPOCH_LEGACIES[p.key])p.epoch=GP_EPOCH_LEGACIES[p.key];
 for(const c of GREAT_PERSON_CLASSES)c.pointSources.push(...(NEW_POINT_SOURCES[c.key]||[]));
 HERITAGE_DESIGN.recipeRegistry.epoch_dynamic={classKey:'scientist|engineer|merchant',targetRequirement:'varies',scope:'city_and_empire',timing:'instant_and_permanent',description:'纪元律典：即时奖励（尤里卡、科技/生产/金币储备）+ 以效果语言描述的永久传承。',parameters:['eurekaTechs','instantScienceBurst','instantCityProduction','instantGold','epoch']};
 HERITAGE_DESIGN.statistics.wondersCount=HERITAGE_WONDERS.length;HERITAGE_DESIGN.statistics.greatPeopleCount=GREAT_PEOPLE.length;

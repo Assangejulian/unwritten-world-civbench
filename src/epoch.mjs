@@ -4,7 +4,8 @@
 // (legacies, era moments, data-driven eurekas/inspirations, public opinion and cyber operations).
 import {TECHS,CIVICS,POLICIES,GOVERNMENTS,UNITS,BUILDINGS,RESOURCES,POWER_PLANTS,civilizationEra,dist,nationalEffects,epochPlayerSpecs,militaryPolicyMultiplier,resourceRevealed} from './rules.mjs';
 import {GOVERNMENT_DESIGN} from './epoch-data.mjs';
-import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE} from './epoch-content.mjs';
+import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE,GP_EPOCH_LEGACIES} from './epoch-content.mjs';
+import {GREAT_PEOPLE} from './heritage-data.mjs';
 import {hasBuilding,baseItem,buildingOperational,uniqueEnabled} from './unique-content.mjs';
 import {neighbors} from './world.mjs';
 import {cityOpinion,opinionLoyalty,updateOpinion} from './opinion.mjs';
@@ -12,7 +13,7 @@ import {initializeCyber,cyberTurn,cyberCityEffects,cyberUnitPenalty,computeOf} f
 
 const time=g=>g.realtime?.time??g.turn*20;
 const water=t=>t&&(t.terrain==='coast'||t.terrain==='ocean');
-const GP_LEGACY=new Map(NEW_GREAT_PEOPLE.filter(v=>v.epoch).map(v=>[v.key,v.epoch]));
+const GP_LEGACY=new Map([...NEW_GREAT_PEOPLE.filter(v=>v.epoch).map(v=>[v.key,v.epoch]),...Object.entries(GP_EPOCH_LEGACIES)]);
 const RENEWABLE=['powerplant','hydroplant','windplant','solarplant'];
 const EMPTY=Object.freeze({});
 const BLANK=Object.freeze({version:1,legacies:Object.freeze([]),buffs:Object.freeze([]),counters:Object.freeze({}),cool:Object.freeze({}),flags:Object.freeze({}),govPeriods:Object.freeze({}),partners:Object.freeze([]),era:null,fired:Object.freeze({})});
@@ -160,12 +161,17 @@ export function epochUnitCombat(g,u,defending=false,opponent=null){
 // ------------------------------------------------------------------ national effects and tile rules
 // Only the wonder share of national/tile effects needs the world; it is persisted so a restored save and a
 // continuing session evaluate identically. Everything else is derived from the player in rules.mjs.
-export function refreshEpoch(g,p){
- if(!p||!g.players.includes(p))return;const wonders=ownedWonders(g,p),national={},tiles=[];
+export function refreshEpoch(g,p,{restored=false}={}){
+ if(!p||!g.players.includes(p))return;const wonders=ownedWonders(g,p),sig=wonders.join(',');
+ // A saved holding list does not encode which edition of the wonder catalogue produced its bonuses.
+ if(restored&&!p.epochWonder&&!wonders.length)return;
+ delete p.epochEffects;delete p.epochTiles;
+ if(!restored&&p.epochWonder?.sig===sig)return;
+ const national={},tiles=[];
  for(const w of wonders){const spec=WONDER_DESIGN[w];for(const [k,v]of Object.entries(spec.national||EMPTY))national[k]=Math.round(((national[k]||0)+v)*1000)/1000;for(const t of spec.tiles||[])tiles.push(t);}
- const sig=wonders.join(',');if(p.epochWonder?.sig!==sig)p.epochWonder={sig,national,tiles};delete p.epochEffects;delete p.epochTiles;
+ p.epochWonder={sig,national,tiles};
 }
-export function refreshAllEpoch(g,{restored=false}={}){if(restored)return;for(const p of g.players){epochState(p);refreshEpoch(g,p);}updateOpinion(g);}
+export function refreshAllEpoch(g,{restored=false}={}){for(const p of g.players){if(!restored)epochState(p);refreshEpoch(g,p,{restored});}if(!restored)updateOpinion(g);}
 // Evaluation scope cache (mirrors engine.evaluate): national summaries are reused only while no state changes.
 let scope=null;export function epochScope(g,on){scope=on?{g,map:new Map()}:scope?.g===g?null:scope;}
 // ------------------------------------------------------------------ triggers
@@ -296,7 +302,7 @@ export {cityOpinion};
 // Own-perspective summary for the policy codex, leader page and model players.
 export function epochView(g,p){
  const s=readEpochState(p),now=time(g),gov=GOVERNMENT_DESIGN[p.government];
- return {version:1,legacies:s.legacies.map(k=>{const [kind,id]=k.split(':');return kind==='gov'?{key:k,kind,name:GOVERNMENT_DESIGN[id]?.legacy?.name||id,source:GOVERNMENT_DESIGN[id]?.name||id}:{key:k,kind,name:NEW_GREAT_PEOPLE.find(v=>v.key===id)?.name||id,source:'伟人'};}),
+ return {version:1,legacies:s.legacies.map(k=>{const [kind,id]=k.split(':');return kind==='gov'?{key:k,kind,name:GOVERNMENT_DESIGN[id]?.legacy?.name||id,source:GOVERNMENT_DESIGN[id]?.name||id}:{key:k,kind,name:GREAT_PEOPLE.find(v=>v.key===id)?.name||id,source:'伟人'};}),
   buffs:s.buffs.filter(b=>b.until>now).map(b=>({id:b.id,name:b.name,remaining:Math.max(1,Math.ceil((b.until-now)/20))})),
   government:{key:p.government,periods:s.govPeriods[p.government]||0,legacy:gov?.legacy?{name:gov.legacy.name,periods:gov.legacy.p,earned:s.legacies.includes('gov:'+p.government)}:null},
   combos:p.policies.filter(k=>POLICIES[k]?.combo&&POLICIES[k].combo.with.every(w=>p.policies.includes(w))).map(k=>({card:k,name:POLICIES[k].combo.name})),

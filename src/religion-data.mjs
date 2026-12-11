@@ -492,7 +492,7 @@ export const RELIGION_DESIGN = {
         "effects": {
           "holySiteProductionEqualsFaithAdjacency": true
         },
-        "description": "本宗教为主流信仰的城市，其圣地区域提供等同于其信仰相邻加成的生产力（+100% 邻接转化）。",
+        "description": "主流信仰城市的圣地额外提供等同于其信仰相邻加成的生产力。",
         "aiUtility": {
           "preferenceWeights": {
             "industry": 0.95,
@@ -514,7 +514,7 @@ export const RELIGION_DESIGN = {
           "templeFood": 5,
           "templeHousing": 1
         },
-        "description": "本宗教为主流信仰的城市，神社提供 +3 食物与 +1 住房，寺庙提供 +5 食物与 +1 住房。",
+        "description": "主流信仰城市中，神社 +3 食物、+1 住房，寺庙 +5 食物、+1 住房。",
         "aiUtility": {
           "preferenceWeights": {
             "growth": 0.9,
@@ -534,7 +534,7 @@ export const RELIGION_DESIGN = {
           "shrineCulture": 3,
           "templeCulture": 5
         },
-        "description": "本宗教为主流信仰的城市，神社额外提供 +3 文化，寺庙额外提供 +5 文化。",
+        "description": "主流信仰城市中，神社额外 +3 文化，寺庙额外 +5 文化。",
         "aiUtility": {
           "preferenceWeights": {
             "culture": 0.95,
@@ -555,7 +555,7 @@ export const RELIGION_DESIGN = {
           "amenities": 1,
           "faith": 2
         },
-        "description": "本宗教为主流信仰且建有至少 2 个专业化区域的城市，获得 +1 宜居度与 +2 信仰。",
+        "description": "主流信仰且拥有至少 2 个专业化区域的城市，+1 宜居度、+2 信仰。",
         "aiUtility": {
           "preferenceWeights": {
             "amenities": 0.8,
@@ -582,7 +582,7 @@ export const RELIGION_DESIGN = {
           ],
           "costFormula": "2 * actual pace-scaled productionCost"
         },
-        "description": "本宗教为主流信仰的城市，允许直接使用信仰值购买学院与剧场区域的科技与文化建筑（造价为 2 倍按速度缩放的生产力成本，需满足常规科技/建筑前置，每种建筑限购 1 次）。",
+        "description": "主流信仰城市可用信仰直接购买学院与剧场建筑（造价为 2 倍生产力成本，需满足前置且限购 1 次）。",
         "aiUtility": {
           "preferenceWeights": {
             "science": 0.9,
@@ -603,7 +603,7 @@ export const RELIGION_DESIGN = {
           "originRouteGoldPerHolySiteBuilding": 2,
           "originRouteProductionPerHolySiteBuilding": 1
         },
-        "description": "本宗教为主流信仰的城市向外派出的国内外贸易路线，该城每有一座圣地建筑（神社、寺庙、礼拜建筑），商路额外提供 +2 金币与 +1 生产力。",
+        "description": "主流信仰城市派出的商路，城内每有一座圣地建筑，商路便额外 +2 金币、+1 生产力。",
         "aiUtility": {
           "preferenceWeights": {
             "commerce": 0.85,
@@ -742,7 +742,7 @@ export const RELIGION_DESIGN = {
           "radiationRadiusTiles": 6,
           "baselineRadiusTiles": 4
         },
-        "description": "主流信仰城市的被动宗教辐射距离提升至 6 格（基线为 4 格，辐射半径扩大 50%）。",
+        "description": "主流信仰城市的被动宗教辐射半径由 4 格扩至 6 格。",
         "aiUtility": {
           "preferenceWeights": {
             "religiousSpread": 0.9
@@ -839,7 +839,7 @@ export const RELIGION_DESIGN = {
           "opposingPressureEliminationPercent": 1,
           "baselineEliminationPercent": 0.75
         },
-        "description": "使徒与审判官在传教与审判时，清除目标城市中其他宗教的全部残留压力（由基线清除 75% 提升为 100% 根除）。",
+        "description": "使徒与审判官在传教或清扫异端时，一次性消除城内所有其他宗教的残留压力。",
         "aiUtility": {
           "preferenceWeights": {
             "counterHeretics": 0.9
@@ -868,7 +868,7 @@ export const RELIGION_DESIGN = {
           },
           "description": "+4 信仰，提供 1 个宗教艺术或圣物巨作槽位。"
         },
-        "description": "解锁在圣地建造“主教大教堂”：花费 120 信仰购买，提供 +4 信仰与 1 个宗教艺术/圣物巨作槽位。",
+        "description": "解锁圣地建筑「主教大教堂」（120 信仰购买）：+4 信仰、+1 宗教艺术或圣物槽位。",
         "aiUtility": {
           "preferenceWeights": {
             "tourism": 0.85,
@@ -895,7 +895,7 @@ export const RELIGION_DESIGN = {
           "housing": 1,
           "description": "+3 信仰，+2 食物，+1 住房。"
         },
-        "description": "解锁在圣地建造“锡克御殿”：花费 120 信仰购买，提供 +3 信仰、+2 食物与 +1 住房容量。",
+        "description": "解锁圣地建筑「锡克御殿」（120 信仰购买）：+3 信仰、+2 食物、+1 住房。",
         "aiUtility": {
           "preferenceWeights": {
             "growth": 0.9,
@@ -921,7 +921,7 @@ export const RELIGION_DESIGN = {
           "cityTrainedReligiousUnitsExtraCharge": 1,
           "description": "+3 信仰，所在城市训练的传教士与使徒传教次数 +1。"
         },
-        "description": "解锁在圣地建造“宣礼清真寺”：花费 120 信仰购买，提供 +3 信仰，且本城训练的传教士与使徒传教次数永久 +1。",
+        "description": "解锁圣地建筑「宣礼清真寺」（120 信仰购买）：+3 信仰，本城招募的传教士与使徒传播次数 +1。",
         "aiUtility": {
           "preferenceWeights": {
             "religiousVictory": 0.95
@@ -947,7 +947,7 @@ export const RELIGION_DESIGN = {
           "cityLoyaltyBonus": 3,
           "description": "+3 信仰，+1 宜居度，所在城忠诚度 +3。"
         },
-        "description": "解锁在圣地建造“七级佛塔”：花费 120 信仰购买，提供 +3 信仰、+1 宜居度与 +3 城市固着忠诚度。",
+        "description": "解锁圣地建筑「七级佛塔」（120 信仰购买）：+3 信仰、+1 宜居度，每周期忠诚度 +3。",
         "aiUtility": {
           "preferenceWeights": {
             "amenities": 0.85,
@@ -972,7 +972,7 @@ export const RELIGION_DESIGN = {
           },
           "description": "+7 信仰（最高基础信仰产出）。"
         },
-        "description": "解锁在圣地建造“祈祷会堂”：花费 120 信仰购买，提供高达 +7 信仰的巨额每周期产出。",
+        "description": "解锁圣地建筑「祈祷会堂」（120 信仰购买）：每周期提供 +7 信仰。",
         "aiUtility": {
           "preferenceWeights": {
             "faithEconomy": 0.95
@@ -997,7 +997,7 @@ export const RELIGION_DESIGN = {
           },
           "description": "+3 信仰，+2 科技。"
         },
-        "description": "解锁在圣地建造“高棉精舍”：花费 120 信仰购买，提供 +3 信仰与 +2 科技点数。",
+        "description": "解锁圣地建筑「高棉精舍」（120 信仰购买）：+3 信仰、+2 科技。",
         "aiUtility": {
           "preferenceWeights": {
             "science": 0.9

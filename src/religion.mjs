@@ -9,6 +9,7 @@ import {PANTHEONS,BELIEFS} from './religion-data.mjs';
 import {RESOURCES,YIELD_KEYS,productionCost,WONDERS} from './rules.mjs';
 import {neighbors,tilesInRange} from './world.mjs';
 import {baseItem,replacementFor,contentEligible} from './unique-content.mjs';
+import {naturalCityBonuses} from './natural-wonders.mjs';
 export {PANTHEONS,BELIEFS};
 const categories=Object.keys(BELIEFS);
 const beliefByKey=new Map(categories.flatMap(k=>BELIEFS[k]).map(b=>[b.key,b]));
@@ -207,7 +208,7 @@ export function religionTurn(g){
   const gains=new Map(g.cities.map(c=>[c.id,{}]));
   for(const source of g.cities)if(source.religion!=null)for(const target of g.cities)if(target.id!==source.id&&dist(g.map.tiles[source.tile],g.map.tiles[target.tile],g.map)<=(religionBelief(g,g.players[source.religion],'enhancer')?.effects?.radiationRadiusTiles||4)){const n=2+Math.min(4,source.followers[source.religion]||0);gains.get(target.id)[source.religion]=(gains.get(target.id)[source.religion]||0)+n;}
   for(const r of g.routes){const from=g.cities.find(c=>c.id===r.from),to=g.cities.find(c=>c.id===r.to);if(from?.religion!=null&&to)gains.get(to.id)[from.religion]=(gains.get(to.id)[from.religion]||0)+4;}
-  for(const c of g.cities){for(const [id,n]of Object.entries(gains.get(c.id)))c.faithPressure[id]=(c.faithPressure[id]||0)+n*(+id!==c.owner&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1)*(+id===c.owner?1:1-Math.max(0,...c.buildings.filter(k=>operationalBuilding(g,c,k)).map(k=>BUILDINGS[k]?.religiousResistance||0)));const total=Object.values(c.faithPressure).reduce((a,b)=>a+b,0);if(total>5000)for(const id of Object.keys(c.faithPressure))c.faithPressure[id]*=5000/total;updateFollowers(g,c);}
+  for(const c of g.cities){for(const [id,n]of Object.entries(gains.get(c.id)))c.faithPressure[id]=(c.faithPressure[id]||0)+n*(+id!==c.owner&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1)*(+id===c.owner?1:(1-Math.max(0,...c.buildings.filter(k=>operationalBuilding(g,c,k)).map(k=>BUILDINGS[k]?.religiousResistance||0)))*(1-naturalCityBonuses(g,g.players[c.owner],c).religiousResistance));const total=Object.values(c.faithPressure).reduce((a,b)=>a+b,0);if(total>5000)for(const id of Object.keys(c.faithPressure))c.faithPressure[id]*=5000/total;updateFollowers(g,c);}
 }
 export function religionView(g){return {pantheons:PANTHEONS,beliefs:BELIEFS,capacity:religionCapacity(g),religions:g.players.filter(p=>p.religion).map(p=>({founder:p.id,name:RELIGIONS[p.religion].name+(p.religionParent!=null?' · '+p.short+'支派':''),key:p.religion,parent:p.religionParent,beliefs:{...p.beliefs},affiliation:affiliationStatus(g,p),cities:g.cities.filter(c=>c.religion===p.id).length,followers:g.cities.reduce((n,c)=>n+(c.followers?.[p.id]||0),0)}))};}
 
@@ -216,6 +217,7 @@ const duelBase={apostle:110,inquisitor:75,missionary:100,guru:85};
 function duelStrength(g,u,source){
  const t=g.map.tiles[u.tile];
  return (duelBase[u.type]||85)+(u.type==='inquisitor'&&t.owner===u.owner?30:0)
+  +(operationalWonder(g,'potala_palace',u.owner)&&dist(t,g.map.tiles[g.wonders.potala_palace.tile],g.map)<=3?5:0)
   +(religionBelief(g,source,'enhancer')?.effects?.religiousCombatStrength||0);
 }
 export function theologicalTarget(g,p,u,v){

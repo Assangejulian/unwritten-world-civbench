@@ -1,7 +1,7 @@
 import {isFreeCity} from './free-city-owner.mjs';
 import {operationalWonder} from './wonder-status.mjs';
 import {suzerainNationalEffects} from './city-states.mjs';
-import {cityHasNaturalWonder,naturalTileProjection} from './natural-wonders.mjs';
+import {cityHasNaturalWonder,naturalTileProjection,naturalNationalBonuses} from './natural-wonders.mjs';
 import {awardDiplomaticPoints} from './victory-rules.mjs';
 import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,independentReligions,religionCapacity} from './religion.mjs';
 import {retreatDestination,movementBlocked} from './movement-rules.mjs';
@@ -16,6 +16,11 @@ export {HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES};
 const people=new Map(GREAT_PEOPLE.map(p=>[p.key,p]));
 export function heritageUnitIdentity(u){const p=people.get(u.greatPerson);return p?{greatPersonClass:p.classKey,greatPersonName:p.name}:{};}
 const wonders=new Map(HERITAGE_WONDERS.map(w=>[w.key,w]));
+const previousSites=new Map([
+ ['knossos_palace',{validTerrains:['coast'],requiresAdjacentAny:[],requiresAdjacentLand:true}],
+ ['topkapi_palace',{validTerrains:['coast'],requiresAdjacentAny:[],requiresAdjacentLand:true}],
+ ['sagrada_familia',{requiresAdjacentDistrict:null}]
+].map(([key,changes])=>[key,{...wonders.get(key).placement,...changes}]));
 const classes=new Map(GREAT_PERSON_CLASSES.map(c=>[c.key,c]));
 export const HERITAGE_COMMANDER_STACKING='highest';
 const unitLists=new WeakMap();
@@ -34,16 +39,31 @@ export function initializeHeritage(g){
  g.heritage??={version:1,recruited:{},skipped:[],allPassed:{},works:[],nextWork:1,workSlotRules:1,artifactRules:1};
  if(g.heritage.version!==1)throw Error('Unsupported heritage version.');
  for(const p of g.players){p.greatPeople??=empty();if(p.politics)p.politics.suspendedCards??=[];}
- normalizeWonderState(g);
  if(upgrading){g.heritage.legacyOrders={};for(const c of g.cities)if(['pyramids','greatlibrary','colosseum','oracle','observatory','forbidden','eiffel','oxford'].includes(c.production?.item))g.heritage.legacyOrders[c.id]={owner:c.owner,item:c.production.item,tile:c.production.tile};}
+ normalizeWonderState(g);
 }
 export function normalizeWonderState(g){
+ const h=g.heritage;
+ if(h.placementRules===undefined){
+  // Only grandfather work already under construction; a queued or restarted job uses today's site rules.
+  for(const c of g.cities){
+   const work=c.production,old=previousSites.get(work?.item),p=g.players[c.owner],t=g.map.tiles[work?.tile];
+   if(old&&p&&!work.repair&&!g.wonders[work.item]&&validWonderPlacement(g,p,c,work.item,t,old))
+    (h.legacyOrders??={})[c.id]={owner:p.id,item:work.item,tile:work.tile};
+  }
+  h.placementRules=2;
+ }else if(h.placementRules!==2)throw Error('Unsupported wonder placement rules.');
  // Completed wonders survive warfare. Retire obsolete repair orders on load.
  for(const w of Object.values(g.wonders)){w.birthGranted??=true;const tile=g.map.tiles[w.tile];if(tile)tile.pillaged=false;}
  for(const c of g.cities)if(c.production?.repair&&wonders.has(c.production.item)&&g.wonders[c.production.item]?.city===c.id){c.storedProduction=(c.storedProduction||0)+c.production.progress;c.production=null;}
  if(g.realtime?.queues)for(const [owner,queue]of Object.entries(g.realtime.queues))g.realtime.queues[owner]=queue.filter(q=>q.action.type!=='repairWonder');
 }
-export function legacyWonderOrder(g,p,c,key,tile){const legacy=g.heritage?.legacyOrders?.[c.id];return !!legacy&&legacy.owner===p.id&&legacy.item===key&&legacy.tile===tile&&c.production?.item===key&&c.production.tile===tile;}
+export function legacyWonderOrder(g,p,c,key,tile){
+ const legacy=g.heritage?.legacyOrders?.[c.id];
+ if(!legacy||legacy.owner!==p.id||legacy.item!==key||legacy.tile!==tile||c.production?.item!==key||c.production.tile!==tile)return false;
+ const old=previousSites.get(key);
+ return !old||validWonderPlacement(g,p,c,key,g.map.tiles[tile],old);
+}
 export function reconcileHeritagePolicies(g){for(const p of g.players){if(!p.politics||!Array.isArray(p.policies))continue;const pending=p.politics.suspendedCards||[];if(!Array.isArray(pending)||pending.length>Object.keys(POLICIES).length||new Set(p.policies).size!==p.policies.length||[...p.policies,...pending].some(k=>!POLICIES[k]||!p.civics.includes(POLICIES[k].civic)))throw Error('Invalid political policy state.');const all=[...new Set([...p.policies,...pending])],assignment=assignPolicyCards(g,p,all);p.policies=all.filter(k=>!assignment.remaining.includes(k));p.politics.suspendedCards=assignment.remaining;}}
 export {operationalWonder};
 export function wonderEffects(g,p){const result={};for(const w of HERITAGE_WONDERS)if(operationalWonder(g,w.key,p.id))for(const [key,value]of Object.entries(w.passiveEffects||{}))if(typeof value==='number')result[key]=(result[key]||0)+value;return result;}
@@ -58,7 +78,7 @@ export function greatPersonRate(g,p,classKey){
  if(p.pantheon==='divine_spark'){const district={scientist:'campus',prophet:'holy',writer:'theater'}[classKey];if(district)n+=ownCities(g,p).filter(c=>operational(g,c,district)).length;}
  const pointField='great'+classKey[0].toUpperCase()+classKey.slice(1)+'Points';
  for(const wonder of HERITAGE_WONDERS)if(!cls.pointSources.some(source=>source.type==='wonder'&&source.key===wonder.key)&&operationalWonder(g,wonder.key,p.id))n+=wonder.passiveEffects?.[pointField]||0;
- const national=nationalEffects(p,time(g));n+=national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0;
+ const national=nationalEffects(p,time(g));n+=(national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0)+(naturalNationalBonuses(g,p).gp[classKey]||0);
  return n*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
 }
 export function greatPersonCandidate(g,classKey){
@@ -158,8 +178,8 @@ export function moveGreatWork(g,p,workId,slotId){
  if(!source||source.owner!==p.id||work.transfer||!slot?.active||!workFits(slot,work.type)||g.heritage.works.some(w=>w.slot===slotId||w.transfer?.slot===slotId))throw Error('巨作目标槽位不可用。');
  work.transfer={city:slot.city,slot:slot.id,arrives:time(g)+20};
 }
-export function validWonderPlacement(g,p,c,key,t){
- const spec=wonders.get(key);if(!spec||!t)return false;const r=spec.placement,adjacent=neighbors(g.map,t);
+export function validWonderPlacement(g,p,c,key,t,r=wonders.get(key)?.placement){
+ if(!r||!t||t.naturalWonder)return false;const adjacent=neighbors(g.map,t);
  if(r.requiresDistrictBuilding&&!r.requiresAdjacentDistrict&&!operational(g,c,r.requiresDistrictBuilding))return false;
  const maxDistance=g.settings.cityPlanningRules===1&&r.maxCityDistance===2?3:r.maxCityDistance;
  if(t.owner!==p.id||t.cityId!==null||t.district||t.fort||dist(t,g.map.tiles[c.tile],g.map)>maxDistance)return false;

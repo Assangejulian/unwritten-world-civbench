@@ -4,6 +4,34 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const safeAct=async(fn,a,p)=>{try{return await fn(a,p,{rethrow:true});}catch{return null;}};
 const labels={friendship:'宣布友谊',delegation:'派遣使团',embassy:'建立大使馆',typedAlliance:'缔结同盟',tradeDeal:'交易',demand:'索取',denounce:'公开谴责',formalWar:'正式战争',surpriseWar:'突袭战争'};
 const icons={friendship:'❧',delegation:'✉',embassy:'⚑',typedAlliance:'⚭',tradeDeal:'⚖',demand:'◈',denounce:'♜',formalWar:'⚔',surpriseWar:'⚡'};
+const GREETINGS={
+ qin:'六王毕，四海一。远使见朕，所奏何事？',
+ 'han-wudi':'大汉旌旗万里，远客既入未央宫，且陈来意。',
+ taizong:'长安朝会正闲，贵使不妨直言以告。',
+ 'wu-zetian':'明堂铜匦垂听四方，贵邦有何良策相商？',
+ sejong:'集贤殿墨香未散，愿闻贵使济世之言。',
+ tokugawa:'江户城门重重，来使既登殿前，请依礼进言。',
+ alexander:'营外战马正嘶，痛快些，你是来饮酒还是结盟？',
+ caesar:'军团营垒之间不尚虚言，请直陈你的提议。',
+ augustus:'罗马秩序之下万邦安宁，贵使带来何方消息？',
+ pericles:'雅典公民珍视言辞与契约，请在此陈说。',
+ cyrus:'波斯驿道不阻来客，请畅所欲言。',
+ darius:'二十行省皆奉王诏，贵使有何国书呈递？',
+ cleopatra:'亚历山大港海风正暖，且看你能否带来令本皇心动的提案。',
+ hatshepsut:'阿蒙神庙香烟袅袅，你是带着商队还是礼书而来？',
+ ramesses:'卡纳克的石柱正待刻录新的功业，说出你的来意吧。',
+ ashoka:'法敕碑下不论强弱，但求百姓安乐，请讲。',
+ chandragupta:'孔雀王庭重实利、守盟约，你有何条件尽管摆上台面。',
+ saladin:'清泉与书卷敬候远客，愿此次会谈不负信义二字。',
+ suleiman:'帝国海关与御前议事已备妥，请呈你的照会。',
+ genghis:'长生天底下最讨厌绕弯子，有话快说！',
+ 'mansa-musa':'骆驼铃声远道而来辛苦了，是谈商路、黄金还是书卷？',
+ shaka:'祖鲁勇士不爱废话，朋友或对手，今日总要有个痛快话。',
+ elizabeth:'潮汐不等人，远航的船队和契约都讲究干脆。请讲吧。',
+ peter:'圣彼得堡的船坞正响个不停，你有新技艺还是新条约？',
+ pachacuti:'云端石阶远迎贵客，愿与贵邦商议群山与城邦之好。'
+};
+const stripDialoguePrefix=(text,name)=>name&&text?.startsWith(name+'：')?text.slice(name.length+1):text;
 let selectedGovernor='gov_agrarian',govPanel=null,draftTarget=null,draftKind='tradeDeal',draft={give:{},receive:{},durationTurns:30};
 const time=g=>g.realtime?.time??g.turn*20;
 const action=(a,label,disabled=false,extra='')=>`<button class="ic-action" data-imperial-action="${esc(JSON.stringify(a))}" ${disabled?'disabled':''} ${extra}>${label}</button>`;
@@ -36,7 +64,7 @@ export function mountCourt(root,g,p,{target,control,act,openLeader,redraw,peace}
 <div class="lm-stage">
 <section class="lm-meet" ${meetView==='meet'?'':'inert aria-hidden="true"'}>
 <aside class="ic-leader lm-them"><figure class="lm-portrait">${face(other)}<figcaption><small>${esc(other.name)}</small><h3>${esc(them.name)}</h3><span class="lm-status">${statusName}</span><span class="lm-attitude lm-${att.tone}" tabindex="0" title="${esc(att.why)}">态度：${att.label}<i class="lm-why" role="tooltip">${esc(att.why).replace(/\n/g,'<br>')}</i></span></figcaption></figure></aside>
-<main class="ic-audience lm-talk"><blockquote class="ic-dialogue" aria-live="polite"><span class="lm-speaker">${esc(them.name)}</span>${esc(recent?.text||`${them.name}：「请说出你的来意。」`)}</blockquote>
+<main class="ic-audience lm-talk"><blockquote class="ic-dialogue" aria-live="polite"><span class="lm-speaker">${esc(them.name)}</span>${esc(stripDialoguePrefix(recent?.text,them.name)||`「${GREETINGS[them.key]||'请说出你的来意。'}」`)}</blockquote>
 <header class="ic-grievances"><div><span>对方对我们的不满</span><strong>${tension(theirs)}</strong><meter min="0" max="200" value="${Math.min(200,tension(theirs))}"></meter></div><small>我们对对方的不满 <b>${tension(ours)}</b></small></header>
 <div class="ic-incoming">${incoming.map(o=>`<article><b>${esc(o.renewal?'续订同盟':labels[o.kind])}${o.allianceType?' · '+esc(g.court.alliances[o.allianceType]?.name):''}</b>${o.deal?`<p>对方给予：${esc(bundleSummary(g,o.deal.give))}<br>我方给予：${esc(bundleSummary(g,o.deal.receive))}</p>`:''}<div>${action({type:'acceptCourt',offer:o.id},'同意',!control)}${action({type:'rejectCourt',offer:o.id},'拒绝',!control)}</div></article>`).join('')}</div>
 ${outgoing?'<p class="lm-pending" role="status">文书已送达 · 等待对方答复</p>':''}<div class="lm-options" role="group" aria-label="外交选项">

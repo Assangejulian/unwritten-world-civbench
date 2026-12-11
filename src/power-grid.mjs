@@ -1,5 +1,6 @@
 import {dist,PLANT_FUEL,POWER_DEMAND,POWER_PLANTS} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
+import {naturalCityBonuses} from './natural-wonders.mjs';
 
 export const POWER_GRID_VERSION=1;
 export const usesPowerGrid=g=>g.settings?.powerGrid===POWER_GRID_VERSION;
@@ -21,6 +22,8 @@ export function dispatchPower(g,cities,fuelBudget){
     needs.set(c.id,{needed,supplied:0,powered:needed===0,source:null,sources:[],unserved:needed});
     const k=POWER_PLANTS.findLast(plant=>operationalBuilding(g,c,plant));
     if(k)plants.push({city:c,plant:k,fuel:PLANT_FUEL[k],capacity:POWER_CAPACITY[k]});
+    const natPower=naturalCityBonuses(g,g.players[c.owner],c).cleanPower;
+    if(natPower>0)plants.push({city:c,plant:'hydroplant',fuel:null,capacity:natPower});
   }
   const cityById=new Map(cities.map(c=>[c.id,c]));
   plants.sort((a,b)=>Number(!!a.fuel)-Number(!!b.fuel)||a.city.id-b.city.id);

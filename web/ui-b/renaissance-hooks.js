@@ -1,19 +1,23 @@
 // Renaissance theme hooks: tag shared panels with a semantic hue family so CSS can colour them.
 // Pure presentation. Reads only visible DOM text/attributes; never touches game state, routes or actions.
 const KICKER = {
-  'THE PURSUIT OF KNOWLEDGE': 'science',
+  'THE PURSUIT OF KNOWLEDGE': 'science', '格物致知': 'science',
   'THE SHAPE OF SOCIETY': 'civics', 'AN AGE DEDICATED': 'civics', 'MAGISTRATUS IMPERII': 'civics',
+  '礼法社稷': 'civics', '纪元铭文': 'civics', '封疆治政': 'civics',
   'THE GOLDEN ROAD': 'cities',
   'FIELD MISSION': 'military',
   'PACTA ET LEGATIONES': 'diplomacy', 'THE COUNCIL': 'diplomacy', 'THE WORLD COUNCIL': 'diplomacy', 'ORBIS ET HOMINES': 'diplomacy',
-  'FIDE ET HISTORIA': 'faith', 'RELIGIOUS MISSION': 'faith',
+  '使节庭对': 'diplomacy', '邦交万国': 'diplomacy', '万国实录': 'diplomacy', '万国公议': 'diplomacy', '御前议政': 'diplomacy', '帝国枢机': 'diplomacy',
+  'FIDE ET HISTORIA': 'faith', 'RELIGIOUS MISSION': 'faith', '圣坛教典': 'faith',
   'MONUMENTA MUNDI': 'heritage', 'VITAE ILLUSTRIUM': 'heritage', 'AN AGE REMEMBERED': 'heritage',
+  '千秋奇观': 'heritage', '群星列传': 'heritage', '青史留名': 'heritage', '终局复盘': 'heritage',
   'THE ARCHIVE OF HISTORY': 'archive', 'THE FIRST HORIZON': 'archive', 'SOUNDS OF CIVILIZATIONS': 'archive',
-  'EIGHT MINDS. ONE WORLD.': 'archive', 'A WORLD WAITING TO BE WRITTEN': 'archive'
+  'EIGHT MINDS. ONE WORLD.': 'archive', 'A WORLD WAITING TO BE WRITTEN': 'archive', 'THE ANNALS': 'archive',
+  '编年书库': 'archive', '制图手记': 'archive', '王家乐坊': 'archive', '演武机枢': 'archive', '创世星图': 'archive', '岁计总账': 'archive', '外部智囊': 'archive'
 };
 // Fallback on the visible Chinese title when a dialog reuses a stale kicker.
 const TITLE = [[/科技/, 'science'], [/市政|政体|总督|时代/, 'civics'], [/生产|城市|商路/, 'cities'],
-  [/领袖|外交|大会|诸国|城邦/, 'diplomacy'], [/军|战/, 'military'], [/宗教|信仰|万神/, 'faith'],
+  [/领袖|外交|大会|诸国|城邦|世界议会/, 'diplomacy'], [/军|战/, 'military'], [/宗教|信仰|万神/, 'faith'],
   [/奇观|伟人|遗产|胜利/, 'heritage'], [/存档|声音|音乐|说明|玩家/, 'archive']];
 
 function classify(modal) {

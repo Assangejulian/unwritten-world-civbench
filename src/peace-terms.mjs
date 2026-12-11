@@ -132,9 +132,9 @@ function militaryContext(g,p,other){
 }
 export function recommendedTerms(g,p,to){
  const ctx=militaryContext(g,p,g.players[to]);
- if(ctx.ratio<.8||p.warWeariness>=18)return normalizeTerms({mode:'concession',gold:Math.min(80,Math.max(0,Math.floor((p.gold-10)*.12))),tradeShare:10,message:'愿以赔付结束战争，让双方恢复发展。'});
- if(ctx.ratio>1.6&&!ctx.uncertain){const cities=Object.values(p.knownCities||{}).filter(c=>c.owner===to&&!c.isCapital&&!g.players.some(o=>o.capital===c.id||o.originalCapital===c.id));return normalizeTerms({mode:'demand',gold:80,tradeShare:10,cities:ctx.ratio>2.8&&cities.length?[cities[0].id]:[],message:'停止抵抗并接受条款，双方军队将停止交战。'});}
- return normalizeTerms({message:'提议停止交战，保留双方目前控制的城池。'});
+ if(ctx.ratio<.8||p.warWeariness>=18)return normalizeTerms({mode:'concession',gold:Math.min(80,Math.max(0,Math.floor((p.gold-10)*.12))),tradeShare:10,message:'兵燹已久，愿以岁币息兵，令两邦百姓得以生息。'});
+ if(ctx.ratio>1.6&&!ctx.uncertain){const cities=Object.values(p.knownCities||{}).filter(c=>c.owner===to&&!c.isCapital&&!g.players.some(o=>o.capital===c.id||o.originalCapital===c.id));return normalizeTerms({mode:'demand',gold:80,tradeShare:10,cities:ctx.ratio>2.8&&cities.length?[cities[0].id]:[],message:'城下之盟在此，放下兵刃即可就此止戈。'});}
+ return normalizeTerms({message:'各守现疆，就此鸣金收兵如何？'});
 }
 export function recommendedAidTerms(g,p){
  const reserve=Math.max(40,committedMilitaryUpkeep(g,p)*6+(p.militaryArrears||0)),available=Math.max(0,p.gold-reserve-10);
@@ -142,7 +142,7 @@ export function recommendedAidTerms(g,p){
 
  const resources=Object.entries(RESOURCES).map(([key,spec])=>({key,spec,spare:lendableSupply(g,p.id,key)})).filter(r=>r.spare>=2).sort((a,b)=>(a.spec.category==='luxury'?3:a.spec.category==='bonus'?2:1)-(b.spec.category==='luxury'?3:b.spec.category==='bonus'?2:1)).reverse();
  const resource=resources[0]?.key||null;
- return normalizeTerms({mode:'concession',gold:Math.min(400,Math.floor(Math.min(available,p.gold*.2))),resource,resourceAmount:resource?1:0,tradeShare:0,durationTurns:20,message:'愿提供补偿，请共同对敌作战。'});
+ return normalizeTerms({mode:'concession',gold:Math.min(400,Math.floor(Math.min(available,p.gold*.2))),resource,resourceAmount:resource?1:0,tradeShare:0,durationTurns:20,message:'愿奉军资以为前驱，请贵邦发兵夹击强敌。'});
 }
 export function peaceAssessment(g,p,offer){
  const other=g.players[offer.from],ctx=militaryContext(g,p,other),t=offer.terms||normalizeTerms(),{payer}=termParties({...offer,terms:t}),capital=g.cities.find(c=>c.id===p.capital&&c.owner===p.id),wars=Object.values(p.relations).filter(r=>r.status==='war').length;
@@ -154,7 +154,7 @@ export function peaceAssessment(g,p,offer){
  const value=Math.min(240,80*Math.log1p(t.gold/Math.max(50,p.gold*.15)))+t.cities.reduce((n,id)=>{const c=g.cities.find(c=>c.id===id),population=c?.owner===p.id||p.visible.includes(c?.tile)?c?.population:p.cityAppearances?.[id]?.population;return n+32+(population||1)*2;},0)+t.tradeShare*(payer===p.id?.6+Math.min(1,tradeIncome(g,p)/25):1)+t.resourceAmount*12+(t.mode==='surrender'?35:0);
  score+=payer===p.id?-value:value;
  let payable=true;try{validateTerms(g,{...offer,terms:t},{accept:true});}catch{payable=false;}
- return {accept:payable&&score>=8,payable,score:Math.round(score),advantage:Math.round(leverage),compensation:Math.round(value),reason:!payable?'目前无法兑现条款。':score>=8?payer===p.id?'战线压力与国内疲劳已高于继续作战的收益。':'补偿与恢复发展的收益足以接受停战。':payer===p.id?'赔付与领土要求超过本国能够接受的代价。':'军事与综合实力优势尚未得到足够补偿，继续作战更有利。'};
+ return {accept:payable&&score>=8,payable,score:Math.round(score),advantage:Math.round(leverage),compensation:Math.round(value),reason:!payable?'当前国力难以兑现这些条件。':score>=8?payer===p.id?'前线告急、国内厌战已深，不如就此息兵。':'所许筹码足以弥补战损，本国允诺停战。':payer===p.id?'割地赔款过于苛刻，本国宁可血战到底。':'我军胜势正隆，区区条件不足以令大军止步。'};
 }
 
 export function fulfillTerms(g,offer){

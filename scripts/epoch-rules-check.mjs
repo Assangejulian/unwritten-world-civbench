@@ -7,7 +7,7 @@ import {existsSync} from 'node:fs';
 import * as R from '../src/rules.mjs';
 import {createGame,finishTurn,serialize,restore,cityYields,legalActions,applyAction,unitStrength,addUnit,boost,snapshot,observation,buildable as E_buildable} from '../src/engine.mjs';
 import {EPOCH_VOCABULARY,epochEvent,epochState,epochCityBonuses,refreshEpoch,epochPeriod} from '../src/epoch.mjs';
-import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_WONDERS,NEW_GREAT_PEOPLE} from '../src/epoch-content.mjs';
+import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_WONDERS,NEW_GREAT_PEOPLE,GP_EPOCH_LEGACIES} from '../src/epoch-content.mjs';
 import {CYBER_OPS,NEW_TECHS,NEW_CIVICS} from '../src/epoch-data.mjs';
 import {cityOpinion,updateOpinion} from '../src/opinion.mjs';
 import {cyberActions,cyberTurn} from '../src/cyber.mjs';
@@ -23,6 +23,7 @@ for(const [k,s]of Object.entries(R.POLICIES)){collect('p:'+k,s.epoch);if(s.combo
 for(const [k,s]of Object.entries(R.GOVERNMENTS)){collect('g:'+k,s.epoch);if(s.legacy)collect('legacy:'+k,s.legacy.epoch);}
 for(const [k,s]of Object.entries(LEADER_SIGNATURES))collect('l:'+k,s.e);for(const [k,s]of Object.entries(WONDER_DESIGN))collect('w:'+k,s);
 for(const p of NEW_GREAT_PEOPLE)collect('gp:'+p.key,p.epoch);
+for(const [k,e]of Object.entries(GP_EPOCH_LEGACIES))collect('gp-legacy:'+k,e);
 const walk=(label,spec,out)=>{out.push([label,spec]);for(const e of spec.on||[])if(e.reward?.buff)walk(label+'/buff',e.reward.buff.spec,out);return out;};
 const allSpecs=specs.flatMap(([l,s])=>walk(l,s,[]));
 await check('catalogue integrity',async()=>{

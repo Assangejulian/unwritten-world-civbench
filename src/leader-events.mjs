@@ -29,6 +29,7 @@ export function uniqueCityBonuses(g,p,c,adjacency){
   if(spec.holyOrRiverScience&&(t.river||neighbors(g.map,t).some(n=>n.owner===p.id&&!n.pillaged&&baseItem(n.district?.item)==='holy')))add('science',spec.holyOrRiverScience);
   if(spec.luxuryWonderYields&&(Object.values(g.wonders).some(w=>w.city===c.id)||plots.some(n=>n.improvement&&RESOURCES[n.resource]?.category==='luxury'))){add('production',spec.luxuryWonderYields);add('tourism',spec.luxuryWonderYields);}
   if(spec.riverYields&&t.river)for(const [k,n]of Object.entries(spec.riverYields))add(k,n);
+  if(spec.mountainOrHillYields&&(t.hill||neighbors(g.map,t).some(n=>n.terrain==='mountain')))for(const [k,n]of Object.entries(spec.mountainOrHillYields))add(k,n);
   if(spec.luxuryGold)add('gold',plots.filter(n=>n.improvement&&RESOURCES[n.resource]?.category==='luxury').length*spec.luxuryGold);
   amenities+=(spec.amenities||0)+(spec.populationAmenities&&c.population>=spec.populationAmenities?1:0);
  }

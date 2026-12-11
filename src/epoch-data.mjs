@@ -17,7 +17,7 @@ export const CITY_WHEN={
  core:'首都 6 格内的城市',remote:'距首都 9 格以上的城市',big:'人口 ≥ 10 的城市',small:'人口 ≤ 6 的城市',wonder:'拥有奇观的城市',
  greatWork:'藏有巨作的城市',powered:'拥有发电站的城市',garrison:'有驻军的城市',governor:'有总督驻守的城市',golden:'黄金或英雄时代',dark:'黑暗时代',
  mountain:'与山脉相邻的城市',desert:'沙漠城市',tundra:'冻土或雪原城市',allLoyal:'所有城市忠诚 ≥ 75 时',noAlliance:'没有任何同盟时',
- noForeignRoutes:'没有国外商路时',campusMountain:'学院与山脉相邻的城市',renewable:'使用无排放发电站的城市',many:'拥有 4 个以上区域的城市'
+ noForeignRoutes:'没有国外商路时',campusMountain:'学院与山脉相邻的城市',renewable:'洁净供电城市',many:'拥有 4 个以上区域的城市'
 };
 export const UNIT_WHEN={melee:'近战单位',cavalry:'骑兵',ranged:'远程单位',siege:'攻城单位',naval:'海军',air:'空军',land:'陆地军事单位',
  antiCavalry:'反骑兵单位',recon:'侦察单位',attack:'进攻时',defend:'防守时',home:'在本国领土',foreign:'在外国领土',nearCity:'己方城市 2 格内',
@@ -39,12 +39,12 @@ export const NATIONAL_NAMES={
  wonderProduction:'奇观生产',districtProduction:'区域生产',projectProduction:'城市项目生产',commercialProduction:'商业中心生产',harborProduction:'港口生产',
  earlyMilitaryProduction:'远古与古典陆军生产',wallProduction:'城墙生产',airProduction:'空军生产',spaceProduction:'太空项目生产',
  xpMultiplier:'战斗经验',upgradeDiscount:'单位升级花费降低',chopMultiplier:'砍伐收益',upkeepDiscount:'军饷降低',opinion:'城市舆论辐射',
- opinionResistance:'外国舆论抵抗',tourismBoost:'旅游倍率（独立乘算）',gpRate:'伟人点数',flankingMultiplier:'夹击收益',purchaseDiscount:'金币资助费用降低',patronDiscount:'伟人赞助费用降低'};
+ opinionResistance:'外国舆论抵抗',tourismBoost:'总旅游业绩倍率',gpRate:'伟人点数',flankingMultiplier:'夹击收益',purchaseDiscount:'金币资助费用降低',patronDiscount:'伟人赞助费用降低'};
 const FLAT_NATIONAL={builderCharges:n=>'新建造者使用次数 '+sgn(n),missionaryCharges:n=>'传教士传播次数 '+sgn(n),housing:n=>'每座城市住房 '+sgn(n),
  tradeCapacity:n=>'贸易容量 '+sgn(n),combat:n=>'所有军事单位战斗力 '+sgn(n),navalCombat:n=>'海军战斗力 '+sgn(n),landMove:n=>'陆地军事单位移动 '+sgn(n),
  cavalryMove:n=>'骑兵移动 '+sgn(n),navalMove:n=>'海军移动 '+sgn(n),intelligenceBonus:n=>'对已结识文明的情报等级 '+sgn(n),congressVotes:n=>'世界议会每议题投票 '+sgn(n),
- routeGold:n=>'每条商路金币 '+sgn(n),killGold:n=>'击杀敌军获得 '+n+' 金币 ×（1 + 时代 × 0.5）',killScience:n=>'击杀敌军获得 '+n+' 科技 ×（1 + 时代 × 0.5）',
- killCulture:n=>'击杀敌军获得 '+n+' 文化 ×（1 + 时代 × 0.5）',captureRelief:n=>'占领惩罚缩短 '+n+' 个周期',cyberPower:n=>'网络攻击力 '+sgn(n),cyberDefense:n=>'网络防御力 '+sgn(n),
+ routeGold:n=>'每条商路金币 '+sgn(n),killGold:n=>'击杀敌军获得 '+n+' 金币（随时代成长）',killScience:n=>'击杀敌军获得 '+n+' 科技（随时代成长）',
+ killCulture:n=>'击杀敌军获得 '+n+' 文化（随时代成长）',captureRelief:n=>'占领惩罚缩短 '+n+' 个周期',cyberPower:n=>'网络攻击力 '+sgn(n),cyberDefense:n=>'网络防御力 '+sgn(n),
  compute:n=>'算力 '+sgn(n),opinionRange:n=>'舆论辐射半径 '+sgn(n)+' 格',spyCapacity:n=>'间谍名额 '+sgn(n),cyberCapacity:n=>'网络行动名额 '+sgn(n),
  envoysPerPeriod:n=>'每周期城邦影响力 '+sgn(n),campusAdjacency:n=>'学院相邻加成 ×'+(1+n),barbarianCombat:n=>'对蛮族战斗力 '+sgn(n),
  gpScientist:n=>'每周期大科学家点数 '+sgn(n),gpEngineer:n=>'每周期大工程师点数 '+sgn(n),gpMerchant:n=>'每周期大商人点数 '+sgn(n),gpWriter:n=>'每周期大作家点数 '+sgn(n),
@@ -55,19 +55,19 @@ export const EVENT_NAMES={researchComplete:'完成科技时',civicComplete:'完�
  cityCaptured:'占领城市时',kill:'击败敌方军事单位时',wonderBuilt:'建成奇观时',districtBuilt:'建成区域时',buildingBuilt:'建成建筑时',unitTrained:'训练军事单位时',
  greatPerson:'激活伟人时',warDeclared:'主动宣战时',warReceived:'遭到宣战时',peace:'签订和平时',tradeRoute:'建立商路时',eraAdvance:'进入新时代时',
  boost:'触发尤里卡或灵感时',cyberSuccess:'网络行动成功时',cyberDefended:'挫败网络入侵时',naturalWonder:'发现自然奇观时',period:'每个经济周期'};
-export const EVENT_WHEN={firstOfEra:'该时代的首项',foreign:'国外',domestic:'国内',newPartner:'与新的贸易伙伴',cavalry:'骑兵',naval:'海军',
+export const EVENT_WHEN={firstOfEra:'该时代的首项',foreign:'国外',domestic:'国内',newPartner:'与新的贸易伙伴',cavalry:'骑兵',naval:'海军',land:'陆军',
  melee:'近战',siege:'攻城',barbarian:'蛮族',war:'战争期间',peace:'和平期间',big:'人口 ≥ 10 的城市',allLoyal:'所有城市忠诚 ≥ 75',noAlliance:'没有同盟'};
 const yields=(o,f=n=>sgn(n))=>Object.entries(o||{}).map(([k,n])=>(YIELD_NAMES[k]||k)+' '+f(n)).join('、');
 function whenText(when,table,name){const list=Array.isArray(when)?when:when?[when]:[];return list.map(w=>{const neg=w.startsWith('!'),k=neg?w.slice(1):w;let t=table[k];if(!t&&k.startsWith('b:'))t='有'+name(k.slice(2))+'的城市';if(!t&&k.startsWith('gov:'))t='采用'+name(k.slice(4),'gov')+'时';if(!t&&k.startsWith('policy:'))t='装备'+name(k.slice(7),'policy')+'时';return (neg?'非':'')+(t||k);}).join(' · ');}
 function perText(rule){if(!rule.per)return '';const k=rule.per;let label=PER_NAMES[k];if(!label&&k.startsWith('counter:'))label='层「'+(rule.label||k.slice(8))+'」';if(!label&&k.startsWith('unit:'))label='个'+k.slice(5)+'单位';label=label||k;return rule.every>1?'每 '+rule.every+' '+label.replace(/^[个座件条块种位点名场艘张层]/,''):/^[个座件条块种位点名场艘张层]/.test(label)?'每'+label:'每 1 '+label;}
-export function rewardText(r,name=k=>k){const out=[];const scale=r.scale==='flat'?'':' ×（1 + 时代 × 0.5）';
+export function rewardText(r,name=k=>k){const out=[];const scale=r.scale==='flat'?'':'（随时代成长）';
  const y=Object.entries(r).filter(([k])=>YIELD_NAMES[k]&&k!=='production');if(y.length)out.push(y.map(([k,n])=>n+' '+YIELD_NAMES[k]).join('、')+scale);
  if(r.production)out.push((r.target==='all'?'所有城市在建项目':'该城在建项目')+' +'+r.production+' 生产'+scale);
  if(r.gp)out.push(Object.entries(r.gp).map(([k,n])=>n+' 点'+({scientist:'大科学家',engineer:'大工程师',merchant:'大商人',writer:'大作家',artist:'大艺术家',musician:'大音乐家',general:'大统帅',admiral:'大海军家',prophet:'大预言家'}[k]||k)).join('、'));
  if(r.heal)out.push((r.healScope==='self'?'该单位':r.healScope==='home'?'本国领土内的军事单位':'所有军事单位')+'恢复 '+r.heal+' 生命');
  if(r.xp)out.push((r.healScope==='self'?'该单位':'新单位')+'获得 '+r.xp+' 经验');
  if(r.loyalty)out.push((r.scope==='all'?'所有城市':'该城')+'忠诚 +'+r.loyalty);
- if(r.eureka)out.push(r.eureka+' 项尤里卡（当前可研究的最低造价科技）');if(r.inspiration)out.push(r.inspiration+' 项灵感（当前可研究的最低造价市政）');
+ if(r.eureka)out.push(r.eureka+' 项当前可研科技的尤里卡');if(r.inspiration)out.push(r.inspiration+' 项当前可研市政的灵感');
  if(r.envoys)out.push(r.envoys+' 名城邦使节');if(r.eraScore)out.push(r.eraScore+' 时代分');if(r.builderCharges)out.push('现有建造者 +'+r.builderCharges+' 次使用');
  if(r.cityPerm)out.push('该城永久 '+yields(r.cityPerm));if(r.cyber)out.push('网络行动立即完成 '+r.cyber+' 周期');
  if(r.counter)out.push(r.counter.set!==undefined?'「'+(r.counter.label||r.counter.key)+'」清零':'「'+(r.counter.label||r.counter.key)+'」+'+(r.counter.add||1)+(r.counter.max?'（上限 '+r.counter.max+'）':''));
@@ -116,25 +116,25 @@ export const NEW_TECHS={
 };
 export const TECH_REQUIRES={telecommunications:['satellites','internet'],futuretech:['nanotech','fusion','telecommunications','agi']};
 export const TECH_DESIGN={
- pottery:{d:'粮仓与早期储粮',e:{city:[{when:'small',flat:{food:1}}]},b:{c:'cities',n:1}},
- animal:{d:'驯化与牧群',e:{tiles:[{imp:'pasture',flat:{food:1}},{imp:'camp',flat:{production:1}}]},b:{c:'seeResource',k:['cattle','horses']}},
- mining:{d:'矿脉与砍伐',e:{national:{chopMultiplier:.2},tiles:[{imp:'quarry',flat:{gold:1}}]},b:{c:'tiles',k:'hill',n:3}},
- sailing:{d:'近海捕捞与建造者近岸登船',e:{city:[{when:'coast',flat:{food:1}}]},b:{c:'coastalCities',n:1}},
- writing:{d:'记录外邦的知识',e:{city:[{when:'capital',per:'met',cap:4,flat:{science:1}}]},b:{c:'met',n:1}},
- archery:{d:'城下的弓弦',e:{unit:[{when:['ranged','nearCity'],combat:3}]},b:{c:'flag',k:'kill'}},
- irrigation:{d:'引河灌田',e:{tiles:[{imp:'farm',river:true,flat:{food:1}},{imp:'plantation',flat:{food:1}}]},b:{c:'improvement',n:2}},
- masonry:{d:'石作与城垣',e:{national:{wonderProduction:.1},city:[{when:'b:walls',flat:{culture:1}}]},b:{c:'seeResource',k:'stone'}},
- bronze:{d:'青铜兵器与驱逐蛮夷',e:{national:{barbarianCombat:4}},b:{c:'unit',cls:'military',n:3}},
- astrology:{d:'观天象、祀山川',e:{city:[{flat:{faith:1}},{when:'mountain',flat:{faith:1}}],on:[{event:'naturalWonder',reward:{faith:20}}]},b:{c:'tiles',k:'mountain',n:2}},
- wheel:{d:'车轮与驮运',e:{city:[{flat:{production:1}}],unit:[{when:['cavalry','open'],combat:1}]},b:{c:'improvement',k:'mine',n:1}},
- currency:{d:'奢侈品成为货币',e:{city:[{when:'capital',per:'luxuries',cap:5,flat:{gold:1}}]},b:{c:'routes',n:1}},
- horseback:{d:'马背上的机动',e:{unit:[{when:['cavalry','attack'],combat:2}]},b:{c:'resource',k:'horses'}},
- ironwork:{d:'铁器与重步兵',e:{unit:[{when:['melee','attack'],combat:2}],tiles:[{resource:'iron',flat:{production:1}}]},b:{c:'resource',k:'iron'}},
- engineering:{d:'渡河与工程',e:{national:{districtProduction:.1}},b:{c:'building',k:'walls'}},
- celestial:{d:'港口与沿岸导航；不开放大洋（旧规则世界除外）',e:{city:[{when:'b:harbor',flat:{science:2}}]},b:{c:'coastalCities',n:2}},
- mathematics:{d:'几何与城市规划',e:{city:[{flat:{science:1}},{when:'many',flat:{science:2}}]},b:{c:'districts',n:3}},
- construction:{d:'大型营造',e:{city:[{housing:1},{when:'big',housing:1}],on:[{event:'wonderBuilt',reward:{culture:15}}]},b:{c:'building',k:'granary',n:2}},
- shipbuilding:{d:'龙骨与船坞：陆军可沿岸登船，尚不能横渡大洋',e:{city:[{when:'coast',flat:{gold:2}}],national:{navalProduction:.15}},b:{c:'unit',cls:'naval',n:2}},
+ pottery:{d:'陶瓮封谷，安度初年冬春',e:{city:[{when:'small',flat:{food:1}}]},b:{c:'cities',n:1}},
+ animal:{d:'牲畜归栏，草原化作牧场',e:{tiles:[{imp:'pasture',flat:{food:1}},{imp:'camp',flat:{production:1}}]},b:{c:'seeResource',k:['cattle','horses']}},
+ mining:{d:'寻脉问石，林木皆成资财',e:{national:{chopMultiplier:.2},tiles:[{imp:'quarry',flat:{gold:1}}]},b:{c:'tiles',k:'hill',n:3}},
+ sailing:{d:'木筏近岸试水，工匠可随船踏浪',e:{city:[{when:'coast',flat:{food:1}}]},b:{c:'coastalCities',n:1}},
+ writing:{d:'以字传信，异邦闻见入史册',e:{city:[{when:'capital',per:'met',cap:4,flat:{science:1}}]},b:{c:'met',n:1}},
+ archery:{d:'弦响城头，箭雨护卫村郭',e:{unit:[{when:['ranged','nearCity'],combat:3}]},b:{c:'flag',k:'kill'}},
+ irrigation:{d:'引水入垄，田亩不复望天而收',e:{tiles:[{imp:'farm',river:true,flat:{food:1}},{imp:'plantation',flat:{food:1}}]},b:{c:'improvement',n:2}},
+ masonry:{d:'叠石成垣，不朽之基自此而起',e:{national:{wonderProduction:.1},city:[{when:'b:walls',flat:{culture:1}}]},b:{c:'seeResource',k:'stone'}},
+ bronze:{d:'铸青铜以卫四野，靖扫游寇',e:{national:{barbarianCombat:4}},b:{c:'unit',cls:'military',n:3}},
+ astrology:{d:'仰观星汉与群山，祈问天命',e:{city:[{flat:{faith:1}},{when:'mountain',flat:{faith:1}}],on:[{event:'naturalWonder',reward:{faith:20}}]},b:{c:'tiles',k:'mountain',n:2}},
+ wheel:{d:'轮毂初转，负重行远从此省力',e:{city:[{flat:{production:1}}],unit:[{when:['cavalry','open'],combat:1}]},b:{c:'improvement',k:'mine',n:1}},
+ currency:{d:'奇珍换贝铸币，货殖自有衡准',e:{city:[{when:'capital',per:'luxuries',cap:5,flat:{gold:1}}]},b:{c:'routes',n:1}},
+ horseback:{d:'长鞍既备，铁骑千里赴战',e:{unit:[{when:['cavalry','attack'],combat:2}]},b:{c:'resource',k:'horses'}},
+ ironwork:{d:'锻铁成锋，披甲步卒列阵而出',e:{unit:[{when:['melee','attack'],combat:2}],tiles:[{resource:'iron',flat:{production:1}}]},b:{c:'resource',k:'iron'}},
+ engineering:{d:'架桥筑堰，工役不再畏江河险阻',e:{national:{districtProduction:.1}},b:{c:'building',k:'walls'}},
+ celestial:{d:'牵星观潮，港湾与浅海再无迷途',e:{city:[{when:'b:harbor',flat:{science:2}}]},b:{c:'coastalCities',n:2}},
+ mathematics:{d:'规矩方圆既立，城区规划井然',e:{city:[{flat:{science:1}},{when:'many',flat:{science:2}}]},b:{c:'districts',n:3}},
+ construction:{d:'合抱栋梁，广厦与千秋奇观同行',e:{city:[{housing:1},{when:'big',housing:1}],on:[{event:'wonderBuilt',reward:{culture:15}}]},b:{c:'building',k:'granary',n:2}},
+ shipbuilding:{d:'铺龙骨、下海坞，陆军亦随帆渡海',e:{city:[{when:'coast',flat:{gold:2}}],national:{navalProduction:.15}},b:{c:'unit',cls:'naval',n:2}},
  education:{d:'讲学与学派',e:{city:[{when:'b:university',per:'population',every:4,cap:4,flat:{science:1}}]},b:{c:'building',k:'campus',n:2}},
  apprenticeship:{d:'学徒与匠作',e:{tiles:[{imp:'mine',flat:{production:1}}]},b:{c:'improvement',k:'mine',n:3}},
  machinery:{d:'齿轮、弩机与伐木',e:{unit:[{when:['ranged','defend'],combat:2}],tiles:[{imp:'lumbermill',flat:{production:1}}]},b:{c:'unit',k:'archer',n:3}},
@@ -179,7 +179,7 @@ export const TECH_DESIGN={
  guidance:{d:'精确制导',e:{unit:[{when:'air',combat:3},{when:['naval','attack'],combat:2}]},b:{c:'spaceStage',n:1}},
  nanotech:{d:'纳米制造',e:{city:[{when:'b:spaceport',mult:{production:.25}}]},b:{c:'spaceStage',n:2}},
  fusion:{d:'可控核聚变',e:{city:[{flat:{production:3,science:2}},{when:'powered',flat:{production:3}}]},b:{c:'building',k:'nuclear',n:4}},
- futuretech:{d:'未知的下一步',e:{city:[{flat:{science:5,production:3}}]},b:{c:'compute',n:60}},
+ futuretech:{d:'群星之外，仍是未写就的下一页',e:{city:[{flat:{science:5,production:3}}]},b:{c:'compute',n:60}},
  internet:{d:'万维网把每座城市连在一起',e:{city:[{per:'population',every:5,cap:4,flat:{science:1,culture:1}}],national:{opinion:.25,cyberPower:2,compute:2}},b:{c:'building',k:'broadcast',n:3}},
  cybersecurity:{d:'防火墙与密码学',e:{national:{cyberDefense:5}},b:{c:'flag',k:'cyberAttacked'}},
  bigdata:{d:'数据成为新的石油',e:{national:{compute:4},city:[{when:'b:commercial',mult:{gold:.1}}]},b:{c:'cyber',n:2}},
@@ -205,19 +205,19 @@ export const NEW_CIVICS={
 };
 export const CIVIC_REQUIRES={futurecivic:['nearfuture','environmentalism','rapiddeployment','posthuman']};
 export const CIVIC_DESIGN={
- code:{d:'成文法',e:{city:[{when:'capital',flat:{production:1,culture:1}}]},b:{c:'cities',n:1}},
- craftsmanship:{d:'百工',e:{national:{builderProduction:.1}},b:{c:'improvement',n:3}},
- trade:{d:'驼队与市集',e:{on:[{event:'tradeRoute',reward:{gold:10}}]},b:{c:'met',n:1}},
- mysticism:{d:'自然圣境与祭司',e:{city:[{when:'b:holy',flat:{culture:1}}]},b:{c:'flag',k:'pantheon'}},
- empire:{d:'疆界与驿站',e:{national:{settlerProduction:.1},city:[{when:'core',loyalty:1}]},b:{c:'population',n:6}},
- militarytradition:{d:'军功与战歌',e:{unit:[{combat:1}],national:{killCulture:4}},b:{c:'unit',cls:'military',n:4}},
- workforce:{d:'徭役',e:{city:[{flat:{production:1}}]},b:{c:'improvement',n:6}},
- state:{d:'王权与官僚',e:{city:[{when:'capital',flat:{gold:3}}]},b:{c:'met',n:3}},
- drama:{d:'悲剧与喜剧',e:{on:[{event:'wonderBuilt',reward:{culture:15}}]},b:{c:'wonders',n:1}},
- games:{d:'竞技与庆典',e:{city:[{flat:{culture:1}},{when:'b:entertainment',amenities:1}]},b:{c:'cityPop',n:6}},
- defensive:{d:'坚壁清野',e:{unit:[{combat:1},{when:['defend','home'],combat:2}]},b:{c:'flag',k:'war'}},
- recordedhistory:{d:'史官',e:{city:[{flat:{science:1,culture:1}}],on:[{event:'greatPerson',reward:{culture:10}}]},b:{c:'districts',n:2}},
- training:{d:'操练',e:{national:{xpMultiplier:.1}},b:{c:'building',k:'barracks'}},
+ code:{d:'悬法象魏，邦国之纲纪初成',e:{city:[{when:'capital',flat:{production:1,culture:1}}]},b:{c:'cities',n:1}},
+ craftsmanship:{d:'巧匠切磋，器物始见精工',e:{national:{builderProduction:.1}},b:{c:'improvement',n:3}},
+ trade:{d:'驼铃贯野，市集四方互通',e:{on:[{event:'tradeRoute',reward:{gold:10}}]},b:{c:'met',n:1}},
+ mysticism:{d:'焚香望祭，万灵庇佑初民',e:{city:[{when:'b:holy',flat:{culture:1}}]},b:{c:'flag',k:'pantheon'}},
+ empire:{d:'画疆置驿，远城亦向京畿',e:{national:{settlerProduction:.1},city:[{when:'core',loyalty:1}]},b:{c:'population',n:6}},
+ militarytradition:{d:'凯歌传唱，武功化为邦国记忆',e:{unit:[{combat:1}],national:{killCulture:4}},b:{c:'unit',cls:'military',n:4}},
+ workforce:{d:'征集民力，千百锹镢共筑新邦',e:{city:[{flat:{production:1}}]},b:{c:'improvement',n:6}},
+ state:{d:'立官授爵，王廷自此有常度',e:{city:[{when:'capital',flat:{gold:3}}]},b:{c:'met',n:3}},
+ drama:{d:'丝竹悲欢，在看台间传颂史诗',e:{on:[{event:'wonderBuilt',reward:{culture:15}}]},b:{c:'wonders',n:1}},
+ games:{d:'角抵赛马，举城共庆丰年',e:{city:[{flat:{culture:1}},{when:'b:entertainment',amenities:1}]},b:{c:'cityPop',n:6}},
+ defensive:{d:'高筑壁垒，待敌师老兵疲',e:{unit:[{combat:1},{when:['defend','home'],combat:2}]},b:{c:'flag',k:'war'}},
+ recordedhistory:{d:'秉笔直书，令往哲功业不湮没',e:{city:[{flat:{science:1,culture:1}}],on:[{event:'greatPerson',reward:{culture:10}}]},b:{c:'districts',n:2}},
+ training:{d:'寒暑操阵，新卒始识号令',e:{national:{xpMultiplier:.1}},b:{c:'building',k:'barracks'}},
  theology:{d:'教义与经院',e:{city:[{when:'religion',flat:{faith:1}}]},b:{c:'flag',k:'religion'}},
  feudalism:{d:'封土与庄园',e:{tiles:[{imp:'farm',adjacentFarms:2,flat:{food:1}}]},b:{c:'improvement',k:'farm',n:6}},
  civilservice:{d:'科举与文官',e:{city:[{when:'big',flat:{culture:1,science:1}}]},b:{c:'cityPop',n:10}},
@@ -242,7 +242,7 @@ export const CIVIC_DESIGN={
  ideology:{d:'主义之争',e:{national:{spyCapacity:1},on:[{event:'warReceived',reward:{loyalty:10,scope:'all',scale:'flat'}}]},b:{c:'building',k:'factory',n:2}},
  media:{d:'大众传媒',e:{national:{culture:.15,tourismBoost:.25,opinion:.5,opinionRange:1}},b:{c:'yield',k:'culture',n:40}},
  mobilization:{d:'全国动员',e:{unit:[{combat:3}],national:{militaryProduction:.1}},b:{c:'unit',cls:'military',n:12}},
- suffrage:{d:'普选',e:{city:[{flat:{culture:2}},{when:'loyal',amenities:1}]},b:{c:'cityPop',n:15}},
+ suffrage:{d:'万民投票，民意化为市政基石',e:{city:[{flat:{culture:2}},{when:'loyal',amenities:1}]},b:{c:'cityPop',n:15}},
  classstruggle:{d:'工人运动',e:{city:[{flat:{production:2}},{when:'b:factory',flat:{production:2}}]},b:{c:'building',k:'factory',n:3}},
  totalitarian:{d:'国家机器',e:{unit:[{combat:3}],national:{opinionResistance:.25}},b:{c:'wars',n:2}},
  coldwar:{d:'两极对峙',e:{city:[{flat:{science:2,culture:2}}],national:{spyCapacity:1}},b:{c:'nukes',n:1}},
@@ -251,8 +251,8 @@ export const CIVIC_DESIGN={
  globalization:{d:'全球化',e:{national:{routeGold:4,tradeCapacity:1}},b:{c:'routes',n:4}},
  socialmedia:{d:'社交媒体',e:{city:[{flat:{culture:3}},{per:'population',every:5,cap:3,flat:{culture:1}}],national:{opinion:.5}},b:{c:'opinion',n:20}},
  environmentalism:{d:'环境保护',e:{city:[{flat:{food:2,culture:2}},{when:'renewable',flat:{production:2}}]},b:{c:'building',k:'nationalpark',n:1}},
- nearfuture:{d:'近未来治理',e:{city:[{when:'loyal',flat:{science:2,culture:2}}]},b:{c:'compute',n:20}},
- futurecivic:{d:'未来市政',e:{city:[{flat:{culture:5,science:3}}]},b:{c:'greatPeople',n:20}},
+ nearfuture:{d:'算力参与治理，盛世亦需人心安定',e:{city:[{when:'loyal',flat:{science:2,culture:2}}]},b:{c:'compute',n:20}},
+ futurecivic:{d:'万邦之制，终究指向尚未抵达的明天',e:{city:[{flat:{culture:5,science:3}}]},b:{c:'greatPeople',n:20}},
  infosociety:{d:'信息即权力',e:{national:{opinion:.25,cyberDefense:2},city:[{when:'b:broadcast',flat:{science:3}}]},b:{c:'building',k:'broadcast',n:2}},
  opensource:{d:'代码与知识自由流动',e:{city:[{per:'met',every:2,cap:4,flat:{science:1}}],on:[{event:'researchComplete',reward:{culture:15},cd:1}]},b:{c:'met',n:6}},
  digitalsovereignty:{d:'国家网络边界',e:{national:{cyberDefense:4,opinionResistance:.3}},b:{c:'flag',k:'cyberAttacked'}},
@@ -266,8 +266,8 @@ export const CIVIC_EXTRA_TEXT={trade:['建立真实贸易路线；商人以路�
  futurecivic:['首次完成获得 1 点外交胜利积分。'],empire:['此后外国单位需要开放边界、联盟或战争通行。'],state:['解锁三种政府。'],nearfuture:['解锁数字民主与合成政体。'],
  algorithmic:['解锁技术官僚政体。'],ideology:['解锁民主、共产主义、法西斯政府。'],monarchy:['解锁君主政体。'],divine:['解锁神权政体。'],exploration:['解锁商人共和国。']};
 export const TECH_EXTRA_TEXT={futuretech:['首次完成获得 1 点外交胜利积分。','巨型战斗机甲解锁远程火炮：射程 3 格。','巨型战斗机甲解锁动力跳跃：跨越两格内障碍，消耗 2 移动力。'],
- mining:['建造者可砍伐森林，向附近城市投入生产力。'],bronze:['建造者可清理雨林。'],sailing:['建造者可登船渡海（旧版世界：所有轻型陆军）。'],shipbuilding:['所有陆地单位可登船渡海；坦克、重炮等重型装备另需蒸汽动力。'],cartography:['舰船与登船单位可进入深海。'],engineering:['过河不再额外消耗移动力。'],
- celestial:['旧版世界：舰船与登船单位可进入深海（新世界改由制图学解锁）。'],printing:['改善外交能见度；文化改良设施开始产生旅游。'],steam:['重型地面装备获得蒸汽运输能力。'],computers:['改善外交能见度；解锁网络行动：数据窃取、金融攻击、主动防御。'],
+ mining:['建造者可砍伐森林，向附近城市投入生产力。'],bronze:['建造者可清理雨林。'],sailing:['建造者可登船渡海。'],shipbuilding:['所有陆地单位可登船渡海；坦克、重炮等重型装备另需蒸汽动力。'],cartography:['舰船与登船单位可进入深海。'],engineering:['过河不再额外消耗移动力。'],
+ celestial:['沿海岸线与浅海的航路从此清晰可辨；深海远航仍待制图学解锁。'],printing:['改善外交能见度；文化改良设施开始产生旅游。'],steam:['重型地面装备获得蒸汽运输能力。'],computers:['改善外交能见度；解锁网络行动：数据窃取、金融攻击、主动防御。'],
  telecommunications:['改善外交能见度。'],flight:['有文化的改良设施产生旅游。'],satellites:['完成实际卫星发射后，攻击无人机基础射程提升至 24。'],radio:['解锁网络行动：信号截获。'],
  internet:['解锁网络行动：舆论操纵、电网瘫痪。'],machinelearning:['解锁网络行动：指挥链干扰。']};
 

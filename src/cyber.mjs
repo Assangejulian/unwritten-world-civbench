@@ -6,6 +6,7 @@ import {UNITS,BUILDINGS,TECHS,nationalEffects,civilizationEra} from './rules.mjs
 import {CYBER_OPS} from './epoch-data.mjs';
 import {buildingOperational} from './unique-content.mjs';
 import {epochHooks} from './epoch-hooks.mjs';
+import {naturalNationalBonuses} from './natural-wonders.mjs';
 
 const time=g=>g.realtime?.time??g.turn*20;
 const roll=g=>{g.cyber.rng=(Math.imul(g.cyber.rng,1664525)+1013904223)>>>0;return g.cyber.rng/4294967296;};
@@ -17,7 +18,7 @@ export function initializeCyber(g){
  return s;
 }
 const count=(g,p,key)=>g.cities.filter(c=>c.owner===p.id&&buildingOperational(g,c,key,BUILDINGS)).length;
-export function computeOf(g,p){return Math.max(0,Math.round((nationalEffects(p,time(g)).compute||0)+count(g,p,'datacenter')*(BUILDINGS.datacenter?.compute||6)));}
+export function computeOf(g,p){return Math.max(0,Math.round((nationalEffects(p,time(g)).compute||0)+naturalNationalBonuses(g,p).compute+count(g,p,'datacenter')*(BUILDINGS.datacenter?.compute||6)));}
 const active=(g,kind,pred)=>(g.cyber?.effects||[]).filter(e=>e.kind===kind&&e.until>time(g)&&pred(e));
 export function cyberPower(g,p){const e=nationalEffects(p,time(g));return Math.round((e.cyberPower||0)+count(g,p,'cybercommand')*(BUILDINGS.cybercommand?.cyberPower||3)+Math.floor(computeOf(g,p)/6));}
 export function cyberDefense(g,p){const e=nationalEffects(p,time(g)),base=(e.cyberDefense||0)+count(g,p,'cybercommand')*(BUILDINGS.cybercommand?.cyberDefense||4)+Math.floor(computeOf(g,p)/8);return Math.round(base*(active(g,'firewall',x=>x.owner===p.id).length?1.5:1)*10)/10;}

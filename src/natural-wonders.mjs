@@ -1,5 +1,5 @@
 // Immutable landmarks, independently seeded placement and view-filtered local bonuses.
-import {NATURAL_WONDERS,naturalAuraYield,isWater,dist,gamePace} from './rules.mjs';
+import {NATURAL_WONDERS,UNITS,naturalAuraYield,isWater,dist,gamePace} from './rules.mjs';
 import {neighbors,tilesInRange,random} from './world.mjs';
 const caches=new WeakMap();
 const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -102,6 +102,94 @@ export function naturalAdjacency(g,p,tile,item){
 
 export function cityHasNaturalWonder(g,p,city){
   return !!g.naturalWonders?.enabled&&geometry(g).landmarks.some(t=>sourceKnown(p,t.naturalWonder)&&t.owner===p.id&&dist(t,g.map.tiles[city.tile],g.map)<=3);
+}
+
+export function naturalUnitCombat(g,u,defending,opponent,viewer=null){
+  // A viewer can estimate a civilization's bonuses, but cannot grant discoveries to a non-civilization.
+  if(!g?.naturalWonders?.enabled||!g.players[u?.owner]||UNITS[u.type]?.civilian)return 0;
+  const vp=viewer===null?g.players[u.owner]:g.players[viewer],ut=g.map.tiles[u.tile],spec=UNITS[u.type];
+  if(!vp||!ut)return 0;
+  let best=0;
+  for(const t of geometry(g).landmarks){
+    if(!sourceKnown(vp,t.naturalWonder)||dist(t,ut,g.map)>2)continue;
+    const rule=NATURAL_WONDERS[t.naturalWonder]?.perk?.unitCombat;if(!rule)continue;
+    if(rule.domain&&(spec.domain||'land')!==rule.domain)continue;
+    if(rule.defending!==undefined&&!!defending!==rule.defending)continue;
+    if(rule.hill&&!ut.hill)continue;
+    if(rule.bonus>best)best=rule.bonus;
+  }
+  return best;
+}
+
+export function naturalUnitMove(g,u){
+  if(!g?.naturalWonders?.enabled||!u||u.owner<0)return 0;
+  const p=g.players[u.owner],ut=g.map.tiles[u.tile],spec=UNITS[u.type];
+  if(!p||!ut||!spec)return 0;
+  let best=0;
+  for(const t of geometry(g).landmarks){
+    if(!sourceKnown(p,t.naturalWonder)||dist(t,ut,g.map)>2)continue;
+    const rule=NATURAL_WONDERS[t.naturalWonder]?.perk?.unitMove;if(!rule)continue;
+    if(rule.domain&&(spec.domain||'land')!==rule.domain)continue;
+    if(rule.kind==='religiousOrRecon'&&!(spec.religious||spec.recon||u.type==='scout'))continue;
+    if(rule.bonus>best)best=rule.bonus;
+  }
+  return best;
+}
+
+export function naturalUnitHeal(g,u){
+  if(!g?.naturalWonders?.enabled||!u||u.owner<0||UNITS[u.type]?.civilian)return 0;
+  const p=g.players[u.owner],ut=g.map.tiles[u.tile];
+  if(!p||!ut)return 0;
+  let best=0;
+  for(const t of geometry(g).landmarks){
+    if(!sourceKnown(p,t.naturalWonder)||dist(t,ut,g.map)>2)continue;
+    const h=NATURAL_WONDERS[t.naturalWonder]?.perk?.unitHeal||0;
+    if(h>best)best=h;
+  }
+  return best;
+}
+
+const EMPTY_CITY_PERK=Object.freeze({flat:{},mult:{},housing:0,amenities:0,loyalty:0,cityHeal:0,cleanPower:0,religiousResistance:0,wonderAndDistrictProd:0,militaryProd:0,navalProd:0,spaceProd:0,routeBonus:null});
+export function naturalCityBonuses(g,p,c){
+  if(!g?.naturalWonders?.enabled||!p||!c)return EMPTY_CITY_PERK;
+  const ct=g.map.tiles[c.tile];
+  let out=null;
+  for(const t of geometry(g).landmarks){
+    if(t.owner!==p.id||!sourceKnown(p,t.naturalWonder))continue;
+    const owns=t.territoryCity!=null?t.territoryCity===c.id:dist(t,ct,g.map)<=3;
+    if(!owns)continue;
+    const perk=NATURAL_WONDERS[t.naturalWonder]?.perk;if(!perk)continue;
+    out??={flat:{},mult:{},housing:0,amenities:0,loyalty:0,cityHeal:0,cleanPower:0,religiousResistance:0,wonderAndDistrictProd:0,militaryProd:0,navalProd:0,spaceProd:0,routeBonus:null};
+    for(const [k,v]of Object.entries(perk.cityFlat||{}))out.flat[k]=(out.flat[k]||0)+v;
+    for(const [k,v]of Object.entries(perk.cityMult||{}))out.mult[k]=(out.mult[k]||0)+v;
+    if(perk.housing)out.housing+=perk.housing;
+    if(perk.amenities)out.amenities+=perk.amenities;
+    if(perk.loyalty)out.loyalty+=perk.loyalty;
+    if(perk.cityHeal)out.cityHeal+=perk.cityHeal;
+    if(perk.cleanPower)out.cleanPower+=perk.cleanPower;
+    if(perk.religiousResistance)out.religiousResistance=Math.min(.75,out.religiousResistance+perk.religiousResistance);
+    if(perk.wonderAndDistrictProd)out.wonderAndDistrictProd+=perk.wonderAndDistrictProd;
+    if(perk.militaryProd)out.militaryProd+=perk.militaryProd;
+    if(perk.navalProd)out.navalProd+=perk.navalProd;
+    if(perk.spaceProd)out.spaceProd+=perk.spaceProd;
+    if(perk.routeBonus){out.routeBonus??={};for(const [k,v]of Object.entries(perk.routeBonus))out.routeBonus[k]=(out.routeBonus[k]||0)+v;}
+  }
+  return out||EMPTY_CITY_PERK;
+}
+
+const EMPTY_NAT_PERK=Object.freeze({compute:0,emissionCut:0,gp:{}});
+export function naturalNationalBonuses(g,p){
+  if(!g?.naturalWonders?.enabled||!p)return EMPTY_NAT_PERK;
+  let out=null;
+  for(const t of geometry(g).landmarks){
+    if(t.owner!==p.id||!sourceKnown(p,t.naturalWonder))continue;
+    const perk=NATURAL_WONDERS[t.naturalWonder]?.perk;if(!perk)continue;
+    out??={compute:0,emissionCut:0,gp:{}};
+    if(perk.compute)out.compute+=perk.compute;
+    if(perk.emissionCut)out.emissionCut+=perk.emissionCut;
+    if(perk.gp)for(const [k,v]of Object.entries(perk.gp))out.gp[k]=(out.gp[k]||0)+v;
+  }
+  return out||EMPTY_NAT_PERK;
 }
 
 export function naturalWonderView(g,view=-1){

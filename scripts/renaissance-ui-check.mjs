@@ -113,6 +113,22 @@ try{
     await page.locator('#modal[open]').waitFor();
     await page.waitForFunction(hue=>document.getElementById('modal').dataset.rnPanel===hue,hue);
     const before=runtime.gameplayHash();await shot(name+'-1440');
+    if(name==='religion'){
+      for(const width of [1440,390]){
+        await page.setViewportSize({width,height:width===390?844:1000});
+        const rows=await page.locator('[data-religion-item]').evaluateAll(items=>items.map(item=>{
+          const button=item.getBoundingClientRect();
+          const [name,status]=['strong','small'].map(tag=>{
+            const range=document.createRange();range.selectNodeContents(item.querySelector(tag));return range.getBoundingClientRect();
+          });
+          return {label:item.textContent,inside:[name,status].every(r=>r.left>=button.left&&r.right<=button.right+1&&r.top>=button.top&&r.bottom<=button.bottom+1),stacked:name.bottom<=status.top+1};
+        }));
+        assert(rows.length&&rows.every(r=>r.inside&&r.stacked),'Religion names and status must fit each button at '+width+': '+JSON.stringify(rows));
+        if(width===390)await shot('religion-390');
+      }
+      await page.setViewportSize({width:1440,height:1000});
+      pass('Religion names and status fit their own buttons, not just the outer panel, at 1440/390px');
+    }
     await page.locator('#close-modal').click();assert.equal(runtime.gameplayHash(),before);
   }
   pass('Six shared panel families route, receive distinct hues and close without changing game state');

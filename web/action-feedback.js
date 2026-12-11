@@ -3,27 +3,27 @@ import {markMarchStop} from './march-presentation.js';
 import {TECHS,CIVICS,PRODUCTION,UNITS} from '/rules.mjs';
 const courtNames={friendship:'友谊',delegation:'使团',embassy:'大使馆',typedAlliance:'同盟',tradeDeal:'交易',demand:'索取'};
 export function actionReceipt(action,before,after,player,queued=false){
- if(queued)return {message:queued==='running'?'命令已提交，等待执行。':'命令已排队，继续后执行。',tone:'confirm'};
+ if(queued)return {message:queued==='running'?'军令已封缄呈递，候命施行。':'指令已入军簿，恢复推演后即行。',tone:'confirm'};
  const name=PRODUCTION[action.item]?.name||action.item||'',other=after.players.find(p=>p.id===action.player);
  if(courtNames[action.type]){
   const previous=new Set((before.court?.offers||[]).map(o=>o.id));
   const offer=(after.court?.offers||[]).findLast(o=>o.from===player&&o.to===action.player&&o.kind===action.type&&!previous.has(o.id));
-  if(offer)return {message:offer.status==='accepted'?`${other?.short||'对方'}接受了${courtNames[action.type]}`:offer.status==='rejected'?`${other?.short||'对方'}拒绝了${courtNames[action.type]}`:`${courtNames[action.type]}申请已送达，等待对方答复`,tone:offer.status==='rejected'?'decline':'confirm'};
+  if(offer)return {message:offer.status==='accepted'?`${other?.short||'对方'}已用印应允${courtNames[action.type]}`:offer.status==='rejected'?`${other?.short||'对方'}婉拒了${courtNames[action.type]}`:`${courtNames[action.type]}国书已递出，候其回音`,tone:offer.status==='rejected'?'decline':'confirm'};
  }
  if(action.type==='route'){
   const u=after.units.find(v=>v.id===action.unit&&v.owner===player);
-  if(u?.tile===action.tile)return {message:'已抵达行军目的地',tone:'confirm'};
-  if(u?.moveOrder?.destination===action.tile)return {message:'连续行军已安排，余下路段会在己方回合自动续走。',tone:'confirm'};
-  return {message:markMarchStop(before,after,player,u?.tile)?.text||'行军未继续，请检查路线后重新下令。',tone:'decline'};
+  if(u?.tile===action.tile)return {message:'大军已抵预定行军之地',tone:'confirm'};
+  if(u?.moveOrder?.destination===action.tile)return {message:'行军路线已画押，余程将于回合初自动续进。',tone:'confirm'};
+  return {message:markMarchStop(before,after,player,u?.tile)?.text||'前路受阻，暂且驻跸以待改道。',tone:'decline'};
  }
- if(action.type==='produce'&&action.queue)return {message:`已加入生产队列：${name}`,tone:'confirm'};
- if(action.type==='joinDisasterRelief')return {message:action.choice==='join'?'已参加灾后援助':'已谢绝本次灾后援助',tone:'confirm'};
- if(action.type==='donateDisasterRelief')return {message:`已捐助 ${action.amount} 金币`,tone:'confirm'};
- if(action.type==='dequeue')return {message:'已移出生产队列',tone:'confirm'};
- if(['research','civic'].includes(action.type)){const cat=action.type==='research'?TECHS:CIVICS,me=after.players.find(p=>p.id===player),current=me?.[action.type],queue=me?.[action.type==='research'?'researchQueue':'civicQueue'];if(current&&current!==action.item&&queue?.length)return {message:`研究路线：${cat[action.item]?.name||action.item}（共 ${queue.length+1} 项），先研究${cat[current]?.name||current}`,tone:'confirm'};}
- if(['acceptCourt','rejectCourt'].includes(action.type))return {message:action.type==='acceptCourt'?'已接受外交提议':'已拒绝外交提议',tone:'confirm'};
- const messages={produce:`当前生产：${name}`,research:`开始研究：${TECHS[action.item]?.name||name}`,civic:`开始研究：${CIVICS[action.item]?.name||name}`,buy:`已购买${name}`,purchase:`已购买${name}`,buyTile:'已购入新领土',liberateCity:'已解放城市并归还原主',faithPurchase:`已招募${name}`,recruitFaith:`已招募${name}`,trainSpy:'间谍已招募',found:'城市已建立',denounce:'已公开谴责',formalWar:'已正式宣战',surpriseWar:'已宣战',fortify:'单位已驻防',alert:'单位已进入警戒',sleep:'单位已休眠',explore:'单位开始自动探索',wake:'单位已唤醒',skip:'单位本回合待命',improve:'地块已改良',chop:'地块已清理',repair:'设施已修复',buildRailroad:'铁路已铺设',buildTunnel:'穿山隧道已贯通',upgrade:`单位已升级${UNITS[action.item]?'：'+UNITS[action.item].name:''}`,cancelRoute:'已取消连续行军',move:'移动命令已执行',swap:'相邻单位已互换位置',mergeCorps:'部队已整编为军团/军队',attack:'攻击命令已执行',cityAttack:'城防攻击已执行',rebase:'转场命令已执行',link:'编队已建立',unlink:'编队已解除'};
- return {message:messages[action.type]||'命令已执行',tone:'confirm'};
+ if(action.type==='produce'&&action.queue)return {message:`已列入工坊队列：${name}`,tone:'confirm'};
+ if(action.type==='joinDisasterRelief')return {message:action.choice==='join'?'已发赈济车队赴灾区驰援':'已辞谢此番救灾号召',tone:'confirm'};
+ if(action.type==='donateDisasterRelief')return {message:`已拨银 ${action.amount} 金币助赈`,tone:'confirm'};
+ if(action.type==='dequeue')return {message:'已自生产队列撤下',tone:'confirm'};
+ if(['research','civic'].includes(action.type)){const cat=action.type==='research'?TECHS:CIVICS,me=after.players.find(p=>p.id===player),current=me?.[action.type],queue=me?.[action.type==='research'?'researchQueue':'civicQueue'];if(current&&current!==action.item&&queue?.length)return {message:`研究路线：${cat[action.item]?.name||action.item}（共 ${queue.length+1} 项），先研${cat[current]?.name||current}`,tone:'confirm'};}
+ if(['acceptCourt','rejectCourt'].includes(action.type))return {message:action.type==='acceptCourt'?'国书已用印生效':'已将对方国书退回',tone:'confirm'};
+ const messages={produce:`已起造／征召：${name}`,research:`展卷研读：${TECHS[action.item]?.name||name}`,civic:`立议颁行：${CIVICS[action.item]?.name||name}`,buy:`已出资采买：${name}`,purchase:`已出资采买：${name}`,buyTile:'已辟土并入疆界',liberateCity:'城门重开，已归还原主',faithPurchase:`奉召请出：${name}`,recruitFaith:`奉召请出：${name}`,trainSpy:'密使已受印待遣',found:'新筑城郭，立定社稷',denounce:'诏告四方，公开谴责',formalWar:'战书既下，依礼出师',surpriseWar:'烽烟骤起，奇袭兴兵',fortify:'全军就地结营固守',alert:'哨探四出，进入警戒',sleep:'暂且歇甲待命',explore:'轻骑出发，自动勘图',wake:'击鼓唤醒，整装听令',skip:'本回合按兵不动',improve:'工役已落成设施',chop:'林木伐采完毕，产力入城',repair:'设施已修缮复原',buildRailroad:'铁轨贯通原野',buildTunnel:'穿山石道已贯通',upgrade:`换装精械${UNITS[action.item]?'：'+UNITS[action.item].name:''}`,cancelRoute:'已收回连续行军令',move:'部队已依令进驻',swap:'两军换防就位',mergeCorps:'大军合编为军团／军队',attack:'已奉令接战',cityAttack:'城防炮火轰鸣压制',rebase:'战机已转场驻泊',link:'护卫与随行已成编队',unlink:'编队已拆散分头行事'};
+ return {message:messages[action.type]||'政令已施行',tone:'confirm'};
 }
 
 export function markCommandPending(button){

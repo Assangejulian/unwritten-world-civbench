@@ -6,14 +6,14 @@
 import {NATIONAL_POLICIES} from '/rules.mjs';
 
 export const AGENDAS = Object.freeze({
-  balanced: {name: '守成持中', latin: 'AEQUITAS', icon: 'scales', strategy: 'adaptive', motto: '不偏一业，因时而动。'},
-  academy: {name: '启明求知', latin: 'SAPIENTIA', icon: 'science', strategy: 'science', motto: '书院林立，格物致知。'},
-  mobilization: {name: '铁血强军', latin: 'VIRTUS', icon: 'swords', strategy: 'domination', motto: '甲兵常备，以战止战。'},
-  frontier: {name: '拓土垦荒', latin: 'ABUNDANTIA', icon: 'wheat', strategy: 'adaptive', motto: '开疆辟野，仓廪丰实。'},
-  commerce: {name: '万商通衢', latin: 'MERCATURA', icon: 'coin', strategy: 'economy', motto: '舟车四达，货殖天下。'},
-  heritage: {name: '文脉传薪', latin: 'MEMORIA', icon: 'lyre', strategy: 'culture', motto: '礼乐弦歌，薪火相传。'},
-  devotion: {name: '圣火长明', latin: 'PIETAS', icon: 'flame', strategy: 'religion', motto: '晨钟暮鼓，信众归心。'},
-  industry: {name: '百工兴邦', latin: 'FABRICA', icon: 'gear', strategy: 'economy', motto: '炉火不熄，百工竞巧。'}
+  balanced: {name: '守成持中', latin: 'AEQUITAS', icon: 'scales', strategy: 'adaptive', motto: '执两用中，审势而后动。'},
+  academy: {name: '启明求知', latin: 'SAPIENTIA', icon: 'science', strategy: 'science', motto: '高塔观星，穷格物之理。'},
+  mobilization: {name: '铁血强军', latin: 'VIRTUS', icon: 'swords', strategy: 'domination', motto: '厉兵秣马，以戈止戈。'},
+  frontier: {name: '拓土垦荒', latin: 'ABUNDANTIA', icon: 'wheat', strategy: 'adaptive', motto: '负耒出关，野无遗壤。'},
+  commerce: {name: '万商通衢', latin: 'MERCATURA', icon: 'coin', strategy: 'economy', motto: '驼铃帆影，货通四海。'},
+  heritage: {name: '文脉传薪', latin: 'MEMORIA', icon: 'lyre', strategy: 'culture', motto: '弦歌金石，绵延千秋。'},
+  devotion: {name: '圣火长明', latin: 'PIETAS', icon: 'flame', strategy: 'religion', motto: '坛火长燃，万民同瞻。'},
+  industry: {name: '百工兴邦', latin: 'FABRICA', icon: 'gear', strategy: 'economy', motto: '千炉齐鸣，机杼生风。'}
 });
 
 export const agendaKey = p => (p?.doctrine && AGENDAS[p.doctrine] ? p.doctrine : 'balanced');

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile} from 'node:fs/promises';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
 import * as H from '../src/heritage.mjs';
@@ -23,6 +23,7 @@ function ready(u){u.acted=false;u.moves=3;delete u.activity;}
 {
  const {g,p,c}=field();building(g,c,'campus');building(g,c,'library');assert.equal(H.greatPersonRate(g,p,'scientist'),2);g.map.tiles[c.districts[0].tile].pillaged=true;assert.equal(H.greatPersonRate(g,p,'scientist'),0);g.map.tiles[c.districts[0].tile].pillaged=false;
  selectCandidate(g,'zhang_heng');H.heritagePeriod(g);assert.equal(p.greatPeople.points.scientist,2);const person=H.greatPersonCandidate(g,'scientist');assert.equal(person.key,'zhang_heng');p.greatPeople.points.scientist=140;E.applyAction(g,p,{type:'recruitGreatPerson',item:person.key});assert.equal(p.greatPeople.points.scientist,20);assert.equal(g.units.filter(u=>u.greatPerson===person.key).length,1);assert.throws(()=>E.applyAction(g,p,{type:'recruitGreatPerson',item:person.key}));
+ p.techs=p.techs.filter(key=>key!=='engineering');assert(!p.boosts.includes('engineering'));
  const u=g.units.find(u=>u.greatPerson===person.key);u.tile=c.tile;const actions=E.legalActions(g,p).filter(a=>a.type==='activateGreatPerson'&&a.unit===u.id);assert(actions.length);const before=E.cityYields(g,c).science;E.applyAction(g,p,actions[0]);assert(p.boosts.includes('engineering'));assert(E.cityYields(g,c).science>before);assert(!g.units.includes(u));assert.throws(()=>E.applyAction(g,p,actions[0]));
  pass('Operational replacement-aware points, recruit once, surplus, legal activation, actual science and retirement');
 }
@@ -141,13 +142,21 @@ function ready(u){u.acted=false;u.moves=3;delete u.activity;}
  pass('Previously explored fog reveals neither newly built wonders nor a hidden ownership change');
 }
 {
- const baseline=JSON.parse(await readFile(new URL('../output/wonders-great-people-20261015/expanded-v2.0.3.json',import.meta.url),'utf8')),original=new Set(baseline.wonders.map(w=>w.key));
- for(const wonder of H.HERITAGE_WONDERS.filter(w=>!original.has(w.key))){const {g,p,c}=field(),site=neighbors(g.map,g.map.tiles[c.tile])[0],before=Object.fromEntries(H.GREAT_PERSON_CLASSES.map(cls=>[cls.key,H.greatPersonRate(g,p,cls.key)]));g.wonders[wonder.key]={item:wonder.key,owner:p.id,city:c.id,tile:site.id,birthGranted:true};c.buildings.push(wonder.key);
-  for(const cls of H.GREAT_PERSON_CLASSES){const field='great'+cls.key[0].toUpperCase()+cls.key.slice(1)+'Points';assert.equal(H.greatPersonRate(g,p,cls.key)-before[cls.key],wonder.passiveEffects[field]||0,wonder.key+' '+cls.key+' points');}
-  for(const [kind,type]of [['Writing','writing'],['Art','art'],['Music','music'],['Relic','relic']])assert.equal(H.workSlots(g,c).filter(s=>s.host===wonder.key&&s.type===type&&s.active).length,wonder.passiveEffects['greatWork'+kind+'Slots']||0,wonder.key+' '+type+' slots');
-  site.pillaged=true;for(const cls of H.GREAT_PERSON_CLASSES){const field='great'+cls.key[0].toUpperCase()+cls.key.slice(1)+'Points';assert.equal(H.greatPersonRate(g,p,cls.key),before[cls.key]+(wonder.passiveEffects[field]||0));}assert(H.workSlots(g,c).filter(s=>s.host===wonder.key).every(s=>s.active));
+ for(const wonder of H.HERITAGE_WONDERS){const {g,p,c}=field(),site=neighbors(g.map,g.map.tiles[c.tile])[0],before=Object.fromEntries(H.GREAT_PERSON_CLASSES.map(cls=>[cls.key,H.greatPersonRate(g,p,cls.key)]));g.wonders[wonder.key]={item:wonder.key,owner:p.id,city:c.id,tile:site.id,birthGranted:true};c.buildings.push(wonder.key);
+  // Older entries declare points on the class and slots on the museum table; both catalogues are public.
+  for(const pillaged of [false,true]){
+   site.pillaged=pillaged;
+   for(const cls of H.GREAT_PERSON_CLASSES){
+    const points=wonder.passiveEffects['great'+cls.key[0].toUpperCase()+cls.key.slice(1)+'Points']??cls.pointSources.find(s=>s.type==='wonder'&&s.key===wonder.key)?.points??0;
+    assert.equal(H.greatPersonRate(g,p,cls.key)-before[cls.key],points,wonder.key+' '+cls.key+' points');
+   }
+   for(const type of ['writing','art','music','relic']){
+    const slots=design.greatWorkSlotRules.wonderSlots[wonder.key]?.[type]??wonder.passiveEffects['greatWork'+type[0].toUpperCase()+type.slice(1)+'Slots']??0;
+    assert.equal(H.workSlots(g,c).filter(s=>s.host===wonder.key&&s.type===type&&s.active).length,slots,wonder.key+' '+type+' slots');
+   }
+  }
  }
- pass('Every new wonder grants its exact declared Great Person points and Great Work slots once; legacy damage cannot disable either');
+ pass('Every wonder grants its declared Great Person points and Great Work slots once; legacy damage cannot disable either');
 }
 {
  const {g,p,c}=field();building(g,c,'holy');building(g,c,'shrine');building(g,c,'temple');const site=neighbors(g.map,g.map.tiles[c.tile]).find(t=>!t.district);g.wonders.saint_basil={item:'saint_basil',owner:p.id,city:c.id,tile:site.id,birthGranted:true};c.buildings.push('saint_basil');const slot=H.workSlots(g,c).find(s=>s.type==='relic');g.heritage.works.push({id:g.heritage.nextWork++,creator:'martyr:fixture',type:'relic',title:'Test relic',faith:4,tourism:4,city:c.id,slot:slot.id});assert.equal(H.greatWorkYields(g,c).tourism,8);assert.equal(H.heritageCityBonuses(g,c).flat.tourism,16);site.pillaged=true;assert.equal(H.heritageCityBonuses(g,c).flat.tourism,16);
@@ -157,4 +166,6 @@ function ready(u){u.acted=false;u.moves=3;delete u.activity;}
  const {g,p}=field();p.greatPeople.retired=H.GREAT_PEOPLE.map(v=>({key:v.key,turn:g.turn}));for(const person of H.GREAT_PEOPLE)g.heritage.recruited[person.key]={owner:p.id,turn:g.turn};const restored=E.restore(E.serialize(g));assert.equal(restored.players[0].greatPeople.retired.length,H.GREAT_PEOPLE.length);const forged=JSON.parse(E.serialize(g));forged.players[0].greatPeople.retired.push({...forged.players[0].greatPeople.retired[0]});assert.throws(()=>E.restore(JSON.stringify(forged)));
  pass('A full-catalogue national retirement history survives save/load beyond the former 100-person cap and still rejects duplicate identities');
 }
-await writeFile(new URL('../output/wonder-lifecycle-ai-20261016/core-checks.json',import.meta.url),JSON.stringify({at:new Date().toISOString(),checks,scope:'Core lifecycle, full-roster execution, complete wonder construction/repair, tactical durations, staged charges, actual conquest, highest-only commanders, naval bases, fog and complete roster histories; native checks recorded separately'},null,2));
+const report=new URL('../output/wonder-lifecycle-ai-20261016/core-checks.json',import.meta.url);
+await mkdir(new URL('.',report),{recursive:true});
+await writeFile(report,JSON.stringify({at:new Date().toISOString(),checks,scope:'Core lifecycle, full-roster execution, complete wonder construction/repair, tactical durations, staged charges, actual conquest, highest-only commanders, naval bases, fog and complete roster histories; native checks recorded separately'},null,2));

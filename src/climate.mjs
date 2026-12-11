@@ -5,6 +5,7 @@ import {CLIMATE_VERSION, CLIMATE_PHASES, DISASTERS, CLEAN_POWER, CLIMATE_BUILDIN
 import {UNITS, BUILDINGS, POWER_PLANTS, NATURAL_WONDERS, WORLD_RAINFALL, gamePace, isWater, dist, applyClimateTileYield, nationalEffects} from './rules.mjs';
 import {neighbors, tilesInRange, seedNumber} from './world.mjs';
 import {operationalBuilding} from './leader-events.mjs';
+import {naturalNationalBonuses} from './natural-wonders.mjs';
 
 const round = value => Math.round(value * 100) / 100;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -62,7 +63,7 @@ export function climateCityEmissions(g, city, dispatchedFuel) {
   const player = city && g.players[city.owner];
   if (!g.climate?.enabled || !player?.alive) return {current: 0, sources};
   const plant = [...POWER_PLANTS].reverse().find(key => operational(g, city, key));
-  const factor = 1 - Math.min(.9, nationalEffects(player, g.realtime?.time ?? g.turn * 20).emissionCut || 0);
+  const factor = 1 - Math.min(.9, (nationalEffects(player, g.realtime?.time ?? g.turn * 20).emissionCut || 0) + (naturalNationalBonuses(g, player).emissionCut || 0));
   if (dispatchedFuel === undefined) {
     if (plant === 'coalplant') sources.coal = 8 * factor;
     if (plant === 'oilplant') sources.oil = 5 * factor;

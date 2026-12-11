@@ -12,7 +12,7 @@ export function spaceRacePanel(g,esc){
  const trips=g.scienceRace?.signals||[];
  if(!trips.length)return '';
  const unit=scienceClock(g),support=g.scienceRace?.support;
- return `<section class="cr-space-race" aria-label="星际远征"><h3>星际远征 ${ruleHelp('远征说明', '在航天港完成地面或轨道激光站可为自己的远征提速。密使可干扰已侦察到的对手航天港，每支远征最多被拖延两次。')}</h3>${support?`<small>本国航速 ×${support.speed} · 地面 ${support.boosts.ground}/${support.limits.ground} · 轨道 ${support.boosts.orbital}/${support.limits.orbital}</small>`:''}<ol>${trips.map(t=>`<li><div><span>${esc(raceSignalName(g,t))}</span><strong>${esc(flightText(t,unit))}</strong></div><meter aria-label="已行进光年" min="0" max="${t.target}" value="${t.distance}"></meter></li>`).join('')}</ol></section>`;
+ return `<section class="cr-space-race" aria-label="星际远征"><h3>星际远征 ${ruleHelp('远征说明', '在航天港完成地面或轨道激光站可为自己的远征提速。密使可干扰已侦察到的对手航天港，每支远征最多被拖延两次。')}</h3>${support?`<small>本国航速 ×${support.speed} · 地面 ${support.boosts.ground}/${support.limits.ground} · 轨道 ${support.boosts.orbital}/${support.limits.orbital}</small>`:''}<ol>${trips.map(t=>{const pct=Math.max(0,Math.min(100,(t.distance/Math.max(1,t.target))*100));return `<li class="${t.arrived?'is-arrived':''}"><div><span>${esc(raceSignalName(g,t))}</span><strong>${esc(flightText(t,unit))}</strong></div><div class="r6-star-telemetry" style="--sr:${pct}%"><span class="r6-star-rail" aria-hidden="true"><i class="r6-star-fill"></i><em class="r6-star-probe">✦</em></span><meter aria-label="已行进光年" min="0" max="${t.target}" value="${t.distance}"></meter></div></li>`;}).join('')}</ol></section>`;
 }
 export function createSpaceRaceWarnings(){
  let signature='',announced=false,urgent=false;

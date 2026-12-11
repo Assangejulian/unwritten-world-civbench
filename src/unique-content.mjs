@@ -52,7 +52,7 @@ export const UNIQUE_BUILDINGS={
  ikanda:{leader:'shaka',replaces:'barracks',name:'伊坎达王室军寨',cost:45,yields:{production:2,culture:1,gold:1},housing:2,trainedTrait:'terrain'},
  royal_dockyard:{leader:'elizabeth',replaces:'shipyard',name:'皇家海军船坞',cost:80,yields:{production:6,gold:4},navalMove:1,navalExperience:15},
  peter_arsenal:{leader:'peter',replaces:'workshop',name:'珍品院与兵工厂',cost:45,yields:{production:4,science:3,culture:2},harborMilitaryProduction:.2},
- inca_tambo:{leader:'pachacuti',replaces:'granary',name:'印加驿站粮库',cost:32,yields:{food:3,production:2},housing:3}
+ inca_tambo:{leader:'pachacuti',replaces:'granary',name:'印加驿站粮库',cost:32,yields:{food:3,production:2},housing:3,mountainOrHillYields:{food:1,gold:1}}
 };
 const BASE_ITEM=Object.create(null);
 const REPLACEMENTS_BY_LEADER=new Map();
@@ -98,7 +98,7 @@ export function buildingOperational(g,city,key,buildings){
 const percent=n=>Math.round(n*100)+'%';
 const unitPerks={
  cohesion:(n,s)=>s.cohesionRanged?`邻接己方近战或反骑兵步兵时，远程战力 +${n}`:`与邻接己方步兵协同时，双方进攻战力 +${n}`,
- ancientWallDamage:n=>`在己方领土或邻接己方完好堡垒时，可对古代城墙造成少量伤害（系数 ${n}）`,
+ ancientWallDamage:(n,s)=>s.ranged?`在己方领土或邻接己方完好堡垒时，可对古代城墙造成额外伤害（系数 ${n}）`:`进攻敌城时可破损古代城墙（系数 ${n}）`,
  foreignAssault:n=>`境外进攻战力 +${n}`,upgradeDiscount:n=>`升级费用降低 ${percent(n)}`,
  flankingMultiplier:(n,s)=>`夹击加成提高 ${percent(n)}，总夹击加成最多 ${s.flankingCap||9}`,nearbyKillHeal:n=>`击杀后自身及邻接己方陆军恢复 ${n} 生命`,
  recon:()=>`提供侦察情报`,scholarGuard:n=>`距己方学院或圣地城市 3 格内战力 +${n}`,
@@ -134,7 +134,7 @@ const buildingPerks={
  foreignRouteScience:n=>`本城出发的外国商路每条科学 +${n}，最多 4 条`,
  foreignRouteCulture:n=>`本城出发的外国商路每条文化 +${n}，最多 4 条`,
  luxuryWonderYields:n=>`本城拥有奇观或已开发奢侈资源时，生产与旅游各 +${n}`,
- riverYields:n=>`市中心临河时生产 +${n.production}、旅游 +${n.tourism}`,religiousResistance:n=>`外国被动宗教压力降低 ${percent(n)}`,
+ riverYields:n=>`市中心临河时生产 +${n.production}、旅游 +${n.tourism}`,mountainOrHillYields:n=>`市中心位于丘陵或邻接山脉时，食物 +${n.food}、金币 +${n.gold}`,religiousResistance:n=>`外国被动宗教压力降低 ${percent(n)}`,
  populationAmenities:n=>`人口达到 ${n} 时额外宜居度 +1`,noRiverRequired:()=>`无需临河`,
  strategicSupply:n=>`本城已开发的自有战略资源存量额外 +${n}`,luxuryGold:n=>`本城每个已开发奢侈资源贡献 ${n} 金币`,
  cavalryMove:n=>`本城新招募骑兵永久移动力 +${n}`,purchaseDiscount:n=>`本城金币资助费用降低 ${percent(n)}`,

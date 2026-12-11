@@ -1370,21 +1370,21 @@ function effectDescription(key,n){
  const yields=yieldLabels[key];if(yields)return yields+' '+(n>=0?'+':'')+percent(n);
  const production={militaryProduction:'军事单位',navalProduction:'海军',cavalryProduction:'骑兵',builderProduction:'建造者',settlerProduction:'开拓者',wonderProduction:'奇观',districtProduction:'区域',projectProduction:'城市项目',commercialProduction:'商业中心',harborProduction:'港口'};
  if(production[key])return production[key]+'生产 '+(n>=0?'+':'')+percent(n);
- const labels={builderCharges:'建造者使用次数 +',missionaryCharges:'传教士传播次数 +',housing:'每城住房 +',navalCombat:'海军战力 +',intelligenceBonus:'已遇到文明的情报等级 +',captureRelief:'占领惩罚缩短经济周期数 ',landMove:'陆地军事单位单次移动上限与预算 +',cavalryMove:'骑兵单次移动上限与预算 +',tradeCapacity:'临时贸易容量 +'};
+ const labels={builderCharges:'建造者使用次数 +',missionaryCharges:'传教士传播次数 +',housing:'每城住房 +',navalCombat:'海军战力 +',intelligenceBonus:'已遇文明情报等级 +',captureRelief:'占领惩罚缩短周期数 ',landMove:'陆军移动力 +',cavalryMove:'骑兵移动力 +',tradeCapacity:'临时贸易容量 +'};
  if(labels[key])return labels[key]+n;
  const discounts={cavalryUpkeepDiscount:'骑兵总军费降低 ',meleeUpkeepDiscount:'陆地近战总军费降低 ',navalUpkeepDiscount:'海军总军费降低 ',wartimeLandUpkeepDiscount:'战时陆地近战与骑兵总军费降低 ',purchaseDiscount:'金币资助费用降低 ',upgradeDiscount:'升级金币费用降低 '};
  if(discounts[key])return discounts[key]+percent(n);
  if(key==='foreignPressureReduction')return '有本土驻军或国内商路时，负向外国人口忠诚压力减少 '+percent(n);
  if(key==='cityWearinessImmunity')return '免除城市厌战忠诚惩罚；外交厌战仍然累计';
  if(key==='captureHeal')return '占城后，三格内未登船军事单位恢复 '+n+' 生命';
- if(key==='killGold'||key==='killScience')return '主动击杀非平民单位获得 '+n+' '+(key==='killGold'?'金币':'科技储备')+' ×（1 + 时代 × 0.5）';
+ if(key==='killGold'||key==='killScience')return '主动击杀非平民单位获得 '+n+' '+(key==='killGold'?'金币':'科技储备')+'（随时代成长）';
  if(key==='chopMultiplier')return '砍伐生产收益 +'+percent(n);
  if(key==='xpMultiplier')return '战斗经验 +'+percent(n);
  if(key==='capitalBuildingEcho')return '其他城市建造首都已有建筑时生产 +'+percent(n);
  if(key==='freeMonumentOnFound')return '新建城市自带纪念碑';
  if(key==='congressVotes')return '大会开幕时额外 +'+n+' 投票权（总票数最多八票）';
  if(key==='wonderCultureRefund')return '完成区域或奇观返还基础造价的 '+percent(n)+' 为文化储备';
- if(key==='siegeTierFlex')return '攻城兵攻击高一阶城墙时不受错阶减半';
+ if(key==='siegeTierFlex')return '攻城兵面对高一阶城墙时保有全额破城战力';
  if(key==='purchaseSpeedBonus')return '资助生产额外加速 '+percent(n)+'（总加速 '+percent(.5+n)+'）';
  if(key==='flankingMultiplier')return '夹击收益 +'+percent(n)+'（总战力最多九点）';
  if(key==='tundraBonus')return '工作冻土地块 +'+n+' 生产力、+'+n+' 信仰';
@@ -1392,9 +1392,9 @@ function effectDescription(key,n){
 }
 function describe(part){
  const lines=Object.entries(part.effects||{}).map(([k,n])=>effectDescription(k,n));
- for(const rule of part.cities||[]){const bonus=[...Object.entries(rule.flat||{}).map(([k,n])=>yieldLabels[k]+' +'+n),...Object.entries(rule.multipliers||{}).map(([k,n])=>yieldLabels[k]+' +'+percent(n))].join('、');lines.push(cityLabels[rule.when]+'：'+bonus+(/Route|route|worked/.test(rule.when)?'（每城同类最多四处或四条）':''));}
+ for(const rule of part.cities||[]){const bonus=[...Object.entries(rule.flat||{}).map(([k,n])=>yieldLabels[k]+' +'+n),...Object.entries(rule.multipliers||{}).map(([k,n])=>yieldLabels[k]+' +'+percent(n))].join('、');lines.push(cityLabels[rule.when]+'：'+bonus+(/Route|route|worked/.test(rule.when)?'（每城最多计 4 处）':''));}
  for(const rule of part.units||[])lines.push(unitLabels[rule.when]+'战力 +'+rule.combat);
- const instant=part.instant;if(instant){if(instant.heal)lines.push('发动时'+(instant.homeOnly?'本国领土内':'')+(instant.unitClass==='cavalry'?'骑兵':instant.unitClass==='cavalryOrMedical'?'骑兵与医疗支援':'未登船军事单位')+'恢复 '+instant.heal+' 生命，不重置行动');if(instant.loyalty)lines.push((instant.occupationRelief?'占领中城市':'所有本国城市')+'忠诚 +'+instant.loyalty);if(instant.occupationRelief)lines.push('占领惩罚立即减少 '+instant.occupationRelief+' 周期');if(instant.wonderAndWallProgressCycles)lines.push('在建奇观或城墙获得 '+instant.wonderAndWallProgressCycles+' 个经济周期的城市基础生产进度');if(instant.scienceBurst)lines.push('立即获得 '+instant.scienceBurst+' ×（1 + 时代 × 0.5）科技储备');if(instant.tourismPerTheater)lines.push('立即获得每座剧院广场 '+instant.tourismPerTheater+' 旅游');}
+ const instant=part.instant;if(instant){if(instant.heal)lines.push('发动时'+(instant.homeOnly?'本国领土内':'')+(instant.unitClass==='cavalry'?'骑兵':instant.unitClass==='cavalryOrMedical'?'骑兵与医疗支援':'未登船军事单位')+'恢复 '+instant.heal+' 生命（不打断当前行动）');if(instant.loyalty)lines.push((instant.occupationRelief?'占领中城市':'所有本国城市')+'忠诚 +'+instant.loyalty);if(instant.occupationRelief)lines.push('占领惩罚立即缩短 '+instant.occupationRelief+' 周期');if(instant.wonderAndWallProgressCycles)lines.push('在建奇观或城墙立即推进 '+instant.wonderAndWallProgressCycles+' 周期的城市产能');if(instant.scienceBurst)lines.push('立即获得 '+instant.scienceBurst+' 科技储备（随时代成长）');if(instant.tourismPerTheater)lines.push('每座剧院广场立即贡献 '+instant.tourismPerTheater+' 旅游业绩');}
  return lines.join('；')+'。';
 }
 for(const leader of Object.values(REWORKED_LEADERS)){leader.passiveDescription=describe(leader.passive);leader.description=describe(leader.active);if(leader.key==='elizabeth')leader.passiveDescription=leader.passiveDescription.replace('主动击杀非平民单位','海军（海狗除外）主动击杀非平民单位');}

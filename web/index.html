@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/ui-b/workshop-civ6.css" id="workshop-civ6-css">
   <link rel="stylesheet" href="/ui-b/workshop-scenes.css" id="workshop-scenes-css">
   <link rel="stylesheet" href="/ui-b/annals-r5.css" id="annals-r5-css">
+  <link rel="stylesheet" href="/ui-b/annals-r6.css" id="annals-r6-css">
   <link rel="stylesheet" href="/ui-b/nations-drawer.css">
   <link rel="stylesheet" href="/ui-b/research-node.css">
   <script type="module" src="/materials.js"></script>
@@ -120,14 +121,14 @@
       <button id="takeover" class="quiet-button"><svg><use href="#i-flag"/></svg><span>接管所选文明</span></button>
       <button id="rankings" class="quiet-button"><svg><use href="#i-crown"/></svg><span>查看胜利进度</span></button>
     </aside>
-    <div class="map-caption"><span id="world-scale">THE UNWRITTEN WORLD</span><p id="map-seed">随机世界 · FIRST-HORIZON</p></div>
+    <div class="map-caption"><span id="world-scale">未竟山河</span><p id="map-seed">随机世界 · FIRST-HORIZON</p></div>
     <aside id="inspector" class="inspector panel"></aside>
     <section id="force-panel" class="force-panel" aria-live="polite" hidden></section>
     <button id="left-panel-tab" class="edge-tab left" aria-controls="council" aria-expanded="true" title="隐藏 / 展开文明面板">‹</button>
     <button id="right-panel-tab" class="edge-tab right" aria-controls="inspector" aria-expanded="true" title="隐藏 / 展开详情面板">›</button>
     <div id="hover" class="map-tooltip" hidden></div>
     <div class="map-tools"><button id="zoom-in" aria-label="放大地图">+</button><button id="zoom-out" aria-label="缩小地图">−</button><button id="home-map" title="返回所选文明首都 · Home" aria-label="返回首都"><svg><use href="#i-crown"/></svg></button><button id="fit-map" title="全览地图 · F" aria-label="全览地图"><svg><use href="#i-world"/></svg></button><button id="toggle-grid" title="显示 / 隐藏六角网格" aria-label="显示六角网格" aria-pressed="false">格</button><button id="toggle-unit-names" title="显示 / 隐藏单位名称" aria-label="显示单位名称" aria-pressed="false">兵</button><button id="toggle-yields" title="地块产出：● 食物 · ◆ 生产 · ¤ 金币 · ⚗ 科技 · ♫ 文化 · ☀ 信仰" aria-label="显示地块产出" aria-pressed="false">♣</button><button id="toggle-resources" title="显示 / 隐藏资源标识" aria-label="显示资源标识" aria-pressed="true">◆</button><button id="toggle-borders" title="显示 / 隐藏城市边界" aria-label="显示城市边界">⬡</button><button id="toggle-map-fx" title="地图画质：水体 · 地形融合 · 接地阴影" aria-label="地图画质" aria-haspopup="dialog" aria-expanded="false">✧</button></div>
-    <div class="minimap-wrap"><canvas id="minimap" width="220" height="140" aria-label="点击定位的小地图"></canvas><span>WORLD ATLAS</span></div>
+    <div class="minimap-wrap"><canvas id="minimap" width="220" height="140" aria-label="点击定位的小地图"></canvas><span>舆图方寸</span></div>
     <aside id="chronicle" class="chronicle panel"><button id="chronicle-toggle" aria-expanded="false"><span>世界纪事</span><small id="latest-event">文明的故事即将开始</small><span class="chevron">⌃</span></button><div id="events"></div></aside>
     <section id="turn-phase" class="turn-phase panel" aria-label="实时模拟状态">
       <div class="phase-heading"><strong id="phase-title">暂停中 · 等待命令</strong><button id="round-report" title="查看最近的经济结算报告" disabled>经济报告 ↗</button></div>
@@ -155,7 +156,7 @@
     </footer>
     <div id="order-hint" class="order-hint" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <dialog id="modal"><div class="modal-shell"><header><div><small id="modal-kicker">THE COUNCIL</small><h2 id="modal-title"></h2></div><button id="close-modal" class="icon-button" aria-label="关闭窗口"><svg><use href="#i-close"/></svg></button></header><div id="modal-body"></div></div></dialog>
+    <dialog id="modal"><div class="modal-shell"><header><div><small id="modal-kicker">帝国枢机</small><h2 id="modal-title"></h2></div><button id="close-modal" class="icon-button" aria-label="关闭窗口"><svg><use href="#i-close"/></svg></button></header><div id="modal-body"></div></div></dialog>
     <input id="cpp-file" type="file" accept=".cpp" hidden>
     <input id="save-file" type="file" accept=".json" hidden>
   </main>

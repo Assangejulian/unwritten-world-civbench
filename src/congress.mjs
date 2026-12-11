@@ -4,14 +4,14 @@ import {awardDiplomaticPoints,victoryEnabled} from './victory-rules.mjs';
 
 export const CONGRESS_RULES={interval:40,votingPeriods:4,effectPeriods:20,history:4,maxExtraVotes:10};
 export const CONGRESS_TOPICS={
-  science:{name:'国际科研协作',description:'所有国家科技 +15%，生产力 -5%，持续 20 个经济周期。',effects:{science:.15,production:-.05}},
-  trade:{name:'全球贸易协定',description:'所有国家城市金币产出 +15%，持续 20 个经济周期。不会取消战争或强制开放边界。',effects:{gold:.15}},
-  heritage:{name:'世界文化交流',description:'所有国家文化 +15%、旅游 +10%，持续 20 个经济周期。',effects:{culture:.15,tourism:.1}},
-  relief:{name:'民生重建计划',description:'所有国家食物 +15%，军事单位生产 -10%，持续 20 个经济周期。',effects:{food:.15,militaryProduction:-.1}},
-  mercenaries:{name:'雇佣兵法案',description:'所有国家单位金币购买费用降低 30%，持续 20 个经济周期。',effects:{unitPurchaseDiscount:.3}},
-  urbanization:{name:'城市建设法案',description:'所有国家区域生产 +25%，持续 20 个经济周期。',effects:{districtProduction:.25}},
-  disarmament:{name:'核裁军协议',description:'原子弹与发射井造价提高 50%，科研 +5%，持续 20 个经济周期。',effects:{nuclearCostPenalty:.5,science:.05}},
-  luxury_ban:{name:'节俭与工业动员令',description:'所有国家生产力 +10%、金币 +10%、食物 -5%，持续 20 个经济周期。',effects:{production:.1,gold:.1,food:-.05}}
+  science:{name:'国际科研协作',description:'各国科技 +15%，生产力 −5%。',effects:{science:.15,production:-.05}},
+  trade:{name:'全球贸易协定',description:'各国城市金币 +15%（不干涉既有战事或边境管制）。',effects:{gold:.15}},
+  heritage:{name:'世界文化交流',description:'各国文化 +15%、旅游 +10%。',effects:{culture:.15,tourism:.1}},
+  relief:{name:'民生重建计划',description:'各国食物 +15%，军备生产 −10%。',effects:{food:.15,militaryProduction:-.1}},
+  mercenaries:{name:'雇佣兵法案',description:'各国金币买兵费用降低 30%。',effects:{unitPurchaseDiscount:.3}},
+  urbanization:{name:'城市建设法案',description:'各国区域建造效率 +25%。',effects:{districtProduction:.25}},
+  disarmament:{name:'核裁军协议',description:'原子弹与发射井造价提高 50%，科研 +5%。',effects:{nuclearCostPenalty:.5,science:.05}},
+  luxury_ban:{name:'节俭与工业动员令',description:'各国生产力 +10%、金币 +10%、食物 −5%。',effects:{production:.1,gold:.1,food:-.05}}
 };
 export const extraVoteCost=n=>5*n*(n+1);
 const ballot=v=>typeof v==='string'?{choice:v,extra:0,cost:0}:v;

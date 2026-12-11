@@ -140,6 +140,7 @@
     "check:leader-structure-art": "node scripts/leader-structure-art-check.cjs",
     "check:leader-rework-ui": "node scripts/leader-rework-ui-check.cjs",
     "check:heritage": "node scripts/heritage-check.mjs",
+    "check:wonder-continuity": "node scripts/wonder-continuity-check.mjs",
     "check:heritage-native": "node scripts/heritage-native-check.mjs",
     "check:heritage-ui": "node scripts/heritage-ui-check.cjs",
     "check:heritage-map": "node scripts/heritage-map-check.cjs",
