@@ -30,7 +30,7 @@ for(const target of [
   'map-tactics-check.mjs','economy-parity-check.mjs','city-state-quests-check.mjs','trader-lifecycle-check.mjs','disaster-relief-check.mjs','free-city-check.mjs','civ-r2-integration-check.mjs','archaeology-mechanics-check.mjs','cultural-religious-missions-check.mjs','power-grid-check.mjs','civ-mechanics-integration-check.mjs','emergency-objective-check.mjs','alliance-favor-check.mjs','climate-check.mjs',
   'purchase-tempo-check.mjs','city-work-focus-check.mjs','city-focus-environment-check.mjs','great-work-placement-check.mjs','transport-boundary-check.mjs',
   'map-render-cache-check.mjs','unit-ground-shadow-check.mjs','road-art-check.mjs','river-art-check.mjs','soft-coast-check.mjs','dam-placement-check.mjs','facility-sprites-check.mjs','facility-condition-check.mjs','space-race-check.mjs','espionage-capacity-check.mjs','research-estimate-parity-check.mjs','environment-summary-cache-check.mjs',
-  'victory-notice-check.mjs','repeating-project-check.mjs','match-history-check.mjs',
+  'victory-notice-check.mjs','repeating-project-check.mjs','match-history-check.mjs','environment-save-transaction-check.mjs',
   'spectator-motion-projection-check.mjs','spectator-motion-check.mjs','visual-append-transport-check.mjs',
   'release-asset-integrity-check.mjs','prepared-unit-atlas-check.mjs','release-save-smoke.mjs','veteran-formation-save-check.mjs','soak-engine-regressions-check.mjs',
 ])run(target);

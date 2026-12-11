@@ -123,3 +123,16 @@
 #review-results-opener:hover,#review-results-opener:focus-visible{background:#fff1d0}
 #app.menu-open #review-results-opener{visibility:hidden;pointer-events:none}
 @media(max-width:760px){#review-results-opener{right:62px}}
+/* Keep 24 metrics within one panel: switch category without growing the chart. */
+#modal .match-review-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 4px;margin:0 0 7px}
+#modal .match-review-groups button{border:1px solid #ad95694d;border-radius:4px;padding:3px 5px;
+  background:#b48d3714;min-height:30px;justify-content:center;text-align:center;font-size:12px;
+  clip-path:none;transform:none}
+#modal .match-review-groups button[aria-pressed=true]{background:#6d431e;color:#fff1d2;border-color:#6d431e}
+#modal .match-review-options [data-review-options]:not([hidden]){display:flex;flex-direction:column;gap:3px}
+#modal .match-review-options [hidden]{display:none!important}
+@media(max-width:680px){
+  #modal .match-review-metrics{display:block;min-width:0}
+  #modal .match-review-groups{grid-template-columns:repeat(4,minmax(0,1fr));max-width:440px}
+  #modal .match-review-options [data-review-options]:not([hidden]){flex-direction:row;flex-wrap:wrap}
+}

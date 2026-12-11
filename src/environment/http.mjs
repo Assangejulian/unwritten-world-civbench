@@ -253,8 +253,8 @@ async function lobbyRoute(lobby, req, res, route) {
   else if (route === '/api/lobby/cancel') send(res, 200, await lobby.cancel());
   else if (route === '/api/lobby/save') send(res, 200, await lobby.exportSave(body || {}));
   else if (route === '/api/lobby/save-local') send(res, 200, await lobby.saveToLocal(body || {}));
-  else if (route === '/api/lobby/replay') send(res, 200, lobby.exportReplay());
-  else if (route === '/api/lobby/end') send(res, 200, await lobby.endMatch());
+  else if (route === '/api/lobby/replay') send(res, 200, await lobby.exportReplay());
+  else if (route === '/api/lobby/end') send(res, 200, await lobby.endMatch(body));
   else if (route === '/api/lobby/copy') send(res, 200, lobby.copy(Number(body.seat)));
   else if (route === '/api/lobby/harness/scan') send(res, 200, await lobby.harnesses.scan(lobby));
   else if (route === '/api/lobby/harness/bind') send(res, 200, await lobby.harnesses.bind(lobby, body));
@@ -283,9 +283,7 @@ async function environmentRoute(runtime, req, res, route, token) {
     return;
   }
   if (req.method === 'GET' && route === '/v1/replay') {
-    const session = await runtime.session(token);
-    if (session.role !== 'host') throw fail('forbidden', '只有主机可以导出回放。', 403);
-    send(res, 200, runtime.replayRecord());
+    send(res, 200, await runtime.hostReplay(token));
     return;
   }
   if (req.method !== 'POST') throw fail('invalid_action', 'Method not allowed', 405);

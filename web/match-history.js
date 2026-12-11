@@ -1,12 +1,35 @@
-const METRICS = {
-  score: {name:'综合分数', unit:'分', icon:'crown', integer:true},
-  science: {name:'科技产出', unit:'每回合', icon:'science'},
-  culture: {name:'文化产出', unit:'每回合', icon:'culture'},
-  gold: {name:'国库金币', unit:'金币', icon:'gold', integer:true},
-  cities: {name:'城市数量', unit:'座', icon:'monument', integer:true},
-  population: {name:'城市人口', unit:'人口', icon:'food', integer:true},
-  military: {name:'军事单位', unit:'个单位', icon:'banners', integer:true}
+const metric=(name,unit,icon,integer=false)=>({name,unit,icon,integer});
+export const REVIEW_METRICS = {
+  score:metric('综合分数','分','crown',true),science:metric('科技产出','每回合','science'),
+  culture:metric('文化产出','每回合','culture'),cities:metric('城市数量','座','monument',true),
+  population:metric('城市人口','人口','food',true),gold:metric('国库金币','金币','gold',true),
+  netGold:metric('金币净收入','每回合','gold'),food:metric('食物产出','每回合','food'),
+  production:metric('生产力','每回合','production'),faithRate:metric('信仰产出','每回合','faith'),
+  faith:metric('信仰储备','信仰','faith'),trade:metric('活跃商路','条','m-compass',true),
+  techs:metric('已研究科技','项','science',true),civics:metric('已完成市政','项','culture',true),
+  districts:metric('建成区域','处','monument',true),buildings:metric('普通建筑','座','monument',true),
+  wonders:metric('世界奇观','座','crown',true),space:metric('太空任务阶段','阶段','science',true),
+  military:metric('军事单位','个单位','banners',true),wars:metric('交战文明','个','banners',true),
+  tourism:metric('旅游产出','每回合','culture'),domestic:metric('国内游客','名','culture',true),
+  visiting:metric('外来游客','名','culture',true),diplomacy:metric('外交胜利点','点','m-scroll',true),
+  era:metric('时代分','分','crown',true),greatPeople:metric('已招募伟人','人','m-scroll',true),
+  governors:metric('已任命总督','人','crown',true),religion:metric('宗教占多数文明','个','faith',true)
 };
+const METRICS=REVIEW_METRICS;
+const GROUPS={
+  overview:{name:'总览',list:['score','science','culture','cities','population','era']},
+  economy:{name:'经济',list:['gold','netGold','food','production','faithRate','faith','trade']},
+  progress:{name:'建设',list:['techs','civics','districts','buildings','wonders','space','greatPeople','governors']},
+  competition:{name:'竞赛',list:['military','wars','tourism','domestic','visiting','diplomacy','religion']}
+};
+export function availableReviewMetrics(rows){
+  const seen=new Set(),valid=new Set();
+  for(const row of rows)for(const p of row.players)for(const k of Object.keys(p))if(Object.hasOwn(METRICS,k)&&hasNumber(p[k])&&!valid.has(k)){
+    const key=k+':'+p.id;
+    if(seen.has(key))valid.add(k);else seen.add(key);
+  }
+  return valid;
+}
 const PALETTE = ['#812c32','#15645d','#3c5190','#94611c','#643f7b','#397337','#a13e16','#386474','#a13769','#4f4c7a','#706019','#80483d','#1e7475','#546825','#a04b5b','#3a566d'];
 const DASHES = ['', '7 3', '2 2.5', '9 3 2 3'];
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -103,15 +126,19 @@ export function mountMatchHistoryButton(host, game, open) {
 
 export function mountMatchHistory(host,game,{back}={}) {
   const timeline=game.reviewTimeline;
-  const rows=timeline?.rows||[];
-  const metrics=Object.keys(METRICS).filter(key=>timelineSeries(timeline,game.players,key).some(p=>p.values.filter(v=>v!==null).length>=2));
+  const allRows=timeline?.rows||[];
+  const available=availableReviewMetrics(allRows);
+  const groups=Object.entries(GROUPS).filter(([,group])=>group.list.some(k=>available.has(k)));
+  const metrics=groups.flatMap(([,group])=>group.list.filter(k=>available.has(k)));
   host.innerHTML=`<section class="match-review" aria-label="赛后复盘">
     <div class="match-review-heading"><button type="button" id="review-back">${icon('arrow')} 返回结算</button><span>${roundLabel(game.winner.turn)}终局</span></div>
-    ${rows.length<2||!metrics.length?'<div class="match-review-empty"><strong>没有足够的回合记录</strong><p>这份存档未保留可供比较的历史数据。</p></div>':`
-    <div class="match-review-layout"><nav aria-label="复盘指标" class="match-review-metrics"><small>指标</small>${Object.entries(METRICS).map(([key,m])=>`<button type="button" data-review-metric="${key}" aria-pressed="false" ${metrics.includes(key)?'':'disabled'}>${icon(m.icon)}<span>${m.name}</span></button>`).join('')}</nav>
+    ${allRows.length<2||!metrics.length?'<div class="match-review-empty"><strong>没有足够的回合记录</strong><p>这份存档未保留可供比较的历史数据。</p></div>':`
+    <div class="match-review-layout"><nav aria-label="复盘指标" class="match-review-metrics"><small>${metrics.length} 项指标</small>
+    <div class="match-review-groups match-review-tabs" role="group" aria-label="指标分类">${groups.map(([key,g])=>`<button type="button" data-review-group="${key}" aria-pressed="false">${g.name}</button>`).join('')}</div>
+    <div class="match-review-options">${groups.map(([key,g])=>`<div data-review-options="${key}" hidden>${g.list.filter(k=>available.has(k)).map(k=>`<button type="button" data-review-metric="${k}" aria-pressed="false">${icon(METRICS[k].icon)}<span>${METRICS[k].name}</span></button>`).join('')}</div>`).join('')}</div></nav>
     <div class="match-review-main"><header class="match-review-chart-head"><strong></strong><span></span></header>
     <div class="match-review-stage"></div><div class="match-review-legend" aria-label="显示或隐藏文明"></div>
-    ${rows[0].turn>0||rows.at(-1).turn<game.winner.turn?'<p class="match-review-note">仅显示存档保留的回合。</p>':''}
+    <p class="match-review-note" hidden></p>
     </div></div>`}</section>`;
   const backButton=host.querySelector('#review-back');
   backButton.onclick=()=>back?.();
@@ -122,12 +149,21 @@ export function mountMatchHistory(host,game,{back}={}) {
   const stage=host.querySelector('.match-review-stage'),legend=host.querySelector('.match-review-legend');
   const controls=[...host.querySelectorAll('[data-review-metric]')];
   const title=host.querySelector('.match-review-chart-head strong'),unit=host.querySelector('.match-review-chart-head span');
-  let metric=metrics[0],width=0,activeIndex=null,activeCiv=null,draw,series,cancelPointer;
+  const groupControls=[...host.querySelectorAll('[data-review-group]')];
+  const groupOptions=[...host.querySelectorAll('[data-review-options]')];
+  const notes=host.querySelector('.match-review-note'), groupMetrics=new Map();
+  let group=groups[0][0],metric=metrics[0],rows=allRows,width=0,activeIndex=null,activeCiv=null,draw,series,cancelPointer;
   function refresh() {
     const m=METRICS[metric];
     title.textContent=m.name;unit.textContent=m.unit;
     for(const c of controls)c.setAttribute('aria-pressed',String(c.dataset.reviewMetric===metric));
-    series=timelineSeries(timeline,game.players,metric);
+    for(const c of groupControls)c.setAttribute('aria-pressed',String(c.dataset.reviewGroup===group));
+    for(const pane of groupOptions)pane.hidden=pane.dataset.reviewOptions!==group;
+    rows=allRows.filter(r=>r.players.some(p=>hasNumber(p[metric])));
+    series=timelineSeries({rows},game.players,metric);
+    const lo=rows[0].turn,hi=rows.at(-1).turn;
+    notes.hidden=lo===0&&hi===game.winner.turn&&rows.length===hi-lo+1;
+    notes.textContent=lo>0||hi<game.winner.turn?`仅有 ${roundLabel(lo)} 至 ${roundLabel(hi)}的记录；其余回合未记录此项。`:'长局按已记录的回合抽样显示。';
     if(!selections.has(metric))selections.set(metric,new Set(series.map(s=>s.id)));
     const chosen=selected();
     legend.innerHTML=series.map(s=>`<button type="button" data-review-civ="${s.id}" aria-pressed="${chosen.has(s.id)}" aria-label="${esc(s.name)}"><svg class="review-civ-dot" aria-hidden="true" viewBox="0 0 16 16" color="${s.color}"><circle cx="8" cy="8" r="6.5"/><path d="m5 8 2 2 4-4"/></svg><span>${esc(s.name)}</span></button>`).join('');
@@ -212,7 +248,13 @@ export function mountMatchHistory(host,game,{back}={}) {
     stage.onblur=e=>{if(!stage.contains(e.relatedTarget)){cancelPointer();draw(null);}};
     draw(activeIndex,activeCiv);
   }
-  for(const c of controls)c.onclick=()=>{if(metric!==c.dataset.reviewMetric){metric=c.dataset.reviewMetric;activeIndex=null;activeCiv=null;refresh();}};
+  const select=(key)=>{metric=key;groupMetrics.set(group,key);activeIndex=null;activeCiv=null;refresh();};
+  for(const c of controls)c.onclick=()=>{if(metric!==c.dataset.reviewMetric)select(c.dataset.reviewMetric);};
+  for(const c of groupControls)c.onclick=()=>{
+    if(group===c.dataset.reviewGroup)return;
+    group=c.dataset.reviewGroup;
+    select(groupMetrics.get(group)||GROUPS[group].list.find(key=>available.has(key)));
+  };
   legend.onclick=e=>{
     const b=e.target.closest('[data-review-civ]');if(!b)return;
     const id=Number(b.dataset.reviewCiv),chosen=selected();
@@ -221,11 +263,13 @@ export function mountMatchHistory(host,game,{back}={}) {
     activeIndex=null;activeCiv=null;paint();
   };
   refresh();
+  let watcher;
   if(typeof ResizeObserver==='function'){
-    const watcher=new ResizeObserver(()=>{
+    watcher=new ResizeObserver(()=>{
       if(!stage.isConnected){watcher.disconnect();return;}
       if(stage.clientWidth>0&&Math.max(280,Math.round(stage.clientWidth))!==width)paint();
     });
     watcher.observe(stage);
   }
+  return ()=>{watcher?.disconnect();cancelPointer?.();};
 }

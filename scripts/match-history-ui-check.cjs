@@ -39,7 +39,7 @@ async function generateFixture() {
     if(n===38)saved.push(E.serialize(g)); // late, non-terminal comparison
   }
   assert.equal(g.winner?.turn,40);
-  saved.push(E.serialize(g),E.serialize({...g,history:[]}));
+  saved.push(E.serialize(g),E.serialize({...g,history:[],reviewMetrics:undefined}));
   return saved;
 }
 (async()=>{
@@ -94,8 +94,11 @@ async function generateFixture() {
     await spot(page,'#modal-title',/赛后复盘/);
     const graph=page.locator('.match-review-plot');
     assert.equal(await graph.locator('[data-review-line]').count(),3);
+    assert.equal(await page.locator('[data-review-metric]').count(),28);
+    assert.equal(await page.locator('[data-review-group]').count(),4);
     assert((await graph.textContent()).includes('开局'));
     assert((await graph.textContent()).includes('40'));
+    await page.locator('[data-review-group="economy"]').click();
     await page.locator('[data-review-metric="gold"]').click();
     await spot(page,'.match-review-chart-head',/国库金币/);
     if(output){fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'history-desktop.png'),animations:'disabled'});}
@@ -122,8 +125,10 @@ async function generateFixture() {
     await marker.click();
     assert.equal(await marker.getAttribute('aria-pressed'),'false');
     assert.equal(await graph.locator('[data-review-line]').count(),2);
+    await page.locator('[data-review-group="overview"]').click();
     await page.locator('[data-review-metric="score"]').click();
     assert.equal(await graph.locator('[data-review-line]').count(),3,'filters are specific to a metric');
+    await page.locator('[data-review-group="economy"]').click();
     await page.locator('[data-review-metric="gold"]').click();
     assert.equal(await marker.getAttribute('aria-pressed'),'false','metric remembers its line selection');
     await marker.click();
@@ -141,8 +146,33 @@ async function generateFixture() {
     await page.locator('#victory-inspect').click();
     await (await spot(page,'#review-results-opener',/查看结算/)).click();
     await result.waitFor({state:'visible'});
-    console.log('PASS real desktop and mobile chart, seven selectable metrics, keyboard values, toggled civilization lines, and back focus');
+    console.log('PASS real desktop and mobile chart, 28 grouped metrics, keyboard values, toggled civilization lines, and back focus');
 
+    await result.click();
+    await graph.waitFor({state:'visible'});
+    await page.evaluate(()=>{window.reviewBeforePoll=document.querySelector('.match-review-plot');});
+    await page.evaluate(()=>window.__civ.refresh(true));
+    assert(await page.evaluate(()=>window.reviewBeforePoll===document.querySelector('.match-review-plot')),'unchanged terminal poll preserves the chart');
+    await page.locator('#review-back').press('Escape');
+    assert.equal(await graph.count(),0,'Escape removes rather than hides stale chart DOM');
+    assert.equal(await page.locator('#modal').evaluate(d=>d.open),false);
+    await page.locator('#review-results-opener').click();
+    await result.click();
+    await graph.waitFor({state:'visible'});
+
+    // Real in-place replacement, not a page reload. The saves retain the same
+    // game ID; the HTTP state's world epoch is what distinguishes generations.
+    const prior=await page.evaluate(()=>({game:window.__civ.game.id,origin:performance.timeOrigin}));
+    const replacement=await fetch(url+'/api/load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file:'live.json'}),signal:AbortSignal.timeout(180000)});
+    assert(replacement.ok,await replacement.text());
+    await page.waitForFunction(()=>!!window.__civ?.game&&!window.__civ.game.winner);
+    assert.deepEqual(await page.evaluate(()=>({game:window.__civ.game.id,origin:performance.timeOrigin})),prior);
+    assert.equal(await graph.count(),0);
+    assert.equal(await page.locator('#review-results-opener').count(),0);
+    assert.equal(await page.locator('#modal').evaluate(d=>d.open),false);
+    await page.evaluate(()=>window.__civ.openModal('matchHistory'));
+    assert.equal(await page.locator('#modal').evaluate(d=>d.open),false,'live world cannot open stale results');
+    console.log('PASS terminal refresh preserves the active graph; Escape and in-place same-ID rollback dispose it');
     for(const [file,expectWinner] of [['legacy.json',true],['live.json',false]]) {
       // Start a fresh renderer for each load; software WebGL contexts from the
       // previous full chart run can otherwise survive through page.reload().

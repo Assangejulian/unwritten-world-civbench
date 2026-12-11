@@ -239,8 +239,11 @@ export class GameAudio {
   async previewTrack(key){
     const track=TRACKS.find(t=>t.key===key);if(!track)return false;
     if(this.preferences.muted||!this.preferences.music){this.previewError='请先取消静音，并调高音乐音量。';this.onChange?.();return false;}
-    if(!this.preview)this.previewResume={track:this.track,time:this.music.currentTime,scope:this.musicScope,menu:this.desired?.menu,mood:this.desired?.mood};
-    const serial=++this.previewSerial;this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.pauseMusic(this.music);
+    if(!this.preview)this.previewResume={track:this.track,media:this.music,time:this.music.currentTime,scope:this.musicScope,menu:this.desired?.menu,mood:this.desired?.mood};
+    const serial=++this.previewSerial;this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);
+    // Preview on the game deck while in the title. Never replace the retained Lake Aria source.
+    if(this.music===this.titleMusic)this.music=this.gameMusic;
+    this.pauseMusic(this.music);
     this.preview=track;this.previewError='';this.previewLoading=true;this.music.pause();this.music.loop=false;this.track={...track,preview:true};this.music.src='/assets/audio/music/'+track.key+'.ogg';this.music.volume=this.preferences.music;this.onChange?.();
     try{
       await this.unlock();
@@ -253,10 +256,16 @@ export class GameAudio {
     if(!this.preview){this.previewError='';return false;}
     const saved=this.previewResume;this.preview=null;this.previewResume=null;this.previewError='';this.previewLoading=false;this.previewSerial++;
     const token=++this.transition;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.music.pause();this.track=null;
+    const retainedTitle=saved?.media&&saved.media===this.titleMusic&&saved.media!==this.music&&saved.track?.titleMenu;
+    if(retainedTitle)this.music=saved.media; // Also restore the pointer when abandoning preview on a scene change.
     if(resume){
       if(saved?.track&&saved.menu===this.desired?.menu&&(saved.menu||saved.scope===this.musicScope&&saved.mood===this.desired?.mood)&&!this.failed.has(saved.track.key)){
-        this.track=saved.track;this.music.loop=!!saved.track.titleMenu;this.music.src='/assets/audio/music/'+saved.track.key+'.ogg';
-        this.music.addEventListener('loadedmetadata',()=>{if(token===this.transition&&!this.preview&&this.track?.key===saved.track.key)this.music.currentTime=Math.min(saved.time||0,Math.max(0,(this.music.duration||0)-.1));},{once:true});
+        this.track=saved.track;this.music.loop=!!saved.track.titleMenu;
+        if(!retainedTitle){
+          const media=this.music;
+          media.addEventListener('loadedmetadata',()=>{if(token===this.transition&&!this.preview&&this.music===media&&this.track?.key===saved.track.key)media.currentTime=Math.min(saved.time||0,Math.max(0,(media.duration||0)-.1));},{once:true});
+          media.src='/assets/audio/music/'+saved.track.key+'.ogg';
+        }
         this.updateMusic();
       }else this.updateMusic(true);
     }

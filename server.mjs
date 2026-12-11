@@ -80,7 +80,7 @@ async function lobbyPost(route,data){
   if(route==='/api/lobby/save')return setupLobby.exportSave(data||{});
   if(route==='/api/lobby/save-local')return setupLobby.saveToLocal(data||{});
   if(route==='/api/lobby/replay')return setupLobby.exportReplay();
-  if(route==='/api/lobby/end')return setupLobby.endMatch();
+  if(route==='/api/lobby/end')return setupLobby.endMatch(data||{});
   if(route==='/api/lobby/copy')return setupLobby.copy(Number(data?.seat));
   if(route==='/api/lobby/harness/scan')return setupLobby.harnesses.scan(setupLobby);
   if(route==='/api/lobby/harness/bind')return setupLobby.harnesses.bind(setupLobby,data);

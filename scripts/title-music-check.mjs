@@ -70,6 +70,14 @@ try{
   await page.waitForFunction(()=>{const a=window.__civ.audio;return a.preview?.key==='hidden-wonders'&&!a.music.loop&&!a.music.paused&&a.music.readyState>=2;});
   await page.locator('[data-music-stop]').click();
   await page.waitForFunction(()=>{const a=window.__civ.audio;return !a.preview&&a.track?.titleMenu&&a.music.loop&&a.music.currentTime>=11;});
+  assert(await page.evaluate(()=>window.__civ.audio.music===titleElement&&titleLoads===0),'preview did not overwrite the retained title decoder or reload Lake Aria');
+  // A modal dismissed with the actual close button uses the same resume path.
+  await page.locator('[data-music-play="hidden-wonders"]').click();
+  await page.waitForFunction(()=>window.__civ.audio.preview?.key==='hidden-wonders'&&window.__civ.audio.music!==titleElement);
+  await page.locator('#close-modal').click();
+  await page.waitForFunction(()=>!window.__civ.audio.preview&&window.__civ.audio.music===titleElement&&titleElement.currentTime>=11&&!titleElement.paused);
+  assert.equal(await page.evaluate(()=>titleLoads),0);
+
   await page.evaluate(()=>{
     // The full app is deliberately hosted idle; stop its idle snapshots while directly testing the runtime in-match controller.
     const fetchOnline=window.fetch.bind(window);window.fetch=(url,...args)=>String(url).includes('/api/state')?new Promise(()=>{}):fetchOnline(url,...args);

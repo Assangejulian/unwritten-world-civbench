@@ -26,7 +26,8 @@ function digest(value) {
 }
 
 function gameplayHash(game) {
-  const data = JSON.parse(serialize(game));
+  // Postgame analytics are not part of rule/replay witnesses or their hot path.
+  const data = JSON.parse(serialize(game,{omitReviewMetrics:true}));
   for (const player of data.players) if (player.driver) {
     player.driver.lastMs = 0;
     player.driver.message = '';
@@ -90,6 +91,7 @@ function compactPlacements(actions) {
 
 export class MatchRuntime {
   #summaryReads = new Map();
+  #pendingSaveMutations = 0;
 
   static async create(options = {}) {
     if(options.naturalWondersEnabled!==undefined&&typeof options.naturalWondersEnabled!=='boolean')throw new EnvironmentError('invalid_match','自然奇观选项必须是布尔值。');
@@ -251,9 +253,34 @@ export class MatchRuntime {
   }
 
   #exclusive(work) {
-    const run = this.queue.then(work, work);
+    const run = this.queue.then(() => {
+      if (this.closed) throw new EnvironmentError('match_closed', '隔离对局已结束。', 409);
+      return work();
+    });
     this.queue = run.then(() => {}, () => {});
     return run;
+  }
+
+  // Status is intentionally responsive during a slow native turn. Count only
+  // queued commands that may change saved progress, not spectator/UI reads.
+  #mutate(work) {
+    this.#pendingSaveMutations++;
+    return this.#exclusive(work).finally(() => {this.#pendingSaveMutations--;});
+  }
+
+  get saveMutationPending() {return this.#pendingSaveMutations > 0;}
+
+  saveVersion() {
+    return [this.epoch, this.actionRevision, this.commands.length, this.game.turn, this.game.turnOrder?.index].join(':');
+  }
+
+  closeWhen(check) {
+    return this.#exclusive(() => {
+      check();
+      this.closed = true;
+      this.simulation.dispose();
+      this.#notify();
+    });
   }
 
   #sessionFor(grant) {
@@ -458,7 +485,7 @@ export class MatchRuntime {
   }
 
   act(token, body = {}) {
-    return this.#exclusive(() => this.#act(this.#grant(token), body));
+    return this.#mutate(() => this.#act(this.#grant(token), body));
   }
 
   #act(grant, body) {
@@ -485,7 +512,10 @@ export class MatchRuntime {
     } catch (failure) {
       status = 'rejected';
       error = failure.message || '行动被拒绝。';
-      if (gameplayHash(this.game) !== before) throw new EnvironmentError('state_leaked', '被拒绝的行动改变了局面，已停止继续提交。', 500);
+      if (gameplayHash(this.game) !== before) {
+        this.actionRevision++;
+        throw new EnvironmentError('state_leaked', '被拒绝的行动改变了局面，已停止继续提交。', 500);
+      }
     }
     if (status === 'applied') this.actionRevision++;
     const {token: next,projected} = this.#projected(grant.seat),current=actor&&this.game.units.find(u=>u.id===actor.id);
@@ -499,7 +529,7 @@ export class MatchRuntime {
   }
 
   batch(token, body = {}) {
-    return this.#exclusive(() => {
+    return this.#mutate(() => {
       const grant = this.#grant(token);
       if (grant.role !== 'seat') throw new EnvironmentError('forbidden', '观察者不能下达命令。', 403);
       this.#requireStarted();
@@ -525,7 +555,7 @@ export class MatchRuntime {
   }
 
   endTurn(token, body = {}) {
-    return this.#exclusive(async () => {
+    return this.#mutate(async () => {
       const grant = this.#grant(token);
       if (grant.role !== 'seat') throw new EnvironmentError('forbidden', '观察者不能结束回合。', 403);
       this.#requireStarted();
@@ -544,6 +574,8 @@ export class MatchRuntime {
       try {
         await this.simulation.endTurn(grant.seat, {force: body.force === true});
       } catch (failure) {
+        // The engine may have already entered or partly settled the round.
+        this.actionRevision++;
         throw new EnvironmentError('invalid_action', failure.message || '无法结束当前回合。');
       }
       this.actionRevision++;
@@ -587,7 +619,7 @@ export class MatchRuntime {
   }
 
   forfeit(token, seat) {
-    return this.#exclusive(async () => {
+    return this.#mutate(async () => {
       const grant = this.#grant(token);
       if (grant.role !== 'host') throw new EnvironmentError('forbidden', '只有主机可以判定弃权。', 403);
       const player = this.game.players[seat];
@@ -595,8 +627,8 @@ export class MatchRuntime {
       const active = this.simulation.activePlayer === seat;
       this.nativeBuffer.splice(0);
       assignController(player, 'inactive', {bump: true});
-      if (active && !this.game.winner) await this.simulation.endTurn(seat, {force: true, system: true});
       this.actionRevision++;
+      if (active && !this.game.winner) await this.simulation.endTurn(seat, {force: true, system: true});
       this.commands.push({kind: 'forfeit', seat, nativeScript: this.nativeBuffer.splice(0)});
       this.#notify();
       return this.#sessionFor(grant);
@@ -608,14 +640,23 @@ export class MatchRuntime {
       contract: 'civbench-replay/1',
       gameVersion: PACKAGE_VERSION,
       profile: this.profile,
-      assistance: this.assistance,
+      assistance: {...this.assistance},
       match_id: this.id,
       world_epoch: this.epoch,
       initial: this.initial,
-      commands: this.commands,
+      // Entries are appended as completed operations under the queue. Copy the
+      // prefix so commands accepted after capture never join this replay.
+      commands: this.commands.slice(),
       gameplayHash: gameplayHash(this.game),
-      winner: this.game.winner
+      winner: this.game.winner ? structuredClone(this.game.winner) : this.game.winner
     };
+  }
+
+  hostReplay(token) {
+    return this.#exclusive(() => {
+      if (this.#grant(token, {touch: false}).role !== 'host') throw new EnvironmentError('forbidden', '只有主机可以导出回放。', 403);
+      return this.replayRecord();
+    });
   }
 
   gameplayHash() {
@@ -634,7 +675,7 @@ export class MatchRuntime {
   }
 
   strategy(token, body = {}) {
-    return this.#exclusive(() => {
+    return this.#mutate(() => {
       const grant = this.#grant(token);
       if (grant.role !== 'seat') throw new EnvironmentError('forbidden', '观察者不能更改国策。', 403);
       this.#requireStarted();
@@ -653,7 +694,7 @@ export class MatchRuntime {
   }
 
   begin() {
-    return this.#exclusive(() => {
+    return this.#mutate(() => {
       if (this.started) return {started: true};
       this.started = true;
       this.commands.push({kind: 'start'});
@@ -674,7 +715,7 @@ export class MatchRuntime {
   }
 
   registerClient(token, body = {}) {
-    return this.#exclusive(() => {
+    return this.#mutate(() => {
       const grant = this.#grant(token);
       if (grant.role !== 'seat' || this.game.players[grant.seat]?.controller?.kind !== 'agent') throw new EnvironmentError('forbidden', '只有外部 AI 可以上报客户端。', 403);
       const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '';
@@ -834,14 +875,14 @@ export class MatchRuntime {
   }
 
   hostLoad(token, save, {record = true} = {}) {
-    return this.#exclusive(async () => {
+    return this.#mutate(async () => {
       const grant = this.#grant(token);
       if (grant.role !== 'host') throw new EnvironmentError('forbidden', '只有主机可以载入存档。', 403);
       const loaded = restore(typeof save === 'string' ? save : JSON.stringify(save));
       if (record) this.commands.push({kind: 'load', save: JSON.parse(serialize(loaded))});
       this.#mountSimulation(loaded);
-      if (this.simulation.stalled && this.game.players.some(p => p.alive && isDecisionSeat(p))) await this.simulation.resume();
       this.actionRevision++;
+      if (this.simulation.stalled && this.game.players.some(p => p.alive && isDecisionSeat(p))) await this.simulation.resume();
       this.ledger.clear();
       this.managedPlay.clear();
       this.#reissueSeats();
@@ -851,7 +892,7 @@ export class MatchRuntime {
   }
 
   reassign(token, seat, spec = {}, {record = true} = {}) {
-    return this.#exclusive(() => {
+    return this.#mutate(() => {
       const grant = this.#grant(token);
       if (grant.role !== 'host') throw new EnvironmentError('forbidden', '只有主机可以改派座位。', 403);
       const player = this.game.players[seat];

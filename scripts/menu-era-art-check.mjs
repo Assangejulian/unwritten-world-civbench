@@ -54,7 +54,8 @@ try {
     localStorage.setItem('hex.audio.music','0');
   });
   // A delayed game response must not pick a second, late starting image.
-  let delayed = false;
+  let delayed = false, pauseRequests=0;
+  await page.route('**/api/pause',async route=>{pauseRequests++;await pause(420);await route.continue();});
   await page.route('**/api/state*',async route=>{
     if(!delayed){delayed=true;await pause(700);}
     await route.continue();
@@ -99,7 +100,14 @@ try {
     await page.getByRole('button',{name:'回到菜单',exact:true}).click();
     await page.waitForFunction(()=>window.__civ?.menuShown===true,{},{timeout:12000});
   }
-  await returnToMenu();
+  const pausesBefore= pauseRequests;
+  // Both the visible HUD return and the shared shortcut can fire before a slow pause completes.
+  await page.locator('#b-hud [data-b4-mainmenu]').click();
+  await page.getByRole('button',{name:'回到菜单',exact:true}).click();
+  await page.evaluate(()=>Promise.all([window.__hexUi.showStartMenu(),window.__hexUi.showStartMenu()]));
+  await page.waitForFunction(()=>window.__civ.menuShown);
+  assert.equal(pauseRequests-pausesBefore,1,'concurrent menu open requests share one pause');
+  await page.unroute('**/api/pause');
   const committed = await page.locator('.an-slide.on:not(.in) img').getAttribute('src');
   assert.equal(await page.locator('.an-curtain').count(),0);
   await page.waitForSelector('.an-slide.in');
@@ -111,12 +119,32 @@ try {
   assert.equal(await page.locator('.an-slide.in').count(),0);
   assert.equal(await page.locator('.an-sketch').count(),0);
   await returnToMenu();
-  assert.equal(await page.locator('.an-slide.on').count(),1);
-  assert.equal(await page.locator('.an-slide.on img').getAttribute('src'),justBeforeLeave);
+  assert.equal(await page.locator('.an-slide.on:not(.in)').count(),1);
+  assert.equal(await page.locator('.an-slide.on:not(.in) img').getAttribute('src'),justBeforeLeave);
   await waitFade(order[order.findIndex(era=>bg(era)===justBeforeLeave)+1]);
   console.log('PASS leaving mid-fade cancels pending visuals and keeps the last completed plate; returning resumes the chronological reel.');
   assert.deepEqual(errors,[]);
   await page.close();
+
+  const recovery=await browser.newPage({viewport:{width:768,height:620}});
+  let attempts=0;
+  await recovery.addInitScript(()=>{
+    const defer=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>defer(fn,ms===9000&&new Error().stack?.includes('/ui-b/annals.js:')?1500:ms,...args);
+  });
+  await recovery.route('**/menu-classical-period-v2.webp',async route=>{if(++attempts===1)await route.abort();else await route.continue();});
+  await recovery.goto(url,{waitUntil:'domcontentloaded'});
+  await recovery.waitForFunction(()=>document.querySelector('.an-slide img[src*="menu-classical-period"]')?.complete);
+  assert.equal(attempts,1);
+  await waitPlate(recovery,'ancient','mineral');
+  // Simulate a reconnect while the prior image is still displayed; Chromium must fetch the plate again.
+  await recovery.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await waitPlate(recovery,'classical','terracotta');
+  assert.equal(attempts,2,'transient art errors retry only after reconnect');
+  assert.equal(await recovery.locator('.an-slide.on').count(),1);
+  await recovery.close();
+  console.log('PASS a failed plate recovers on reconnect without replacing the displayed plate with a blank.');
+
   const still=await browser.newPage({viewport:{width:768,height:768},reducedMotion:'reduce'});
   await still.goto(url,{waitUntil:'domcontentloaded'});
   await waitPlate(still,'ancient','mineral');

@@ -23,7 +23,7 @@ const SLIDES = [
   {src: ART + 'menu-photo-future-v2.webp', era: 8, name: '未来时代', latin: 'FUTURE ERA', year: '公元 2080 年', motto: 'BEYOND THE CRADLE', medium: 'digital', cue: 'phone'}
 ];
 const PHOTO = new Set(['albumen', 'silver', 'kodachrome', 'digicam', 'digital']);
-const HOLD = 9000, FADE = 1250;
+const HOLD = 9000, FADE = 1250, LOAD_RETRY = 12000;
 
 // Medium overlay above the plate: film grain, plate scratches, light leak and the orange digicam date stamp.
 function medium(menu, s) {
@@ -43,7 +43,7 @@ function letters(text, cls) {
   return [...text].map((ch, i) => `<span class="${cls}" style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
 }
 
-// Title entrance: the plate rises out of black, the crest turns in, the title letters un-blur one by one,
+// Title entrance: the crest turns in, the title letters un-blur one by one,
 // a gilt hairline draws outward and the menu items settle; a struck bronze chime accompanies it. The chime
 // only plays once audio may start (desktop shell, or after the first gesture) so it never unlocks audio early.
 function intro(menu) {
@@ -57,24 +57,28 @@ function intro(menu) {
     if (sub) h1.append(sub);
   }
   menu.classList.remove('an-intro'); void menu.offsetWidth; menu.classList.add('an-intro');
-  clearTimeout(menu._introTimer); menu._introTimer = setTimeout(() => menu.classList.remove('an-intro'), 4200);
-  const chime = () => {if (!menu.hidden && !document.hidden) window.__civ?.audio?.feedback?.('intro');};
-  if (audible()) setTimeout(chime, 120);
+  const classTimer = setTimeout(() => menu.classList.remove('an-intro'), 4200);
+  let soundTimer, once;
+  const removeFirstGesture = () => {if(once){removeEventListener('pointerdown', once, true); removeEventListener('keydown', once, true); once = null;}};
+  const chime = () => {if (!menu.hidden && !document.hidden && !reduced.matches) window.__civ?.audio?.feedback?.('intro');};
+  if (audible()) soundTimer = setTimeout(chime, 120);
   else {
-    const shownAt = performance.now(), once = () => {removeEventListener('pointerdown', once, true); removeEventListener('keydown', once, true); if (performance.now() - shownAt < 12000) setTimeout(chime, 60);};
+    const shownAt = performance.now();
+    once = () => {removeFirstGesture(); if (performance.now() - shownAt < 12000) soundTimer = setTimeout(chime, 60);};
     addEventListener('pointerdown', once, true); addEventListener('keydown', once, true);
   }
+  return () => {clearTimeout(classTimer); clearTimeout(soundTimer); removeFirstGesture(); menu.classList.remove('an-intro');};
 }
 
 function reel() {
   const menu = $('start-menu'), box = menu?.querySelector('.an-reel'), chron = menu?.querySelector('.an-chron');
   if (!menu || !box || box.dataset.ready) return;
   box.dataset.ready = '1';
-  const slides = SLIDES.map(s => ({...s, el: null, ok: null, pending: null}));
+  const slides = SLIDES.map(s => ({...s, el: null, ok: null, pending: null, retryAt: 0}));
   // Boot and the live reel share one image/layer: no frame, crop or decode swap.
   slides[0].el = box.querySelector('.an-slide.on');
   let index = 0, timer = 0, active = false, revision = 0;
-  let fade = null, line = null, veil = null;
+  let fade = null, line = null, veil = null, cancelIntro = null;
   const canRun = () => !menu.hidden && !document.hidden && !reduced.matches;
   const pips = chron?.querySelector('.an-chron-pips');
   const caption = (s, animate) => {
@@ -100,16 +104,18 @@ function reel() {
     f.append(img); box.append(f); s.el = f; return f;
   };
   const load = s => {
-    if (s.ok !== null) return Promise.resolve(s.ok);
+    if (s.ok === true || s.retryAt > performance.now()) return Promise.resolve(s.ok === true);
     if (s.pending) return s.pending;
     const img = figure(s).querySelector('img');
+    if (s.ok === false) img.removeAttribute('src'); // Re-select the source after a transient request failure.
     if (!img.getAttribute('src')) img.src = s.src;
-    s.pending = img.decode().then(() => (s.ok = true), () => (s.ok = false))
+    s.pending = img.decode().then(() => (s.ok = true), () => {s.retryAt = performance.now() + LOAD_RETRY; return (s.ok = false);})
       .finally(() => {s.pending = null;});
     return s.pending;
   };
   const nextIndex = () => {
-    for (let k = 1; k <= slides.length; k++) {const i = (index + k) % slides.length; if (slides[i].ok !== false) return i;}
+    const now = performance.now();
+    for (let k = 1; k < slides.length; k++) {const i = (index + k) % slides.length; if (slides[i].retryAt <= now) return i;}
     return index;
   };
   const sketch = era => {
@@ -138,7 +144,7 @@ function reel() {
     timer = 0;
     if (!active || !canRun()) return;
     const target = nextIndex();
-    if (target === index) return;
+    if (target === index) {void load(slides[index]); schedule(LOAD_RETRY); return;}
     const token = revision;
     const to = slides[target], ok = await load(to);
     if (token !== revision || !canRun()) return;
@@ -189,9 +195,11 @@ function reel() {
   };
   const sync = () => {
     if (menu.hidden && shown) curtain();
+    if (menu.hidden || document.hidden || reduced.matches) {cancelIntro?.(); cancelIntro = null;}
+    if (document.hidden || reduced.matches) {veil?.remove(); veil = null;}
     if (!menu.hidden && !shown) {
       veil?.remove(); veil = null;
-      intro(menu);
+      if (!document.hidden) cancelIntro = intro(menu);
     }
     shown = !menu.hidden;
     menu.classList.toggle('an-still', reduced.matches);
@@ -202,9 +210,13 @@ function reel() {
     else {prime(); schedule(HOLD);}
   };
   show();
-  if (!menu.hidden) intro(menu);
+  if (!menu.hidden && !document.hidden) cancelIntro = intro(menu);
   new MutationObserver(sync).observe(menu, {attributes: true, attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', sync);
+  addEventListener('online', () => {
+    for(const slide of slides) if(slide.ok === false) slide.retryAt = 0;
+    if(active&&!fade&&timer){void load(slides[index]); prime();}
+  });
   reduced.addEventListener?.('change', sync);
   sync();
 }
