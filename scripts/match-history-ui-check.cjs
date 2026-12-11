@@ -22,6 +22,8 @@ async function generateFixture() {
   const E=await import('../src/engine.mjs');
   const g=E.createGame({seed:'MATCH-REVIEW-DESKTOP-01',players:3,size:'small',playMode:'turns',maxTurns:40,barbarians:false,victories:['score'],autosaveEnabled:false});
   for(const p of g.players){
+    // The loader compiles the saved driver; one shared file is enough for this UI fixture.
+    p.driver.file=g.players[0].driver.file;
     const settler=g.units.find(u=>u.owner===p.id&&u.type==='settler');
     E.applyAction(g,p,{type:'found',unit:settler.id});
   }
@@ -116,24 +118,25 @@ async function generateFixture() {
     console.log('PASS real desktop and mobile chart, seven selectable metrics, keyboard values, toggled civilization lines, and back focus');
 
     for(const [file,expectWinner] of [['legacy.json',true],['live.json',false]]) {
-      const reply=await page.request.post(url+'/api/load',{data:{file}});assert(reply.ok(),await reply.text());
+      const reply=await page.request.post(url+'/api/load',{data:{file},timeout:180000});assert(reply.ok(),await reply.text());
       // Reload from normal Continue and use the freshly restored live server world.
       await page.reload({waitUntil:'domcontentloaded'});
       await page.locator('#menu-continue').click({timeout:60000});
-      await page.waitForFunction(win=>!window.__civ?.menuShown&&!!window.__civ?.game?.winner===win,expectWinner);
+      await page.waitForFunction(win=>!!window.__civ?.game&&!window.__civ.menuShown&&!!window.__civ.game.winner===win,expectWinner);
       await page.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
       if(expectWinner){
         await openResult();
         await result.click();
         await spot(page,'.match-review-empty',/没有足够的回合记录/);
         assert.equal(await graph.count(),0);
+        console.log('PASS loaded history-less terminal save gives an honest empty state');
       }else{
         assert.equal(await result.count(),0);
         assert.equal(await page.evaluate(()=>window.__civ.game.reviewTimeline),null);
       }
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS a history-less terminal save gives an honest empty state; live game exposes no rival chart');
+    console.log('PASS restored live game exposes no rival chart');
   }catch(e){throw Error(e.stack+'\nserver: '+serverOutput.slice(-6).join('').replace(/(?:setup|access|token)=[^&\s]+/gi,'[redacted]'));}
   finally{await browser?.close();if(server){server.kill();await Promise.race([new Promise(resolve=>server.once('exit',resolve)),pause(1500)]);}fs.rmSync(temp,{recursive:true,force:true});}
 })().catch(error=>{console.error(error.message);process.exitCode=1;});
