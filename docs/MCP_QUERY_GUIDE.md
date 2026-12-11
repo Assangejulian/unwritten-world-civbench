@@ -14,6 +14,8 @@ Legal production and purchase options include dams, reservoirs, flood barriers a
 
 Use `game_observe({section: "natural_wonders"})` for your civilization's discovered sites and discovery reward. `world` includes the same projection; `summary` includes the discovered count. Use `game_rules({kind: "natural_wonder"})` for the public 35-entry real-world catalogue (use `limit: 40` for the complete pool) without map locations. Ordinary map/inspect yields include known local bonuses. Hidden sources provide no aura or identity. See [Natural wonders](NATURAL_WONDERS.md).
 
+When a contacted rival nears a victory condition, `game_observe({section:"summary"})` includes one optional `value.victoryThreat` with the rival, path, current/target values and units. Treat `unit:"known-tourists"` as the known cultural defense, not a confirmed world target; the global threshold may still depend on unmet civilizations. A space threat includes a separate `eta` and `clock`. After settlement, `value.victoryOutcome` replaces the warning with the deciding metrics visible to this seat. No warning or outcome expands fog visibility.
+
 ## Write tokens
 
 `game_act`, `game_batch` and `game_end_turn` require `observation_token` in their MCP schemas. Fetch it from an observation or options response and use `next_observation_token` after successful commands. Missing tokens return `missing_observation` through the HTTP/runtime interface; an old token returns `stale_observation`. Both reject without applying an action. Request-ID retries still return the recorded result before freshness checks.
@@ -41,6 +43,8 @@ Choose one tile and remove `tiles` before submitting:
 ```
 
 Different previews are kept separate. `total` and `next` paginate compact rows; `action_total` counts the underlying legal actions. Default responses remain ungrouped. Compact mode does not remove legal destinations or change command validation.
+
+For an unlocked recurring city project (research funding, festival, or pilgrimage), submit `{"type":"produce","city":23,"item":"research","repeat":true}` to start or repeat the active order. `repeat:false` stops future copies without cancelling the current one. A queued or replacement order takes precedence; the repeat flag is not saved on shelved work. The current order's flag is available under `game_observe({section:"cities"})`; ordinary orders omit it.
 
 Query the action catalogue once, then filter options and use batches. Read summary tasks before repeatedly querying every fortified unit or every city's unchanged queue. Exact query reductions and billed tokens require measurement; compact output alone is not a cost guarantee.
 

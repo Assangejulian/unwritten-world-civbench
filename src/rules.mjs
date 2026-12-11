@@ -535,9 +535,9 @@ UNITS.great_admiral={...UNITS.great_person,name:'大海军家',domain:'sea'};
 export const PROJECTS = {
   carbonrecapture:{name:'碳捕集',cost:120,kind:'project',tech:'computers',civic:'conservation',building:'factory',description:'从大气中移除 80 标准速度单位的累计碳；已发生的海平面上升不会倒退。可重复进行。'},
   atomicbomb:{name:'原子弹',cost:700,kind:'project',tech:'nuclearfission',resource:'uranium',description:'增加一枚核弹头，最多储备三枚；杀伤范围 5×5 格。'},
-  research:{name:'科研资助',cost:45,kind:'project',building:'campus',description:'完成获得 45 科技。'},
-  festival:{name:'文化节',cost:45,kind:'project',building:'theater',description:'完成获得 40 文化和 25 旅游积累。'},
-  prayer:{name:'朝圣仪式',cost:40,kind:'project',building:'holy',description:'完成获得 65 信仰。'},
+  research:{name:'科研资助',cost:45,kind:'project',repeatable:true,building:'campus',description:'完成获得 45 科技。'},
+  festival:{name:'文化节',cost:45,kind:'project',repeatable:true,building:'theater',description:'完成获得 40 文化和 25 旅游积累。'},
+  prayer:{name:'朝圣仪式',cost:40,kind:'project',repeatable:true,building:'holy',description:'完成获得 65 信仰。'},
   satellite:{name:'发射人造卫星',cost:150,kind:'project',tech:'satellites',building:'spaceport',stage:1,description:'科技胜利第一步；实际完成发射后无人机射程提升至 24 格。'},
   moon:{name:'载人登月',cost:220,kind:'project',tech:'satellites',building:'spaceport',stage:2,description:'科技胜利第二步；必须先实际发射人造卫星。'},
   colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'旧版第三阶段。星际远征制的旧档由此启航，早期规则的旧档在完成时直接结算科技胜利。'},

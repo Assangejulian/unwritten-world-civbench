@@ -11,3 +11,39 @@
 .setup-victories{display:flex;flex-wrap:wrap;gap:8px 18px;border:0;padding:10px 0;margin:0}.setup-victories legend{padding:0 0 8px}.setup-victories label{display:flex;align-items:center;gap:6px}
 .congress-budget{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}.congress-budget select{max-width:100%}.congress-favor{padding:12px 0;border-block:1px solid #b69b5c55;line-height:1.7}.congress-ballot-buttons{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:600px){.vp-score{grid-template-columns:1fr}.vp-heading button{width:100%}.congress-budget select{width:100%}}
+
+/* One wax-accented dispatch at a time; detailed numbers stay behind the seal. */
+#victory-threat{position:absolute;left:50%;top:90px;transform:translateX(-50%);z-index:14;width:max-content;max-width:calc(100% - 32px);font-family:var(--serif,"Noto Serif SC","SimSun",serif)}
+html[data-ui="b"] #victory-threat{top:54px}
+#victory-threat[hidden],#victory-threat-detail[hidden],.menu-open #victory-threat{display:none}
+#victory-threat>button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;max-width:100%;padding:4px 12px 4px 7px;border:1px solid #9b7848;border-radius:4px;color:#482e23;background:linear-gradient(108deg,#f3dfb4,#eccea0);box-shadow:inset 0 0 0 1px #fff5d98c,0 2px 9px #39271555;font-size:12px;font-weight:600;letter-spacing:.045em}
+#victory-threat>button:hover,#victory-threat>button[aria-expanded="true"]{background:#f8e6bf;border-color:#9c4e31}
+#victory-threat>button svg{width:22px;height:22px;padding:3px;border:1px solid #a261466a;border-radius:50%;color:#813c2b;background:#a3593c18}
+#victory-threat>button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#victory-threat-detail{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding:10px 13px;margin-top:4px;min-width:100%;width:max-content;max-width:calc(100vw - 24px);border:1px solid #a58358;border-radius:3px;background:#f8e8c6;color:#422f22;box-shadow:0 4px 15px #28201745;font-size:12px;line-height:1.5}
+#victory-threat-detail::before{content:"";position:absolute;inset:-5px 0 auto;height:5px}
+#victory-threat-detail>strong,#victory-threat-detail>span{display:block}
+#victory-threat-detail>span{font-size:11px;color:#6b5037;margin-top:3px;font-variant-numeric:tabular-nums}
+#modal .victory-result .victory-emblem{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 10px;border:1px solid currentColor;outline:1px solid currentColor;outline-offset:3px;border-radius:50%;color:#cba65e;background:#cba65e12}
+html[data-ui="b"] #modal .victory-result .victory-emblem{color:#866332;background:#8c5b1e10}
+#modal .victory-result .victory-emblem svg{width:34px;height:34px;stroke-width:1.2}
+#modal .victory-result h3{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:6px 13px;letter-spacing:.1em}
+#modal .victory-result h3 span{font-size:.57em;letter-spacing:.075em;font-weight:500;color:#cba65e}
+html[data-ui="b"] #modal .victory-result h3 span{color:#76572f}
+#modal .victory-result .victory-result-round{margin:3px 0 14px}
+#modal .victory-result .victory-result-metrics{display:inline-grid;grid-auto-flow:column;margin:0 auto;border-block:1px solid #a2825855;text-align:center}
+#modal .victory-result-metrics>div{display:flex;flex-direction:column-reverse;justify-content:center;min-width:105px;padding:8px 14px}
+#modal .victory-result-metrics>div+div{border-inline-start:1px solid #a2825855}
+#modal .victory-result-metrics dt{font-size:11px;line-height:1.4}
+#modal .victory-result-metrics dd{margin:0 0 4px;font:600 25px/1 Georgia,serif;font-variant-numeric:tabular-nums}
+#modal .victory-result .victory-result-note{margin:7px auto 0;font-size:11px}
+#modal .victory-result-actions{justify-content:center}
+@media(max-width:760px){#victory-threat{top:69px}html[data-ui="b"] #victory-threat{top:50px}#victory-threat>button{min-height:36px}}
+#victory-replay-slot:empty{display:none}
+#victory-threat>button{-webkit-tap-highlight-color:transparent}
+@media(max-width:760px){
+  html[data-ui="b"] #victory-threat{top:88px}
+  /* The compact skin has a two-row resource bar on phones. Leave a free
+     dispatch strip above the task cards and portraits only while necessary. */
+  html[data-ui="b"] #app:has(> #victory-threat:not([hidden]))> :is(#b4-left,#b4-ribbon){padding-top:26px}
+}

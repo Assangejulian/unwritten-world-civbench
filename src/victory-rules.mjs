@@ -1,5 +1,7 @@
 export const VICTORY_NAMES={domination:'征服胜利',science:'科技胜利',culture:'文化胜利',religion:'宗教胜利',diplomacy:'外交胜利',score:'分数胜利'};
 export const VICTORY_TYPES=Object.keys(VICTORY_NAMES);
+const MIN_VICTORY_ROUND = {culture:70,religion:50};
+export const victoryWindowOpen=(type,turn,paceFactor=1)=>turn>=(MIN_VICTORY_ROUND[type]||0)*paceFactor;
 export const DIPLOMATIC_TARGET=20;
 export const DIPLOMATIC_WONDERS={mahabodhi_temple:2,potala_palace:1,statue_of_liberty:4};
 export const DIPLOMATIC_RESEARCH={research:'futuretech',civic:'futurecivic'};

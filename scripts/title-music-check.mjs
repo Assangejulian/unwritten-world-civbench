@@ -6,7 +6,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import browserRuntime from './browser-runtime.cjs';
 
-const root=path.resolve(import.meta.dirname,'..'),music=path.join(root,'web/assets/audio/music');
+const root=path.resolve(import.meta.dirname,'..'),assets=path.resolve(process.env.CIV_MENU_AUDIO_ASSETS||path.join(root,'web/assets')),music=path.join(assets,'audio/music');
 for(const [title,expected] of Object.entries({'lake-aria':'822e25fa6f56d13d03ab4e22dc6e2e766d7c9fea3d10ee86af7b55b3280c983a','hidden-wonders':'7759c088ce9108ce2df1e5f8b3bbec3166079f1013f39fd402f8e2d1aa7e1bb8',morning:'908d31faf2a5d9ff7b0ba13d1e8c1a99653582a965fd91dad919fea0e69c646d',vadodora:'3cce42216a4603f05d538235abbf58faec81b2a933daf22a9d31bdd92ab79333'})){
   assert.equal(createHash('sha256').update(readFileSync(path.join(music,title+'.ogg'))).digest('hex'),expected,'Hydrate Git LFS audio: '+title);
 }
@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
     res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(payload));
   }
   const rel=route==='/'?'/index.html':route;
-  const file=['web','src'].map(dir=>path.resolve(root,dir,'.'+rel)).find(file=>file.startsWith(root+path.sep)&&existsSync(file)&&statSync(file).isFile());
+  const file=(rel.startsWith('/assets/')?[path.resolve(assets,rel.slice(8))].filter(f=>f.startsWith(assets+path.sep)):['web','src'].map(dir=>path.resolve(root,dir,'.'+rel)).filter(f=>f.startsWith(root+path.sep))).find(file=>existsSync(file)&&statSync(file).isFile());
   if(!file){res.writeHead(404);return res.end();}
   const size=statSync(file).size,headers={'Content-Type':({'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.ogg':'audio/ogg','.json':'application/json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream','Accept-Ranges':'bytes'};
   const range=/(?:^bytes=)(\d+)-(\d*)$/.exec(req.headers.range||'');
@@ -70,6 +70,14 @@ try{
   await page.waitForFunction(()=>{const a=window.__civ.audio;return a.preview?.key==='hidden-wonders'&&!a.music.loop&&!a.music.paused&&a.music.readyState>=2;});
   await page.locator('[data-music-stop]').click();
   await page.waitForFunction(()=>{const a=window.__civ.audio;return !a.preview&&a.track?.titleMenu&&a.music.loop&&a.music.currentTime>=11;});
+  assert(await page.evaluate(()=>window.__civ.audio.music===titleElement&&titleLoads===0),'preview did not overwrite the retained title decoder or reload Lake Aria');
+  // A modal dismissed with the actual close button uses the same resume path.
+  await page.locator('[data-music-play="hidden-wonders"]').click();
+  await page.waitForFunction(()=>window.__civ.audio.preview?.key==='hidden-wonders'&&window.__civ.audio.music!==titleElement);
+  await page.locator('#close-modal').click();
+  await page.waitForFunction(()=>!window.__civ.audio.preview&&window.__civ.audio.music===titleElement&&titleElement.currentTime>=11&&!titleElement.paused);
+  assert.equal(await page.evaluate(()=>titleLoads),0);
+
   await page.evaluate(()=>{
     // The full app is deliberately hosted idle; stop its idle snapshots while directly testing the runtime in-match controller.
     const fetchOnline=window.fetch.bind(window);window.fetch=(url,...args)=>String(url).includes('/api/state')?new Promise(()=>{}):fetchOnline(url,...args);
@@ -78,7 +86,8 @@ try{
   const oldTrack=await page.evaluate(()=>window.__civ.audio.track.key);
   await page.evaluate(()=>window.__civ.audio.nextTrack());
   await page.waitForFunction(key=>{const a=window.__civ.audio;return a.track?.key!==key&&!a.music.loop&&!a.music.paused&&a.music.readyState>=2;},oldTrack);
-  assert(await page.evaluate(()=>createdAudio.length===1&&window.__civ.audio.music===titleElement&&window.__civ.audio.context===null));
+  await page.waitForFunction(()=>titleElement.paused&&!window.__civ.audio.music.paused);
+  assert(await page.evaluate(()=>createdAudio.length===2&&window.__civ.audio.music!==titleElement&&titleElement.paused&&titleElement.src===titleSrc&&window.__civ.audio.context===null));
   assert.deepEqual(bad,[]);
-  console.log('PASS actual cold title UI, real Ogg loop without reload, simulated era/scope updates, volume/mute and preview resume, in-match region shuffle, one Audio element');
+  console.log('PASS actual cold title UI, real Ogg loop without reload, simulated era/scope updates, volume/mute and preview resume, in-match region shuffle, a retained paused title and one playing Audio element');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

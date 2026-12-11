@@ -15,4 +15,8 @@ function chromiumExecutable(){
   }
   throw Error('Chromium is unavailable. Run npx playwright install chromium or set CIV_CHROMIUM_EXECUTABLE.');
 }
-module.exports={load,chromiumExecutable};
+function mountFixturePath(source,destination){
+  if(fs.statSync(source).isDirectory())fs.symlinkSync(source,destination,process.platform==='win32'?'junction':'dir');
+  else fs.copyFileSync(source,destination);
+}
+module.exports={load,chromiumExecutable,mountFixturePath};

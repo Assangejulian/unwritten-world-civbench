@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {driverInfo} from '../drivers.mjs';
 import {NativeDriverPool} from '../driver-pool.mjs';
 import {ObservationPool} from '../observation-pool.mjs';
+import {serialize} from '../engine.mjs';
 import {validateDisplayName} from './controllers.mjs';
 import {EnvironmentError, MatchRuntime} from './match.mjs';
 import {AgentLauncher} from './agent-launcher.mjs';
@@ -65,6 +66,8 @@ function normalize(config = {}) {
 }
 
 export class Lobby {
+  #saveSequence = 0;
+
   constructor({stub = false, launcher = new AgentLauncher(), harnesses = new HarnessConnections(), saveLocal = null} = {}) {
     this.stub = stub === true;
     this.runtime = null;
@@ -140,7 +143,12 @@ export class Lobby {
   }
 
   unsaved() {
-    return !!this.runtime?.started && (!this.lastSaved || this.lastSaved.commands !== this.runtime.commands.length || this.lastSaved.turn !== this.runtime.game.turn);
+    const runtime = this.runtime;
+    return !!runtime?.started && (runtime.saveMutationPending || !this.#savedCurrent(runtime));
+  }
+
+  #savedCurrent(runtime) {
+    return this.lastSaved?.matchId === runtime.id && this.lastSaved.version === runtime.saveVersion();
   }
 
   status() {
@@ -178,40 +186,62 @@ export class Lobby {
     };
   }
 
-  async exportSave({label = ''} = {}) {
-    if (!this.runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+  #captureSave(runtime, {label = '', match_id} = {}) {
     if (typeof label !== 'string' || label.length > 80) throw new EnvironmentError('invalid_action', '存档名称最多 80 个字符。');
-    const {save: parsed} = await this.runtime.hostSave(this.runtime.hostToken);
-    const saveLabel = label.trim() || ('隔离对局 · 第 ' + this.runtime.game.turn + ' 回合');
-    parsed.saveLabel = saveLabel;
-    const save = JSON.stringify(parsed);
-    const safeSeed = String(this.runtime.game.seed || this.runtime.id).replace(/[^A-Za-z0-9_-]/g, '_');
-    const filename = 'env-' + safeSeed + '-turn-' + this.runtime.game.turn + '.json';
-    const savedAt = new Date().toISOString();
-    this.lastSaved = {at: savedAt, commands: this.runtime.commands.length, turn: this.runtime.game.turn, file: null, label: saveLabel};
-    return {ok: true, match_id: this.runtime.id, turn: this.runtime.game.turn, filename, savedAt, label: saveLabel, save};
+    return runtime.read(() => {
+      if (this.runtime !== runtime || (match_id !== undefined && match_id !== runtime.id)) throw new EnvironmentError('stale_match', '隔离对局已更换，请刷新后再试。', 409);
+      const {turn, seed} = runtime.game;
+      const saveLabel = label.trim() || ('隔离对局 · 第 ' + turn + ' 回合');
+      const safeSeed = String(seed || runtime.id).replace(/[^A-Za-z0-9_-]/g, '_');
+      const exported = {ok: true, match_id: runtime.id, turn, filename: 'env-' + safeSeed + '-turn-' + turn + '.json', savedAt: new Date().toISOString(), label: saveLabel, save: serialize({...runtime.game, saveLabel})};
+      return {exported, version: runtime.saveVersion(), epoch: runtime.epoch, sequence: ++this.#saveSequence};
+    });
   }
 
-  async saveToLocal({label = ''} = {}) {
-    if (!this.runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+  async exportSave(options = {}) {
+    const runtime = this.runtime;
+    if (!runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+    // Requesting a download cannot prove that the user actually wrote the file.
+    return (await this.#captureSave(runtime, options)).exported;
+  }
+
+  async saveToLocal(options = {}) {
+    const runtime = this.runtime;
+    if (!runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
     if (!this.saveLocal) throw new EnvironmentError('not_supported', '当前模式不支持直接写入本地存档，请使用导出 JSON 存档。');
-    const exported = await this.exportSave({label});
+    const {exported, version, epoch, sequence} = await this.#captureSave(runtime, options);
+    // Do not stall the match queue on disk I/O; associate the ack with its
+    // capture rather than whatever state happens to exist when it completes.
     const file = await this.saveLocal({contents: exported.save, turn: exported.turn, label: exported.label});
-    if (this.lastSaved) this.lastSaved.file = file;
-    return {ok: true, file, match_id: exported.match_id, turn: exported.turn, savedAt: exported.savedAt, label: exported.label};
+    if (typeof file !== 'string' || !file.trim()) throw new EnvironmentError('save_failed', '未收到本地写入回执。', 500);
+    const at = new Date().toISOString();
+    const sameWorld = this.runtime === runtime && !runtime.closed && runtime.epoch === epoch;
+    if (sameWorld && (!this.lastSaved || sequence > this.lastSaved.sequence)) {
+      this.lastSaved = {at, matchId: runtime.id, version, sequence, turn: exported.turn, file, label: exported.label};
+    }
+    return {ok: true, file, match_id: exported.match_id, turn: exported.turn, savedAt: at, label: exported.label, unsaved: !sameWorld || this.unsaved()};
   }
 
-  exportReplay() {
-    if (!this.runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
-    const replay = this.runtime.replayRecord();
-    const safeSeed = String(this.runtime.game.seed || this.runtime.id).replace(/[^A-Za-z0-9_-]/g, '_');
-    const filename = 'replay-' + safeSeed + '-turn-' + this.runtime.game.turn + '.json';
-    return {ok: true, match_id: this.runtime.id, turn: this.runtime.game.turn, filename, replay};
+  async exportReplay() {
+    const runtime = this.runtime;
+    if (!runtime) throw new EnvironmentError('not_started', '当前没有正在运行的隔离对局。');
+    return runtime.read(() => {
+      const {turn, seed} = runtime.game;
+      const safeSeed = String(seed || runtime.id).replace(/[^A-Za-z0-9_-]/g, '_');
+      return {ok: true, match_id: runtime.id, turn, filename: 'replay-' + safeSeed + '-turn-' + turn + '.json', replay: runtime.replayRecord()};
+    });
   }
 
-  async endMatch() {
-    if (!this.runtime) return {prepared: false, started: false, ended: false};
-    await this.harnesses.releaseMatch(this.runtime.id);
+  async endMatch({requireSaved = false, match_id} = {}) {
+    const runtime = this.runtime;
+    if (match_id !== undefined && match_id !== runtime?.id) throw new EnvironmentError('stale_match', '隔离对局已更换，请刷新后再试。', 409);
+    if (!runtime) return {prepared: false, started: false, ended: false};
+    // A post-save read is not enough. Validate and seal the match at a single
+    // queue position; later seat commands will be rejected instead of lost.
+    await runtime.closeWhen(() => {
+      if (this.runtime !== runtime) throw new EnvironmentError('stale_match', '隔离对局已更换，请刷新后再试。', 409);
+      if (requireSaved === true && runtime.started && !this.#savedCurrent(runtime)) throw new EnvironmentError('unsaved_match', '对局有新的未保存进度，请保存后重试。', 409);
+    });
     this.launcher.dispose();
     this.pool?.dispose();
     this.observations?.dispose();
@@ -220,6 +250,7 @@ export class Lobby {
     this.runtime = null;
     this.hash = null;
     this.lastSaved = null;
+    await this.harnesses.releaseMatch(runtime.id).catch(error => process.emitWarning(error.message));
     return {prepared: false, started: false, ended: true};
   }
 

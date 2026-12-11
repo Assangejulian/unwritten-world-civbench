@@ -3,11 +3,12 @@ const {spawn}=require('node:child_process');
 const fs=require('node:fs');
 const path=require('node:path');
 const {validOperatorLink,existingOperatorLink,authorizedMatchNavigation}=require('./operator-link.cjs');
+const {confirmIsolatedQuit}=require('./isolated-quit.cjs');
 const ROOT=path.resolve(__dirname,'..');
 const PORT=Number(process.env.PORT)||43821;
 const URL=`http://127.0.0.1:${PORT}/`;
 const NODE=fs.existsSync(path.join(ROOT,'tools','node.exe'))?path.join(ROOT,'tools','node.exe'):'node';
-let window,server,quitting=false,closingPrompt=false,operatorLink=null,ownedGame=false;
+let window,server,quitting=false,closingPrompt=false,closeAuthorized=false,operatorLink=null,ownedGame=false;
 app.setName('Hex Civilizations');
 app.setPath('userData',path.join(ROOT,'saves','desktop-profile'));
 // Prefer the discrete GPU on dual-GPU Windows laptops (Chromium D3D11 otherwise ignores WebGL powerPreference).
@@ -60,39 +61,30 @@ async function start(){
   window.on('close',event=>{
     if(quitting)return;
     event.preventDefault();
-    if(closingPrompt)return;
-    closingPrompt=true;
-    (async()=>{
-      try{
-        if(operatorLink){
-          const cap=new URL(operatorLink).hash.slice('#setup='.length);
-          const lobby=await fetch(URL+'api/lobby',{headers:{Authorization:'Bearer '+cap},signal:AbortSignal.timeout(1500)}).then(r=>r.ok?r.json():null).catch(()=>null);
-          if(lobby?.started&&lobby?.unsaved){
-            const {response}=await dialog.showMessageBox(window,{type:'warning',title:'未保存的隔离对局',message:`当前隔离对局（第 ${lobby.turn} 回合）尚未保存。`,detail:'直接退出将终止本地对局服务并丢失未保存进度。',buttons:['保存并退出','不保存退出','取消'],defaultId:0,cancelId:2});
-            if(response===2){closingPrompt=false;return;}
-            if(response===0){
-              const saved=await fetch(URL+'api/lobby/save-local',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cap},body:JSON.stringify({label:`退出前保存 · 第 ${lobby.turn} 回合`}),signal:AbortSignal.timeout(8000)}).catch(e=>({ok:false,statusText:e.message}));
-              if(!saved.ok){
-                const detail=typeof saved.json==='function'?((await saved.json().catch(()=>null))?.error||`HTTP ${saved.status}`):(saved.statusText||'保存失败');
-                dialog.showErrorBox('保存失败',detail);
-                closingPrompt=false;return;
-              }
-            }
-          }
-        }
-      }catch{}
-      closingPrompt=false;
-      app.quit();
-    })();
+    requestQuit();
   });
   if(!operatorLink)operatorLink=await existingOperatorLink(ROOT,URL);
   await window.loadURL(operatorLink||URL);
+}
+function requestQuit(){
+  if(closingPrompt)return;
+  closingPrompt=true;
+  void (async()=>{
+    try{
+      if(!await confirmIsolatedQuit({url:URL,operatorLink,stopsServer:!!server,window,dialog}))return;
+      closeAuthorized=true;
+      app.quit();
+    }catch(error){dialog.showErrorBox('无法安全退出',error.message);}
+    finally{closingPrompt=false;}
+  })();
 }
 ipcMain.handle('desktop:fullscreen',()=>{if(!window||window.isDestroyed())return false;window.setFullScreen(!window.isFullScreen());return window.isFullScreen();});
 ipcMain.handle('desktop:state',()=>({desktop:true,fullscreen:(window&&!window.isDestroyed()&&window.isFullScreen())||false,version:app.getVersion()}));
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
-  if(quitting)return;event.preventDefault();quitting=true;
+  if(quitting)return;event.preventDefault();
+  if(!closeAuthorized&&window&&!window.isDestroyed()){requestQuit();return;}
+  quitting=true;
   (async()=>{
     if(ownedGame){
       try{
@@ -100,7 +92,7 @@ app.on('before-quit',event=>{
         for(let i=0;i<40;i++){const state=await fetch(URL+'api/state',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());if(!state.session.busy)break;await new Promise(r=>setTimeout(r,150));}
         const saved=await fetch(URL+'api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'autosave'}),signal:AbortSignal.timeout(5000)});
         if(!saved.ok)throw new Error(`Save failed: HTTP ${saved.status}`);
-      }catch(error){fs.appendFileSync(path.join(ROOT,'logs','desktop-server.log'),`\nSave on exit: ${error.message}\n`);}
+      }catch(error){try{fs.appendFileSync(path.join(ROOT,'logs','desktop-server.log'),`\nSave on exit: ${error.message}\n`);}catch{}}
     }
     if(server){
       if(process.platform==='win32')await new Promise(resolve=>{const stop=spawn('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});stop.once('exit',resolve);stop.once('error',()=>{server.kill();resolve();});});

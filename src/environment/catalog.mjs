@@ -43,7 +43,7 @@ export const PLAYER_ACTIONS = [
   {type: 'report', fields: ['unit', 'targetCity'], group: 'civilian', test: 'T12'},
   {type: 'theologicalDuel', fields: ['unit', 'targetUnit'], group: 'religion', test: 'T12'},
   {type: 'religiousHeal', fields: ['unit', 'targetUnit'], group: 'religion', test: 'T12'},
-  {type: 'produce', fields: ['city', 'item', 'tile', 'fortress', 'queue', 'clearResource'], group: 'city', test: 'T10'},
+  {type: 'produce', fields: ['city', 'item', 'tile', 'fortress', 'queue', 'clearResource', 'repeat'], group: 'city', test: 'T10'},
   {type: 'dequeue', fields: ['city', 'index'], group: 'city', test: 'T10'},
   {type: 'purchase', fields: ['city', 'item'], group: 'city', test: 'T10'},
   {type: 'buyTile', fields: ['city', 'tile'], group: 'city', test: 'T10'},

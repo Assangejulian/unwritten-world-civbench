@@ -71,3 +71,13 @@ dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outli
 #modal[data-workshop] .cw-worker-locks select{min-width:0;flex:1;font:inherit;padding:3px 6px;border:1px solid #9f815777;border-radius:4px;color:inherit;background:#d2ba8144}
 #modal[data-workshop] .cw-worker-locks option{background:#e8ddc2;color:#3f3426}
 #modal[data-workshop] .cw-worker-locks button{white-space:nowrap;padding:4px 7px}
+
+/* The repeat pill uses the current order's existing title row, not another panel. */
+.cw-current-title{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.cw-current-title>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#modal[data-workshop] .cw-repeat{appearance:none;display:inline-flex;align-items:center;justify-content:center;justify-self:start;gap:4px;padding:3px 8px;min-height:26px;border:1px solid #a98850!important;border-radius:999px!important;background:#302a1e!important;color:#f2ddaa!important;font:inherit;font-size:11px!important;line-height:1.2;white-space:nowrap;cursor:pointer}
+#modal[data-workshop] .cw-repeat span{color:inherit!important;-webkit-text-fill-color:currentColor!important}
+#modal[data-workshop] .cw-repeat svg{width:13px;height:13px;flex:none}
+#modal[data-workshop] .cw-repeat[aria-pressed=true]{background:#dfc181!important;border-color:#dfc181!important;color:#2e2110!important}
+#modal[data-workshop] .cw-repeat:focus-visible{outline:2px solid #c59b4d;outline-offset:2px}
+#modal[data-workshop] .cw-repeat:hover:not(:disabled){box-shadow:0 0 0 1px currentColor}
