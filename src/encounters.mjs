@@ -13,7 +13,7 @@ const campDelay=g=>roll(g,ENCOUNTER_RULES.newCampMin,ENCOUNTER_RULES.newCampMax)
 const reinforceDelay=g=>roll(g,ENCOUNTER_RULES.reinforceMin,ENCOUNTER_RULES.reinforceMax);
 const vacant=(g,t)=>land(t)&&!t.naturalWonder&&t.owner==null&&t.cityId==null&&!t.district&&!t.construction&&!t.fort&&!t.improvement&&!t.resource&&!t.village&&!t.ruin&&!g.units.some(u=>u.hp>0&&(u.tile===t.id||u.activity?.to===t.id));
 
-export function publicEncounterTile(tile){const {campNextTurn,...record}=tile;return record;}
+export function publicEncounterTile(tile){const record={...tile};if(Object.hasOwn(record,'campNextTurn'))delete record.campNextTurn;return record;}
 export function validateEncounters(g){
  if(g.encounters!==undefined&&(!object(g.encounters)||g.encounters.version!==1||!integer(g.encounters.rngState,0,0xffffffff)||!integer(g.encounters.nextCampTurn)))throw Error('Invalid world encounter schedule.');
  for(const t of g.map.tiles){if(t.village!==undefined&&typeof t.village!=='boolean'||t.campNextTurn!==undefined&&!integer(t.campNextTurn))throw Error('Invalid village or camp schedule.');}

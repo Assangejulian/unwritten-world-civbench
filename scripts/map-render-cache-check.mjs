@@ -88,10 +88,41 @@ const frameSecond=()=>{r.lastRiverFrame=r.time;const t=r.time;return capture(()=
 r.reduced=false;
 report.inlandIdle=frameSecond();
 assert.equal(report.inlandIdle.world,base?20:0,JSON.stringify(report));
+// The route dots use actionTime, which is frozen during an explicit observer pause.
+// Route data and camera changes still request an ordinary dirty repaint.
+r.setState({...r.game,routes:[{id:1,from:home.id,to:remote.id}]});tick();
+report.pausedRoutes=frameSecond();
+assert.equal(report.pausedRoutes.world,0,JSON.stringify(report.pausedRoutes));
+report.pausedRoutesCamera=capture(()=>{r.markCameraDirty();tick();});
+assert.equal(report.pausedRoutesCamera.world,1);
+r.setSimulationState({mode:'turns',autonomous:true,running:true,presentationPaused:false,time:0});tick();
+report.resumedRoutes=frameSecond();
+assert(report.resumedRoutes.world>=6&&report.resumedRoutes.world<=8,JSON.stringify(report.resumedRoutes));
+r.setSimulationState({mode:'turns',autonomous:true,running:false,presentationPaused:true,time:0});
+r.setState({...r.game,routes:[]});tick();
 r.setState(withTile(wet,{terrain:'coast'}));tick();
 report.coastalIdle=frameSecond();
 assert.equal(report.coastalIdle.world,20);
 r.setState(withTile(wet,{terrain:'grass',river:true,riverEdges:[2]}));tick();
 report.riverIdle=frameSecond();
 assert.equal(report.riverIdle.world,20);
+if(!base){
+  const hover=(id,unit)=>{r.setHover(r.game.map.tiles[id],unit);tick();};
+  r.reduced=true;r.setState(withTile(rail,{resource:'iron'}));tick();
+  report.plainHover=capture(()=>{hover(home.tile);hover(wet);hover(null);});
+  assert.deepEqual(report.plainHover,{marks:3,structures:0,static:0,world:3,depth:0});
+  report.resourceHover=capture(()=>{hover(rail);hover(wet);});
+  assert.equal(report.resourceHover.static,2,'show and then remove an expanded resource name');
+  r.zoom=1.45;r.markCameraDirty();tick();
+  assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'no resource text at overview zoom');
+  r.zoom=1.98;r.showResources=false;r.markCameraDirty();tick();
+  assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'disabled resource layer');
+  r.showResources=true;r.setState(withTile(rail,{hidden:true}));tick();
+  assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'hidden tile');
+  report.unitHover=capture(()=>{hover(wet,{id:11});hover(wet,{id:12});hover(wet);});
+  assert.deepEqual(report.unitHover,{marks:2,structures:0,static:0,world:3,depth:0});
+  assert.equal(capture(()=>{r.cam.x+=.35;r.markCameraDirty();tick();}).static,0,'short pan still reuses padding');
+  assert.equal(capture(()=>{hover(home.tile);hover(wet);}).static,1,'re-anchor once after a fractional pan');
+  assert.equal(capture(()=>{r.dirty=true;hover(null);}).static,1,'hover cannot cancel a pending art repaint');
+}
 console.log(JSON.stringify({base,report},null,2));

@@ -343,7 +343,13 @@ function cityDevelopment(c,y){
 }
 function yieldGrid(y){return `<div class="yield-grid">${YIELD_KEYS.map(k=>`<div title="${YIELD_LABELS[k]}">${icon(k)}<b>${fmt(y[k])}</b><small>${YIELD_LABELS[k]}</small></div>`).join('')}</div>`;}
 function productionIcon(item){if(['atomicbomb','missilesilo'].includes(item))return `<span class="unit-art" role="img" aria-label="${PRODUCTION[item].name}" style="background-image:url(/assets/air-warfare/${item}-icon.webp);background-size:contain;background-position:center"></span>`;return (UNITS[item]?unitGlyph(item):null)||(WONDERS[item]?'♜':BUILDINGS[item]?.kind==='district'?'⬡':PROJECTS[item]?'✦':'▥');}
-function loyaltyMarkup(c){const l=c.loyaltyStatus;if(!l)return '';return '<p class="inspector-note">忠诚度 '+Math.round(c.loyalty)+' · 每周期 '+(l.change>0?'+':'')+l.change+'<br>人口压力 '+l.population+' · 国内因素 '+l.domestic+(l.source?'<br>主要外部压力城市：'+esc(l.source.name):'')+'<br>驻军、宜居度与纪念碑有助稳定；低于 75 / 50 / 25 时产出降至 75% / 50% / 25%。</p>';}
+function loyaltyMarkup(c){
+ const l=c.loyaltyStatus;if(!l)return '';
+ const sign=n=>(n>0?'+':'')+fmt(n),sources=l.bonuses;
+ const add=sources?[['奇观',sources.natural],['时代',sources.epoch],['伟人',sources.heritage]].filter(([,n])=>n).map(([title,n])=>title+' '+sign(n)):[];
+ if(sources?.floor>0)add.push('锁定下限 '+fmt(sources.floor));
+ return '<p class="inspector-note">忠诚度 '+Math.round(c.loyalty)+' · 下周期预计 '+sign(l.change)+'<br>人口压力 '+sign(l.population)+' · 国内因素 '+sign(l.domestic)+(add.length?' · '+add.join(' · '):'')+(l.source?'<br>主要外部压力城市：'+esc(l.source.name):'')+'</p>';
+}
 function fortressSelector(c){const forts=c.fortressRecruitment||[];return forts.length?'<label class="field"><span>陆军征兵位置（共用城市队列）</span><select id="fortress-deployment"><option value="">城市部署</option>'+forts.map(f=>'<option value="'+f.tile+'" '+(c.production?.fortress===f.tile?'selected':'')+'>堡垒 '+game.map.tiles[f.tile].q+', '+game.map.tiles[f.tile].r+' · 加速 +'+f.bonus+'%</option>').join('')+'</select></label>':'';}
 function fortressProductionMarkup(city,tile,fort){
  const work=city.production,status=city.productionStatus;
@@ -549,24 +555,37 @@ function renderResearch(){
   }).join('');
   $('research-status').querySelectorAll('[data-research-modal]').forEach(b=>b.onclick=()=>openModal(b.dataset.researchModal));
 }
+const label=(id,value)=>{const node=$(id);if(node.textContent!==value)node.textContent=value;};
+let playMarkup='';
 function renderTransport(){
-  if(!session)return;updateMenu();if(activeModal==='leaders')updateLeaderClock();if(activeModal==='diplomacy'&&modalTab==='relations'&&Math.floor(session.time||0)!==diplomacySecond){diplomacySecond=Math.floor(session.time||0);renderDiplomacy();}updateEconomyEstimates();const playing=session.running,turns=session.mode==='turns',native=turns&&session.autonomous===true,manualTurns=turns&&!native;
-  $('play').classList.toggle('running',playing);$('play').innerHTML=icon(manualTurns?'arrow':playing?'pause':'play')+`<span>${manualTurns?session.phase==='ai'?'AI 行动中…':'结束回合':playing?'暂停对局':'继续模拟'}</span>`;$('play').disabled=!(native&&playing)&&(actionBusy||session.busy)||!!game.winner||manualTurns&&!session.canEndTurn;
+  if(!session)return;gameTimeLabels.refresh();updateMenu();if(activeModal==='leaders')updateLeaderClock();if(activeModal==='diplomacy'&&modalTab==='relations'&&Math.floor(session.time||0)!==diplomacySecond){diplomacySecond=Math.floor(session.time||0);renderDiplomacy();}updateEconomyEstimates();const playing=session.running,turns=session.mode==='turns',native=turns&&session.autonomous===true,manualTurns=turns&&!native;
+  $('play').classList.toggle('running',playing);const play=icon(manualTurns?'arrow':playing?'pause':'play')+`<span>${manualTurns?session.phase==='ai'?'AI 行动中…':'结束回合':playing?'暂停对局':'继续模拟'}</span>`;
+  if(play!==playMarkup){playMarkup=play;$('play').innerHTML=play;}
+  $('play').disabled=!(native&&playing)&&(actionBusy||session.busy)||!!game.winner||manualTurns&&!session.canEndTurn;
   showResultShortcut($('app'),!!game.winner,()=>openModal('victory'));
   $('app').classList.toggle('turn-based',turns);$('app').classList.toggle('native-turn-spectator',native);$('step').hidden=manualTurns;$('speed').closest('label')?$('speed').closest('label').hidden=turns:$('speed').hidden=turns;
-  $('step').disabled=actionBusy||session.busy||!!game.winner||playing;$('step').querySelector('span').textContent=native?'推进一轮':'推进 1 秒';
-  $('run-status').textContent=game.winner?'历史已写下结局':native?playing?'串行观战 · 各文明依次行动':session.busy?(session.presentationPaused?'已暂停 · 当前决策收尾':'正在完成当前轮'):'串行观战 · 已暂停':turns?session.phase==='ai'?'AI 依次行动中':session.canEndTurn?'你的回合 · 等待命令':'等待当前文明行动':session.busy?'正在准备世界':playing?'所有文明实时并行':'已暂停 · 可下达命令';$('run-status').parentElement.classList.toggle('active',playing);
+  $('step').disabled=actionBusy||session.busy||!!game.winner||playing;const step=$('step').querySelector('span'),stepLabel=native?'推进一轮':turns?'推进 1 回合':'推进 1 秒';
+  if(step.textContent!==stepLabel)step.textContent=stepLabel;
+  label('run-status',game.winner?'历史已写下结局':native?playing?'串行观战 · 各文明依次行动':session.busy?(session.presentationPaused?'已暂停 · 当前决策收尾':'正在完成当前轮'):'串行观战 · 已暂停':turns?session.phase==='ai'?'AI 依次行动中':session.canEndTurn?'你的回合 · 等待命令':'等待当前文明行动':session.busy?'正在准备世界':playing?'所有文明实时并行':'已暂停 · 可下达命令');$('run-status').parentElement.classList.toggle('active',playing);
   if(document.activeElement!==$('speed'))$('speed').value=String(session.rate||1);renderPhase();
 }
 function renderPhase(){
   const statuses=session.players||[],round=session.lastRound,elapsed=Math.floor(session.time||0),remaining=Math.max(0,Math.ceil((session.nextEconomy||20)-(session.time||0)));
-  $('turn-phase').classList.toggle('resolving',!!session.running);$('round-report').disabled=!round||session.busy;
-  if(session.mode==='turns'){const active=game.players[session.activePlayer],activeName=active&&leaderLabel(active)?leaderLabel(active):'当前文明';$('turn-phase').classList.toggle('resolving',session.phase==='ai');$('phase-title').textContent='第 '+game.turn+' 回合 · '+(session.phase==='ai'?activeName+' 行动中':session.canEndTurn?'你的回合':'等待 '+activeName);$('phase-detail').textContent='各文明依次行动 · 完成一轮后结算生产、研究与收入';$('phase-players').innerHTML=game.players.filter(p=>p.alive).map(p=>`<span class="phase-player ${p.id===session.activePlayer?'current':''}" style="--civ:${safeColor(p.color)}">${esc(p.short)}</span>`).join('');renderer.activePlayer=session.activePlayer;taskDock.sync();return;}
-  $('phase-title').textContent=`实时 ${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(elapsed%60).padStart(2,'0')} · 经济周期 ${game.turn}`;
+  $('turn-phase').classList.toggle('resolving',session.mode==='turns'?session.phase==='ai':!!session.running);
+  $('round-report').disabled=!round||session.busy;
+  if(session.mode==='turns'){
+    const active=game.players[session.activePlayer],activeName=active&&leaderLabel(active)?leaderLabel(active):'当前文明';
+    label('phase-title','第 '+game.turn+' 回合 · '+(session.phase==='ai'?activeName+' 行动中':session.canEndTurn?'你的回合':'等待 '+activeName));
+    label('phase-detail','各文明依次行动 · 完成一轮后结算生产、研究与收入');
+    const players=game.players.filter(p=>p.alive).map(p=>`<span class="phase-player ${p.id===session.activePlayer?'current':''}" style="--civ:${safeColor(p.color)}">${esc(p.short)}</span>`).join('');
+    if(players!==phaseKey){phaseKey=players;$('phase-players').innerHTML=players;}
+    renderer.activePlayer=session.activePlayer;taskDock.sync();return;
+  }
+  label('phase-title',`实时 ${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(elapsed%60).padStart(2,'0')} · 经济周期 ${game.turn}`);
   const key=JSON.stringify([game.id,statuses,session.running,selectedPlayer]);
   if(key!==phaseKey){phaseKey=key;$('phase-players').innerHTML=game.players.filter(p=>p.alive).map(p=>{const status=statuses.find(s=>s.id===p.id);return `<button class="phase-player ${session.running&&(status?.active||status?.planning)?'current':''} ${selectedPlayer===p.id?'selected':''}" data-turn-player="${p.id}" style="--civ:${safeColor(p.color)}" title="${esc(p.name)} · ${status?'排队 '+status.queued+' · 行动 '+status.active:'此文明状态受战争迷雾保护'}" aria-label="定位 ${esc(p.name)}"><i></i><span>${esc(p.short)}</span></button>`;}).join('');$('phase-players').querySelectorAll('[data-turn-player]').forEach(b=>b.onclick=()=>focusPlayer(Number(b.dataset.turnPlayer)));}
   const selected=statuses.find(s=>s.id===selectedPlayer);
-  $('phase-detail').textContent=`${remaining} 秒后结算生产、研究和收入 · ${currentPlayer().short} ${selected?'排队 '+selected.queued+' · 行动 '+selected.active:'视野受限'}${session.running?'':' · 暂停中可安排命令'}`;
+  label('phase-detail',`${remaining} 秒后结算生产、研究和收入 · ${currentPlayer().short} ${selected?'排队 '+selected.queued+' · 行动 '+selected.active:'视野受限'}${session.running?'':' · 暂停中可安排命令'}`);
   renderer.activePlayer=null;document.querySelectorAll('[data-player]').forEach(b=>{const status=statuses.find(s=>s.id===Number(b.dataset.player));b.classList.toggle('taking-turn',!!session.running&&!!status?.active);});
 }
 function renderRound(){
@@ -608,7 +627,7 @@ async function renderModal(){
   if(activeModal==='cityWorkshop'){renderCityWorkshop();return;}
 
   if(['audience','governors','worldsystems'].includes(activeModal)){renderImperial();return;}
-  if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory'){renderVictory();mountMatchHistoryButton($('modal-body'),game,()=>openModal('matchHistory'));}else if(activeModal==='matchHistory'&&game?.winner)disposeMatchHistory=mountMatchHistory($('modal-body'),game,{back:async()=>{await openModal('victory');$('victory-replay')?.focus({preventScroll:true});}});else if(activeModal==='round')renderRound();
+  if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory'){renderVictory();mountMatchHistoryButton($('modal-body'),game,()=>openModal('matchHistory'));}else if(activeModal==='matchHistory'&&game?.winner)disposeMatchHistory=mountMatchHistory($('modal-body'),game,{theme:victoryTheme(game.winner),back:async()=>{await openModal('victory');$('victory-replay')?.focus({preventScroll:true});}});else if(activeModal==='round')renderRound();
 }
 function driverOptions(selected){return drivers.map(d=>`<option value="${esc(d.file)}" ${d.file===selected?'selected':''}>${esc(d.file)}${d.status==='ready'?'':' · 需编译'}</option>`).join('');}
 async function renderModelApi(){
@@ -844,7 +863,7 @@ async function renderSaves(){
     return;
   }
   const result=await api('saves'),entries=result.entries||result.files.map(file=>({file,label:file==='autosave.json'?'自动存档':'手动存档',valid:true}));
-  $('modal-body').innerHTML=`<p class="modal-intro">卷宗录存山河舆图、实时行动、领袖策论与列国邦交；启卷后从暂停时刻续行。</p>${autosaveForm('save-auto')}<div class="save-name-row"><label>案卷题签<input id="save-label" maxlength="80" placeholder="留空则按当前周期题名"></label><button id="save-now" class="button-primary">封缄归档</button></div><div class="modal-actions"><button id="download-save" class="button-secondary">导出 JSON 存档</button><button id="upload-save" class="button-secondary">导入存档</button></div><h3 class="section-label">典藏书目</h3><div class="save-list">${entries.map(e=>{const kind=e.file==='autosave.json'?'auto':'manual';return `<div class="save-row" data-save-kind="${kind}"><span class="r6-volume-spine"><i>${e.turn?'第 '+e.turn+' 期':'案'}</i></span><span><strong>${esc(e.label)}</strong><small>${e.turn?'第 '+e.turn+' 周期 · ':''}${esc(e.seed||e.file)}${e.updatedAt?' · '+esc(new Date(e.updatedAt).toLocaleString('zh-CN')):''}</small></span><button data-load="${esc(e.file)}" ${e.valid===false?'disabled':''}>启卷</button></div>`;}).join('')||'<p class="modal-intro">书架尚空。</p>'}</div>`;
+  $('modal-body').innerHTML=`<p class="modal-intro">卷宗录存山河舆图、实时行动、领袖策论与列国邦交；启卷后从暂停时刻续行。</p>${autosaveForm('save-auto')}<div class="save-name-row"><label>案卷题签<input id="save-label" maxlength="80" placeholder="留空则按当前周期题名"></label><button id="save-now" class="button-primary">封缄归档</button></div><div class="modal-actions"><button id="download-save" class="button-secondary">导出 JSON 存档</button><button id="upload-save" class="button-secondary">导入存档</button></div><h3 class="section-label">典藏书目</h3><div class="save-list">${entries.map(e=>{const kind=e.file==='autosave.json'?'auto':'manual';return `<div class="save-row" data-save-kind="${kind}"><span class="r6-volume-spine"><i>${e.turn?'第 '+e.turn+' 期':'案'}</i></span><span><strong data-game-time="off">${esc(e.label)}</strong><small>${e.turn?'第 '+e.turn+' 周期 · ':''}<span data-game-time="off">${esc(e.seed||e.file)}</span>${e.updatedAt?' · '+esc(new Date(e.updatedAt).toLocaleString('zh-CN')):''}</small></span><button data-load="${esc(e.file)}" ${e.valid===false?'disabled':''}>启卷</button></div>`;}).join('')||'<p class="modal-intro">书架尚空。</p>'}</div>`;
   const options=document.createElement('details');options.className='save-options';options.innerHTML='<summary>自动保存设置</summary>';options.append($('modal-body').querySelector('.autosave-settings'));$('modal-body').querySelector('.modal-intro').after(options);
   bindAutosave('save-auto');$('save-now').onclick=async()=>{const saved=await mutate('save',{label:$('save-label').value});if(saved){toast('存档已保存。');await renderSaves();}};
   $('download-save').onclick=()=>{const a=document.createElement('a');a.href='/api/save';a.download='civilization.json';a.click();};$('upload-save').onclick=()=>$('save-file').click();
@@ -959,9 +978,9 @@ function hideStartMenu(){
   })().finally(()=>{menuCloseRequest=null;button.disabled=false;$('menu-loading').hidden=true;});
   return menuCloseRequest;
 }
-function updateMenu(){if(!game||!menuShown)return;$('menu-turn').textContent='第 '+game.turn+' 周期';$('menu-world').textContent=seedLabel()+' · '+worldScaleLabel()+' · '+game.cities.length+' 座城市';}
+function updateMenu(){if(!game||!menuShown)return;label('menu-turn','第 '+game.turn+(session?.mode==='turns'?' 回合':' 周期'));label('menu-world',seedLabel()+' · '+worldScaleLabel()+' · '+game.cities.length+' 座城市');}
 // Player views with fog reveal only the discovered-tile count; observers (or fully revealed maps) keep full dimensions.
-function worldScaleLabel(){const tiles=game.map.tiles,known=tiles.filter(t=>!t.hidden).length;return view>=0&&known<tiles.length?`已探索 ${fmt(known)} 格`:`${game.map.width} × ${game.map.height} · ${fmt(tiles.length)} 格`;}
+function worldScaleLabel(){const tiles=game.map.tiles,known=view>=0?tiles.filter(t=>!t.hidden).length:tiles.length;return known<tiles.length?`已探索 ${fmt(known)} 格`:`${game.map.width} × ${game.map.height} · ${fmt(tiles.length)} 格`;}
 $('menu-audio').onclick=()=>openModal('audio');
 $('menu-continue').onclick=hideStartMenu;$('menu-new').onclick=()=>openModal('setup');$('menu-load').onclick=()=>openModal('saves');$('menu-leaders').onclick=()=>openModal('leaders');
 $('menu-save').onclick=async()=>{if(session?.role){if(!isOperator()){toast('仅主机操作者可保存独立对局。',true);return;}try{const r=await api('lobby/save-local',{label:'',match_id:session.match_id});toast(isolatedSaveMessage(r));}catch(e){if(/不支持直接写入本地存档/.test(e.message))void openModal('saves');else toast(e.message,true);}return;}const result=await mutate('save',{label:''});if(result)toast('当前游戏已保存。');};
@@ -978,16 +997,41 @@ function renderAudio(){
 function renderHelp(){
   $('modal-body').innerHTML=`<div class="help-columns"><div><h3 class="r6-chapter"><em>I</em>御驾亲征与诸国观演</h3><p>亲自统御采回合制：于己方回合号令城邦与三军，按 <kbd>Space</kbd> / <kbd>Enter</kbd> 结束回合后各邦依序行动。移动消耗真实移动力（受单次移动上限约束），攻城或工役则完结本回合行动。切换「接管所选文明」可在真人执政与内置 AI 间无缝交接；观演实时推演时，每 20 秒结算一次财政、科技与产能。</p><h3 class="r6-chapter"><em>II</em>拓土开疆与舆图行军</h3><p>拖动或用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 平移视野，滚轮缩放，<kbd>F</kbd> 纵览全图，<kbd>Home</kbd> 归返京畿。开拓者立城须彼此相距四格以上，选中后以深浅绿域标示良址。右键远方已探明格可预设连续行军；建造者耗费使用次数筑田开矿，伐林与整地各耗 1 次。</p><h3 class="r6-chapter"><em>III</em>舆图徽记与地形标识</h3><p>圆徽标示资源品类，粗外环者为战略物资（未研对应科技时暂隐）。城境平时淡勾，选中则流金高亮；部队移动、涉水、齐射、受创与折损皆有实景演武反馈。</p><h3 class="r6-chapter"><em>IV</em>城邑生计与营造工坊</h3><p>每名市民每周期耗粮 2 点，余粮催生新丁；住房与宜居度调节增速与全产。开坊选定区域或奇观后，镜头直入六角堪舆模式：左键绿格落成基址，右键或 <kbd>Esc</kbd> 退回。</p></div><div><h3 class="r6-chapter"><em>V</em>纪元节奏与时代律典</h3><p>标准、史诗（×1.5）、马拉松（×3）同比例舒展研发、生产与人口增长节奏；推演倍速则直接调节实时行军与战局流逝。</p><h3 class="r6-chapter"><em>VI</em>格物市政与工役前置</h3><p>学院毗邻山峦与地热、商业中心临河设港、工业区伴矿山采石场皆得丰厚相邻加成。伐木场待《机械》、清雨林待《青铜铸造》、伐林待《采矿业》方能施作。</p><h3 class="r6-chapter"><em>VII</em>邦交折冲与兵戎交锋</h3><p>初遇之后方能缔盟或兴兵。近战可破城入主，远程与攻城器长于消磨与摧垣；驻守原地回血，攒足战功可晋升兵种专长并出资换装。</p><h3 class="r6-chapter"><em>VIII</em>青史垂名之途</h3><p>征服一统诸都、科技放飞外星远征、文化以游观倾倒万邦、宗教以信条归化苍生，或待周期终局凭积分居首，皆可立鼎胜席。</p></div></div><p class="modal-intro r6-kbd-bar">手边捷径：<kbd>Space</kbd> / <kbd>Enter</kbd> 结束回合或启停 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 跳过待办 · <kbd>N</kbd> 推进 1 秒 · <kbd>Tab</kbd> 收展侧栏 · <kbd>F</kbd> 全览 · <kbd>Home</kbd> 回都 · <kbd>Esc</kbd> 撤令。右键单位徽标选中，右键地块进军接战，左下／右下印记承揽城务与待办。</p><div class="modal-actions"><button id="help-saves" class="button-secondary">编年书库</button><button id="help-new" class="button-primary">开辟新纪元</button></div>`;$('help-saves').onclick=()=>openModal('saves');$('help-new').onclick=()=>openModal('setup');$('modal-body').insertAdjacentHTML('beforeend',`<h3 class="section-label">铜版兵谱 · ${Object.keys(UNITS).length} 类军旅徽记</h3><p class="modal-intro">旗色即所属国祚，绿点示待命可动，灰点示行役或冷却中；悬停可见残血与属国。</p><div class="unit-guide">${Object.entries(UNITS).map(([type,spec])=>`<div>${unitGlyph(type)}<span><strong>${spec.name}</strong><small>${UNIT_SYMBOLS[type].role} · ${spec.moves} 移动力</small></span></div>`).join('')}</div>`);
 }
+// The result and its review share one route, regardless of which graph is selected.
+function victoryTheme(winner){
+  const key=typeof winner.type==='string'&&Object.hasOwn(VICTORY_NAMES,winner.type)?winner.type:'legacy';
+  return {key,label:VICTORY_NAMES[key]||'对局结束'};
+}
+const VICTORY_EPIGRAPHS={
+  science:'To the Stars',culture:'An Age of Art',domination:'The Last Standard',
+  religion:'A World of Faith',diplomacy:'An Accord of Nations',score:'The Measure of an Age'
+};
 function renderVictory(){
-  const winner=game.winner,p=game.players[winner.player],result=game.victoryOutcome;
-  const metrics=result?[result.primary,result.comparison].filter(Boolean):[{label:'最终分数',value:winner.score}];
-  $('modal-body').innerHTML=`<div class="victory-banner victory-result">
-    <div class="victory-emblem">${icon(victoryIcon(winner.type))}</div>
-    <h3>${esc(p.name)} <span>${esc(VICTORY_NAMES[winner.type])}</span></h3>
-    <p class="victory-result-round">${identityKnown(p)?leaderMarkup(p)+' · ':''}第 ${winner.turn} 回合</p>
-    <dl class="victory-result-metrics">${metrics.map(m=>`<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`).join('')}</dl>
-    ${result?.note?`<p class="victory-result-note">${esc(result.note)}</p>`:''}
-  </div><div class="modal-actions victory-result-actions"><button id="victory-inspect" class="button-secondary">查看世界</button><span id="victory-replay-slot"></span><button id="victory-new" class="button-primary">开启新的纪元 ${icon('arrow')}</button></div>`;
+  const winner=game.winner,p=game.players.find(c=>c.id===winner.player),result=game.victoryOutcome;
+  const {key,label}=victoryTheme(winner);
+  const byline=[leaderMarkup(p),Number.isFinite(winner.turn)?`第 ${winner.turn} 回合`:''].filter(Boolean).join(' · ');
+  const metrics=result?[result.primary,result.comparison].filter(Boolean):
+    Number.isFinite(winner.score)?[{label:'最终分数',value:winner.score}]:[];
+  // Both sides of the laurel are drawn around the existing, route-specific game emblem.
+  const laurel=`<svg class="victory-laurel" viewBox="0 0 30 56" aria-hidden="true">
+    <path d="M29 54Q3 39 9 12" fill="none" stroke="currentColor"/>
+    <path d="M9 16Q8 8 16 2Q16 11 9 16M8 23Q1 17 3 9Q9 14 8 23M9 27Q9 18 17 15Q15 23 9 27M11 34Q2 31 1 23Q8 26 11 34M14 38Q12 29 18 25Q20 31 14 38M18 44Q8 44 5 36Q13 37 18 44M23 48Q17 41 22 34Q26 39 23 48M28 53Q18 55 13 48Q21 47 28 53"/>
+  </svg>`;
+  $('modal-body').innerHTML=`<section class="victory-folio" data-victory-key="${key}">
+    <div class="victory-banner victory-result">
+      <div class="victory-emblem" aria-hidden="true">${laurel}${icon(victoryIcon(key))}${laurel}</div>
+      ${VICTORY_EPIGRAPHS[key]? `<div class="victory-epigraph endgame-italic" lang="en" aria-hidden="true">${VICTORY_EPIGRAPHS[key]}</div>` : ''}
+      <h3><span>${esc(label)}</span>${esc(p?.name)}</h3>
+      ${byline?`<p class="victory-result-round">${byline}</p>`:''}
+      ${metrics.length?`<dl class="victory-result-metrics">${metrics.map(m=>`<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`).join('')}</dl>`:''}
+      ${result?.note?`<p class="victory-result-note">${esc(result.note)}</p>`:''}
+    </div>
+    <div class="modal-actions victory-result-actions">
+      <button id="victory-inspect" class="button-secondary">${icon('world')} 查看世界</button>
+      <span id="victory-replay-slot"></span>
+      <button id="victory-new" class="button-primary">开启新的纪元 ${icon('arrow')}</button>
+    </div>
+  </section>`;
   $('victory-inspect').onclick=closeModal;$('victory-new').onclick=()=>openModal('setup');
 }
 

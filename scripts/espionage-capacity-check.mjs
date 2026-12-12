@@ -5,20 +5,22 @@ import {spyActions,spyCapacity} from '../src/espionage.mjs';
 import {MAX_CIVILIZATIONS} from '../src/rules.mjs';
 import {field} from './imperial-fixture.mjs';
 
+// These seats deliberately have no leader spy bonus; this fixture tests the literal 48→49 boundary.
+const CAPACITY_FIXTURE_LEADERS=['sejong','alexander','taizong','mansa-musa','pericles','elizabeth','ashoka','peter','qin','han-wudi','cleopatra','tokugawa','caesar','augustus','cyrus','darius'];
 const playerSpies=(g,p)=>g.espionage.agents.filter(s=>s.owner===p.id&&s.status!=='dead');
 function advancedSpies(p){p.civics=['diplomacy','ideology','coldwar','exploration'];p.gold=10000;p.manual=true;}
-function buildForbiddenCity(g,p,c){
+function buildCapacityWonder(g,p,c,item='forbidden'){
   E.refreshVisibility(g);
-  const plot=E.productionOptions(g,p,c,{allSites:true}).find(x=>x.item==='forbidden'&&!x.clearResource&&!x.blocked);assert(plot);
-  E.applyAction(g,p,{type:'produce',city:c.id,item:'forbidden',tile:plot.tile});
-  c.production.progress=c.production.cost;E.finishTurn(g);assert.equal(g.wonders.forbidden.city,c.id);
+  const plot=E.productionOptions(g,p,c,{allSites:true}).find(x=>x.item===item&&!x.clearResource&&!x.blocked);assert(plot);
+  E.applyAction(g,p,{type:'produce',city:c.id,item,tile:plot.tile});
+  c.production.progress=c.production.cost;E.finishTurn(g);assert.equal(g.wonders[item].city,c.id);
 }
 const hire=(g,p,n)=>{for(let i=0;i<n;i++)E.applyAction(g,p,{type:'recruitSpy'});};
 
 test('the 49th legal spy in a 16-civ world does not invalidate the turn or saved game',()=>{
-  const g=E.createGame({players:MAX_CIVILIZATIONS,size:'huge',seed:'SPY-CAPACITY-16',barbarians:false});
+  const g=E.createGame({players:MAX_CIVILIZATIONS,size:'huge',seed:'SPY-CAPACITY-16',barbarians:false,leaders:CAPACITY_FIXTURE_LEADERS});
   for(const p of g.players){advancedSpies(p);E.foundCity(g,p,g.units.find(u=>u.type==='settler'&&u.owner===p.id));}
-  const p=g.players[0];buildForbiddenCity(g,p,g.cities.find(c=>c.owner===p.id));
+  const p=g.players[0];buildCapacityWonder(g,p,g.cities.find(c=>c.owner===p.id));
   assert.deepEqual(g.players.map(p=>spyCapacity(p,g)),[4,...Array(15).fill(3)]);
   for(const p of g.players)hire(g,p,3);
   assert.equal(E.restore(E.serialize(g)).espionage.agents.length,48);
@@ -36,7 +38,7 @@ test('the 49th legal spy in a 16-civ world does not invalidate the turn or saved
 test('capturing the capacity wonder does not claw back already hired agents or grant the former owner new slots',()=>{
   const {g,p,q,tile}=field();for(const seat of g.players)advancedSpies(seat);
   const c=E.foundCity(g,p,E.addUnit(g,p.id,'settler',tile(11,4).id));
-  buildForbiddenCity(g,p,c);hire(g,p,4);hire(g,q,3);
+  buildCapacityWonder(g,p,c);hire(g,p,4);hire(g,q,3);
   E.applyAction(g,p,{type:'tradeDeal',player:q.id,deal:{give:{cities:[c.id]},receive:{gold:100}}});
   E.applyAction(g,q,{type:'acceptCourt',offer:g.court.offers.at(-1).id});
   assert.equal(c.owner,q.id);assert.equal(spyCapacity(p,g),3);assert.equal(spyCapacity(q,g),4);
@@ -44,4 +46,23 @@ test('capturing the capacity wonder does not claw back already hired agents or g
   assert.throws(()=>hire(g,p,1),/间谍名额或金币不足/);hire(g,q,1);
   E.finishTurn(g);const loaded=E.restore(E.serialize(g));
   for(const seat of loaded.players.slice(0,2))assert.equal(playerSpies(loaded,seat).length,4);
+});
+
+test('Wu Zetian, Forbidden City and Topkapi each grant a spy slot through recruitment and save restoration',()=>{
+  const {g,p,q,home,tile}=field();
+  p.leaderKey='wu-zetian';p.techs=['gunpowder'];
+  for(const seat of g.players)advancedSpies(seat);
+  const coast=tile(4,3);coast.terrain='coast';
+  tile(4,4).hill=true;
+  assert.equal(spyCapacity(q,g),3);
+  assert.equal(spyCapacity(p,g),4);
+  buildCapacityWonder(g,p,home);
+  assert.equal(spyCapacity(p,g),5);
+  buildCapacityWonder(g,p,home,'topkapi_palace');
+  assert.equal(spyCapacity(p,g),6);
+  hire(g,p,6);
+  assert.throws(()=>hire(g,p,1),/间谍名额或金币不足/);
+  const loaded=E.restore(E.serialize(g));
+  assert.equal(spyCapacity(loaded.players[0],loaded),6);
+  assert.equal(playerSpies(loaded,loaded.players[0]).length,6);
 });

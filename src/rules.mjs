@@ -21,6 +21,14 @@ export const MAP_SIZES = {
   massive: {name:'超大',width:128,height:80,players:16},
 };
 export const MAX_CIVILIZATIONS=16;
+// Shared by the engine, legal-action projection and the city-state bookmark.
+export const CITY_STATE_ENVOY_CAP=100;
+export const cityStateTruceActive=(s,id,now)=>(s.truces?.[id]??0)>now;
+export function cityStateEnvoyBlock(s,id,reserve){
+  if(s.wars.includes(id))return '交战中无法派遣使节';
+  if((s.envoys[id]||0)>=CITY_STATE_ENVOY_CAP)return '该城邦使节已达上限';
+  return reserve>=1?'':'没有可用使节';
+}
 export const WORLD_RAINFALL={dry:{name:'干旱',moistureShift:-.14,rainfall:35,riverDensity:.7},standard:{name:'标准',moistureShift:0,rainfall:50,riverDensity:1},wet:{name:'湿润',moistureShift:.14,rainfall:65,riverDensity:1.3}};
 export const RESOURCE_ABUNDANCE={sparse:{name:'稀少',retention:.35},standard:{name:'标准',retention:.6},abundant:{name:'丰富',retention:1}};
 export function civilizationTemplate(id){const template=CIVS[id%8],colors=['#bb627c','#59bea8','#a79bc8','#bdb780','#7997df','#ddad7f','#aececa','#cfaace'];return {...template,id,...(id>=8?{color:colors[id-8]}:{})};}
@@ -538,11 +546,11 @@ export const PROJECTS = {
   research:{name:'科研资助',cost:45,kind:'project',repeatable:true,building:'campus',description:'完成获得 45 科技。'},
   festival:{name:'文化节',cost:45,kind:'project',repeatable:true,building:'theater',description:'完成获得 40 文化和 25 旅游积累。'},
   prayer:{name:'朝圣仪式',cost:40,kind:'project',repeatable:true,building:'holy',description:'完成获得 65 信仰。'},
-  satellite:{name:'发射人造卫星',cost:150,kind:'project',tech:'satellites',building:'spaceport',stage:1,description:'科技胜利第一步；实际完成发射后无人机射程提升至 24 格。'},
-  moon:{name:'载人登月',cost:220,kind:'project',tech:'satellites',building:'spaceport',stage:2,description:'科技胜利第二步；必须先实际发射人造卫星。'},
-  colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'旧版第三阶段。星际远征制的旧档由此启航，早期规则的旧档在完成时直接结算科技胜利。'},
+  satellite:{name:'发射人造卫星',cost:150,kind:'project',tech:'satellites',building:'spaceport',stage:1,description:'太空计划第一步；实际完成发射后无人机射程提升至 24 格。'},
+  moon:{name:'载人登月',cost:220,kind:'project',tech:'satellites',building:'spaceport',stage:2,description:'太空计划第二步；必须先实际发射人造卫星。'},
+  colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'旧版第三阶段。星际远征制的旧档由此启航，早期规则的旧档若启用科技胜利，则在完工时结算。'},
   mars_colony:{name:'火星殖民',cost:120,kind:'project',tech:'robotics',building:'spaceport',stage:3,description:'在火星建立前哨。完工后可继续建造系外远征项目，本阶段不开始星际航程。'},
-  exoplanet:{name:'发射系外远征',cost:210,kind:'project',tech:'nanotech',building:'spaceport',stage:4,description:'从航天港发射系外远征队。航程 50 光年，抵达后结算科技胜利；可继续建造地面或轨道站提速。'},
+  exoplanet:{name:'发射系外远征',cost:210,kind:'project',tech:'nanotech',building:'spaceport',stage:4,description:'从航天港发射系外远征队。航程 50 光年。启用科技胜利时，可建造地面或轨道站提速，抵达后结算胜利。'},
   ground_laser:{name:'地面激光站',cost:265,kind:'project',tech:'lasers',building:'spaceport',accelerator:'ground',description:'需在完全供电的航天港建造。给已启航的远征增加一档速度，全国限一次。'},
   orbital_laser:{name:'轨道激光站',cost:290,kind:'project',tech:'fusion',building:'spaceport',resource:'aluminum',accelerator:'orbital',description:'消耗铝，为已启航的远征增加一档速度，不要求航天港供电，全国限两次。'}
 };

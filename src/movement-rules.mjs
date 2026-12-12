@@ -32,7 +32,7 @@ export function unitDetected(g,u,viewer){
  })());
 }
 export function ignoresZoc(g,u){const s=UNITS[u.type],escort=s.civilian&&g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id&&v.owner===u.owner&&v.tile===u.tile&&v.hp>0&&!UNITS[v.type].civilian);return s.domain==='air'||s.class==='cavalry'||!!s.submarine||!!effects(g,u).ignoreZoc||!!s.ignoreZoc||!!escort&&ignoresZoc(g,escort);}
-const defensiveSites=g=>{const cache=tacticalCaches.get(g);if(cache?.sites)return cache.sites;const sites=g.map.tiles.filter(t=>!t.pillaged&&(t.fort?.hp>0||baseItem(t.district?.item)==='barracks'));if(cache)cache.sites=sites;return sites;};
+const defensiveSites=g=>{const cache=tacticalCaches.get(g);if(cache?.sites)return cache.sites;const sites=g.map.tiles.filter(t=>!t.pillaged&&(t.fort?.hp>0||t.district&&baseItem(t.district.item)==='barracks'));if(cache)cache.sites=sites;return sites;};
 export function zocSources(g,u,t,{known=true,respectImmunity=true}={}){
  if(respectImmunity&&ignoresZoc(g,u))return [];
  const s=UNITS[u.type],water=isWater(t),religious=!!s.religious,ownerPlayer=g.players[u.owner],vis=ownerPlayer?visibleSet(ownerPlayer):null;
@@ -56,7 +56,9 @@ export function zocField(g,u){
   for(const t of neighbors(g.map,a))if(!riverBlocks(g,a,t)&&(religious||isWater(a)===isWater(t)))field.add(t.id);
  }
  if(!religious)for(const c of g.cities)if(c.hp>0&&hostile(g,u.owner,c.owner)&&vis?.has(c.tile))for(const t of neighbors(g.map,g.map.tiles[c.tile]))if(!riverBlocks(g,g.map.tiles[c.tile],t))field.add(t.id);
- if(!religious)for(const a of defensiveSites(g))if(hostile(g,u.owner,a.fort?.owner??a.owner)&&vis?.has(a.id))for(const t of neighbors(g.map,a))if(!riverBlocks(g,a,t))field.add(t.id);
+ // Neutral units have no seated vision. The same guard used to reject
+ // every site after a complete map scan, once for every neutral query.
+ if(!religious&&vis?.size)for(const a of defensiveSites(g))if(hostile(g,u.owner,a.fort?.owner??a.owner)&&vis.has(a.id))for(const t of neighbors(g.map,a))if(!riverBlocks(g,a,t))field.add(t.id);
  cache?.fields.set(key,field);return field;
 }
 export function stopInZoc(g,u){if(zocSources(g,u,g.map.tiles[u.tile],{known:false}).length){u.zocUntil=g.realtime?.nextEconomy??(g.turn+1)*20;return true;}return false;}

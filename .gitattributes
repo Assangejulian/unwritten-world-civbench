@@ -40,3 +40,11 @@ web/assets/modernization/facility-expansion.webp -filter -diff -merge -text
 
 # Small runtime casualty atlases ship with the game even before LFS hydration.
 web/assets/unit-casualties/*.webp -filter -diff -merge -text
+
+# Small bundled victory plates are available without Git LFS hydration.
+web/assets/ui/victory/culture.webp -filter -diff -merge -text
+web/assets/ui/victory/diplomacy.webp -filter -diff -merge -text
+web/assets/ui/victory/domination.webp -filter -diff -merge -text
+web/assets/ui/victory/religion.webp -filter -diff -merge -text
+web/assets/ui/victory/science.webp -filter -diff -merge -text
+web/assets/ui/victory/score.webp -filter -diff -merge -text

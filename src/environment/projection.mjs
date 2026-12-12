@@ -60,10 +60,35 @@ export function publicPreview(value) {
   return strip(value, true);
 }
 
+function canonicalRecord(value, keys) {
+  const out = {};
+  for (const key of keys) {
+    const field = canonical(value[key]);
+    // Preserve Object.fromEntries' own data properties, including __proto__.
+    if (Object.hasOwn(Object.prototype, key)) {
+      Object.defineProperty(out, key, {value: field, writable: true, enumerable: true, configurable: true});
+    } else out[key] = field;
+  }
+  return out;
+}
+
 function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
+  if (Array.isArray(value)) {
+    // Map tiles often have the same fields. Reuse only the sorted key order
+    // within this array, never values, views or any state across projections.
+    let previous, sorted;
+    return value.map(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return canonical(item);
+      const keys = Object.keys(item);
+      if (!previous || keys.length !== previous.length || keys.some((key, i) => key !== previous[i])) {
+        previous = keys;
+        sorted = keys.slice().sort();
+      }
+      return canonicalRecord(item, sorted);
+    });
+  }
   if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  return canonicalRecord(value, Object.keys(value).sort());
 }
 
 export function observationToken(payload) {

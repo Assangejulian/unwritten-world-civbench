@@ -15,7 +15,7 @@ const head=fs.readFileSync(path.join(root,'web/index.html'),'utf8'),svg=head.mat
 const markup=`<!DOCTYPE html><html lang="zh-CN" data-ui="b"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui-b/annals-r3.css"><link rel="stylesheet" href="/rule-help.css">
 <style>body{background:#16181d}svg.sprite{position:absolute;width:0;height:0}dialog{height:min(480px,98vh);background:#10151c;color:#ecd8a6}#modal-body{padding:0 12px}html{--r2-display:serif;--r2-num:serif}</style>${svg}<dialog id="modal" data-page="worldsystems"><div id="modal-body"></div></dialog>
 <script type="module">import {mountWorldSystems} from '/world-archive.js';const game=${JSON.stringify(state)}, p=game.players[0];
- const panel=document.querySelector('#modal-body');window.actions=[];
+ const panel=document.querySelector('#modal-body');window.actions=[];window.game=game;
  mountWorldSystems(panel,game,p,{control:true,act:(a,id)=>window.actions.push([id,a]),redraw:()=>{},focus:()=>{}});
  document.querySelector('dialog').showModal();
 </script>`;
@@ -45,9 +45,20 @@ const markup=`<!DOCTYPE html><html lang="zh-CN" data-ui="b"><meta name="viewport
    assert.equal(await books.nth(1).getAttribute('aria-pressed'),'true');assert.match(await slip.innerText(),/已完成.*尤里卡/s);
    await books.nth(2).click();assert.equal(await slip.count(),0);assert.equal(await dossier.locator('h3 button').innerText(),'康提');
    await dossier.getByRole('button',{name:'派遣使节'}).click();assert.deepEqual(await page.evaluate(()=>window.actions),[[0,{type:'sendCityEnvoy',state:3}]]);
+   const declare=dossier.getByRole('button',{name:'宣战'}), envoy=dossier.getByRole('button',{name:'派遣使节'});
+   await page.evaluate(()=>{const st=game.cityStates.states[0];st.truces={0:game.turn*20+20};st.envoys[0]=100;});
+   await books.first().click();
+   assert(await declare.isDisabled());assert.match(await declare.getAttribute('title'),/停战/);
+   assert(await envoy.isDisabled());assert.match(await envoy.getAttribute('title'),/上限/);
+   await declare.evaluate(el=>el.click());await envoy.evaluate(el=>el.click());
+   assert.equal(await page.evaluate(()=>window.actions.length),1,'disabled controls cannot submit commands');
+   await page.evaluate(()=>{game.realtime={time:game.turn*20+20};game.cityStates.states[0].envoys[0]=99;});
+   await books.nth(1).click();await books.first().click();
+   assert(await declare.isEnabled());assert(await envoy.isEnabled());
+   await declare.click();assert.deepEqual(await page.evaluate(()=>window.actions.at(-1)),[0,{type:'warCityState',state:1}]);
    assert.deepEqual(errors,[]);
    await page.close();
   }
-  console.log('PASS silk bookmarks: selected slip, seals, touch/hover, no duplicate, and original envoy action');
+  console.log('PASS silk bookmarks: selected slip, seals, touch/hover, no duplicate, envoy cap, truce and original orders');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -27,7 +27,24 @@ at(6,7).hidden=true;
 at(6,6).visible=false;
 const renderer=Object.assign(Object.create(MapRenderer.prototype),{game:{map:{width:W,height:H,wrapX:true,tiles},cities:[]},width:1000,height:680,zoom:1.98,cam:{x:316,y:220},terrainGroup:new THREE.Group(),terrainTexture:new THREE.Texture(),waterTexture:new THREE.Texture(),waterDepths:new Map(),renderOffset:0,index:new Map(),gpu:{shadowMap:{}},mapFx:{water:2,contact:0,blend:2},wrapWorld:true,buildResources(){}});
 tiles.forEach(t=>renderer.indexTile(t));
-renderer.buildTerrain();
+// Count each height evaluation in this treeless, river-free fixture.
+// A sector of n² triangles needs (n+1)(n+2)/2 samples, not 3n².
+let sampled=0;
+const originalHeight=renderer.groundVertexHeight;
+function measuredBuild(changes){
+  sampled=0;
+  renderer.groundVertexHeight=function(...args){sampled++;return originalHeight.apply(this,args);};
+  try{renderer.buildTerrain(changes);}finally{delete renderer.groundVertexHeight;}
+  let expected=0;
+  for(const ranges of renderer.fogRanges.values()){
+    const count=ranges.reduce((sum,{end,start})=>sum+end-start,0);
+    const n=Math.sqrt(count/18);
+    assert(Number.isInteger(n)&&n>=1&&n<=4,'incomplete triangle stream for a visible tile');
+    expected+=6*(n+1)*(n+2)/2;
+  }
+  assert.equal(sampled,expected,'only one terrain evaluation per distinct sector vertex');
+}
+measuredBuild();
 const meshes=renderer.terrainGroup.children.filter(m=>m.name==='terrain-ground');
 assert(meshes.length);
 assert(meshes.every(m=>m.geometry.getAttribute('surfaceDetail').itemSize===4),'terrain meshes must carry wetness and coldness');
@@ -86,4 +103,16 @@ for(let y=1.75;y<renderer.height;y+=13.7)for(let x=2.33;x<renderer.width;x+=17.3
   if(tiles[actual].terrain==='mountain')ridgeHits++;
 }
 assert(comparisons>1200&&ridgeHits>110);
+// All fixture tiles fit in a single chunk. An unchanged partial rebuild
+// must return every channel in its original primitive order, not just height.
+const original=meshes[0].geometry.attributes;
+assert.equal(meshes.length,1);
+measuredBuild([at(2,4).id]);
+const partial=renderer.terrainGroup.children.find(m=>m.name==='terrain-ground').geometry.attributes;
+assert.deepEqual(Object.keys(partial),Object.keys(original));
+for(const [name,attr] of Object.entries(original))assert.deepEqual(partial[name].array,attr.array,name);
+renderer.mapFx.water=0;
+measuredBuild();
+assert.equal(renderer.fogRanges.get(at(0,3).id)[0].end-renderer.fogRanges.get(at(0,3).id)[0].start,6*4*3);
+assert(!renderer.fogRanges.has(at(6,7).id));
 console.log(JSON.stringify({hillHeights,mountainHeights,sharedSaddle:lift,wrapSamples:samples,maxWrapDelta,maxCpuMeshDelta,comparisons,ridgeHits}));

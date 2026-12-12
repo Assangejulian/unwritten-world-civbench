@@ -20,7 +20,7 @@ import {cityLabelSize,drawCityLabel,drawCityPressure} from './city-label.js';
 import * as THREE from './vendor/three/three.module.js';
 import {MapRenderer as BaseRenderer,R,SQ,SY,DEFAULT_ZOOM,UNIT_ATLAS_TYPES,EXTRA_UNIT_TYPES,UNIT_SYMBOLS,unitGlyph,drawUnitBadge} from './map.js';
 import {TERRAINS,RESOURCES,UNITS,TECHS,DIRECTIONS,civilizationEra,isWater,unitTransport,cityWallTier,dist} from '/rules.mjs';
-import {UNIT_MOTIONS,RESOURCE_MARKS,drawResource} from './visuals.js';
+import {UNIT_MOTIONS,RESOURCE_MARKS,RESOURCE_NAME_ZOOM,drawResource} from './visuals.js';
 import {ModelLibrary} from './model-library.js';
 import {pineGeometry,leafGeometry,groundMaterial,surfaceWeights,surfaceDetail,TERRAIN_MATERIALS,ContactPass,waterways,shoreProfile} from './terrain-art.js';
 import {structureDensity} from './structure-layout.js';
@@ -44,6 +44,7 @@ import {WorldSprites} from './world-sprites.js';
 import {structureShadowCasterKind,structureShadowCasterKey} from './structure-shadow.js';
 import {relitFrame,drawSunShadow,relightStats} from './sprite-relight.js';
 import {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting,smoothGroundNormals,lightingViewport,lightingPointInRegion} from './world-lighting.js';
+import {buildGroundGeometry} from './terrain-buffers.js';
 import {terrainProfile,interiorRelief,RELIEF_SUBDIVISIONS,TERRAIN_TRIANGLES,triangleDepthAt} from './terrain-relief.js';
 // Idle poses retain their low cadence; active positions may refresh at the presentation ceiling.
 const IDLE_FPS=12,ROUTE_FPS=8,IDLE_MIN_ZOOM=.35;
@@ -63,7 +64,6 @@ const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
 // Map visual effects, each 0 (off: previous look) / 1 (medium) / 2 (high). Purely presentational; stored per browser.
 export const MAP_FX_KEYS=['water','blend','contact','lighting','panScale'],MAP_FX_STORAGE='hex-civilizations-map-fx';
 function loadMapFx(){const fx={water:2,blend:2,contact:2,lighting:1,panScale:1};try{const saved=JSON.parse(localStorage.getItem(MAP_FX_STORAGE)||'null');for(const k of MAP_FX_KEYS)if([0,1,2].includes(saved?.[k]))fx[k]=saved[k];}catch{}return fx;}
-const SHORE_WATER_SUBDIVISIONS=2;
 
 function release(group){
   for(const item of [...group.children]){if(item.children?.length)release(item);group.remove(item);item.dispose?.();item.geometry?.dispose();if(Array.isArray(item.material))item.material.forEach(m=>m.dispose());else item.material?.dispose();}
@@ -386,31 +386,17 @@ export class MapRenderer extends BaseRenderer{
     const affected=chunks?tiles.filter(t=>tileChunks(t).some(key=>chunks.has(key))):tiles;
     const clearance=sceneryClearance(this,chunks?tiles.filter(t=>tileChunks(t,235).some(key=>chunks.has(key))):tiles);
     this.sceneryStats={treesPlaced:0,treesCleared:0};
-    const positions=[],colors=[],surfaceA=[],surfaceB=[],surfaceLight=[],details=[],waterData=[],shoreDistance=[],roundedShoreDistance=[],shorePassage=[],fishData=[],tileIds=[],rivers=[],trunks=[],leaves=[],jungle=[];
-    let terrainTileId;
-    const addVertex=(x,y,z,color,weights,light,water,fish,hidden,detail)=>{tileIds.push(terrainTileId);positions.push(x,y,z);colors.push(color.r,color.g,color.b);surfaceA.push(...weights.slice(0,3));surfaceB.push(...weights.slice(3));details.push(...detail);surfaceLight.push(light);waterData.push(...water);shoreDistance.push(hidden?-120:shore.distanceAt(x,z,water[0]>.5));roundedShoreDistance.push(hidden?-120:shore.roundedAt(x,z,water[0]>.5));shorePassage.push(!hidden&&water[0]>.5?shore.passageAt(x,z):0);fishData.push(...fish);};
+    const rivers=[],trunks=[],leaves=[],jungle=[];
     for(const t of affected){
       this.lightingCasters.trees.set(t.id,[]);
       if(t.hidden)continue;
       const p=this.position(t);
-      if(!sceneryOnly){
-        terrainTileId=t.id;const profile=this.reliefProfiles.get(t.id),isWaterTile=isWater(t),light=t.visible===false&&!isWaterTile?.62:1,color=new THREE.Color(t.hidden?'#30484b':palette[t.terrain]);if(light<1)color.multiplyScalar(light);
-        const weights=surfaceWeights(t),masked=t.hidden||isWaterTile,water=[!t.hidden&&isWaterTile?1:0,this.waterDepths.get(t.id)??1],fish=[p.x,p.y,t.resource==='fish'&&resourceSceneryVisible(t)?1:0];
-        // Corner-only shoreline interpolation paints sand across narrow water bridges.
-        // Sample shared edge midpoints near known shores; keep distant water inexpensive.
-        const fine=(this.mapFx?.water||0)>0,subdivisions=water[0]&&shore.distanceAt(p.x,p.y,true)<R*2?(fine?4:SHORE_WATER_SUBDIVISIONS):profile.amplitude?RELIEF_SUBDIVISIONS:fine&&!masked&&shore.distanceAt(p.x,p.y,false)>-R*1.15?3:1;
-        for(let i=0;i<6;i++){
-          const angle=(i*60-30)*Math.PI/180,next=(i*60+30)*Math.PI/180,a=vertices.get(key(p.x+Math.cos(angle)*R,p.y+Math.sin(angle)*R)),b=vertices.get(key(p.x+Math.cos(next)*R,p.y+Math.sin(next)*R)),n=subdivisions,centerDetail=climateDetails.get(t.id);
-          const point=([u,v])=>{const w=1-u-v,x=p.x*w+a.x*u+b.x*v,z=p.y*w+a.z*u+b.z*v,c=color.clone().multiplyScalar(w).add(a.color.clone().multiplyScalar(u*light)).add(b.color.clone().multiplyScalar(v*light)),ww=weights.map((value,j)=>masked?value:value*w+a.weights[j]*u+b.weights[j]*v),dd=centerDetail.map((value,j)=>masked?value:value*w+a.detail[j]*u+b.detail[j]*v);return [x,this.groundVertexHeight(t,p,a,b,u,v,profile),z,c,ww,light,[water[0],water[1]*w+(a.waterCount?a.waterDepth/a.waterCount:water[1])*u+(b.waterCount?b.waterDepth/b.waterCount:water[1])*v],fish,t.hidden,dd];};
-          for(const triangle of TERRAIN_TRIANGLES[n])for(const uv of triangle)addVertex(...point(uv));
-        }
-      }
       if(t.feature&&!t.cityId&&!t.naturalWonder&&!isWater(t))for(let j=0;j<15;j++){let n=t.id*19+j,angle=j*2.399+(random(n+6)-.5)*.6,radius=['lumbermill','camp'].includes(t.improvement)?24+random(n)*8:Math.sqrt(random(n))*35,jit=(this.mapFx?.contact||0)>0&&!['lumbermill','camp'].includes(t.improvement),x=p.x+Math.cos(angle)*radius+(jit?(random(n+11)-.5)*13:0),z=p.y+Math.sin(angle)*radius+(jit?(random(n+12)-.5)*11:0),grove=jit?.84+.32*random(Math.floor(x/90)*7.13+Math.floor(z/90)*3.71):1,h=(9+random(n+5)*10)*grove;if(jit){const tw=this.tileAtWorld(x,z);if(!tw||tw.hidden||isWater(tw)){x=p.x+Math.cos(angle)*radius;z=p.y+Math.sin(angle)*radius;}}const base=this.surfaceHeight(x,z);if(!clearance.treeAllowed(x,z,base,h)){this.sceneryStats.treesCleared++;continue;}this.sceneryStats.treesPlaced++;this.lightingCasters.trees.get(t.id).push({x,z,height:h,radius:h*.52});trunks.push({position:[x,base+h*.2,z],scale:[.55,h*.4,.55],color:'#655132',distant:j%4===0});const entry={distant:j%4===0,position:[x,base+(t.feature==='jungle'?h*.62:h*.07),z],scale:t.feature==='jungle'?[h*.35,h*.4,h*.35]:[h*.62,h*.92,h*.62],rotation:[0,random(n+2)*6.28,0],color:jit?['#7f9e5c','#8aab66','#9db26b','#b0bb73'][Math.floor(random(n+8)*4)]:random(n+8)>.5?'#8aab66':'#b0bb73'};(t.feature==='jungle'?jungle:leaves).push(entry);}
 
     }
     if(!sceneryOnly){
-      const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('surfaceA',new THREE.Float32BufferAttribute(surfaceA,3));geometry.setAttribute('surfaceB',new THREE.Float32BufferAttribute(surfaceB,3));geometry.setAttribute('shoreDistance',new THREE.Float32BufferAttribute(shoreDistance,1));geometry.setAttribute('roundedShoreDistance',new THREE.Float32BufferAttribute(roundedShoreDistance,1));geometry.setAttribute('shorePassage',new THREE.Float32BufferAttribute(shorePassage,1));geometry.setAttribute('fishData',new THREE.Float32BufferAttribute(fishData,3));geometry.setAttribute('waterData',new THREE.Float32BufferAttribute(waterData,2));geometry.setAttribute('surfaceLight',new THREE.Float32BufferAttribute(surfaceLight,1));geometry.computeVertexNormals();smoothGroundNormals(geometry);
-      geometry.setAttribute('surfaceDetail',new THREE.Float32BufferAttribute(details,4));geometry.setAttribute('tileId',new THREE.Uint16BufferAttribute(tileIds,1));
+      const geometry=buildGroundGeometry(this,affected,{climateDetails,shore,palette,cornerKey:key,hexSectors:HEX_SECTORS,radius:R});
+      smoothGroundNormals(geometry);
       const material=chunks?this.groundMaterial:groundMaterial(this.terrainTexture,this.waterTexture,this.biomeTexture,this.mapSurfaceLight);
       const ground=new THREE.Mesh(geometry,material);ground.receiveShadow=true;ground.name='terrain-ground';
       for(const mesh of spatialMeshes(ground)){if(!chunks||chunks.has(mesh.userData.spatialChunk))this.terrainGroup.add(mesh);else mesh.geometry.dispose();}
@@ -830,7 +816,9 @@ export class MapRenderer extends BaseRenderer{
     if(!this.reduced&&(this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/this.waterRate()){
       this.lastRiverFrame=this.time;if(!this.dirty&&!this.unitFrame&&this.waterNearCamera())this.waterFrame=true;
     }
-    if(this.game.routes.length&&!this.reduced&&this.time-(this.lastRouteFrame||0)>=(this.zoom>=IDLE_MIN_ZOOM?1/ROUTE_FPS:2/ROUTE_FPS)){this.lastRouteFrame=this.time;this.unitFrame=true;}
+    // Trade dots and spectator merchants share the paused action clock.
+    // Camera, route data and other layers still repaint through their own invalidation.
+    if(!presentationPaused&&this.game.routes.length&&!this.reduced&&this.time-(this.lastRouteFrame||0)>=(this.zoom>=IDLE_MIN_ZOOM?1/ROUTE_FPS:2/ROUTE_FPS)){this.lastRouteFrame=this.time;this.unitFrame=true;}
     if(!this.dirty&&!this.unitFrame&&!this.waterFrame)return;
     if(!this.dirty&&((this._modalEl??=document.getElementById('modal'))?.open&&!this._modalEl.hasAttribute('data-workshop')||(this._clpEl??=document.querySelector('dialog.clp'))?.open)){this.unitFrame=false;this.waterFrame=false;return;}
     this.applyCameraBounds();
@@ -852,11 +840,21 @@ export class MapRenderer extends BaseRenderer{
     this.effectsByUnit=new Map();for(const effect of this.effects){if(this.actionTime<effect.started)continue;if(!this.effectsByUnit.has(effect.actor.id))this.effectsByUnit.set(effect.actor.id,[]);this.effectsByUnit.get(effect.actor.id).push(effect);}
     drawChartFog(this,c);
     // World paint uses scene depth; information labels stay on the HUD canvas.
-    const staticKey=[this.staticRevision,this.mapSurfaceLight?1:0,this.colosseumFacadeTrial?1:0,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,this.hovered,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
+    // Tile outlines belong to ground ink; only an expanded resource name changes cached label pixels.
+    const hoveredTile=this.game.map.tiles[this.hovered];
+    const hoverName=this.showResources&&this.zoom>RESOURCE_NAME_ZOOM&&hoveredTile?.resource&&!hoveredTile.hidden?this.hovered:null;
+    const hoverChanged=this.lastPaintedHover!==this.hovered;this.lastPaintedHover=this.hovered;
+    const staticKey=[this.staticRevision,this.mapSurfaceLight?1:0,this.colosseumFacadeTrial?1:0,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,hoverName,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
     this.staticLayers??=new Map();
     // Extra pixels cover short pans, including HiDPI displays (kept < 160 so boundary invalidations stay sharp).
     const pad=this.width*this.dpr<=4400&&this.height*this.dpr<=2600?128:64;
-    const beyond=()=>this.visibleCopies.some(cycle=>{const layer=this.staticLayers.get(cycle);return !layer?.ready||layer.pad!==pad||Math.abs((this.cam.x-layer.cam.x)*this.zoom)>pad||Math.abs((this.cam.y-layer.cam.y)*this.zoom*SY)>pad;});
+    const beyond=()=>this.visibleCopies.some(cycle=>{
+      const layer=this.staticLayers.get(cycle);
+      if(!layer?.ready||layer.pad!==pad)return true;
+      const dx=this.cam.x-layer.cam.x,dy=this.cam.y-layer.cam.y;
+      // Re-anchor after panning before reusing labels (fractional shifts can change pixels and hit tests).
+      return hoverChanged&&(dx!==0||dy!==0)||Math.abs(dx*this.zoom)>pad||Math.abs(dy*this.zoom*SY)>pad;
+    });
     const rebuildStatic=staticKey!==this.staticKey||beyond();this.staticKey=staticKey;
     const depthCameraKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(',')].join(':');
     // Ground ink (borders, routes, orders) is re-uploaded whenever the camera moves; while it moves it is drawn at half
@@ -867,7 +865,7 @@ export class MapRenderer extends BaseRenderer{
     const ordersKey=this.orders.length?this.orders.map(o=>typeof o==='number'?o:(o.tile+':'+(o.type||''))).join(','):'';
     const inkRoute=this.orderPreview||this.marchOrder,previewKey=inkRoute?`${inkRoute.path?.join(',')||''}|${inkRoute.arrivals?.join(',')||''}|${inkRoute.nuclear?.join(',')||''}`:'';
     const routesKey=this.game.routes.length?this.game.routes.map(r=>`${r.from}>${r.to}`).join(','):'';
-    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',this._lensInputKey,ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
+    const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hovered,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',this._lensInputKey,ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
     const origin=this.groundMarksOrigin,mdx=origin?(origin.camX-this.cam.x)*this.zoom:0,mdy=origin?(origin.camY-this.cam.y)*this.zoom*SY:0;
     const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=128&&Math.abs(mdy)<=128&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
     const ms=this.marksScale=marksMoving?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));

@@ -1,3 +1,4 @@
+import {reconcileIdleTraders} from './traders.mjs';
 import {villageSupplies} from './encounters.mjs';
 import {heritageRouteGold} from './heritage.mjs';
 import {BUILDINGS,traditionIndex,nationalEffects} from './rules.mjs';
@@ -164,7 +165,7 @@ export function fulfillTerms(g,offer){
  for(const id of tiles){const tile=g.map.tiles[id];tile.owner=recipient;if(tile.fort)tile.fort.owner=recipient;}
  for(const id of t.cities){const c=g.cities.find(c=>c.id===id);c.owner=recipient;transferCityTerritory(g,c,recipient);c.production=null;c.activity=null;c.occupation=0;c.loyalty=Math.max(70,c.loyalty);c.worked=(c.worked||[]).filter(id=>g.map.tiles[id].owner===recipient);for(const w of Object.values(g.wonders).filter(w=>w.city===id))w.owner=recipient;}
  for(const c of g.cities)c.worked=(c.worked||[]).filter(id=>g.map.tiles[id].owner===c.owner);
- g.routes=g.routes.filter(r=>g.cities.find(c=>c.id===r.from)?.owner===r.owner);
+ if(t.cities.length)reconcileIdleTraders(g,{cession:true});
  if(t.tradeShare||t.resource||t.mode==='surrender'||offer.kind==='jointWar'){
   const pact={id:d.nextId++,from:payer,to:recipient,tradeShare:t.tradeShare,resource:t.resource,resourceAmount:t.resourceAmount,surrender:t.mode==='surrender',startsAt:time(g),endsAt:time(g)+t.durationTurns*20,status:'active',proposal:offer.id};
   if(offer.kind==='jointWar')Object.assign(pact,{kind:'jointWar',enemy:offer.enemy});

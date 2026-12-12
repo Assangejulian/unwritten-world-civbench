@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
+import {initializeCityStates} from '../src/city-states.mjs';
 import {indexMap,neighbors} from '../src/world.mjs';
 import {climateProtection,initializeClimate,startDisaster} from '../src/climate.mjs';
 import {damSite} from '../src/waterworks.mjs';
@@ -38,6 +39,69 @@ test('owners and legal attack previews agree: ordinary ranged units cannot shoot
   assert.equal(E.attackOrderFailure(g,p,archer,command),null);
   match.command(p,command);
   assert(enemy.hp<100);
+});
+function stateScenario(hp=200){
+  const f=scenario(),{g,p,tile}=f;
+  const s={id:1,name:'日内瓦',tile:tile(12,10).id,type:'science',hp,envoys:{},met:[p.id],wars:[p.id],capturedBy:null,levyUntil:0};
+  g.cityStates.states.push(s);g.map.tiles[s.tile].cityState=s.id;initializeCityStates(g);
+  const order=u=>({type:'attackCityState',state:s.id,unit:u.id});
+  const offered=u=>E.observation(g,p).legalActions.some(a=>a.type==='attackCityState'&&a.state===s.id&&a.unit===u.id);
+  return {...f,s,order,offered};
+}
+test('a scout does not override a city-state firing obstruction; fog and legacy sight stay intact',t=>{
+  const {g,p,s,tile,order,offered}=stateScenario();
+  const a=E.addUnit(g,p.id,'archer',tile(10,10).id),ridge=tile(11,10);
+  ridge.terrain='mountain';E.refreshVisibility(g);
+  const sim=new GameSimulation(g);t.after(()=>sim.dispose());
+  assert(!p.visible.includes(s.tile));assert(!offered(a));
+  assert.throws(()=>sim.command(p,order(a)),/不能攻击此城邦/);
+  E.addUnit(g,p.id,'scout',tile(12,9).id);E.refreshVisibility(g);
+  assert(p.visible.includes(s.tile));assert(!offered(a));
+  assert.throws(()=>sim.command(p,order(a)),/不能攻击此城邦/);
+  assert.equal(s.hp,200);assert(!a.acted);
+  const current=g.settings.tacticalSightRules;delete g.settings.tacticalSightRules;
+  assert(offered(a),'legacy worlds retain their original sight rule');
+  g.settings.tacticalSightRules=current;ridge.terrain='grass';E.refreshVisibility(g);
+  assert(offered(a));sim.command(p,order(a));assert(s.hp<200);
+});
+test('two originally legal city-state orders: capture leaves the other actor available to replan',t=>{
+  const {g,p,s,tile,order,offered}=stateScenario(1);
+  const first=E.addUnit(g,p.id,'tank',tile(11,10).id),second=E.addUnit(g,p.id,'tank',tile(12,9).id);
+  E.refreshVisibility(g);
+  const log=[],sim=new GameSimulation(g,{onRejected:e=>log.push(e)}),retry=new Set();t.after(()=>sim.dispose());
+  assert(offered(first)&&offered(second));
+  sim.applyNativeBatch(p,[order(first),order(second)],retry);
+  assert.equal(s.capturedBy,p.id);assert.equal(sim.stats.stale,1);assert.equal(sim.stats.rejected,0);
+  assert.deepEqual(log.map(e=>[e.stage,e.unit,e.state]),[['stale',second.id,s.id]]);
+  assert.deepEqual([...retry],['u'+second.id]);assert(!second.acted);
+  sim.applyNativeBatch(p,[{type:'sleep',unit:second.id}],retry);
+  assert.equal(sim.stats.reselected,1);assert(!retry.size);
+  // It was already occupied at the start of this new batch: this one is invalid, not stale.
+  sim.applyNativeBatch(p,[order(second)],retry);
+  assert.equal(sim.stats.rejected,1);assert(!retry.size);
+});
+test('a breached city-state cannot absorb redundant ranged actions but can still be occupied',t=>{
+  const {g,p,s,tile,order,offered}=stateScenario(1);
+  const a=E.addUnit(g,p.id,'archer',tile(10,10).id),b=E.addUnit(g,p.id,'archer',tile(12,8).id),m=E.addUnit(g,p.id,'warrior',tile(11,10).id);
+  E.refreshVisibility(g);
+  const sim=new GameSimulation(g),retry=new Set();t.after(()=>sim.dispose());
+  const moves=b.moves;assert(offered(a)&&offered(b)&&offered(m));
+  sim.applyNativeBatch(p,[order(a),order(b)],retry);
+  assert.equal(s.hp,0);assert.equal(s.capturedBy,null);assert.equal(sim.stats.stale,1);assert.equal(sim.stats.rejected,0);
+  assert(!offered(b));assert(offered(m));assert(retry.has('u'+b.id));
+  assert.throws(()=>sim.command(p,order(b)),/不能攻击此城邦/);
+  assert.equal(b.moves,moves);assert(!b.acted);
+  sim.command(p,order(m));assert.equal(s.capturedBy,p.id);
+});
+test('continued legal city-state attacks do not mask an initially invalid order',t=>{
+  const {g,p,s,tile,order,offered}=stateScenario();
+  const a=E.addUnit(g,p.id,'archer',tile(10,10).id),b=E.addUnit(g,p.id,'archer',tile(12,8).id),far=E.addUnit(g,p.id,'archer',tile(4,6).id);
+  E.refreshVisibility(g);
+  const sim=new GameSimulation(g),retry=new Set();t.after(()=>sim.dispose());
+  assert(offered(a)&&offered(b)&&!offered(far));
+  sim.applyNativeBatch(p,[order(a),order(b),order(far)],retry);
+  assert(a.acted&&b.acted&&!far.acted&&s.hp>0);
+  assert.equal(sim.stats.stale,0);assert.equal(sim.stats.rejected,1);assert(!retry.size);
 });
 test('hills overlook ordinary wooded ground, not wooded hills; wrapping follows short line',()=>{
   const {g,tile}=field();

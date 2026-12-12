@@ -15,7 +15,7 @@ const LEGACY_ART={g_inquiry:'scholastic',g_monument:'foundations',g_pax:'pilgrim
   n_steady:'workshops',n_scholar:'scholastic',n_patron:'printing',n_treasury:'world_exchange',n_garrison:'gunfoundry',
   d_isolation:'foundations',d_warlords:'arsenal_reform',d_monastic:'pilgrimage',d_hoard:'caravan',d_resolve:'strategic_networks'};
 export const SEMANTIC={normal:'target',golden:'condition',heroic:'condition',dark:'cost'};
-export const SEMANTIC_LABEL={target:'达成得时代分',condition:'满足条件生效',cost:'附带代价'};
+export const SEMANTIC_LABEL={target:'达成得本期时代分',condition:'满足条件生效',cost:'附带代价'};
 
 export function ageCard(key,catalog){const b=catalog?.[key];if(!b)return null;
   const theme=b.theme||null,artKey=b.artKey||theme||LEGACY_ART[key]||null,tier=b.tier||null;
@@ -24,7 +24,7 @@ export function ageCard(key,catalog){const b=catalog?.[key];if(!b)return null;
   const sem=tier==='dark'?'cost':tier==='normal'?'target':'condition';
   return {key,name:b.name||key,summary:b.summary||b.description||'',description:b.description||b.summary||'',icon:b.icon||null,artKey,tags:Array.isArray(b.tags)?b.tags.slice(0,3):[],
     eraMin:b.eraMin??null,eraMax:b.eraMax??null,tier,theme,themeLabel:theme?THEMES[theme]||theme:null,generation:b.generation??1,objective:obj,conditional:cond,
-    semantic:sem,mark:sem==='target'?'时代分':sem==='cost'?'代价':cond?'条件':'加成',legacy:!b.summary&&!b.artKey&&!b.theme};}
+    semantic:sem,mark:sem==='target'?'本期时代分':sem==='cost'?'代价':cond?'条件':'加成',legacy:!b.summary&&!b.artKey&&!b.theme};}
 // own-view objective progress (player.age.objective = {points,cap,label} | null); returns null when absent or malformed
 export function ageObjective(player){const o=player?.age?.objective;if(!o||typeof o!=='object')return null;const cap=+o.cap,pts=+o.points;if(!Number.isFinite(cap)||cap<=0||!Number.isFinite(pts))return null;
   return {points:Math.max(0,Math.min(pts,cap)),cap,label:String(o.label||''),pct:Math.max(0,Math.min(1,pts/cap)),done:pts>=cap};}

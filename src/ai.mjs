@@ -5,7 +5,7 @@
 // gradually acquired intelligence in p.intel (rules in acquireIntel). No unlearned current hidden state is read.
 import {UNITS,dist,isWater,occupationUnit,siegeMatchesWall,cityWallTier,WALL_TIERS,unitTransport} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
-import {victoryEnabled} from './victory-rules.mjs';
+import {goalAvailable,victoryEnabled} from './victory-rules.mjs';
 
 export const AI_ALGORITHM = 'unified';
 export function normalizeAiAlgorithm(value = AI_ALGORITHM) {
@@ -179,7 +179,10 @@ export function attitudeTurn(g,ctx){
 export function updateStrategy(g,p,ctx){
   const st=p.aiState??={},plan=ctx.plan(p),raw=plan.rawGoal||plan.goal,threat=plan.frontierThreat||0;
   st.alert=st.alert?threat>20:threat>35;
-  if(!st.goal){st.goal=raw;st.goalSince=g.turn;st.pending=0;return;}
+  if(!st.goal||!goalAvailable(g,st.goal)){
+    if(st.goal){delete st.pendingGoal;p.planRevision=(p.planRevision||0)+1;}
+    st.goal=raw;st.goalSince=g.turn;st.pending=0;return;
+  }
   if(raw===st.goal){st.pending=0;return;}
   const need=Math.round(3+ctx.personality(p).commitment*4);
   st.pending=(st.pendingGoal===raw?st.pending:0)+1;st.pendingGoal=raw;

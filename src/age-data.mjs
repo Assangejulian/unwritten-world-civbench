@@ -68,7 +68,7 @@ export const AGE_THEMES=[
     dark:{effects:{militaryProduction:.35,xpMultiplier:.5,gold:-.25},units:[{when:'homeDefense',combat:5}],summary:'本土防御 +5力 · 金币 −25%',description:'本国领土防御战 +5 战斗力；军事单位建造生产力 +35%，经验 +50%；金币产出 −25%。'}}
 ];
 export const ERA_DEDICATIONS=Object.fromEntries(AGE_THEMES.flatMap(t=>['normal','golden','dark'].map(tier=>{
-  const b=tier==='normal'?{effects:{},objective:t.goal,summary:`目标时代分 · 上限 ${t.goal.cap}`,description:`本时代内：${t.goal.label} 时代分；合计最多 ${t.goal.cap} 分。同一成果只计一次。`}:t[tier];
+  const b=tier==='normal'?{effects:{},objective:t.goal,summary:`本期时代分 · 上限 ${t.goal.cap}`,description:`本时代内：${t.goal.label} 本期时代分；合计最多 ${t.goal.cap} 分。同一成果只计一次。`}:t[tier];
   return [`${tier[0]}2_${t.key}`,{...b,name:t.name,tier,theme:t.key,icon:t.key,artKey:t.key,tags:t.tags,eraMin:t.eras[0],eraMax:t.eras[1],generation:2}];
 })));
 export function dedicationOptions(tier,era){const pool=tier==='heroic'?'golden':tier,e=Math.max(0,Math.min(8,era));return Object.keys(ERA_DEDICATIONS).filter(k=>{const b=ERA_DEDICATIONS[k];return b.tier===pool&&e>=b.eraMin&&e<=b.eraMax;}).slice(0,4);}

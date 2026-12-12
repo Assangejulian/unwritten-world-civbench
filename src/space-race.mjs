@@ -1,4 +1,5 @@
 import {gamePace} from './rules.mjs';
+import {victoryEnabled} from './victory-rules.mjs';
 
 // The rule version is fixed when the world is created. In-flight v1 worlds are not migrated.
 export const SPACE_RACE_VERSION=2;
@@ -12,7 +13,7 @@ export const MAX_EXPEDITION_DISRUPTIONS=2;
 const MAX_BOOSTS={ground:1,orbital:2};
 export const flightSpeed=s=>1+(s.boosts?.ground||0)+(s.boosts?.orbital||0);
 export const hasSpaceRace=g=>[1,SPACE_RACE_VERSION].includes(g.settings?.spaceRace);
-const enabled=g=>hasSpaceRace(g)&&(!g.settings.victories||g.settings.victories.includes('science'));
+const enabled=g=>hasSpaceRace(g)&&victoryEnabled(g,'science');
 const paceRounds=(g,n,min)=>Math.max(min,Math.round(n*gamePace(g).factor));
 export const expeditionRounds=g=>paceRounds(g,40,8);
 export const disruptionRounds=g=>paceRounds(g,5,2);
@@ -41,7 +42,7 @@ export function validateSpaceRace(g){
 export function launchExpedition(g,p,event){
   if(!hasSpaceRace(g)||p.spaceStage!==spaceProjects(g).length||p.spaceExpedition)return false;
   p.spaceExpedition={launchedRound:g.turn,lastRound:g.turn,travel:0,hold:0,disruptions:0};
-  event?.(g,'space','星际远征已启航，抵达目标星系后才结算科技胜利。',p.id);
+  event?.(g,'space',enabled(g)?'星际远征已启航，抵达目标星系后才结算科技胜利。':'星际远征已启航。本局未启用科技胜利。',p.id);
   // The geopolitical race is news; exact identity and all ground locations remain fogged.
   if(enabled(g))event?.(g,'space','检测到一支星际远征队出发。世界排名「科技」已更新航程。');
   return true;

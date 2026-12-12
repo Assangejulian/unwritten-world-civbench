@@ -2,7 +2,7 @@
 // cyber status board, opinion tug bars, tourism postcards and specialist steppers. Presentation only: every
 // button still submits the same authoritative actions (sendCityEnvoy, levyCityState, war/peace/liberateCityState,
 // recruitSpy, spyMission, recallSpy, cyberOp, setSpecialists) through the caller's `act`.
-import {TECHS} from '/rules.mjs';
+import {TECHS,cityStateEnvoyBlock,cityStateTruceActive} from '/rules.mjs';
 import {uiIcon} from './national-agendas.js';
 import {ruleHelp} from './rule-help.js';
 
@@ -60,10 +60,11 @@ function stateCard(g, p, s, {control, res}) {
   const ladder = [[1, `首都 +2 ${y}`], [3, `每座有${d}的城市 +2 ${y}`], [6, `有${d}的城市再 +2 ${y}`]].map(([k, text]) => `<li class="${n >= k ? 'hit' : ''}"><b>${k}</b><span>${text}</span></li>`).join('') + `<li class="${s.suzerain === p.id ? 'hit' : ''}"><b>${uiIcon('crown')}</b><span>宗主：首都 +3 ${y}${s.suzerainBonus ? ` · <b>${esc(s.suzerainBonus.title)}</b>：${esc(s.suzerainBonus.description)}` : ''}</span></li>`;
   const rivals = Object.entries(s.envoys || {}).map(([id, k]) => [g.players[id], k]).filter(([o, k]) => o && k > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const btn = (a, icon, label, disabled, tip) => action(a, uiIcon(icon) + `<span>${label}</span>`, disabled, `title="${esc(tip || label)}" aria-label="${esc(label)}"`);
+  const envoyBlock = cityStateEnvoyBlock(s, p.id, res?.envoys), truce = !war && cityStateTruceActive(s, p.id, t);
   const acts = s.razed ? '<p class="ws-note">已被摧毁</p>' : s.capturedBy !== null ? mine ? btn({type: 'liberateCityState', state: s.id}, 'liberate', '解放', !control) : '<p class="ws-note">已被占领</p>'
-    : btn({type: 'sendCityEnvoy', state: s.id}, 'envoy', '派遣使节', !control || war || !(res?.envoys > 0), war ? '交战中无法派遣使节' : !(res?.envoys > 0) ? '没有可用使节' : '派遣 1 名使节')
+    : btn({type: 'sendCityEnvoy', state: s.id}, 'envoy', '派遣使节', !control || !!envoyBlock, envoyBlock || '派遣 1 名使节')
     + btn({type: 'levyCityState', state: s.id}, 'levy', '征用军队', !control || s.suzerain !== p.id || s.levyUntil > t, s.suzerain !== p.id ? '成为宗主后才能征用军队' : s.levyUntil > t ? '征用冷却中' : '征用该城邦的军队')
-    + btn({type: war ? 'peaceCityState' : 'warCityState', state: s.id}, war ? 'peace' : 'war', war ? '议和' : '宣战', !control);
+    + btn({type: war ? 'peaceCityState' : 'warCityState', state: s.id}, war ? 'peace' : 'war', war ? '议和' : '宣战', !control || truce, truce ? '停战保护中' : '');
   return `<article class="ws-cs-card${war ? ' war' : ''}" style="--cst:${tint(type.color)}" data-cs-card="${s.id}">
 <header><i class="ws-cs-emb">${uiIcon(CS_ICON[s.type] || 'citystate')}</i><div><h3><button type="button" data-world-focus="${s.tile}" title="在地图上定位">${esc(s.name)}${uiIcon('pin')}</button></h3><small>${esc(type.name || '')}城邦${war ? ' · <em class="ws-war">交战中</em>' : ''}</small></div></header>
 <div class="ws-cs-stats"><span title="人口">${uiIcon('people')}<b>${s.population || 1}</b></span><span title="领土">${uiIcon('hex')}<b>${s.territory?.length || 1}</b></span><span title="城防">${uiIcon('shield')}<b>${Math.ceil(s.hp)}</b><small>/200</small></span><span class="ws-lord" title="宗主">${uiIcon('crown')}<b>${esc(lord?.short || '无宗主')}</b></span></div>

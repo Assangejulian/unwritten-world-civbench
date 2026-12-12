@@ -2,7 +2,7 @@ import {ruleHelp} from './rule-help.js';
 import {flightText,spaceRacePanel} from '/space-race.js';
 import {VICTORY_NAMES} from '/victory-rules.mjs';
 const safeColor=c=>/^#[0-9a-fA-F]{3,8}$|^rgb\([\d.,\s%]+\)$|^hsl\([\d.,\s%deg]+\)$/.test(String(c||''))?c:'#b5a783';
-const labels={cities:'城市',population:'人口',districts:'区域',uniqueDistricts:'特色区域加分',buildings:'建筑',technologies:'科技',civics:'市政',wonders:'奇观',greatPeople:'已招募伟人',religion:'创立宗教',foreignReligion:'外国信教城市',era:'累计时代得分'};
+const labels={cities:'城市',population:'人口',districts:'区域',uniqueDistricts:'特色区域加分',buildings:'建筑',technologies:'科技',civics:'市政',wonders:'奇观',greatPeople:'已招募伟人',religion:'创立宗教',foreignReligion:'外国信教城市',era:'各期时代分合计'};
 export function mountVictoryPanel(host,g,p,{esc,bar,openCongress}){
  const enabled=g.settings.victories,active=k=>enabled.includes(k),v=p.victory,details=v?.scoreDetails,limit=v?.scoreLimit,unit=g.settings.playMode==='turns'?'回合':'经济周期',ready=!!(v?.diplomacy&&details&&limit);
  const known=g.players.filter(o=>o.victory).sort((a,b)=>b.score-a.score||a.id-b.id),unmet=g.players.filter(o=>!o.victory);

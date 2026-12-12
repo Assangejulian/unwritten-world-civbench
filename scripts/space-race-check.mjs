@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.mjs';
-import {CIVS} from '../src/rules.mjs';
-import {executeDriver} from '../src/drivers.mjs';
+import {CIVS,TECHS,CIVICS} from '../src/rules.mjs';
+import {developmentPlan} from '../src/strategy.mjs';
+import {compileDriver,executeDriver} from '../src/drivers.mjs';
 import {GameSimulation} from '../src/turns.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
 import {disruptionRounds,expeditionProgress,expeditionRounds,scienceComplete,advanceExpeditions,delayExpedition} from '../src/space-race.mjs';
@@ -265,6 +266,58 @@ check('Competing travel advances concurrently and a successful disruption can ch
   checks.push(name);console.log('PASS '+name);
 }
 
+check('Disabled science cannot be retained as a victory target or add a race bonus to the research focus',()=>{
+  const {g,p}=field();
+  p.strategy='science';g.settings.victories=['culture'];
+  const directed=developmentPlan(g,p);
+  assert.equal(directed.strategy,'science');assert.equal(directed.goal,'culture');
+  assert(directed.weights.science>0);
+  p.strategy='adaptive';p.aiState={...p.aiState,goal:'science'};
+  const before=developmentPlan(g,p);p.spaceStage=2;
+  const after=developmentPlan(g,p);
+  assert.equal(after.goal,'culture');assert.equal(after.rawGoal,'culture');
+  assert.equal(after.weights.science,before.weights.science);
+  g.settings.victories=['score'];assert.equal(developmentPlan(g,p).goal,'economy');
+  g.settings.victories=['science'];assert.equal(developmentPlan(g,p).goal,'science');
+});
+
+// Play the same production sequence in both matches to compare each stage,
+// even when the native planner prefers another order. No candidate filtering.
+for(const enabled of [false,true]){
+  const victories=enabled?['culture','science']:['culture'];
+  const g=E.createGame({seed:'RACE63',players:2,size:'small',playMode:'turns',barbarians:false,
+    naturalWondersEnabled:false,climateEnabled:false,gameSpeed:'blitz',victories,strategies:['adaptive','culture']});
+  for(const p of g.players){
+    p.manual=true;E.applyAction(g,p,{type:'found',unit:g.units.find(u=>u.owner===p.id&&u.type==='settler').id});
+  }
+  const p=g.players[0],city=g.cities.find(c=>c.owner===p.id);
+  p.techs=Object.keys(TECHS);p.civics=Object.keys(CIVICS);p.manual=false;p.gold=p.faith=0;city.population=12;
+  if(process.argv.includes('--native-astra'))await compileDriver(p.driver.file);
+  for(const t of g.map.tiles.filter(t=>t.owner===p.id&&t.cityId==null&&!['coast','ocean','mountain'].includes(t.terrain)).slice(0,3)){
+    E.addUnit(g,p.id,'builder',t.id);
+  }
+  const stages=['spaceport','satellite','moon','mars_colony','exoplanet'];
+  for(const item of stages){
+    const obs=E.observation(g,p),opt=obs.legalActions.find(a=>a.type==='produce'&&a.item===item);
+    assert(opt,item+' remains legal');assert.equal(opt.hint.scienceGoal,enabled);
+    assert.equal(obs.player.plan.scienceVictory,enabled?undefined:false);
+    if(process.argv.includes('--native')||process.argv.includes('--native-astra')){
+      const response=await executeDriver(p,obs);
+      const chosen=response.orders.find(a=>a.type==='produce'&&a.city===city.id);
+      assert(chosen);assert.equal(chosen.item===item,enabled,item+' race priority');
+    }
+    E.applyAction(g,p,{type:'produce',city:city.id,item,...(opt.tile!=null?{tile:opt.tile}:{})});
+    city.production.progress=E.orderCost(g,city);tick(g);
+  }
+  assert.equal(p.spaceLaunchDone,true);assert.equal(p.spaceStage,4);
+  const message=g.events.find(e=>e.type==='space'&&e.player===p.id&&e.text.includes('星际远征已启航'));
+  assert.match(message.text,enabled?/抵达目标星系后才结算科技胜利/:/未启用科技胜利/);
+  tick(g,expeditionRounds(g));assert.equal(expeditionProgress(g,p).arrived,true);
+  assert.equal(g.winner?.type,enabled?'science':undefined);
+  const name='Space project eligibility, feedback and result: science '+(enabled?'enabled':'disabled');
+  checks.push(name);console.log('PASS '+name);
+}
+
 if(process.argv.includes('--native')){
   for(const algorithm of ['A','B']){
     const results=[];
@@ -284,4 +337,4 @@ if(process.argv.includes('--native')){
     console.log('PASS native '+algorithm+': attacked and defended with '+results.join(', '));
   }
 }
-console.log(JSON.stringify({checked:checks.length,native:process.argv.includes('--native')}));
+console.log(JSON.stringify({checked:checks.length,native:process.argv.includes('--native'),nativeAstra:process.argv.includes('--native-astra')}));

@@ -103,9 +103,48 @@ async function generateFixture() {
       await result.waitFor({state:'visible'});
     };
     await openResult();
+    const plate=await page.locator('.victory-folio').evaluate(e=>getComputedStyle(e).getPropertyValue('--v-plate'));
+    assert.match(plate,/victory\/score\.webp/);
+    await spot(page,'.victory-epigraph',/^The Measure of an Age$/);
+    assert.equal(await page.locator('.victory-epigraph').getAttribute('aria-hidden'),'true');
     await result.click();
     await spot(page,'#modal-title',/赛后复盘/);
+    const reviewPlate=()=>page.locator('.match-review').evaluate(e=>{
+      const illustration=getComputedStyle(e,'::before');
+      return {key:e.dataset.victoryKey,art:illustration.getPropertyValue('--v-plate'),
+        blurred:illustration.filter.includes('blur('),graph:getComputedStyle(e.querySelector('.match-review-stage')).filter};
+    });
+    assert.deepEqual(await reviewPlate(),{key:'score',art:plate,blurred:true,graph:'none'});
+    // A heavy legacy paper underlay must not hide the winning illustration.
+    assert(await page.locator('.match-review-main').evaluate(main=>{
+      const layers=[getComputedStyle(main),getComputedStyle(main,'::before'),getComputedStyle(main.querySelector('.match-review-stage'))];
+      return layers.every(layer=>layer.backgroundColor==='rgba(0, 0, 0, 0)'&&layer.backgroundImage==='none'&&layer.filter==='none');
+    }),'review graph is clear; only the illustration is frosted');
+    if(!assetDir||fs.existsSync(path.join(assetDir,'fonts/CivBench-Recap-Kai.woff2'))){
+      assert(await page.locator('#modal-title').evaluate(async title=>{
+        await document.fonts.ready;
+        return getComputedStyle(title).fontFamily.includes('CivBench Recap Kai')&&
+          [...document.fonts].some(face=>face.family.includes('CivBench Recap Kai')&&face.status==='loaded');
+      }),'local review display face is active');
+    }
     const graph=page.locator('.match-review-plot');
+    const english=await spot(page,'.match-review-english',/^The Chronicle$/);
+    assert.equal(await english.getAttribute('aria-hidden'),'true');
+    const captionClearsSeal=()=>english.evaluate(e=>{
+      const caption=e.parentElement.getBoundingClientRect();
+      const seal=e.closest('.match-review-heading').querySelector('.match-review-sigil').getBoundingClientRect();
+      return caption.top>=seal.bottom||caption.left>=seal.right;
+    });
+    assert(await captionClearsSeal(),'desktop subtitle clears the decorative seal');
+    assert.equal(await graph.locator('.review-y').first().evaluate(e=>getComputedStyle(e).fontStyle),'normal');
+    if(!assetDir||fs.existsSync(path.join(assetDir,'fonts/CormorantGaramond-SemiBoldItalic-Latin.woff2'))){
+      assert(await english.evaluate(async e=>{
+        await document.fonts.ready;
+        const css=getComputedStyle(e);
+        return css.fontStyle==='italic'&&css.fontFamily.includes('CivBench Folio Italic')&&
+          [...document.fonts].some(face=>face.family.includes('CivBench Folio Italic')&&face.status==='loaded');
+      }),'local folio italic is active only on the English decoration');
+    }
     assert.equal(await graph.locator('[data-review-line]').count(),3);
     assert.equal(await page.locator('[data-review-metric]').count(),28);
     assert.equal(await page.locator('[data-review-group]').count(),4);
@@ -114,6 +153,7 @@ async function generateFixture() {
     await page.locator('[data-review-group="economy"]').click();
     await page.locator('[data-review-metric="gold"]').click();
     await spot(page,'.match-review-chart-head',/国库金币/);
+    assert.equal((await reviewPlate()).art,plate,'changing a metric keeps the winning route, not a chapter-specific background');
     if(output){fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'history-desktop.png'),animations:'disabled'});}
     const zone=page.locator('.match-review-stage');
     await zone.focus();await zone.press('End');
@@ -151,6 +191,7 @@ async function generateFixture() {
     await page.waitForFunction(()=>{const chart=document.querySelector('.match-review-stage');return chart.clientWidth<400&&Number(chart.querySelector('.match-review-plot').getAttribute('viewBox').split(' ')[2])<400});
     const body=page.locator('#modal-body');
     assert(await body.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'mobile chart is not horizontally clipped');
+    assert(await captionClearsSeal(),'mobile subtitle clears the decorative seal');
     if(output)await page.screenshot({path:path.join(output,'history-mobile.png'),animations:'disabled'});
     await page.locator('#review-back').click();
     assert(await result.isVisible());

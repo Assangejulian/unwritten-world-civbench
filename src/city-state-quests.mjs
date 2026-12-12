@@ -1,13 +1,13 @@
 // Diplomatic commissions belong to (city-state, seat), not to the envoy bank.
 // The engine alone reports completions; there is no client-selectable reward action.
-import {BUILDINGS,CIVICS,TECHS,UNITS,dist,gamePace} from './rules.mjs';
+import {BUILDINGS,CIVICS,TECHS,UNITS,dist,gamePace,CITY_STATE_ENVOY_CAP} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
 import {seedNumber,tilesInRange} from './world.mjs';
 
 const TYPES=new Set(['train','build','eureka','inspiration','camp']);
 const STATUS=new Set(['active','completed']);
 const interval=g=>Math.max(8,Math.round(25*gamePace(g).factor));
-const eligible=(s,p)=>p?.alive&&s.capturedBy===null&&s.met.includes(p.id)&&!s.wars.includes(p.id)&&(s.envoys[p.id]||0)<100;
+const eligible=(s,p)=>p?.alive&&s.capturedBy===null&&s.met.includes(p.id)&&!s.wars.includes(p.id)&&(s.envoys[p.id]||0)<CITY_STATE_ENVOY_CAP;
 const plain=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
 const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 

@@ -115,6 +115,13 @@ async function main(){
     assert.match(await panel.innerText(),/文化胜利/);
     assert(!(await result.locator('#victory-threat').isVisible()));
     if(out)await result.screenshot({path:path.join(out,'victory-culture-result.png'),animations:'disabled'});
+    assert(await result.evaluate(()=>!!window.__civ.game.players[0].age?.pending),'fixture retains a pending age choice');
+    await result.locator('#victory-inspect').click();
+    await result.evaluate(()=>window.__civ.refresh(true));
+    assert.equal(await result.locator('#b4-age[open]').count(),0,'no age-choice overlay after victory');
+    await result.locator('#review-results-opener').click();
+    await panel.waitFor();
+    console.log('PASS inspecting a finished world with a pending age leaves the result shortcut usable');
     assert.deepEqual(errors,[]);
     console.log('PASS normal end-of-match dialog uses the culture emblem and decisive 12 vs 10');
   }finally{

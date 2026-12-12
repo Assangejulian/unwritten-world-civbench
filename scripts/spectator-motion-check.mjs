@@ -48,6 +48,31 @@ pass('recorded corner waypoints are followed; a 700 ms gap and explicit pause ne
   assert.equal(q.size,0);
 });
 
+pass('edge-to-focus motion uses full poses; peripheral glides spend their short slot moving',()=>{
+  function trace(legs,dt){
+    const path=Array.from({length:legs+1},(_,i)=>at(5+i,8)),a=path[0],b=path.at(-1);
+    const camera={...position(a),width:610,height:720,zoom:1};camera.x+=camera.width*.55;
+    const options=ctx({camera,heading:()=>Math.PI,priority:(_id,p)=>Math.abs(p.x-camera.x)/(camera.width/2)});
+    const q=new SpectatorMotion(),u=entity(1,b),e=event(1,u,path);
+    q.sync(state([u],[e]),byId([entity(1,a)]),[e],options);q.tick(0,options);
+    const {cheap,journey}=q.tracks.get(1).active;
+    assert.deepEqual(journey.points,path.map(position));
+    const steps=[];let x=position(a).x;
+    for(let frame=1;frame<=60&&q.size;frame++){
+      q.tick(frame*dt,options);
+      const next=(q.sample(1,position)?.position??position(u.tile)).x;
+      steps.push((next-x)/61);x=next;
+    }
+    assert.equal(q.size,0);assert.equal(x,position(b).x);assert(steps.every(v=>v>=0));
+    return {cheap,slot:journey.duration,peak:Math.max(...steps),moving:steps.filter(v=>v>1e-4).length};
+  }
+  const crossing=trace(3,1/30),edge=trace(1,1/30);
+  assert(!crossing.cheap&&crossing.peak<.25&&crossing.moving>=20);
+  assert(edge.cheap&&edge.slot===.28&&edge.peak<.20&&edge.moving>=8);
+  assert(trace(3,.05).peak<.35);assert(trace(1,.05).peak<.28);
+  console.log(JSON.stringify({fixture:'edge-to-focus-30hz',crossing,edge}));
+});
+
 pass('a visible scout reaches its real destination under sustained 6 FPS, without capped frames storing debt',()=>{
   const q=new SpectatorMotion(),a=at(7,8),b=at(8,8),u=entity(1,b),e=event(1,u,[a,b]),options=ctx();
   q.sync(state([u],[e]),byId([entity(1,a)]),[e],options);
@@ -113,7 +138,8 @@ pass('64 dense movements share the real pose budget; all complete and connected 
     const a=at(5+i%8,4+Math.floor(i/8)),b=a+1;
     old.push(entity(i+1,a));units.push(entity(i+1,b));events.push(event(i+1,units.at(-1),[a,b],i===1?1:undefined));
   }
-  const options=ctx({priority:id=>id<=2?-2:0});
+  let priorityCalls=0;
+  const options=ctx({priority:id=>{priorityCalls++;return id<=2?-2:0;}});
   q.sync(state(units,events),byId(old),events,options);
   assert.equal(q.size,64);
   q.tick(0,options);const first=q.stats();
@@ -122,12 +148,14 @@ pass('64 dense movements share the real pose budget; all complete and connected 
   assert.equal(q.tracks.get(1).active.journey.duration,q.tracks.get(2).active.journey.duration);
   let peak=0,usedCheap=false,i=0;
   for(;i<420&&q.size;i++){
+    const before=priorityCalls;
     q.tick((i+1)/60,options);
+    if(i===0)assert.equal(priorityCalls,before,'No reprioritization while the full pose budget is occupied');
     const s=q.stats();peak=Math.max(peak,s.weight);usedCheap||=s.cheap>0;
     assert(s.weight<=SPECTATOR_MOTION_BUDGET);
   }
   assert.equal(q.size,0);assert(peak>0&&usedCheap);assert(i<360);
-  console.log(JSON.stringify({fixture:'dense-64',first,peak,virtualSeconds:i/60}));
+  console.log(JSON.stringify({fixture:'dense-64',first,peak,virtualSeconds:i/60,priorityCalls}));
 });
 
 pass('same-sequence fog revocation purges an enemy track; unknown routes and enemy jump gaps do not interpolate',()=>{
@@ -208,7 +236,13 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
       applyAction(g,owner,{type:'move',unit:unit.id,tile:legal.tile});return legal.path;
     }
     const nearPath=move(p,near),farPath=move(q,far),baseline=serialize(g);revision++;
-    await page.evaluate(()=>window.__civ.refresh());
+    // A pre-move poll can already be in flight; refresh() coalesces with it.
+    // Observe the announced revision, not a stale queue from the prior snapshot.
+    const refreshMovement=async()=>{
+      await page.evaluate(()=>window.__civ.refresh());
+      await page.waitForFunction(rev=>window.__civ.session.revision===rev,revision);
+    };
+    await refreshMovement();
     const movement=await page.evaluate(({near,far,nStart,fEnd})=>{
       const r=window.__civ.renderer,unit=id=>r.unitsById.get(id),sample=id=>r.unitPose(unit(id)).position;
       const first=sample(near),expected=r.position(r.game.map.tiles[nStart]),queued=[...r.spectatorMotion.ids()],samples=[];
@@ -275,7 +309,7 @@ if(process.env.CIV_SPECTATOR_BROWSER==='1'){
     const onForeground=await stateOfNear();
     await showNear();
     const fresh=move(p,near);revision++;
-    await page.evaluate(()=>window.__civ.refresh());
+    await refreshMovement();
     const liveAgain=await stateOfNear();
     const observed=await page.evaluate(paths=>paths.map(path=>window.__civ.game.visuals.events.some(e=>JSON.stringify(e.path)===JSON.stringify(path))),
       [inBackground,beforeForeground,fresh]);
