@@ -145,7 +145,7 @@ function diploRow(row){
   if(st!=='dead'&&st!=='unmet'&&noIntel)ic.push('<b class="b-i unk" title="政体：尚未获取情报">?</b>');
   if(intelAge!==undefined)ic.push(`<b class="b-i intel" title="政体情报 ${intelAge} 周期前">◉</b>`);
   if(env)ic.push(`<span class="b-dots" title="共享来使 剩余 ${env[1]} / ${env[2]}">${Array.from({length:+env[2]},(_,i)=>`<i class="${i<+env[1]?'on':''}"></i>`).join('')}</span>`);
-  const nums=st==='dead'||st==='unmet'?'':`${era!==undefined?`<span class="b-k" title="时代分"><b>${era}</b><small>时代</small></span>`:''}<span class="b-k ${ten>=70?'neg':ten>=40?'warn':''}" title="不满度 ${ten}"><b>${ten}</b><small>不满</small></span>`;
+  const nums=st==='dead'||st==='unmet'?'':`${era!==undefined?`<span class="b-k" title="综合时代分（不作黄金时代门槛）"><b>${era}</b><small>综合时代</small></span>`:''}<span class="b-k ${ten>=70?'neg':ten>=40?'warn':''}" title="不满度 ${ten}"><b>${ten}</b><small>不满</small></span>`;
   const gauge=op===null?'':`<span class="b-mark ${op>=10?'pos':op<=-10?'neg':''}" title="对你的态度 ${op>0?'+':''}${Math.round(op)}"><i><em style="left:${((op+100)/2).toFixed(0)}%"></em></i><b>${op>0?'+':''}${Math.round(op)}</b></span>`;
   row.querySelector(':scope .b-dsum')?.remove();
   const d=document.createElement('div');d.className='b-dsum';d.innerHTML=`<span class="b-icons">${ic.join('')}</span>${gauge}${nums}`;h?.after(d);
@@ -197,6 +197,15 @@ function paint(){raf=0;if(!on||!state?.game)return;try{build();mapTools();hud();
 function schedule(){if(on&&!raf)raf=requestAnimationFrame(paint);}
 function onRendered(e){state=e.detail;if(on&&state?.game){try{dossier();}catch(err){}}schedule();scheduleSlot();}
 export function mount(){if(on)return;on=true;V4.mount();window.addEventListener('hex:rendered',onRendered);document.addEventListener('click',onDocClick);if(window.__hexUiState)state=window.__hexUiState;
-  for(const [id,sub] of [['players',false],['inspector',false],['modal-body',true]]){const el=$(id);if(!el)continue;const mo=new MutationObserver(id==='inspector'?()=>{reattach();schedule();}:schedule);mo.observe(el,{childList:true,subtree:sub});observers.push(mo);}
+  for(const [id,sub] of [['players',false],['inspector',false],['modal-body',true]]){
+    const el=$(id);if(!el)continue;
+    const mo=new MutationObserver(()=>{
+      // Review cursor/legend updates belong to the chart, not the live roster or HUD.
+      if(id==='modal-body'&&$('modal')?.dataset.page==='matchHistory')return;
+      if(id==='inspector')reattach();
+      schedule();
+    });
+    mo.observe(el,{childList:true,subtree:sub});observers.push(mo);
+  }
   const app=$('app');if(app){const mo=new MutationObserver(scheduleSlot);mo.observe(app,{attributes:true,attributeFilter:['class']});observers.push(mo);}
   window.addEventListener('resize',scheduleSlot);schedule();}

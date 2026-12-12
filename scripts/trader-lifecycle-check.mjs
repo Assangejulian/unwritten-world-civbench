@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {addUnit,applyAction,createGame,finishTurn,foundCity,legalActions,productionOptions,restore,serialize,snapshot} from '../src/engine.mjs';
+import {addUnit,applyAction,createGame,event,finishTurn,foundCity,legalActions,productionOptions,restore,serialize,snapshot} from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
-import {beginWar} from '../src/warfare.mjs';
+import {beginWar,envoyArrival} from '../src/warfare.mjs';
 import {plunderOptions} from '../src/trade-security.mjs';
 import {traderSlotsUsed,tradeTraderTile} from '../src/traders.mjs';
 import {actionSpec} from '../src/environment/catalog.mjs';
@@ -101,5 +101,59 @@ const train=(g,p,c,sim)=>{
  assert.equal(a.storedProduction,3);assert(!productionOptions(g,p,b).some(o=>o.item==='trader'));
  sim.dispose();
 }
+// Neither half of a peaceful transfer is a plunder. A live or idle trader
+// remains reserved once, including if the match is saved before its return.
+for(const [method,mode] of [
+ ['court','origin'],['court','destination'],['court','idle'],['peace','origin'],
+ ['autoPeace','idle'],['autoPeace','destination'],['autoPeace','origin'],['autoCourt','idle']
+]){
+ const {g,p,q,b,c,sim,reveal}=fixture(true);
+ p.met=[q.id];q.met=[p.id];
+ if(method==='peace'||method==='autoPeace'){
+   beginWar(g,p,q,event);
+   for(let i=0;i<8;i++){await sim.endTurn(p.id);await sim.endTurn(q.id);}
+ }
+ const unit=train(g,p,b,sim);reveal();
+ if(mode!=='idle')applyAction(g,p,{type:'trade',city:b.id,targetCity:c.id,unit:unit.id});
+ const ceded=mode==='destination'?c:b;
+ if(method==='peace'||method==='autoPeace'){
+   const capital=g.cities.find(city=>city.id===q.capital);
+   p.knownCities[capital.id]={id:capital.id,owner:q.id,tile:capital.tile,name:capital.name,isCapital:true};
+   applyAction(g,p,{type:'sendEnvoy',player:q.id,terms:{mode:'concession',cities:[ceded.id]}});
+   const envoy=g.units.find(u=>u.type==='envoy'&&u.owner===p.id);
+   envoy.tile=capital.tile;envoyArrival(g,envoy,event);
+   if(method==='autoPeace'){q.manual=false;finishTurn(g);}
+   else applyAction(g,q,{type:'acceptDiplomacy',proposal:envoy.envoy.proposal});
+   assert.equal(p.relations[q.id].status,'peace');
+ }else{
+   applyAction(g,p,{type:'tradeDeal',player:q.id,deal:{give:{cities:[ceded.id]}}});
+   if(method==='autoCourt'){q.manual=false;finishTurn(g);}
+   else applyAction(g,q,{type:'acceptCourt',offer:g.court.offers.at(-1).id});
+ }
+ assert.equal(ceded.owner,q.id,method);
+ assert.equal(g.units.some(u=>u.id===unit.id),false,method);
+ if(mode==='idle'&&method.startsWith('auto')){
+   // A pre-fix autosave after automatic acceptance retained the idle unit
+   // with its previous home, before the next command could reconcile it.
+   const old=JSON.parse(serialize(g));
+   old.units.push({...unit});delete old.players[p.id].traderReturns;
+   const loaded=restore(JSON.stringify(old));
+   assert.deepEqual(loaded.players[p.id].traderReturns,[{id:unit.id,home:b.id}]);
+   assert.equal(loaded.units.some(u=>u.id===unit.id),false);
+   assert.equal(serialize(restore(serialize(loaded))),serialize(loaded));
+   const proposal=method==='autoPeace'?old.diplomacy.proposals.at(-1):old.court.offers.find(o=>o.deal?.give?.cities?.includes(b.id));
+   proposal.status='rejected';
+   assert.throws(()=>restore(JSON.stringify(old)),/Invalid trader home city/);
+ }
+ assert.equal(g.routes.length,0);
+ assert.deepEqual(p.traderReturns,[{id:unit.id,home:b.id}],mode);
+ assert.equal(traderSlotsUsed(g,p),1);
+ const loaded=restore(serialize(g));finishTurn(loaded);
+ const returned=loaded.units.filter(u=>u.id===unit.id),owner=loaded.players[p.id];
+ assert.equal(returned.length,1);assert.equal(returned[0].owner,p.id);
+ assert(loaded.cities.some(city=>city.id===returned[0].tradeHome&&city.owner===p.id));
+ assert.equal(traderSlotsUsed(loaded,owner),1);
+ assert(!owner.tradingPosts?.includes(c.id));sim.dispose();
+}
 assert(actionSpec('trade').fields.includes('unit'));assert(actionSpec('relocateTrader').fields.includes('city'));
-console.log('PASS simulation command, reservation, relocation, full roundtrip, post range, readback, fog, and physical plunder');
+console.log('PASS simulation command, reservation, relocation, full roundtrip, post range, readback, fog, cessions, and physical plunder');

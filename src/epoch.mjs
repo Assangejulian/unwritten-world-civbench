@@ -8,6 +8,7 @@ import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE,GP_EPOCH_LEGACIES} from
 import {GREAT_PEOPLE} from './heritage-data.mjs';
 import {hasBuilding,baseItem,buildingOperational,uniqueEnabled} from './unique-content.mjs';
 import {neighbors} from './world.mjs';
+import {suzerain} from './city-states.mjs';
 import {cityOpinion,opinionLoyalty,updateOpinion} from './opinion.mjs';
 import {initializeCyber,cyberTurn,cyberCityEffects,cyberUnitPenalty,computeOf} from './cyber.mjs';
 
@@ -54,6 +55,13 @@ export function epochSources(g,p){
  sourceCache.set(p,{key,list});return list;
 }
 // ------------------------------------------------------------------ national context
+// Suzerain is a view projection, not an authoritative field. Resolve only
+// when a rule needs it: envoy and war orders can change it within a turn.
+function suzerainCount(g,p){
+ let count=0;
+ for(const state of g.cityStates?.states||[])if(suzerain(g,state)===p.id)count++;
+ return count;
+}
 function nation(g,p){
  const entry=scope&&scope.g===g?scope:null;
  const sig=(p.met||[]).length+'|'+p.techs.length+'|'+p.civics.length+'|'+p.policies.join()+'|'+p.government+'|'+Object.values(p.relations||{}).map(r=>r.status[0]).join('')+'|'+(p.religion??'');let n=entry?.map.get(p.id);if(n&&n.sig===sig)return n;
@@ -65,7 +73,7 @@ function nation(g,p){
  const capital=own.find(c=>c.id===p.capital)||own[0];
  n={war:wars>0,wars,friends:friendly,allies:rel.filter(([,r])=>r.status==='alliance').length,met:(p.met||[]).length,foreignRoutes,cities:own.length,
   luxuries:lux.size,era:civilizationEra(p),allLoyal:own.length>0&&own.every(c=>c.loyalty>=75),noAlliance:!rel.some(([,r])=>r.status==='alliance'),
-  suzerain:(g.cityStates?.states||[]).filter(s=>s.suzerain===p.id).length,greatPeople:(p.greatPeople?.retired||[]).length,
+  greatPeople:(p.greatPeople?.retired||[]).length,
   naval:g.units.filter(u=>u.owner===p.id&&u.hp>0&&UNITS[u.type]?.domain==='sea'&&!UNITS[u.type].civilian).length,
   aheadCivs:(p.met||[]).filter(id=>g.players[id]?.alive&&g.players[id].techs.length>p.techs.length).length,nukes:p.nuclearStockpile||0,
   capital,compute:computeOf(g,p),tier:p.age?.tier||'normal',
@@ -111,6 +119,7 @@ function scalar(x,per){
   case 'adjMountains':return neighbors(g.map,t).filter(v=>v.terrain==='mountain').length;
   case 'specialists':return Object.values(c.specialistsAssigned||{}).reduce((a,b)=>a+(b||0),0);
   case 'opinion':return Math.floor(cityOpinion(g,c).local);
+  case 'suzerain':return suzerainCount(g,p);
   default:return n[per]??0;
  }
 }
@@ -251,7 +260,7 @@ function boostMet(g,p,b,st,yields){
   case 'foreignRoutes':return st.n.foreignRoutes>=n;case 'wonders':return st.wonders>=n;case 'districts':return st.districts>=n;case 'greatPeople':return st.n.greatPeople>=n;
   case 'greatWorks':return st.greatWorks>=n;case 'yield':return (yields?.[b.k]||0)>=n;case 'gold':return p.gold>=n;case 'tiles':return (st.terrain[b.k]||0)>=n;
   case 'campusMountain':return st.own.some(c=>cityCondition(cityContext(g,p,c),'campusMountain'));case 'friends':return st.n.friends>=n;case 'allies':return st.n.allies>=n;
-  case 'suzerain':return st.n.suzerain>=n;case 'compute':return st.n.compute>=n;case 'cyber':return (s.counters.cyberOps||0)>=n;case 'opinion':return st.opinionMax>=n;
+  case 'suzerain':return suzerainCount(g,p)>=n;case 'compute':return st.n.compute>=n;case 'cyber':return (s.counters.cyberOps||0)>=n;case 'opinion':return st.opinionMax>=n;
   case 'spaceStage':return (p.spaceStage||0)>=n;case 'nukes':return (p.nuclearStockpile||0)>=n;case 'wars':return st.n.wars>=n;
   case 'flag':return !!s.flags[b.k]||(b.k==='religion'&&!!p.religion)||(b.k==='pantheon'&&!!p.pantheon)||(b.k==='war'&&st.n.war)||(b.k==='alliance'&&st.n.allies>0)||(b.k==='spy'&&(g.espionage?.agents||[]).some(a=>a.owner===p.id));
  }

@@ -2,6 +2,7 @@ import {RealtimeSimulation,ECONOMY_PERIOD,developmentAIOrders} from './realtime.
 import {assignController,isDecisionSeat,isInactiveSeat} from './environment/controllers.mjs';
 import {applyAction,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
 import {movementBlocked} from './movement-rules.mjs';
+import {cityStateAttackOrderFailure} from './city-states.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {stockShortfall} from './strategic-stock.mjs';
@@ -160,19 +161,21 @@ export class GameSimulation extends RealtimeSimulation {
   applyNativeBatch(p,orders,retry){
     const g=this.game,failed=new Set();let accepted=0;
     const legalAttacks=new Map(),borderRequests=new Set();
+    const checkAttack=(unit,action)=>action.type==='attackCityState'
+      ?cityStateAttackOrderFailure(g,p,unit,action):attackOrderFailure(g,p,unit,action);
     for(const action of orders){
       if(action?.type==='openBorders'&&p.relations[action.player]?.status==='peace'&&!p.relations[action.player].openBorders)borderRequests.add(action);
-      if(action?.type!=='attack')continue;
+      if(action?.type!=='attack'&&action?.type!=='attackCityState')continue;
       const unit=g.units.find(u=>u.id===action.unit&&u.owner===p.id);
-      if(unit&&!attackOrderFailure(g,p,unit,action))legalAttacks.set(action,unit);
+      if(unit&&!checkAttack(unit,action))legalAttacks.set(action,unit);
     }
     const report=(action,stage,reason,code)=>this.onRejected?.({stage,owner:p.id,type:action?.type,
-      ...Object.fromEntries(['unit','city','targetUnit','targetCity','tile','player'].filter(key=>Number.isInteger(action?.[key])).map(key=>[key,action[key]])),
+      ...Object.fromEntries(['unit','city','targetUnit','targetCity','state','tile','player'].filter(key=>Number.isInteger(action?.[key])).map(key=>[key,action[key]])),
       ...(code?{code}:{}),reason,time:g.realtime.time});
     for(const action of orders){
       const actor=action?.unit!==undefined?'u'+action.unit:action?.city!==undefined?'c'+action.city:null,stale=staleOrder(g,p,action);
       const initialAttacker=legalAttacks.get(action);
-      const changedAttack=!stale&&accepted&&initialAttacker?attackOrderFailure(g,p,initialAttacker,action):null;
+      const changedAttack=!stale&&accepted&&initialAttacker?checkAttack(initialAttacker,action):null;
       if(stale||changedAttack){this.stats.stale++;if(actor)failed.add(actor);report(action,'stale',stale||changedAttack.reason,changedAttack?.code);continue;}
       if(accepted&&borderRequests.has(action)&&p.relations[action.player]?.openBorders){
         this.stats.stale++;report(action,'stale','本批先前的外交行动已开放边境。','diplomacy.alreadyOpen');continue;

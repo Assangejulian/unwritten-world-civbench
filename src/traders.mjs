@@ -17,6 +17,21 @@ export function queueTraderReturn(g,r){
 export function removeTradeRoutes(g,test){
  g.routes=g.routes.filter(r=>{if(!test(r))return true;queueTraderReturn(g,r);return false;});
 }
+// Automatic diplomacy can accept a transfer after routes have already
+// advanced this round, without passing through the usual action wrapper.
+export function reconcileIdleTraders(g,{cession=false}={}){
+ const controlled=usesTraders(g);
+ if(!controlled&&!cession)return;
+ removeTradeRoutes(g,r=>
+   (cession||r.trader)&&!g.cities.some(c=>c.id===r.from&&c.owner===r.owner)||
+   r.trader&&!g.cities.some(c=>c.id===r.to&&c.owner===r.destinationOwner));
+ if(!controlled)return;
+ for(const p of g.players)if(p.tradingPosts)p.tradingPosts=p.tradingPosts.filter(id=>g.cities.some(c=>c.id===id));
+ g.units=g.units.filter(u=>{
+   if(u.type!=='trader'||g.cities.some(c=>c.id===u.tradeHome&&c.owner===u.owner))return true;
+   queueTraderReturn(g,{owner:u.owner,trader:u.id,from:u.tradeHome});return false;
+ });
+}
 export function tradeTraderTile(r){const len=r.path.length-1,step=r.step||0;return r.path[r.routing&&step>len?2*len-step:step];}
 export function advanceTradeRoutes(g,event,atWar){
  g.routes=g.routes.filter(r=>{
@@ -51,6 +66,16 @@ export function returnTraders(g,deploy,event){
   if(left.length)p.traderReturns=left;else delete p.traderReturns;
  }
 }
+// Older end-of-turn saves can contain an idle trader whose city the AI
+// just accepted. Only recover the exact donor, recipient and city in a deal.
+function acceptedTransfer(g,u,city){
+ const includes=ids=>Array.isArray(ids)&&ids.includes(city.id);
+ const matches=(from,to)=>from===u.owner&&to===city.owner;
+ return g.diplomacy?.proposals?.some(o=>o.status==='accepted'&&['peace','jointWar'].includes(o.kind)&&
+   includes(o.terms?.cities)&&(o.terms.mode==='demand'?matches(o.to,o.from):matches(o.from,o.to)))||
+   g.court?.offers?.some(o=>o.status==='accepted'&&['tradeDeal','demand'].includes(o.kind)&&
+     (matches(o.from,o.to)&&includes(o.deal?.give?.cities)||matches(o.to,o.from)&&includes(o.deal?.receive?.cities)));
+}
 export function validateTraders(g){
  if(g.settings.traderRules!==undefined&&!usesTraders(g))throw Error('Invalid trader rules.');
  const ids=new Set(g.units.map(u=>u.id)),verify=id=>Number.isSafeInteger(id)&&id>0&&id<g.nextId&&!ids.has(id);
@@ -63,5 +88,15 @@ export function validateTraders(g){
    if(p.traderReturns!==undefined&&(!usesTraders(g)||!Array.isArray(p.traderReturns)||p.traderReturns.length>512))throw Error('Invalid trader returns.');
    for(const v of p.traderReturns||[]){if(!v||!verify(v.id)||!Number.isSafeInteger(v.home))throw Error('Invalid returning trader.');ids.add(v.id);}
  }
- for(const u of g.units)if(u.type==='trader'&&(!usesTraders(g)||!Number.isSafeInteger(u.tradeHome)||!g.cities.some(c=>c.id===u.tradeHome&&c.owner===u.owner)))throw Error('Invalid trader home city.');
+ const ceded=new Set();
+ for(const u of g.units)if(u.type==='trader'){
+   const home=g.cities.find(c=>c.id===u.tradeHome);
+   if(!usesTraders(g)||!Number.isSafeInteger(u.tradeHome)||!home)throw Error('Invalid trader home city.');
+   if(home.owner===u.owner)continue;
+   const p=g.players[u.owner];
+   if(!p?.alive||p.id!==u.owner||!g.players[home.owner]||u.hp<=0||!Number.isSafeInteger(u.id)||u.id<1||u.id>=g.nextId||
+      g.units.filter(v=>v.id===u.id).length!==1||p.traderReturns?.length>=512||!acceptedTransfer(g,u,home))throw Error('Invalid trader home city.');
+   queueTraderReturn(g,{owner:u.owner,trader:u.id,from:u.tradeHome});ceded.add(u);
+ }
+ if(ceded.size)g.units=g.units.filter(u=>!ceded.has(u));
 }

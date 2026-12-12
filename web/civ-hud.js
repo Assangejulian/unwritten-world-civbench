@@ -4,7 +4,7 @@ import {flightText,scienceClock,spaceRacePanel,raceSignalName} from '/space-race
 // The dock never issues gameplay itself: every round icon proxies the authoritative
 // inspector button that app.js already rendered (and gated) for the selected unit.
 // The drawer reads only victory data the server already shares with this perspective.
-import {VICTORY_NAMES,DIPLOMATIC_TARGET} from '/victory-rules.mjs';
+import {VICTORY_NAMES,DIPLOMATIC_TARGET,victoryEnabled} from '/victory-rules.mjs';
 import {LEADERS,PROJECTS,leaderFor} from '/rules.mjs';
 
 const svg=(d,extra='')=>`<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${d}"/></svg>`;
@@ -147,7 +147,7 @@ function scienceRankValue(g,s){
 function scienceHelp(g,p){
   const total=p?.victory?.science?.total||(g.settings.spaceRace===2?4:3);
   const flow=spaceSteps(total).map(item=>PROJECTS[item].name).join(' → ');
-  const rule=g.settings.spaceRace?'远征抵达 50 光年外目的地后结算科技胜利。':'本局完成最终项目即结算科技胜利。';
+  const rule=!victoryEnabled(g,'science')?'本局未启用科技胜利，完成太空计划不触发胜利。':g.settings.spaceRace?'远征抵达 50 光年外目的地后结算科技胜利。':'本局完成最终项目即结算科技胜利。';
   return ruleHelp('科技胜利条件',flow+'。需要可用的航天港。'+rule);
  }
 function rulesMarkup(key,p,esc){

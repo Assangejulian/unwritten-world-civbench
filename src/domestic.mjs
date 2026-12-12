@@ -81,17 +81,67 @@ export function localRecruitment(g,c,situation){
 export function operationalFortress(g,c,id){
  const t=g.map.tiles[id];return !!t&&t.owner===c.owner&&t.fort?.owner===c.owner&&t.fort.hp>0&&!t.pillaged&&t.territoryCity===c.id&&!isWater(t);
 }
+// Offset-grid cells contain radius-independent indexes; the exact hex
+// distance below still decides every contribution (including seam and cap).
+const PRESSURE_RADIUS=9,PRESSURE_CELL=10;
+function pressureIndex(map,entries){
+ if(entries.length<32)return null;
+ const bins=new Map(),wrap=!!map.wrapX,width=map.width;
+ if(wrap&&(!Number.isSafeInteger(width)||width<1))return null;
+ for(const entry of entries){
+  const {tile}=entry,x=tile.q+Math.floor(tile.r/2),y=tile.r;
+  if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||wrap&&(x<0||x>=width))return null;
+  const key=Math.floor(y/PRESSURE_CELL)+':'+Math.floor(x/PRESSURE_CELL);
+  let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);
+  bin.push(entry);
+ }
+ return {candidates(tile){
+  const x=tile.q+Math.floor(tile.r/2),y=tile.r;
+  if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||wrap&&(x<0||x>=width))return entries;
+  const out=[],add=(left,right)=>{
+   for(let row=Math.floor((y-PRESSURE_RADIUS)/PRESSURE_CELL);row<=Math.floor((y+PRESSURE_RADIUS)/PRESSURE_CELL);row++)for(let col=Math.floor(left/PRESSURE_CELL);col<=Math.floor(right/PRESSURE_CELL);col++){
+    const bin=bins.get(row+':'+col);if(bin)out.push(...bin);
+   }
+  };
+  const left=x-PRESSURE_RADIUS,right=x+PRESSURE_RADIUS;
+  if(!wrap)add(left,right);
+  else if(width<=2*PRESSURE_RADIUS+1)add(0,width-1);
+  else if(left<0){add(0,right);add(width+left,width-1);}
+  else if(right>=width){add(left,width-1);add(0,right-width);}
+  else add(left,right);
+  // Partial wrap intervals can touch the very same grid cell. Deduplicate
+  // while preserving original city order and therefore exact floating sums.
+  out.sort((a,b)=>a.order-b.order);
+  return out.filter((entry,i)=>!i||out[i-1]!==entry);
+ }};
+}
 // Compare all cities from one population/ownership snapshot, independent of turn order.
 export function citizenPressures(g){
- const result=new Map();
- for(const c of g.cities){const totals=new Map(),sources=[];
-  for(const other of g.cities){if(!g.players[other.owner]?.alive)continue;const d=dist(g.map.tiles[c.tile],g.map.tiles[other.tile],g.map);if(d>9)continue;
-   const pressure=(other.owner!==c.owner&&governorHas(g,other,'gov_curator','bb')?1.5:1)*other.population*(1-d*.1)*(other.isCapital&&other.originalOwner===other.owner?1.25:1)*(d<=6&&operationalWonder(g,'forbidden',other.owner)&&g.wonders.forbidden.city===other.id?1.25:1);totals.set(other.owner,(totals.get(other.owner)||0)+pressure);
-   if(other.owner!==c.owner)sources.push({city:other.id,owner:other.owner,name:other.name,pressure});
+ const result=new Map(),entries=[],palace=g.wonders?.forbidden;
+ for(const other of g.cities)if(g.players[other.owner]?.alive){
+  entries.push({other,tile:g.map.tiles[other.tile],order:entries.length,curator:governorHas(g,other,'gov_curator','bb'),
+   capital:other.isCapital&&other.originalOwner===other.owner?1.25:1,
+   palace:palace?.city===other.id&&operationalWonder(g,'forbidden',other.owner)});
+ }
+ const index=pressureIndex(g.map,entries);
+ for(const c of g.cities){
+  const totals=new Map(),center=g.map.tiles[c.tile];
+  let source=null;
+  for(const {other,tile,curator,capital,palace} of index?.candidates(center)??entries){
+   const d=dist(center,tile,g.map);if(d>PRESSURE_RADIUS)continue;
+   const pressure=(other.owner!==c.owner&&curator?1.5:1)*other.population*(1-d*.1)*capital*(d<=6&&palace?1.25:1);
+   totals.set(other.owner,(totals.get(other.owner)||0)+pressure);
+   if(other.owner!==c.owner&&(!source||pressure>source.pressure||pressure===source.pressure&&other.id<source.city)){
+    source={city:other.id,owner:other.owner,name:other.name,pressure};
+   }
   }
-  const foreign=[...totals].filter(([id])=>id!==c.owner).sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0],own=totals.get(c.owner)||0;
-  sources.sort((a,b)=>b.pressure-a.pressure||a.city-b.city);
-  result.set(c.id,{own,foreign:foreign?.[1]||0,foreignOwner:foreign?.[0]??null,foreignPressures:[...totals].filter(([owner])=>owner!==c.owner).map(([owner,pressure])=>({owner,pressure})),source:sources[0]||null});
+  let foreign=0,foreignOwner=null;
+  const foreignPressures=[];
+  for(const [owner,pressure] of totals)if(owner!==c.owner){
+   foreignPressures.push({owner,pressure});
+   if(foreignOwner===null||pressure>foreign||pressure===foreign&&owner<foreignOwner){foreign=pressure;foreignOwner=owner;}
+  }
+  result.set(c.id,{own:totals.get(c.owner)||0,foreign,foreignOwner,foreignPressures,source});
  }
  return result;
 }
@@ -104,8 +154,8 @@ export function loyaltyStatus(g,c,y,pressure){
  const domestic=governorLoyalty(g,c)+(y.religionLoyalty||0)+uniqueGarrison+(garrison?2:0)+(hasBuilding(c,'monument')?1:0)+(c.isCapital&&c.originalOwner===c.owner?3:0)+amenities-(c.occupation>0?5:0)-(effects.cityWearinessImmunity?0:Math.min(3,(p.warWeariness||0)/20));
  return {...pressure,population:Math.round(population*10)/10,domestic:Math.round(domestic*10)/10,change:Math.round((population+domestic)*10)/10,garrison};
 }
-export function loyaltyView(g,c,view){
- const state=c.loyaltyStatus;if(!state)return null;
+export function loyaltyView(g,c,view,state=c.loyaltyStatus){
+ if(!state)return null;
  // Foreign city pressure is an aggregate, not permission to reveal hidden cities.
  if(view>=0&&c.owner!==view)return null;
  const source=state.source,record=source&&g.players[view]?.knownCities?.[source.city],knownSource=view<0?source:record?{...source,name:g.players[view].visible.includes(record.tile)?source.name:record.name||'已知城市',owner:record.owner}:source?{name:'未知城市',pressure:source.pressure}:null;

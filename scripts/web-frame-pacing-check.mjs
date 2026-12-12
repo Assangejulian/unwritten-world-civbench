@@ -11,7 +11,7 @@ const root=path.resolve(import.meta.dirname,'..'),out=path.resolve(process.env.C
 const pacing=[];
 for(const refresh of [30,60,120,144]){let previous=0,frames=0;for(let i=1;i<=refresh*3;i++){const due=frameDeadline(previous,i*1000/refresh);if(due!==null){previous=due;frames++;}}assert(Math.abs(frames-Math.min(refresh,60)*3)<=1);pacing.push({refresh,frames,seconds:3});}
 const eased=hz=>{let x=0,last=0;for(let i=1;i<=hz;i++){const t=i/hz;x+=(100-x)*cameraEase(cameraElapsed(last,t));last=t;}return x;};assert(Math.abs(eased(30)-eased(60))<1e-8);assert(Math.abs(eased(60)-eased(144))<1e-8);
-const f=field();foundCity(f.g,f.p,addUnit(f.g,0,'settler',f.tile(16,11).id));for(const [i,type]of ['warrior','settler','archer','builder'].entries())addUnit(f.g,0,type,f.tile(17+i,11).id);f.tile(16,10).resource='iron';refreshVisibility(f.g);const game=snapshot(f.g,-1,{manualOptionsOnly:true});
+const f=field();foundCity(f.g,f.p,addUnit(f.g,0,'settler',f.tile(16,11).id));for(const [i,type]of ['warrior','settler','archer','builder'].entries())addUnit(f.g,0,type,f.tile(17+i,11).id);f.tile(16,10).resource='wheat';refreshVisibility(f.g);const game=snapshot(f.g,-1,{manualOptionsOnly:true});
 const html=variant=>`<!doctype html><style>html,body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%}#minimap{display:none}</style><canvas id="map"></canvas><canvas id="minimap" width="200" height="120"></canvas><script type="module">
 import {MapRenderer} from '/${variant}/map3d.js';
 const game=await fetch('/fixture').then(r=>r.json());const r=window.r=new MapRenderer(document.querySelector('#map'),document.querySelector('#minimap'),()=>{},()=>{});r.menuOpen=true;r.setState(game);r.reduced=true;r.zoom=1.1;r.cam=r.position(game.map.tiles[game.cities.at(-1).tile]);r.targetCam=null;window.baseCam={...r.cam};
@@ -39,7 +39,14 @@ try{for(const variant of ['baseline','candidate']){
     const samples=[];const check=(name,change)=>{const before=r.staticFrames||0;change();window.step();samples.push({name,rebuilt:(r.staticFrames||0)>before});};
     check('asset-or-content-arrival',()=>{r.dirty=true;r.cam.x+=2/r.zoom;});
     check('resource-layer',()=>{r.showResources=!r.showResources;r.unitFrame=true;});
-    check('hover',()=>{r.hovered=1;r.unitFrame=true;});
+    const ordinary=r.game.map.tiles.find(t=>!t.hidden&&!t.resource&&r.inView(t));
+    const oldStatic=r.staticFrames,oldMarks=r.groundMarksKey;r.setHover(ordinary);window.step();
+    if(!ordinary||r.staticFrames!==oldStatic||r.groundMarksKey===oldMarks)throw Error('Tile hover should refresh ground ink, not static art');
+    r.zoom=1.7;r.showResources=true;r.markCameraDirty();window.step();
+    const wheat=r.game.map.tiles.find(t=>t.resource==='wheat'&&r.inView(t));
+    if(!wheat)throw Error('Missing visible wheat for hover test');
+    check('resource-name-hover',()=>r.setHover(wheat));
+    check('resource-name-leave',()=>r.setHover(null));
     check('selection',()=>{r.selected={type:'city',id:r.game.cities.at(-1).id,tile:r.game.cities.at(-1).tile};r.unitFrame=true;});
     check('zoom',()=>{r.zoom*=1.05;r.markCameraDirty();});
     check('sheet-boundary',()=>{r.cam.x+=160/r.zoom;r.markCameraDirty();});

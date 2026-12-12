@@ -68,7 +68,7 @@ export function rewardText(r,name=k=>k){const out=[];const scale=r.scale==='flat
  if(r.xp)out.push((r.healScope==='self'?'该单位':'新单位')+'获得 '+r.xp+' 经验');
  if(r.loyalty)out.push((r.scope==='all'?'所有城市':'该城')+'忠诚 +'+r.loyalty);
  if(r.eureka)out.push(r.eureka+' 项当前可研科技的尤里卡');if(r.inspiration)out.push(r.inspiration+' 项当前可研市政的灵感');
- if(r.envoys)out.push(r.envoys+' 名城邦使节');if(r.eraScore)out.push(r.eraScore+' 时代分');if(r.builderCharges)out.push('现有建造者 +'+r.builderCharges+' 次使用');
+ if(r.envoys)out.push(r.envoys+' 名城邦使节');if(r.eraScore)out.push(r.eraScore+' 综合时代分（不计入黄金时代进度）');if(r.builderCharges)out.push('现有建造者 +'+r.builderCharges+' 次使用');
  if(r.cityPerm)out.push('该城永久 '+yields(r.cityPerm));if(r.cyber)out.push('网络行动立即完成 '+r.cyber+' 周期');
  if(r.counter)out.push(r.counter.set!==undefined?'「'+(r.counter.label||r.counter.key)+'」清零':'「'+(r.counter.label||r.counter.key)+'」+'+(r.counter.add||1)+(r.counter.max?'（上限 '+r.counter.max+'）':''));
  if(r.buff)out.push('「'+r.buff.name+'」'+r.buff.periods+' 周期：'+describeSpec(r.buff.spec,name).join('；'));

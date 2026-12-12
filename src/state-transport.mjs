@@ -9,9 +9,15 @@ function sameValue(a,b){
     for(let i=0;i<a.length;i++){const x=isOmitted(a[i])?null:a[i],y=isOmitted(b[i])?null:b[i];if(!sameValue(x,y))return false;}
     return true;
   }
-  let countA=0,countB=0;
-  for(const k in a){if(!Object.hasOwn(a,k))continue;const av=a[k];if(isOmitted(av))continue;countA++;if(!Object.hasOwn(b,k))return false;if(!sameValue(av,b[k]))return false;}
-  for(const k in b)if(Object.hasOwn(b,k)&&!isOmitted(b[k]))countB++;
+  const keysA=Object.keys(a),keysB=Object.keys(b);
+  let countA=keysA.length,countB=keysB.length;
+  for(let i=0;i<keysA.length;i++){
+    const key=keysA[i],av=a[key];
+    if(isOmitted(av)){countA--;continue;}
+    if(!Object.hasOwn(b,key)||!sameValue(av,b[key]))return false;
+  }
+  if(countA>countB)return false;
+  for(let i=0;i<keysB.length;i++)if(isOmitted(b[keysB[i]]))countB--;
   return countA===countB;
 }
 function cloneJson(v){

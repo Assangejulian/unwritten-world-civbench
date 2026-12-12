@@ -137,6 +137,13 @@ export class MapRenderer{
   get dirty(){return this._dirty;}
   set dirty(value){this._dirty=value;if(value)this.staticRevision=(this.staticRevision||0)+1;}
   markCameraDirty(){this._dirty=true;}
+  setHover(tile,unit){
+    // Request a frame without invalidating unrelated scenery or clearing an already pending repaint.
+    const id=tile?.id??null;
+    if(this.hovered!==id)this._dirty=true;
+    else if(this.hoveredUnit!==unit?.id)this.unitFrame=true;
+    this.hovered=id;this.hoveredUnit=unit?.id;
+  }
   constructor(canvas,minimap,onSelect,onHover){
     this.canvas=canvas;this.ctx=canvas.getContext('2d');this.mini=minimap;this.mc=minimap.getContext('2d');this.onSelect=onSelect;this.onHover=onHover;this.zoom=.75;this.cam={x:800,y:700};this.selected=null;this.hovered=null;this.showYields=false;this.showBorders=true;this.orders=[];this.time=0;this.base=document.createElement('canvas');this.width=1;this.height=1;this.pointers=new Map();this.pointerStart=null;this.lastFrame=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.showUnitNames=false;this.unitHits=[];this.animations=new Map();this.keys=new Set();this.miniBase=document.createElement('canvas');this.borderStyle='soft';
@@ -149,8 +156,7 @@ export class MapRenderer{
       const placing=!!this.placementLabels?.length,growth=placing?null:this.hitCityLabel(e.clientX,e.clientY,'growth');
       const unit=placing||growth?null:this.hitUnit(e.clientX,e.clientY,false,{asyncDepth:true,onDepthReady:()=>scheduleHover(e)});
       const t=placing?this.pick(e.clientX,e.clientY):growth||(unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY));
-      if(this.hovered!==t?.id){this.hovered=t?.id??null;this.hoveredUnit=unit?.id;this.dirty=true;}
-      else if(this.hoveredUnit!==unit?.id){this.hoveredUnit=unit?.id;this.unitFrame=true;}
+      this.setHover(t,unit);
       this.onHover(t,e,unit);
     };
     const scheduleHover=e=>{pendingHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
@@ -166,7 +172,7 @@ export class MapRenderer{
       }else{scheduleHover(e);}
     });
     const end=e=>{cancelHover();if(e.type==='pointerup'&&e.button!==0&&e.pointerType!=='touch')return;const click=e.type!=='pointercancel'&&this.pointerStart&&!this.pointerStart.moved&&this.pointers.size===1;this.pointers.delete(e.pointerId);let selected=false;if(click){const placing=!!this.placementLabels?.length,unit=placing?null:this.hitUnit(e.clientX,e.clientY,true),tile=placing?this.pick(e.clientX,e.clientY):unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY);if(tile){this.onSelect(tile,e,unit);selected=true;}}this.pointerStart=null;this.pinch=null;canvas.classList.remove('dragging');if(selected)this.dirty=true;else this.markCameraDirty();};
-    canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('pointerleave',()=>{cancelHover();if(!this.pointers.size){const hadTile=this.hovered!==null,hadUnit=this.hoveredUnit!==undefined;this.hovered=null;this.hoveredUnit=undefined;this.onHover(null);if(hadTile)this.dirty=true;else if(hadUnit)this.unitFrame=true;}});
+    canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('pointerleave',()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}});
     const miniPan=e=>{if(!this.game)return;this.targetCam=null;const rect=minimap.getBoundingClientRect(),scale=this.miniScale;this.cam={x:((e.clientX-rect.left)*minimap.width/rect.width-this.miniOffset.x)/scale,y:((e.clientY-rect.top)*minimap.height/rect.height-this.miniOffset.y)/(scale*SY)};this.applyCameraBounds();this.markCameraDirty();};
     minimap.style.touchAction='none';minimap.style.cursor='grab';
     minimap.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();this.miniPointer=e.pointerId;minimap.setPointerCapture(e.pointerId);minimap.style.cursor='grabbing';miniPan(e);});

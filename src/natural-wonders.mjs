@@ -70,11 +70,20 @@ export function initializeNaturalWonders(g,{populate=false,legacy=false}={}){
   rebuild(g);return g.naturalWonders;
 }
 
+// The great majority of tiles have neither an aura nor a landmark. Expose
+// the same keys (including redaction by undefined), without calculating an
+// empty aura yield or spreading an entire tile into a temporary object.
+const noNaturalTile=Object.freeze({naturalWonder:undefined,naturalYield:undefined});
 export function naturalTileProjection(g,p,tile){
   if(!g.naturalWonders?.enabled)return {};
-  const original=g.map.tiles[tile.id],keys=(original?.naturalAuras||[]).filter(key=>sourceKnown(p,key));
+  const original=g.map.tiles[tile.id],auras=original?.naturalAuras;
+  const key=original?.naturalWonder;
+  if(!auras?.length&&!key)return noNaturalTile;
+  const naturalWonder=key&&sourceKnown(p,key)?key:undefined;
+  const keys=auras?.filter(k=>sourceKnown(p,k));
+  if(!keys?.length)return naturalWonder?{naturalWonder,naturalYield:undefined}:noNaturalTile;
   const naturalYield=naturalAuraYield({...tile,naturalYield:undefined,naturalAuras:keys},p||{});
-  return {naturalWonder:original?.naturalWonder&&sourceKnown(p,original.naturalWonder)?original.naturalWonder:undefined,naturalYield:Object.keys(naturalYield).length?naturalYield:undefined};
+  return {naturalWonder,naturalYield:Object.keys(naturalYield).length?naturalYield:undefined};
 }
 
 export function discoverNaturalWonders(g,p,known,{event,era}={}){

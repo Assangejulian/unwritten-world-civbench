@@ -3,7 +3,7 @@
 import {createJourney,initialHeading,sampleJourney,UNIT_RIGS} from './unit-animation.js';
 
 export const SPECTATOR_MOTION_BUDGET=10; // full pose costs 2, static-pose glide costs 1
-const STALL=.4,MAX_FRAME=.05;
+const STALL=.4,MAX_FRAME=.05,FULL_POSE_RADIUS=.85,CATCH_UP_THRESHOLD=6;
 const sig=path=>path.join(',');
 const last=a=>a.at(-1);
 
@@ -55,7 +55,10 @@ const clipDuration=(clip,cheap)=>{
   const legs=clip.path.length-1;
   return clip.jump ? .68 : cheap ? .28+.12*(legs-1) : .75+.14*(legs-1);
 };
-function timeJourney(journey,started,duration){
+function timeJourney(journey,started,duration,glide){
+  // A static sprite has no turn-in-place or settling animation. Give its entire
+  // existing slot to the eased glide, without delaying any later action.
+  if(glide)return {...journey,started,duration,turn:0,travel:duration,stop:0};
   const ratio=duration/journey.duration;
   return {...journey,started,duration,turn:journey.turn*ratio,travel:journey.travel*ratio,stop:journey.stop*ratio};
 }
@@ -80,7 +83,7 @@ export class SpectatorMotion {
     const track=this.tracks.get(id);if(!track)return null;
     if(!track.active)return pendingPose(track,point);
     const {journey,cheap,clip}=track.active,pose=sampleJourney(journey,this.clock);
-    if(cheap){pose.weight=0;pose.cheap=true;pose.heading=journey.headings[pose.segment??journey.headings.length-1];}
+    if(cheap){pose.weight=0;pose.cheap=true;}
     if(clip.jump&&!pose.done)pose.jumpProgress=Math.max(0,Math.min(1,(this.clock-journey.started)/journey.duration));
     return pose;
   }
@@ -150,7 +153,7 @@ export class SpectatorMotion {
     // freeze the map either. Discard all excess time instead of paying it back.
     const stall=elapsed>STALL,skip=stall&&!this.lastFrameWasStall;
     this.lastFrameWasStall=stall;
-    const {waiting}=this.stats(),delta=!this.paused&&elapsed>0&&!skip?Math.min(MAX_FRAME,elapsed*(waiting>6?1.30:1)):0;
+    const {waiting}=this.stats(),delta=!this.paused&&elapsed>0&&!skip?Math.min(MAX_FRAME,elapsed*(waiting>CATCH_UP_THRESHOLD?1.30:1)):0;
     this.clock+=delta;
     let changed=false;
     for(const track of this.tracks.values()){
@@ -169,21 +172,34 @@ export class SpectatorMotion {
     }
     if(ctx.paused)return changed;
 
-    const {weight:inUse,full:activeFull}=this.stats(),activeGroups=new Set(),groups=new Map();
-    let weight=inUse,full=activeFull,waitingCount=0;
+    // Always retire offscreen/completed tracks first, even when no new pose can start.
+    const {weight:inUse,full:activeFull,waiting:waitingCount}=this.stats();
+    if(!waitingCount||inUse>=SPECTATOR_MOTION_BUDGET)return changed||delta>0&&this.tracks.size>0;
+    const activeGroups=new Set(),groups=new Map();
+    let weight=inUse,full=activeFull;
     for(const track of this.tracks.values()){
       if(track.active){activeGroups.add(track.active.clip.group);continue;}
       const clip=track.waiting[0];
       if(!groups.has(clip.group))groups.set(clip.group,[]);
-      groups.get(clip.group).push(track);waitingCount++;
+      groups.get(clip.group).push(track);
     }
-    const priority=track=>ctx.priority(track.id,ctx.point(track.waiting[0].path[0]))-(this.nextOrder-track.order)*.007;
+    const priority=track=>{
+      // A unit coming into focus should not race across the middle just because
+      // it started near the edge. Use only authorized, already-projected steps.
+      const points=track.waiting[0].points;
+      let score=ctx.priority(track.id,points[0]);
+      // Never lengthen an accelerated burst or a unit's backed-up queue.
+      if(score>FULL_POSE_RADIUS&&waitingCount<=CATCH_UP_THRESHOLD&&track.waiting.length===1){
+        for(let i=1;i<points.length;i++)score=Math.min(score,ctx.priority(track.id,points[i]));
+      }
+      return score-(this.nextOrder-track.order)*.007;
+    };
     const choices=[...groups.entries()].map(([group,members])=>({group,members,priority:Math.min(...members.map(priority))})).sort((a,b)=>a.priority-b.priority);
     const fullLimit=waitingCount>8?3:5;
     for(const {group,members,priority}of choices){
       if(activeGroups.has(group))continue;
       if(weight+members.length>SPECTATOR_MOTION_BUDGET)break;
-      const cheap=full+members.length>fullLimit||weight+2*members.length>SPECTATOR_MOTION_BUDGET||priority>.85;
+      const cheap=full+members.length>fullLimit||weight+2*members.length>SPECTATOR_MOTION_BUDGET||priority>FULL_POSE_RADIUS;
       const duration=Math.max(...members.map(track=>clipDuration(track.waiting[0],cheap)));
       for(const track of members){
         const clip=track.waiting.shift(),points=clip.points;
@@ -192,7 +208,7 @@ export class SpectatorMotion {
           if(!track.waiting.length)this.tracks.delete(track.id);
           continue;
         }
-        track.active={clip,journey:timeJourney(journey,this.clock,duration),cheap};
+        track.active={clip,journey:timeJourney(journey,this.clock,duration,cheap&&!clip.jump),cheap};
         weight+=cheap?1:2;if(!cheap)full++;changed=true;
       }
     }

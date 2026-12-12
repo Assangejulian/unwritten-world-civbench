@@ -4,13 +4,14 @@ import {CIVS,dist,isWater,canonicalTileKey,DIRECTIONS,RESOURCES,UNITS,TECHS,GOVE
 
 import {geopoliticalContext,geopoliticalPressure} from './geopolitics.mjs';
 import {personality} from './ai.mjs';
+import {goalAvailable,victoryEnabled} from './victory-rules.mjs';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const cache=new WeakMap();
 const landRoutes=new WeakMap();
 export function developmentPlan(g,p){
   let players=cache.get(g);if(!players){players=new Map();cache.set(g,players);}
-  const time=g.realtime?.time??g.turn*20,cities=g.cities.filter(c=>c.owner===p.id),key=JSON.stringify([g.settings?.aiAlgorithm,p.leaderRulesVersion,p.driver?.file,g.turn,p.planRevision||0,p.leaderKey,p.strategy,p.doctrine,p.government,p.policies,p.techs.length,p.civics.length,p.explored.length,cities.map(c=>[c.id,c.population]),p.spaceStage,p.religion,(p.leaderAbility?.activeUntil||0)>time]);
+  const time=g.realtime?.time??g.turn*20,cities=g.cities.filter(c=>c.owner===p.id),key=JSON.stringify([g.settings?.aiAlgorithm,g.settings?.victories,p.leaderRulesVersion,p.driver?.file,g.turn,p.planRevision||0,p.leaderKey,p.strategy,p.doctrine,p.government,p.policies,p.techs.length,p.civics.length,p.explored.length,cities.map(c=>[c.id,c.population]),p.spaceStage,p.religion,(p.leaderAbility?.activeUntil||0)>time]);
   if(players.get(p.id)?.key===key)return players.get(p.id).value;
   const known=[],land=[],owned=[],exploredSet=new Set(p.explored);
   for(const id of p.explored){const t=p.knownTiles?.[id];if(t){known.push(t);if(!isWater(t))land.push(t);if(t.owner===p.id)owned.push(t);}}
@@ -27,7 +28,10 @@ export function developmentPlan(g,p){
   weights.industry+=Math.min(.5,owned.filter(t=>t.hill||t.improvement==='mine').length/Math.max(1,owned.length));
   weights.science+=Math.min(.45,land.filter(t=>t.terrain==='mountain').length/Math.max(1,land.length)*3);
   weights.commerce+=Math.min(.4,owned.filter(t=>RESOURCES[t.resource]?.category==='luxury').length*.07);
-  weights.growth+=cities.length<3?.5:0;weights.science+=p.spaceStage*.35;if(p.spaceStage>=2)weights.science+=1;if(p.tourism>=(gamePace(g).legacy?1500:4000)*gamePace(g).factor*.65)weights.culture+=1;
+  const scienceVictory=victoryEnabled(g,'science');
+  weights.growth+=cities.length<3?.5:0;
+  if(scienceVictory){weights.science+=p.spaceStage*.35;if(p.spaceStage>=2)weights.science+=1;}
+  if(p.tourism>=(gamePace(g).legacy?1500:4000)*gamePace(g).factor*.65)weights.culture+=1;
   weights.aggression+=Math.min(1,cities.filter(c=>c.isCapital&&c.originalOwner!==p.id).length*.5);
   if(p.religion&&g.cities.some(c=>c.owner!==p.id&&p.visible.includes(c.tile)&&c.religion===p.id))weights.faith+=.4;
   if(p.religion)weights.faith+=.35;
@@ -45,10 +49,19 @@ export function developmentPlan(g,p){
   if(pers&&p.aiState?.alert!==undefined?p.aiState.alert:frontierThreat>35){weights.industry+=Math.min(.65,frontierThreat/100);weights.aggression+=Math.min(.8,frontierThreat/90);weights.growth-=.2;}
   const directed={science:'science',domination:'aggression',culture:'culture',religion:'faith',economy:'commerce',naval:'naval'}[p.strategy];if(directed){for(const k of Object.keys(weights))if(k!==directed)weights[k]=Math.min(weights[k],2.1);weights[directed]=Math.max(3.5,weights[directed]);}
   for(const k of Object.keys(weights))weights[k]=Number(clamp(weights[k],.1,3.5).toFixed(2));
-  const goal=p.strategy&&p.strategy!=='adaptive'?p.strategy:p.spaceStage>0?'science':Object.entries(victoryWeights).filter(([k])=>!['growth','industry'].includes(k)).sort((a,b)=>b[1]-a[1])[0][0];
-  const victoryGoal={aggression:'domination',commerce:'economy',faith:'religion',science:'science',culture:'culture'}[goal]||goal;
-  const committed=pers&&!(p.strategy&&p.strategy!=='adaptive')&&p.aiState?.goal?p.aiState.goal:victoryGoal;
+  const goal=p.strategy&&p.strategy!=='adaptive'?p.strategy:scienceVictory&&p.spaceStage>0?'science':Object.entries(victoryWeights).filter(([k])=>!['growth','industry'].includes(k)).sort((a,b)=>b[1]-a[1])[0][0];
+  let victoryGoal={aggression:'domination',commerce:'economy',faith:'religion',science:'science',culture:'culture'}[goal]||goal;
+  // A directed development focus still shapes the economy, but its
+  // victory objective (including a saved commitment) must be available.
+  if(!goalAvailable(g,victoryGoal)){
+    const alternatives={science:victoryWeights.science,culture:victoryWeights.culture,domination:victoryWeights.aggression,religion:victoryWeights.faith};
+    victoryGoal=Object.keys(alternatives).filter(k=>victoryEnabled(g,k)).sort((a,b)=>alternatives[b]-alternatives[a])[0]
+      ||(victoryEnabled(g,'diplomacy')?'diplomacy':'economy');
+  }
+  const previous=pers&&(!p.strategy||p.strategy==='adaptive')&&p.aiState?.goal;
+  const committed=previous&&goalAvailable(g,previous)?previous:victoryGoal;
   const value={goal:committed,rawGoal:victoryGoal,weights,frontierThreat:Math.round(frontierThreat),readiness:Math.round(readiness),coastalCities:coastal,knownTiles:known.length,maxCities:Math.min(12,4+Math.floor(g.turn/35)+(weights.growth>1.7?2:0)+(pers?Math.round((pers.expansion-1)*3):0)),leader:leaderFor(p).key,doctrine:p.doctrine||'balanced',strategy:p.strategy||'adaptive'};
+  if(!scienceVictory)value.scienceVictory=false; // absence retains the original SDK contract
   players.set(p.id,{key,value});return value;
 }
 

@@ -222,6 +222,9 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     const int desiredAirDefense = desiredAircraft;
     int forwardAirports = 0;
     for (const auto& action : obs["legalActions"].array) if (action["type"].str() == "produce" && !action["hint"]["airInfrastructurePending"].isNull()) { forwardAirports = action["hint"]["airInfrastructurePending"].integer(); break; }
+    // Older observations omit this flag. Keep the ordinary utility and driver
+    // adjustments of legal projects, but don't race toward a disabled victory.
+    const bool scienceVictory = plan["scienceVictory"].flag(true);
     int spaceCommitments = 0;
     int spaceProjects = 0;
     const auto spaceMilestone = [](const std::string& item) {
@@ -489,10 +492,14 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (item == "harbor") score += 30 + cfg.naval * 28 + h["adjacency"].num() * 4;
                 else if (item == "aqueduct") score += h["housing"].num() <= h["population"].num() + 1 ? 110 : -10;
                 else if (item == "spaceport") {
-                    score += spaceCommitments < h["spaceLimit"].integer(1) && h["spaceRank"].integer(99) < h["spaceLimit"].integer(1) ? (h["scienceGoal"].flag() ? 140 : 45) * cfg.science : -450;
+                    if (spaceCommitments >= h["spaceLimit"].integer(1) || h["spaceRank"].integer(99) >= h["spaceLimit"].integer(1)) score -= 450;
+                    else if (scienceVictory) score += (h["scienceGoal"].flag() ? 140 : 45) * cfg.science;
                 }
-                else if (spaceMilestone(item)) score += spaceProjects == 0 ? (h["scienceGoal"].flag() ? 180 : 85) * cfg.science : -450;
-                else if (item == "ground_laser" || item == "orbital_laser") {
+                else if (spaceMilestone(item)) {
+                    if (spaceProjects > 0) score -= 450;
+                    else if (scienceVictory) score += (h["scienceGoal"].flag() ? 180 : 85) * cfg.science;
+                }
+                else if (scienceVictory && (item == "ground_laser" || item == "orbital_laser")) {
                     const double left = h["spaceRemaining"].num(), speed = std::max(1.0, h["spaceSpeed"].num());
                     // A project begun after the remaining time is nearly gone wastes its production.
                     const double gained = (left - h["turns"].num()) / (speed + 1);

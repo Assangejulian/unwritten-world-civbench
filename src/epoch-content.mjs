@@ -26,7 +26,10 @@ export const LEADER_SIGNATURES={
  'mansa-musa':{name:'黄金朝觐',e:{city:[{when:'capital',per:'luxuries',cap:6,flat:{gold:2,faith:1}}],on:[{event:'eraAdvance',reward:{gold:150}}]}},
  shaka:{name:'伊克尔瓦',e:{unit:[{when:'veteran',combat:4}],national:{xpMultiplier:.3},on:[{event:'unitTrained',when:'melee',reward:{xp:15,scale:'flat'}}]}},
  elizabeth:{name:'黄金牝鹿',e:{national:{navalMove:1,tradeCapacity:1},city:[{when:'coast',per:'foreignRoutes',cap:4,flat:{gold:2,production:1}}],on:[{event:'tradeRoute',when:'foreign',reward:{gold:25,gp:{admiral:10,merchant:10}}},{event:'unitTrained',when:'naval',reward:{xp:10,scale:'flat'}}]}},
- peter:{name:'欧化革新',e:{city:[{when:'capital',per:'aheadCivs',cap:4,flat:{science:2,culture:1}},{when:['b:harbor','b:industrial'],flat:{production:2,science:2},mult:{production:.1}}],on:[{event:'buildingBuilt',k:['harbor','shipyard','workshop','factory'],reward:{science:20,culture:15}}]}},
+ peter:{name:'欧化革新',e:{city:[{when:'capital',per:'aheadCivs',cap:4,flat:{science:2,culture:1}},{when:['b:harbor','b:industrial'],flat:{production:2,science:2},mult:{production:.1}}],on:[
+  {event:'buildingBuilt',k:['shipyard','workshop','factory'],reward:{science:20,culture:15}},
+  {event:'districtBuilt',k:'harbor',reward:{science:20,culture:15}}
+ ]}},
  pachacuti:{name:'印加大道',e:{city:[{per:'adjMountains',cap:4,flat:{food:1,production:1}},{when:'mountain',per:'domesticRoutes',cap:4,flat:{food:1,gold:2}}],on:[{event:'districtBuilt',reward:{production:20,gold:15}}]}}
 };
 // Legend layer for existing wonders: conditional or triggered effects added to the catalogue effects.

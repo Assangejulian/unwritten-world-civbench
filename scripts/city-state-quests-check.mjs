@@ -96,3 +96,35 @@ function issue(g,st,player,details,turns=10){
   assert.equal(st.quests[p.id].status,'active');
   console.log('Repeat commissions and cease-fire restart passed.');
 }
+
+{
+  const {g,p,q,st}=fixture(), war={type:'warCityState',state:st.id}, peace={type:'peaceCityState',state:st.id};
+  const offers=(seat,type)=>E.legalActions(g,seat).some(a=>a.state===st.id&&a.type===type);
+  assert(offers(p,war.type));
+  E.applyAction(g,p,war);
+  assert(offers(p,peace.type));
+  E.applyAction(g,p,peace);
+  assert(!offers(p,war.type));assert(offers(q,war.type),'the truce belongs to just one seat');
+  assert.throws(()=>E.applyAction(g,p,war),/停战/);
+  assert(!E.observation(g,p).legalActions.some(a=>a.state===st.id&&a.type===war.type));
+  const restored=E.restore(E.serialize(g));
+  assert(!E.legalActions(restored,restored.players[p.id]).some(a=>a.state===st.id&&a.type===war.type));
+  g.turn=st.truces[p.id]/20-1;assert(!offers(p,war.type));
+  g.turn++;assert(offers(p,war.type),'the exact expiry is playable');
+  E.applyAction(g,p,war);assert(st.wars.includes(p.id));
+  console.log('Seat-specific truce, direct rejection, observation and exact expiry passed.');
+}
+
+{
+  const {g,p,q,st}=fixture(), send={type:'sendCityEnvoy',state:st.id};
+  const offers=seat=>E.legalActions(g,seat).some(a=>a.state===st.id&&a.type===send.type);
+  st.envoys[p.id]=99;p.envoys=2;q.envoys=1;
+  assert(offers(p));E.applyAction(g,p,send);
+  assert(!offers(p));assert(offers(q));
+  assert.throws(()=>E.applyAction(g,p,send),/上限/);
+  assert.equal(p.envoys,1);assert.equal(st.envoys[p.id],100);
+  assert(!E.observation(g,p).legalActions.some(a=>a.state===st.id&&a.type===send.type));
+  const restored=E.restore(E.serialize(g));
+  assert(!E.legalActions(restored,restored.players[p.id]).some(a=>a.state===st.id&&a.type===send.type));
+  console.log('Envoy cap, per-seat eligibility and rejected-order reserve preservation passed.');
+}

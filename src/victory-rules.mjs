@@ -11,6 +11,8 @@ export function victoryOptions(value){
  return [...types];
 }
 export function victoryEnabled(g,type){return (g.settings.victories||VICTORY_TYPES).includes(type);}
+// Economy and naval are development plans, not switchable victory types.
+export function goalAvailable(g,goal){return !VICTORY_TYPES.includes(goal)||victoryEnabled(g,goal);}
 export function initializeVictoryRules(g){
  const legacy=!g.victoryRules;
  if(legacy){

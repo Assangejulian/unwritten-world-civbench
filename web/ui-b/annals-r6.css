@@ -514,9 +514,9 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
     padding: 2px 7px !important;
     border: 1px solid #c99d4a !important;
     border-radius: 3px !important;
-    background: rgba(164, 120, 42, .18) !important;
-    color: #f0d08a !important;
-    -webkit-text-fill-color: #f0d08a !important;
+    background: #674321 !important;
+    color: #ffedbb !important;
+    -webkit-text-fill-color: #ffedbb !important;
   }
   & kbd {
     display: inline-block;
@@ -531,10 +531,25 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
     color: #f5ebd4 !important;
     -webkit-text-fill-color: #f5ebd4 !important;
   }
+  & .unit-guide {
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  }
   & .unit-guide > div {
     border: 1px solid rgba(192, 154, 82, .35) !important;
     background: linear-gradient(180deg, rgba(34, 28, 22, .9), rgba(21, 18, 15, .92)) !important;
     border-radius: 4px !important;
+    padding: 0 8px 0 3px;
+
+    /* The guide draws an engraved SVG, not a cell from the old unit atlas. */
+    & svg.unit-insignia {
+      box-sizing: border-box;
+      padding: 8px;
+      color: #ffdfa0;
+      background: radial-gradient(circle, #254a48 0, #193230 15px, #c69e5c 16px, #674721 17px, transparent 18px);
+    }
+    & strong, & small { -webkit-text-fill-color: currentColor; line-height: 1.35; }
+    & strong { color: #fff1cb !important; font-size: 13px; font-weight: 600; letter-spacing: .05em; }
+    & small { color: #dbc8a0 !important; font-size: 11px; margin-top: 2px; }
   }
 }
 

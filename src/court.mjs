@@ -1,3 +1,4 @@
+import {reconcileIdleTraders} from './traders.mjs';
 import {activeGovernor} from './governors.mjs';
 import {RESOURCES,CIVICS,TECHS,UNITS,leaderFor} from './rules.mjs';
 import {lendableSupply,lendableResourceCatalogues,cessionTiles} from './peace-terms.mjs';
@@ -68,7 +69,8 @@ function fulfillDeal(g,o){
   if(b.goldPerTurn||b.resources.length)g.court.deals.push({id:g.court.nextId++,from,to,goldPerTurn:b.goldPerTurn,resources:b.resources,startsAt:now(g),endsAt:now(g)+d.durationTurns*20,status:'active',paid:0,lastTurn:g.turn});
   p.planRevision++;q.planRevision++;
  }
- for(const c of g.cities)c.worked=(c.worked||[]).filter(id=>g.map.tiles[id].owner===c.owner);g.routes=g.routes.filter(r=>occupied(g,r.from)?.owner===r.owner);
+ for(const c of g.cities)c.worked=(c.worked||[]).filter(id=>g.map.tiles[id].owner===c.owner);
+ if(d.give.cities.length||d.receive.cities.length)reconcileIdleTraders(g,{cession:true});
  g.court.deals=g.court.deals.filter(d=>d.status==='active').slice(-64);
 }
 const LEADER_VOICE={
@@ -131,16 +133,33 @@ export function answerCourt(g,p,id,accept,emit){const o=g.court?.offers.find(o=>
  if(accept){for(const [x,y]of [[a,b],[b,a]]){const r=x.relations[y.id];if(o.kind==='friendship')r.friendUntil=now(g)+600;if(o.kind==='typedAlliance'){r.status='alliance';r.openBorders=true;r.allianceType=o.allianceType;if(o.renewal)r.allianceUntil+=COURT_RULES.duration;else {r.allianceUntil=now(g)+COURT_RULES.duration;r.alliancePoints=0;r.since=g.turn;delete r.allianceResearchTurn;}}x.planRevision++;}const r=a.relations[b.id];if(o.kind==='delegation'){a.gold-=25;r.delegation=1;}if(o.kind==='embassy'){a.gold-=50;r.delegation=0;r.embassy=1;}if(o.kind==='friendship')for(const x of [a,b])if(x.attitudes?.[x===a?b.id:a.id]){const att=x.attitudes[x===a?b.id:a.id];att.friendAt=now(g);att.friendSeq=(att.friendSeq||0)+1;}}
  o.status=accept?'accepted':'rejected';o.answeredAt=now(g);dialogue(g,b.id,a.id,o.kind,accept);emit(g,'diplomacy',`${b.short} ${accept?'接受':'拒绝'}了 ${a.short} 的${{friendship:'友谊',typedAlliance:ALLIANCES[o.allianceType]?.name,delegation:'使团',embassy:'大使馆',tradeDeal:'交易',demand:'索取'}[o.kind]}。`,a.id);return o;
 }
-export function courtActions(g,p){const out=[];for(const id of p.met){const b=g.players[id];if(!b?.alive||!p.relations[id])continue;const r=p.relations[id];if(r.status==='war')continue;const ready=(g.court?.ready[p.id+':'+id]||0)<=now(g),pending=g.court?.offers.some(o=>o.from===p.id&&o.to===id&&o.status==='pending');
+// One local supply index per decision. Preserve RESOURCES order for both
+// first-match ties; accepting a deal still revalidates against live tiles.
+function exchangeOptions(g,p){
+ const players=[p,...p.met.map(id=>g.players[id]).filter(other=>other?.alive)];
+ const supplies=lendableResourceCatalogues(g,players);
+ const mine=supplies.get(p.id),stock=stockRules(g);
+ const cap=stock?stockCap(g,p):0,pressure=stock?stockPressure(g,p,{}):null;
+ const strategic=k=>stock&&RESOURCES[k].category==='strategic';
+ // The catalogue contains only positive quantities, in RESOURCES order.
+ const spare=mine.filter(({key,amount})=>amount>1||strategic(key)&&stockOf(p,key)>=cap*.85);
+ const has=(rows,k)=>rows.some(row=>row.key===k);
+ return id=>{
+  const theirs=supplies.get(id);
+  const surplus=spare.find(({key})=>!has(theirs,key)||strategic(key))?.key;
+  const want=theirs.find(({key,amount})=>key!==surplus&&amount>1&&(!has(mine,key)||strategic(key)&&pressure[key]>=25))?.key;
+  return {surplus,want};
+ };
+}
+export function courtActions(g,p){
+ let exchange;
+ const out=[];for(const id of p.met){const b=g.players[id];if(!b?.alive||!p.relations[id])continue;const r=p.relations[id];if(r.status==='war')continue;const ready=(g.court?.ready[p.id+':'+id]||0)<=now(g),pending=g.court?.offers.some(o=>o.from===p.id&&o.to===id&&o.status==='pending');
  if(ready&&!pending)for(const kind of ['friendship','delegation','embassy'])if(permitted(g,p,b,kind))out.push({type:kind,player:id,hint:{utility:courtAssessment(g,b,{from:p.id,to:id,kind}).accept?(kind==='friendship'?70:35):-100}});
  if(ready&&!pending)for(const key of Object.keys(ALLIANCES))if(permitted(g,p,b,'typedAlliance',key))out.push({type:'typedAlliance',player:id,allianceType:key,hint:{utility:(r.status==='alliance'?(courtAssessment(g,b,{from:p.id,to:id,kind:'typedAlliance',allianceType:key,renewal:true}).accept?120:-100):key==={science:'research',culture:'culture',faith:'religious',religion:'religious',commerce:'economic',economy:'economic',domination:'military'}[p.strategy]?95:60)}});
  if(ready&&!denounced(g,p.id,id)&&!isFriend(g,p.id,id)&&r.status==='peace')out.push({type:'denounce',player:id,hint:{utility:(r.grievances||0)>=65?45:-100}});
  if(ready&&!pending){
-  const cap=stockRules(g)?stockCap(g,p):0,myPressure=stockRules(g)?stockPressure(g,p,{}):null;
-  const spare=k=>courtLendable(g,p.id,k)>1||stockRules(g)&&RESOURCES[k]?.category==='strategic'&&courtLendable(g,p.id,k)>0&&stockOf(p,k)>=cap*.85;
-  const needs=k=>courtLendable(g,p.id,k)===0||stockRules(g)&&RESOURCES[k]?.category==='strategic'&&(myPressure?.[k]||0)>=25;
-  const surplus=Object.keys(RESOURCES).find(k=>spare(k)&&(courtLendable(g,id,k)===0||stockRules(g)&&RESOURCES[k]?.category==='strategic'));
-  const want=Object.keys(RESOURCES).find(k=>k!==surplus&&courtLendable(g,id,k)>1&&needs(k));
+  exchange??=exchangeOptions(g,p);
+  const {surplus,want}=exchange(b.id);
   if(surplus&&want){const deal=normalizeDeal({give:{resources:[{key:surplus,amount:1}]},receive:{resources:[{key:want,amount:1}]}});out.push({type:'tradeDeal',player:id,deal,hint:{utility:50}});}
   else if((p.strategy==='diplomacy'||p.focus==='diplomacy')&&(p.diplomaticFavor||0)<60&&p.gold>=180&&(b.diplomaticFavor||0)>=40&&b.strategy!=='diplomacy'&&b.focus!=='diplomacy'){
    const deal=normalizeDeal({give:{gold:45},receive:{favor:15}});

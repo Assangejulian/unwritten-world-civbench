@@ -58,12 +58,13 @@ export const RESOURCE_MARKS={
 };
 Object.assign(UNIT_MOTIONS,{slinger:{family:'arrow',cadence:13,bob:1.8,swing:.12},pikeman:{family:'melee',cadence:12,bob:1.8,swing:.09},manatarms:{family:'melee',cadence:13,bob:2,swing:.2},courser:{family:'cavalry',cadence:17,bob:3.2,swing:.1},cuirassier:{family:'cavalry',cadence:15,bob:2.7,swing:.14},cavalry:{family:'cavalry',cadence:17,bob:3,swing:.12},artillery:{family:'shell',cadence:20,bob:.7,swing:.1},battleship:{family:'shell',cadence:6,bob:.6,swing:.045}});
 const paths=new Map();
+export const RESOURCE_NAME_ZOOM=1.45;
 export function drawResource(c,t,p,zoom,name){
   const mark=RESOURCE_MARKS[t.resource];if(!mark)return;
   const radius=Math.max(5,Math.min(10,zoom*5)),x=p.x,y=p.y;
   c.save();c.shadowColor='#102422';c.shadowBlur=4;c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fillStyle='#14292bf0';c.fill();c.shadowBlur=0;c.strokeStyle=mark.color;c.lineWidth=mark.kind==='strategic'?2:1.2;c.stroke();
   c.translate(x,y);c.scale(radius/14,radius/14);c.lineWidth=1.7;c.lineCap='round';c.lineJoin='round';if(!paths.has(t.resource))paths.set(t.resource,new Path2D(mark.path));c.stroke(paths.get(t.resource));c.restore();
-  if(name&&zoom>1.45){c.font='9px "Microsoft YaHei",sans-serif';c.textAlign='center';c.fillStyle='#122927e8';const width=c.measureText(name).width+8;c.fillRect(x-width/2,y+14,width,13);c.fillStyle=mark.color;c.fillText(name,x,y+24);}
+  if(name&&zoom>RESOURCE_NAME_ZOOM){c.font='9px "Microsoft YaHei",sans-serif';c.textAlign='center';c.fillStyle='#122927e8';const width=c.measureText(name).width+8;c.fillRect(x-width/2,y+14,width,13);c.fillStyle=mark.color;c.fillText(name,x,y+24);}
 }
 
 Object.assign(UNIT_MOTIONS,{fighter:{family:'bullet',cadence:18,bob:.4,swing:.02},jetfighter:{family:'missile',cadence:18,bob:.4,swing:.02},stealthfighter:{family:'missile',cadence:18,bob:.4,swing:.02},stealthbomber:{family:'bomb',cadence:18,bob:.4,swing:.02},antiair:{family:'bullet',cadence:20,bob:.5,swing:.02},sam:{family:'missile',cadence:20,bob:.5,swing:.02}});
