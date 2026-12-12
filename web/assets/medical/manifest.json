@@ -79,8 +79,8 @@
       "original": "art-source/medical-20261006/herbalist.png",
       "sourceSha256": "d678df59c4d131d341dc4cef8352b0ac76bc944517839260028770e57db18e23",
       "runtime": "web/assets/medical/herbalist-death.webp",
-      "runtimeSha256": "135663358511d541f1f0d71116670a2c9c631536c44a729033d303cd34b2a40e",
-      "bytes": 31986,
+      "runtimeSha256": "9050a22332127f863a8fe7255cba90e59edc33a1750e25f1aad907470c2eac76",
+      "bytes": 34684,
       "scale": 0.4388185654008439,
       "cellSize": 128,
       "anchor": [

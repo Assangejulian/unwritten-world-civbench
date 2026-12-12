@@ -51,6 +51,202 @@
       "bytes": 8700,
       "sha256": "b22ba7cb56216628cbf81bb0ece4a85db40591bb91272af107a642f87dac372d",
       "runtime": "web/assets/veterans/medicine.webp"
+    },
+    {
+      "key": "battlecry",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 0,
+        "top": 0,
+        "width": 316,
+        "height": 315
+      },
+      "bytes": 11182,
+      "sha256": "fc191b336beb3aebb0b6415ef4c9b86d2e6d07b851b2709166728ae216e559c4",
+      "runtime": "web/assets/veterans/battlecry.webp"
+    },
+    {
+      "key": "tortoise",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 316,
+        "top": 0,
+        "width": 316,
+        "height": 315
+      },
+      "bytes": 10678,
+      "sha256": "7a41f75951e9a63982c433352f129b35db4c40db850a93383bb2a37b0f5ce5bf",
+      "runtime": "web/assets/veterans/tortoise.webp"
+    },
+    {
+      "key": "amphibious",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 632,
+        "top": 0,
+        "width": 315,
+        "height": 315
+      },
+      "bytes": 11036,
+      "sha256": "d874222ddf026af83e2adf03e6506fbf5f8c62bf3d6a2d662a3647e9a321c597",
+      "runtime": "web/assets/veterans/amphibious.webp"
+    },
+    {
+      "key": "volley",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 947,
+        "top": 0,
+        "width": 316,
+        "height": 315
+      },
+      "bytes": 10102,
+      "sha256": "e34c214f8dca2a518cbfa56b48acdaffba8b6bd285354135560bad196fa52a78",
+      "runtime": "web/assets/veterans/volley.webp"
+    },
+    {
+      "key": "incendiary",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 0,
+        "top": 315,
+        "width": 316,
+        "height": 300
+      },
+      "bytes": 10756,
+      "sha256": "8044989bf01f0274c610d48f551abbffdb2afb607433e3ee0acf6b3a45c6c16d",
+      "runtime": "web/assets/veterans/incendiary.webp"
+    },
+    {
+      "key": "shells",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 316,
+        "top": 315,
+        "width": 316,
+        "height": 300
+      },
+      "bytes": 11026,
+      "sha256": "e59ed250981ac580ef77be8fae2bcdd1e3baecc87a85951116631542e1e866d4",
+      "runtime": "web/assets/veterans/shells.webp"
+    },
+    {
+      "key": "expert_crew",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 632,
+        "top": 315,
+        "width": 315,
+        "height": 300
+      },
+      "bytes": 10534,
+      "sha256": "20fa1d33645e8b56775251964eca0eaf25822d6499982bbc6c59c637bb4f8ffb",
+      "runtime": "web/assets/veterans/expert_crew.webp"
+    },
+    {
+      "key": "caparison",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 947,
+        "top": 315,
+        "width": 316,
+        "height": 300
+      },
+      "bytes": 11336,
+      "sha256": "99696f9ea23639676d9e625b368c9e4b14d1c8520f997fad1dc33341aa15ac67",
+      "runtime": "web/assets/veterans/caparison.webp"
+    },
+    {
+      "key": "depredation",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 0,
+        "top": 615,
+        "width": 316,
+        "height": 303
+      },
+      "bytes": 10240,
+      "sha256": "e476cc826266b834122e786d9ca91a6ce6a8df1dafefd55c9bab290b77e7860e",
+      "runtime": "web/assets/veterans/depredation.webp"
+    },
+    {
+      "key": "helmsman",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 316,
+        "top": 615,
+        "width": 316,
+        "height": 303
+      },
+      "bytes": 10460,
+      "sha256": "8a7f74b1ecafd1de5089eec5a433c8ee639cdfd814ff66bf6a7a209b2c44b1a9",
+      "runtime": "web/assets/veterans/helmsman.webp"
+    },
+    {
+      "key": "bombardment_sea",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 632,
+        "top": 615,
+        "width": 315,
+        "height": 303
+      },
+      "bytes": 11432,
+      "sha256": "b82fd67a7ea33453c7162016ba154d85384e914ef613a8a63a432c49d5c29610",
+      "runtime": "web/assets/veterans/bombardment_sea.webp"
+    },
+    {
+      "key": "dogfight",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 947,
+        "top": 615,
+        "width": 316,
+        "height": 303
+      },
+      "bytes": 10898,
+      "sha256": "d19645eb8e484a8e5c5c9e0992cd85d63f5b3adf6c2da01298dcfb8fb64fce66",
+      "runtime": "web/assets/veterans/dogfight.webp"
+    },
+    {
+      "key": "strafing",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 0,
+        "top": 918,
+        "width": 316,
+        "height": 328
+      },
+      "bytes": 10886,
+      "sha256": "2013823c859a96c88e3bf345cc15ff60a1dff358fd90a6a19ca6fabc30974f06",
+      "runtime": "web/assets/veterans/strafing.webp"
+    },
+    {
+      "key": "ambush",
+      "original": "art-source/texture-repair-20261212/medals.png",
+      "sourceSha256": "d0c20e081510a23043e02ee61e2e69e5dec3c5e07093d3aa463cbe934c39c4b6",
+      "cell": {
+        "left": 316,
+        "top": 918,
+        "width": 316,
+        "height": 328
+      },
+      "bytes": 11408,
+      "sha256": "e7b891aa3a2ddfa528ef3a51b42309c37b6f7df86d608e54ab851bb0ddc5d0c3",
+      "runtime": "web/assets/veterans/ambush.webp"
     }
   ]
 }

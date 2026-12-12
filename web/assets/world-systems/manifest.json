@@ -211,9 +211,9 @@
     },
     {
       "key": "mechanized-icon",
-      "bytes": 5608,
+      "bytes": 6682,
       "runtime": "web/assets/world-systems/mechanized-icon.webp",
-      "runtimeSha256": "156c1922eba8af13714d31d5ee197db76558d934255109d1b7c5c5022c7d9981"
+      "runtimeSha256": "a4794ea0db2fadec2426b9fba3d1c9a0dd243712d40f223784771de6fb482733"
     },
     {
       "key": "modernarmor",
@@ -307,9 +307,9 @@
     },
     {
       "key": "modernarmor-icon",
-      "bytes": 5660,
+      "bytes": 7034,
       "runtime": "web/assets/world-systems/modernarmor-icon.webp",
-      "runtimeSha256": "9707d07847e1b9b805205cd5e51e242813c4cb4a73d18c994d60a5af96c1c0e2"
+      "runtimeSha256": "2d58ed5a80786a68a2c281c6d0fb0aeceee1fd59fabdd1375d27475268536087"
     },
     {
       "key": "rocketartillery",
@@ -403,9 +403,9 @@
     },
     {
       "key": "rocketartillery-icon",
-      "bytes": 5400,
+      "bytes": 6482,
       "runtime": "web/assets/world-systems/rocketartillery-icon.webp",
-      "runtimeSha256": "abe4588f8bbc080b3c0e0e1a00a872f38b7d648966da466971506ae00801a6be"
+      "runtimeSha256": "2d9f1a3f036f0bdd4dd2e96e7df073f32c46d8ca8ff49a96ef6063f391303b43"
     },
     {
       "key": "missilecruiser",
@@ -499,9 +499,9 @@
     },
     {
       "key": "missilecruiser-icon",
-      "bytes": 5774,
+      "bytes": 6124,
       "runtime": "web/assets/world-systems/missilecruiser-icon.webp",
-      "runtimeSha256": "c2fc8bde25321c9170e14c309071902cbd737ac74db3742f0830667c1d064c7b"
+      "runtimeSha256": "f04a5cdf01e6550c8bdc0ab0649e93bd4c5efe2f289b3c082c1c14822551792e"
     },
     {
       "key": "assaultship",
@@ -595,9 +595,9 @@
     },
     {
       "key": "assaultship-icon",
-      "bytes": 4686,
+      "bytes": 5574,
       "runtime": "web/assets/world-systems/assaultship-icon.webp",
-      "runtimeSha256": "12d6a7bd27c7c1a653f942f0795c170e0c2f44fcf10ebe6586807aef58e3a6eb"
+      "runtimeSha256": "833964f323f7933d149db17a8731d10c0bf92aee15c99e59a256a2ac24609688"
     },
     {
       "key": "drone",
@@ -691,9 +691,9 @@
     },
     {
       "key": "drone-icon",
-      "bytes": 2816,
+      "bytes": 3716,
       "runtime": "web/assets/world-systems/drone-icon.webp",
-      "runtimeSha256": "43d71cf77965c2462caa123a207dd9a363cfb66422cadd9fb19d12e035ecb068"
+      "runtimeSha256": "8aaa05033741765b6d406a0695a75548c7dbe6fce1e0d7f106fe31915170b862"
     },
     {
       "key": "apostle",
@@ -787,9 +787,9 @@
     },
     {
       "key": "apostle-icon",
-      "bytes": 4330,
+      "bytes": 6200,
       "runtime": "web/assets/world-systems/apostle-icon.webp",
-      "runtimeSha256": "63a7d71174ac0babe60a256c0b103beacc041a995657d99c492a2cfac8ed0ce8"
+      "runtimeSha256": "53f256eb0016db6e07b6ed7cdfcff36ad3093ae1efec6a96d8bf46a379e439fc"
     },
     {
       "key": "inquisitor",

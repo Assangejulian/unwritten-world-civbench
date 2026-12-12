@@ -30,11 +30,23 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(root,process.env.GREAT_
    else if(url.pathname==='/api/saves')result={entries:[],files:[]};
    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(result)});
   });
-  await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.__civ?.menuShown);await page.locator('#menu-continue').click();await page.locator('#toggle-panels').click();
+  await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.__civ?.menuShown);await page.locator('#menu-continue').click();await page.waitForFunction(()=>!window.__civ.menuShown);await page.keyboard.press('Tab');
   await page.evaluate(tile=>{const r=window.__civ.renderer;r.focus(window.__civ.game.map.tiles[tile],1.5);r.dirty=true;},g.map.tiles[15*g.map.width+28].id);
   await page.waitForFunction(fixtures=>fixtures.every(f=>window.__civ.renderer.unitHits?.some(h=>h.unit.id===f.id&&h.art?.frame?.asset==='great-people/'+f.cls+'.webp')),fixtures,{timeout:30000});
   const hits=await page.evaluate(fixtures=>fixtures.map(f=>{const h=window.__civ.renderer.unitHits.find(h=>h.unit.id===f.id&&h.art);return {cls:f.cls,asset:h.art.frame.asset,visiblePixels:h.art.frame.alpha.filter(a=>a>80).length,bounds:{x:h.x,y:h.y,width:h.width,height:h.height}};}),fixtures);
   assert(hits.every(h=>h.visiblePixels>500));await page.screenshot({path:path.join(out,'great-people-map-3d.png')});
+  const variants=await page.evaluate(async()=>{
+   const {greatPersonSource,ensureGreatPersonMoveArt}=await import('/great-person-art.js');
+   const lib=window.__civ.renderer.unitSprites,assets=[];
+   for(const era of [0,2,5,0]){
+    const u={type:'great_person',greatPersonClass:'scientist',greatPersonEra:era};
+    await Promise.all([ensureGreatPersonMoveArt(u),new Promise(resolve=>{if(greatPersonSource(u,resolve))resolve();})]);
+    const idle=lib.frame(u.type,-1,'idle',null,u),move=lib.frame(u.type,4,'move',null,u);
+    assets.push([idle.asset,move.asset]);
+   }
+   return assets;
+  });
+  assert.deepEqual(variants,['scientist','scientist-renaissance','scientist-modern','scientist'].map(key=>['great-people/'+key+'.webp','great-people/'+key+'-move.webp']));
   const animation=await page.evaluate(async()=>{
    const {ensureGreatPersonMoveArt}=await import("/great-person-art.js");await Promise.all(window.__civ.game.units.map(ensureGreatPersonMoveArt));
    const lib=window.__civ.renderer.unitSprites,result=[];

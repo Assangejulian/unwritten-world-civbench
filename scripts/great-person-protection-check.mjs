@@ -10,12 +10,12 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 const out=new URL('../output/great-person-protection-20261016/',import.meta.url),checks=[];
 await fs.mkdir(out,{recursive:true});
 function fixture(){
- const g=E.createGame({players:2,size:'small',seed:'GREAT-PERSON-PROTECTION',barbarians:false});
+ const g=E.createGame({players:2,size:'small',seed:'GREAT-PERSON-PROTECTION',barbarians:false,naturalWondersEnabled:false});
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,river:false,riverEdges:[],camp:false});
  g.units=[];g.cities=[];
  const center=g.map.tiles.find(t=>t.q===10&&t.r===10);
  const c=E.foundCity(g,g.players[0],E.addUnit(g,0,'settler',center.id));c.buildings.push('walls');c.walls=100;
- E.foundCity(g,g.players[1],E.addUnit(g,1,'settler',g.map.tiles.find(t=>t.q===22&&t.r===10).id));
+ E.foundCity(g,g.players[1],E.addUnit(g,1,'settler',g.map.tiles.find(t=>t.r===10&&t.q>=22&&E.canSettle(g,g.players[1],t)).id));
  g.units=[];
  for(const p of g.players){p.visible=g.map.tiles.map(t=>t.id);p.explored=p.visible.slice();p.met=[1-p.id];p.relations[1-p.id].status='war';}
  return {g,c,ring:neighbors(g.map,center),p:g.players[0],q:g.players[1]};
@@ -51,7 +51,7 @@ for(const cls of H.GREAT_PERSON_CLASSES){
   delete c.activity;
  }finally{sim.dispose();}
  const projected=E.snapshot(g,0).units.find(u=>u.id===gp.id);
- assert.equal(projected.greatPersonClass,cls.key);assert.equal(projected.greatPersonName,spec.name);
+ assert.equal(projected.greatPersonClass,cls.key);assert.equal(projected.greatPersonName,spec.name);assert.equal(projected.greatPersonEra,spec.era);
  const destination=neighbors(g.map,g.map.tiles[gp.tile]).find(t=>!g.units.some(u=>u.tile===t.id)&&t.cityId===null);
  if(cls.key==='admiral')destination.terrain='coast';
  gp.acted=false;gp.moves=3;
@@ -60,7 +60,7 @@ for(const cls of H.GREAT_PERSON_CLASSES){
  assert.equal(E.restore(E.serialize(g)).units.find(u=>u.id===gp.id).greatPerson,gp.greatPerson);
 }
 pass('All nine Great Person classes reject city AI, unit targeting, queued/forged admission and old impacts without damage or attack animation');
-pass('Visible Great People expose only their public class and historical name for map artwork');
+pass('Visible Great People expose only their public class, era and historical name for map artwork');
 pass('All nine classes retain real movement and valid save restoration after protected attacks cancel');
 const pool=new NativeDriverPool();
 try{

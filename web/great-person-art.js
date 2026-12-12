@@ -7,8 +7,13 @@ export function greatPersonArtClass(unit){
  if(!['great_person','great_admiral'].includes(unit?.type))return null;
  return GREAT_PERSON_ART_CLASSES.includes(unit.greatPersonClass)?unit.greatPersonClass:unit.type==='great_admiral'?'admiral':'prophet';
 }
+export function greatPersonArtKey(unit){
+ const cls=greatPersonArtClass(unit);
+ if(cls!=='scientist')return cls;
+ return unit.greatPersonEra>=5?'scientist-modern':unit.greatPersonEra>=2?'scientist-renaissance':cls;
+}
 function artImage(unit,onReady,movement=false){
- const cls=greatPersonArtClass(unit);if(!cls)return null;const key=cls+(movement?'-move':'');
+ const cls=greatPersonArtKey(unit);if(!cls)return null;const key=cls+(movement?'-move':'');
  let entry=images.get(key);
  if(!entry){
   const image=new Image();entry={image,listeners:new Set(),ready:false};images.set(key,entry);
@@ -23,7 +28,7 @@ export function greatPersonSource(unit,onReady){const entry=artImage(unit,onRead
 export async function ensureGreatPersonMoveArt(unit){const entry=artImage(unit,null,true);if(entry){await entry.image.decode();entry.ready=true;}}
 export function greatPersonMoveSource(unit,index,slots=16,onReady){
  const entry=artImage(unit,onReady,true);if(!entry?.ready)return null;
- const pose=Math.floor((((index%slots)+slots)%slots)/slots*4),cls=greatPersonArtClass(unit),key=cls+':'+pose;
+ const pose=Math.floor((((index%slots)+slots)%slots)/slots*4),cls=greatPersonArtKey(unit),key=cls+':'+pose;
  if(!movementFrames.has(key)){const canvas=document.createElement('canvas');canvas.width=canvas.height=128;const image=entry.image,w=image.naturalWidth/4;canvas.getContext('2d').drawImage(image,pose*w,0,w,image.naturalHeight,0,0,128,128);movementFrames.set(key,canvas);}
  return {canvas:movementFrames.get(key),pose};
 }

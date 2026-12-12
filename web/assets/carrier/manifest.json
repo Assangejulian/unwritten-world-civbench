@@ -309,15 +309,15 @@
       "original": "art-source/carrier-20261010/aircraftcarrier-death.png",
       "sourceSha256": "131b2b53a1ffaf9ebfd99164818c7a7fbed1e9afd6b233f5461bba94978cab3c",
       "runtime": "web/assets/carrier/aircraftcarrier-death.webp",
-      "runtimeSha256": "ef5b9986fd9b287702d037304f9e32ec42597d53d2fef4a22c04422378cc9ab9",
-      "bytes": 40022,
+      "runtimeSha256": "46fd6153947fcf635ecb076131a0ffda97d39cb216cc88c3e51edba3655cbc4c",
+      "bytes": 37204,
       "poses": 8,
       "cellSize": 128,
       "anchor": [
         64,
         112
       ],
-      "scale": 0.23427331887201736
+      "scale": 0.22929936305732485
     }
   ],
   "deathPoses": 8

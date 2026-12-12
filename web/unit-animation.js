@@ -2,7 +2,7 @@
 import {PaintedUnitAtlas} from './painted-actions.js';
 import {PaintedTransportAtlas} from './transport-art.js';
 import {uniqueMotionBases} from './visuals.js';
-import {greatPersonArtClass,greatPersonSource,greatPersonMoveSource} from './great-person-art.js';
+import {greatPersonArtKey,greatPersonArtClass,greatPersonSource,greatPersonMoveSource} from './great-person-art.js';
 const TAU=Math.PI*2;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v);};
@@ -193,12 +193,12 @@ export class UnitSpriteLibrary{
     schedule(()=>{const start=performance.now();while(this.warmQueue.length&&performance.now()-start<6){const [type,index,action]=this.warmQueue.shift();this.frame(type,index,action);}this.warming=false;this.warm();});
   }
   frame(type,index=-1,action='move',transport=null,unit=null){
-    const identity=unit||{type},personClass=greatPersonArtClass(identity),personMove=personClass&&action==='move'&&index>=0&&!transport?greatPersonMoveSource(identity,index,this.frameCount,this.onGreatPersonReady):null,personArt=personMove?.canvas||(personClass?greatPersonSource(identity,this.onGreatPersonReady):null),personSourceKey='great:'+personClass+(personMove?':move:'+personMove.pose:':idle');
+    const identity=unit||{type},personClass=greatPersonArtClass(identity),artKey=greatPersonArtKey(identity),personMove=personClass&&action==='move'&&index>=0&&!transport?greatPersonMoveSource(identity,index,this.frameCount,this.onGreatPersonReady):null,personArt=personMove?.canvas||(personClass?greatPersonSource(identity,this.onGreatPersonReady):null),personSourceKey='great:'+artKey+(personMove?':move:'+personMove.pose:':idle');
     if(personArt&&!this.sources.has(personSourceKey)){const source=document.createElement('canvas');source.width=source.height=this.resolution;source.getContext('2d').drawImage(personArt,0,0,this.resolution,this.resolution);this.sources.set(personSourceKey,source);}
     if(!transport){const painted=this.painted.frame(type,index,action,this.frameCount);if(painted)return painted;}
     const paintedPortrait=transport?this.painted.frame(type,-1,'idle',this.frameCount):null;
     const preparedTransport=transport&&this.transports.ready,pose=preparedTransport?(index<0?0:Math.floor(index/4)%4):index,state=preparedTransport?(action==='move'?'move':'idle'):action;
-    const key=type+':'+(personClass||'base')+(personMove?':painted-move:'+personMove.pose:'')+':'+state+':'+(transport||'land')+':'+pose+(paintedPortrait?':painted':'')+(preparedTransport?':new-hull':'');if(this.frames.has(key)){const hit=this.frames.get(key);this.frames.delete(key);this.frames.set(key,hit);return {...hit,index,action};}
+    const key=type+':'+(artKey||'base')+(personMove?':painted-move:'+personMove.pose:'')+':'+state+':'+(transport||'land')+':'+pose+(paintedPortrait?':painted':'')+(preparedTransport?':new-hull':'');if(this.frames.has(key)){const hit=this.frames.get(key);this.frames.delete(key);this.frames.set(key,hit);return {...hit,index,action};}
     let source=paintedPortrait?.canvas||this.sources.get(personSourceKey)||this.sources.get(type)||this.sources.get(uniqueMotionBases[type])||(personClass?this.sources.get(type==='great_admiral'?'galley':'missionary'):null);
     if(!source&&['submarine','nuclearsubmarine'].includes(type)){
       source=document.createElement('canvas');source.width=source.height=this.resolution;const ctx=source.getContext('2d');ctx.fillStyle=type==='submarine'?'#65777a':'#344c57';ctx.strokeStyle='#c6c1aa';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(64,91,48,13,0,0,TAU);ctx.fill();ctx.stroke();ctx.fillRect(49,71,18,19);ctx.fillRect(55,60,3,12);this.sources.set(type,source);
@@ -234,7 +234,7 @@ export class UnitSpriteLibrary{
       }
     }
     const rgba=c.getImageData(0,0,n,n).data,alpha=new Uint8Array(n*n);for(let i=0;i<alpha.length;i++)alpha[i]=rgba[i*4+3];
-    const result={canvas,alpha,resolution:n,index,action,transport,...(personArt&&!transport?{asset:"great-people/"+personClass+(personMove?"-move":"")+".webp",...(personMove?{painted:true,paintedIndex:personMove.pose}:{}),greatPersonClass:personClass,baseSign:1,baseline:.88,size:44,displaySize:personClass==='admiral'?62:47,topRatio:personClass==='admiral'?.18:.12}:{}),...(!transport&&uniqueMotionBases[type]?{baseSign:UNIT_RIGS[uniqueMotionBases[type]].baseSign}:{}),...(transport&&this.transports.ready?{painted:true,baseSign:1,baseline:.88,asset:'transports-painted-v2.png'}:{})};this.frames.set(key,result);if(this.frames.size>1024)this.frames.delete(this.frames.keys().next().value);return result;
+    const result={canvas,alpha,resolution:n,index,action,transport,...(personArt&&!transport?{asset:"great-people/"+artKey+(personMove?"-move":"")+".webp",...(personMove?{painted:true,paintedIndex:personMove.pose}:{}),greatPersonClass:personClass,baseSign:1,baseline:.88,size:44,displaySize:personClass==='admiral'?62:47,topRatio:personClass==='admiral'?.18:.12}:{}),...(!transport&&uniqueMotionBases[type]?{baseSign:UNIT_RIGS[uniqueMotionBases[type]].baseSign}:{}),...(transport&&this.transports.ready?{painted:true,baseSign:1,baseline:.88,asset:'transports-painted-v2.png'}:{})};this.frames.set(key,result);if(this.frames.size>1024)this.frames.delete(this.frames.keys().next().value);return result;
   }
 }
 

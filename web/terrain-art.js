@@ -41,7 +41,7 @@ const atlasShader=`
   uniform sampler2D terrainAtlas;
   vec3 terrainSample(float materialId,vec2 coordinates){
     vec2 cell=vec2(mod(materialId,3.0),1.0-floor(materialId/3.0));
-    vec2 uv=cell*vec2(1.0/3.0,.5)+vec2(.002,.003)+fract(coordinates)*vec2(1.0/3.0-.004,.494);
+    vec2 uv=cell*vec2(1.0/3.0,.5)+vec2(.002,.003)+(1.0-abs(fract(coordinates*.5)*2.0-1.0))*vec2(1.0/3.0-.004,.494);
     vec2 scale=vec2(1.0/3.0-.004,.494);
     return textureGrad(terrainAtlas,uv,dFdx(coordinates)*scale,dFdy(coordinates)*scale).rgb;
   }
@@ -136,8 +136,8 @@ const biomeShader=`
     float right=variant<.5?273.0:variant<1.5?561.0:variant<2.5?848.0:1122.0;
     float top=biome<.5?0.0:biome<1.5?263.0:biome<2.5?524.0:biome<3.5?797.0:1073.0;
     float bottom=biome<.5?263.0:biome<1.5?524.0:biome<2.5?797.0:biome<3.5?1073.0:1402.0;
-    vec2 origin=vec2(left+5.0,1402.0-bottom+5.0)/vec2(1122.0,1402.0);
-    vec2 scale=vec2(right-left-10.0,bottom-top-10.0)/vec2(1122.0,1402.0);
+    vec2 origin=vec2(left+10.0,1402.0-bottom+10.0)/vec2(1122.0,1402.0);
+    vec2 scale=vec2(right-left-20.0,bottom-top-20.0)/vec2(1122.0,1402.0);
     // Mirrored sampling meets continuously even when generated tile edges differ.
     vec2 mirrored=1.0-abs(fract(p*.5)*2.0-1.0);
     vec2 uv=origin+mirrored*scale;
@@ -216,7 +216,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       }
       vec3 t0=vec3(0.0),t1=vec3(0.0),t2=vec3(0.0),t3=vec3(0.0),t4=vec3(0.0),t5=vec3(0.0);
       if(sA.x>.001)t0=terrainSample(0.0,coordinates);if(sA.y>.001)t1=terrainSample(1.0,coordinates);if(sA.z>.001)t2=terrainSample(2.0,coordinates);
-      if(sB.x>.001)t3=terrainSample(3.0,coordinates);if(sB.y>.001)t4=terrainSample(4.0,coordinates);if(sB.z>.001)t5=terrainSample(5.0,coordinates);
+      if(sB.x>.001)t3=terrainSample(3.0,coordinates);if(sB.y>.001)t4=terrainSample(4.0,coordinates*2.35);if(sB.z>.001)t5=terrainSample(5.0,coordinates);
       float coverage=dot(sA+sB,vec3(1.0));
       vec3 wA=sA,wB=sB;
       if(blendFx>.5&&coverage>.001){

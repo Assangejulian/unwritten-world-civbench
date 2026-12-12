@@ -14,7 +14,7 @@ import {publicEncounterTile} from './encounters.mjs';
 
 export {HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES};
 const people=new Map(GREAT_PEOPLE.map(p=>[p.key,p]));
-export function heritageUnitIdentity(u){const p=people.get(u.greatPerson);return p?{greatPersonClass:p.classKey,greatPersonName:p.name}:{};}
+export function heritageUnitIdentity(u){const p=people.get(u.greatPerson);return p?{greatPersonClass:p.classKey,greatPersonName:p.name,greatPersonEra:p.era}:{};}
 const wonders=new Map(HERITAGE_WONDERS.map(w=>[w.key,w]));
 const previousSites=new Map([
  ['knossos_palace',{validTerrains:['coast'],requiresAdjacentAny:[],requiresAdjacentLand:true}],

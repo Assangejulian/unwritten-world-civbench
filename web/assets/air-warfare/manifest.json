@@ -307,8 +307,8 @@
       "original": "art-source/air-warfare-20261008/fighter.png",
       "sourceSha256": "7957682620ad5ea346d6b5d4554968b038d1482e42d974d2cb4e20a343323492",
       "runtime": "web/assets/air-warfare/fighter-icon.webp",
-      "runtimeSha256": "2080a9f1f8a1db845ffc943015a542e279e2ffeabd1730aaca46aed82d05b39e",
-      "bytes": 3534,
+      "runtimeSha256": "7f3196fa9944c37a0dbff853cb884b9f7489cfba090cd3018e80d1ae3b6fecbd",
+      "bytes": 5022,
       "poses": 1
     },
     {
@@ -603,8 +603,8 @@
       "original": "art-source/air-warfare-20261008/jetfighter.png",
       "sourceSha256": "88931ac65670a04e67c17ef74a043a7c5b7497ff3e47508b03415ab131c3b891",
       "runtime": "web/assets/air-warfare/jetfighter-icon.webp",
-      "runtimeSha256": "c4001ffc0838ce62133ecdd22c90969aa61abf6394d4a7a099c192eee24cf9d6",
-      "bytes": 3204,
+      "runtimeSha256": "39af495893ddf6dc62316a61b7f2880e7f97fb287e1b4fe2d972d2f33b264aea",
+      "bytes": 4874,
       "poses": 1
     },
     {
@@ -899,8 +899,8 @@
       "original": "art-source/air-warfare-20261008/stealthfighter.png",
       "sourceSha256": "a67df58dd6159702efcdf7f089cd360309bb327a97e3ccef586554c212fe6e23",
       "runtime": "web/assets/air-warfare/stealthfighter-icon.webp",
-      "runtimeSha256": "c311edbbec0bce609f829a400d2300f344a79027f61b9a7398ffff1947446891",
-      "bytes": 2552,
+      "runtimeSha256": "3be32813a7fc24ddf8e7b1102ef8e8f03fe43bb610e3793523bd74951d385a33",
+      "bytes": 4254,
       "poses": 1
     },
     {
@@ -1195,8 +1195,8 @@
       "original": "art-source/air-warfare-20261008/stealthbomber.png",
       "sourceSha256": "c1a754b5d977492d1883b8284519b8e30e553b81f14587b03a6ea29348956484",
       "runtime": "web/assets/air-warfare/stealthbomber-icon.webp",
-      "runtimeSha256": "ed2072f45e0bf69d082e877ae83fdc2a2cce4a2c63236bda6097095c64cdc563",
-      "bytes": 2464,
+      "runtimeSha256": "3f2dada944572856393634e006d78a1418248aa70311916acea2063b4ad41ef7",
+      "bytes": 3670,
       "poses": 1
     },
     {
@@ -1491,8 +1491,8 @@
       "original": "art-source/air-warfare-20261008/antiair.png",
       "sourceSha256": "e68e59dfeadac6178065dedcbdfa592ec062855b0641409e984755b95960dbc8",
       "runtime": "web/assets/air-warfare/antiair-icon.webp",
-      "runtimeSha256": "6836e4517a0ad6140f9dc61c12328114fad679f824a8986a0d4ddb605b4d1a9d",
-      "bytes": 2796,
+      "runtimeSha256": "5773f91c098a29e994f589adae124a0a7098bb125bd9b60a1c83d2998e10a3aa",
+      "bytes": 5836,
       "poses": 1
     },
     {
@@ -1787,8 +1787,8 @@
       "original": "art-source/air-warfare-20261008/sam.png",
       "sourceSha256": "dc39a7ad4c5e7df55d462e40f9b8bfdbb477afae7ac005bc5c56288f0c43d906",
       "runtime": "web/assets/air-warfare/sam-icon.webp",
-      "runtimeSha256": "6cdf32a2a65b79a3d9caa19bbc204bd9d4d5eea4dddfdbd191941c30efe49027",
-      "bytes": 3618,
+      "runtimeSha256": "60a69430615ce30dff99580168b9fedd3930d95ca9f6c8b1fe975433e4c21459",
+      "bytes": 6360,
       "poses": 1
     },
     {
@@ -1807,8 +1807,8 @@
       "original": "art-source/air-warfare-20261008/atomicbomb.png",
       "sourceSha256": "6cd922ef0d3bd42ceb3a321910e841749f693f7a0d41e0445a330399c72fc595",
       "runtime": "web/assets/air-warfare/atomicbomb-icon.webp",
-      "runtimeSha256": "a94c22778612e4bc593b7086aba982363dc8f746ee853b2a91734352ebe4c36d",
-      "bytes": 3934,
+      "runtimeSha256": "8e432f03900d7873b1a23fee38bf75c4459be96e9e5ed029598580f7d5b02397",
+      "bytes": 4210,
       "poses": 1
     },
     {
@@ -1827,8 +1827,8 @@
       "original": "art-source/air-warfare-20261008/missilesilo.png",
       "sourceSha256": "6ef434f573d66f8ed4bdc5d03d2ed55c9bb6b925bf43aaa57d20a6123c1a418d",
       "runtime": "web/assets/air-warfare/missilesilo-icon.webp",
-      "runtimeSha256": "d31f3f41f7c6a0d2486c7393611152d192d9807604c3b0c4411bcc206c763d61",
-      "bytes": 8408,
+      "runtimeSha256": "cdd180fb6a5e0ac9b44dfb6aeaf7ca2807c261a73a634aa1c3238c43bb479dba",
+      "bytes": 7836,
       "poses": 1
     }
   ]
