@@ -22,7 +22,7 @@ jobs:
   mirror:
     name: Mirror GitHub Release to AtomGit
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
@@ -45,6 +45,104 @@ jobs:
 
           API_BASE="https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}"
           mkdir -p /tmp/assets
+          echo "Node version: $(node -v)"
+
+          cat <<'EOF' > /tmp/upload-asset.mjs
+          import fs from 'node:fs';
+          import http from 'node:http';
+          import https from 'node:https';
+
+          const [filePath, fileName, apiBase, tag] = process.argv.slice(2);
+          const token = process.env.GITCODE_TOKEN || '';
+          const totalBytes = fs.statSync(filePath).size;
+
+          async function getUploadInfo() {
+            const url = `${apiBase}/releases/${encodeURIComponent(tag)}/upload_url?file_name=${encodeURIComponent(fileName)}`;
+            const res = await fetch(url, {
+              headers: { 'PRIVATE-TOKEN': token, Accept: 'application/json' },
+              signal: AbortSignal.timeout(30000),
+            });
+            const text = await res.text();
+            if (!res.ok) throw new Error(`upload_url HTTP ${res.status}: ${text.slice(0, 400)}`);
+            const info = JSON.parse(text);
+            if (!info?.url) throw new Error(`upload_url missing url: ${text.slice(0, 400)}`);
+            return info;
+          }
+
+          function uploadOnce(uploadUrl, headers) {
+            return new Promise((resolve, reject) => {
+              const target = new URL(uploadUrl);
+              const mod = target.protocol === 'https:' ? https : http;
+              const reqHeaders = { ...(headers || {}), 'Content-Length': String(totalBytes) };
+              const req = mod.request(target, { method: 'PUT', headers: reqHeaders }, res => {
+                const chunks = [];
+                res.on('data', c => chunks.push(c));
+                res.on('end', () => {
+                  const body = Buffer.concat(chunks).toString('utf8');
+                  if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.statusCode);
+                  else reject(new Error(`PUT HTTP ${res.statusCode}: ${body.slice(0, 500)}`));
+                });
+              });
+
+              let uploaded = 0;
+              let lastProgressAt = Date.now();
+              let lastReportedAt = Date.now();
+              let settled = false;
+              const rs = fs.createReadStream(filePath, { highWaterMark: 256 * 1024 });
+
+              const done = err => {
+                if (settled) return;
+                settled = true;
+                clearInterval(ticker);
+                rs.destroy();
+                if (err) {
+                  req.destroy();
+                  reject(err);
+                }
+              };
+
+              const ticker = setInterval(() => {
+                const now = Date.now();
+                if (now - lastProgressAt >= 60000) {
+                  done(new Error(`Upload stalled for 60s at ${uploaded}/${totalBytes} bytes`));
+                  return;
+                }
+                if (now - lastReportedAt >= 10000) {
+                  const pct = totalBytes > 0 ? ((uploaded / totalBytes) * 100).toFixed(1) : '100.0';
+                  const mbDone = (uploaded / (1024 * 1024)).toFixed(1);
+                  const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1);
+                  console.log(`Progress ${fileName}: ${mbDone} MB / ${mbTotal} MB (${pct}%)`);
+                  lastReportedAt = now;
+                }
+              }, 2000);
+
+              req.on('error', err => done(err));
+              rs.on('error', err => done(err));
+              rs.on('data', chunk => {
+                uploaded += chunk.length;
+                lastProgressAt = Date.now();
+              });
+              rs.pipe(req);
+            });
+          }
+
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              const info = await getUploadInfo();
+              const safeUrl = new URL(info.url);
+              console.log(`Attempt ${attempt}/3 PUT -> ${safeUrl.origin}${safeUrl.pathname} headers=${JSON.stringify(Object.keys(info.headers || {}))}`);
+              const t0 = Date.now();
+              const status = await uploadOnce(info.url, info.headers);
+              const secs = ((Date.now() - t0) / 1000).toFixed(1);
+              console.log(`Uploaded ${fileName} (${totalBytes} bytes) in ${secs}s with HTTP ${status}`);
+              process.exit(0);
+            } catch (err) {
+              console.error(`Attempt ${attempt}/3 failed for ${fileName}: ${err.message}`);
+              if (attempt === 3) process.exit(1);
+              await new Promise(r => setTimeout(r, 5000));
+            }
+          }
+          EOF
 
           echo "Fetching GitHub release ${TAG} metadata..."
           gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \
@@ -101,6 +199,7 @@ jobs:
           curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
             "${API_BASE}/releases/tags/${TAG}" > /tmp/gc-release.json
 
+          # Upload smallest assets first so .sha256 validates the pipeline immediately.
           while IFS=$'\t' read -r NAME SIZE; do
             EXISTING_SIZE=$(jq -r --arg n "${NAME}" \
               '[.assets[]? | select(.type == "attach" and .name == $n)][0].size // empty' \
@@ -126,30 +225,9 @@ jobs:
             gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
               --pattern "${NAME}" --dir /tmp/assets --clobber
 
-            ENC_NAME=$(jq -rn --arg v "${NAME}" '$v|@uri')
-            curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
-              "${API_BASE}/releases/${TAG}/upload_url?file_name=${ENC_NAME}" > /tmp/upload-info.json
-
-            UPLOAD_URL=$(jq -r '.url // empty' /tmp/upload-info.json)
-            if [ -z "${UPLOAD_URL}" ]; then
-              echo "ERROR: Missing upload URL for ${NAME}" >&2
-              cat /tmp/upload-info.json >&2
-              exit 1
-            fi
-
-            HEADER_ARGS=()
-            while IFS= read -r hdr; do
-              if [ -n "${hdr}" ]; then
-                HEADER_ARGS+=("-H" "${hdr}")
-              fi
-            done < <(jq -r '(.headers // {}) | to_entries[] | "\(.key): \(.value)"' /tmp/upload-info.json)
-
-            echo "Uploading ${NAME} to AtomGit object storage..."
-            curl --fail-with-body -sS -X PUT -T "/tmp/assets/${NAME}" \
-              --retry 3 --retry-delay 5 "${HEADER_ARGS[@]}" "${UPLOAD_URL}"
-            echo "Uploaded ${NAME}."
+            node /tmp/upload-asset.mjs "/tmp/assets/${NAME}" "${NAME}" "${API_BASE}" "${TAG}"
             rm -f "/tmp/assets/${NAME}"
-          done < <(jq -r '.assets | sort_by(.name)[] | "\(.name)\t\(.size)"' /tmp/gh-release.json)
+          done < <(jq -r '.assets | sort_by(.size)[] | "\(.name)\t\(.size)"' /tmp/gh-release.json)
 
           echo "Verifying mirrored assets on AtomGit..."
           curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
