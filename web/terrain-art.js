@@ -509,6 +509,12 @@ export class ContactPass{
     this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)},marksUvOrigin:{value:new THREE.Vector2(0,0)},marksUvScale:{value:new THREE.Vector2(1,1)},moving:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
       uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;uniform vec2 marksUvOrigin;uniform vec2 marksUvScale;uniform float moving;varying vec2 vUv;
       void main(){vec4 color=texture2D(colorMap,vUv);float depth=texture2D(depthMap,vUv).x,occlusion=0.0;
+        vec3 nC=texture2D(colorMap,vUv+vec2(0.0,pixel.y)).rgb;
+        vec3 sC=texture2D(colorMap,vUv-vec2(0.0,pixel.y)).rgb;
+        vec3 eC=texture2D(colorMap,vUv+vec2(pixel.x,0.0)).rgb;
+        vec3 wC=texture2D(colorMap,vUv-vec2(pixel.x,0.0)).rgb;
+        vec3 sharpDelta=clamp(color.rgb-(nC+sC+eC+wC)*.25,vec3(-.075),vec3(.075));
+        color.rgb=max(vec3(0.0),color.rgb+sharpDelta*.42);
         int taps=moving>.5?4:12;float ocScale=moving>.5?.054:.018;
         for(int i=0;i<12;i++){if(i>=taps)break;float angle=float(i)*2.399963;vec2 offset=vec2(cos(angle),sin(angle))*pixel*(2.0+float(i)*.55);float sampleDepth=texture2D(depthMap,vUv+offset).x;float delta=depth-sampleDepth;occlusion+=step(.00003,delta)*(1.0-smoothstep(.0003,.003,delta));}
         color.rgb*=1.0-occlusion*ocScale;
@@ -518,14 +524,13 @@ export class ContactPass{
         // Ground ink cannot paint over a structure closer than the terrain.
         color.rgb=mix(color.rgb,marks.rgb,marks.a*step(ground-.000005,depth));gl_FragColor=color;
         #include <tonemapping_fragment>
-        // Study: restrained colour grade (display space) - slight desaturation, cool shadows / warm mids, soft shoulder, vignette, fine grain.
+        // Crisp colour grade (display space) - preserve clarity, clean midtone warmth, subtle vignette.
         vec3 g=gl_FragColor.rgb;float luma=dot(g,vec3(.2126,.7152,.0722));
-        g=mix(vec3(luma),g,.88);
-        g*=mix(vec3(.94,.97,1.03),vec3(1.03,1.0,.95),smoothstep(.12,.62,luma));
-        g=g*(1.0+.06)-.03*smoothstep(.0,.25,luma);
-        vec2 vc=vUv-.5;vc.x*=pixel.y/pixel.x;float vig=1.0-smoothstep(.32,.95,length(vc));
-        g*=mix(.80,1.0,vig);
-        g+=(fract(sin(dot(vUv,vec2(12.9898,78.233)))*43758.5453)-.5)*.012;
+        g=mix(vec3(luma),g,1.03);
+        g*=mix(vec3(.96,.98,1.02),vec3(1.02,1.0,.97),smoothstep(.12,.62,luma));
+        g=g*1.04-.02*smoothstep(.0,.25,luma);
+        vec2 vc=vUv-.5;vc.x*=pixel.y/pixel.x;float vig=1.0-smoothstep(.38,.98,length(vc));
+        g*=mix(.92,1.0,vig);
         gl_FragColor.rgb=clamp(g,0.0,1.0);
         #include <colorspace_fragment>
       }`});this.material.toneMapped=true;this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.material));

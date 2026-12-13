@@ -17,7 +17,9 @@ if(process.platform!=='win32')throw Error('This packager requires Windows x64 ru
 const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
 const sourceCommitIndex=process.argv.indexOf('--source-commit'),sourceCommit=sourceCommitIndex<0?null:process.argv[sourceCommitIndex+1];
 if(sourceCommitIndex>=0&&!/^[a-f0-9]{40}$/.test(sourceCommit||''))throw Error('--source-commit requires a complete public commit SHA.');
-const name=`UnwrittenWorld-CivBench-${pkg.version}-preview-win-x64`,parent=path.join(root,'dist'),dest=path.join(parent,name),zip=dest+'.zip';
+const releaseTagIndex=process.argv.indexOf('--release-tag'),releaseTag=releaseTagIndex<0?null:process.argv[releaseTagIndex+1];
+if(releaseTagIndex>=0&&!/^v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/.test(releaseTag||''))throw Error('--release-tag requires a valid release tag.');
+const name=`UnwrittenWorld-CivBench-${releaseTag||pkg.version+'-preview'}-win-x64`,parent=path.join(root,'dist'),dest=path.join(parent,name),zip=dest+'.zip';
 const finalize=process.argv.includes('--finalize-staging'),resume=process.argv.includes('--resume-staging')||finalize;
 if(finalize&&!existsSync(dest))throw Error('No staging directory to finalize.');
 if(existsSync(zip)||existsSync(dest)&&!resume)throw Error('Candidate already exists; preserve it and select a new release version, or resume an unarchived staging directory explicitly.');
@@ -81,7 +83,7 @@ for(let i=0;i<paths.length;i+=16){const batch=await Promise.all(paths.slice(i,i+
 }));files.push(...batch);if(i%2048===0)console.log('PACK hashed '+Math.min(i+16,paths.length)+'/'+paths.length);}
 if(runtimeAssets.size)throw Error('Staged release is missing Git LFS runtime inputs: '+[...runtimeAssets.keys()].slice(0,8).join(', '));
 const commit=sourceCommit||(await exec('git',['rev-parse','--short','HEAD'],{cwd:root,windowsHide:true})).stdout.trim();
-await fs.writeFile(path.join(dest,'RELEASE-MANIFEST.json'),JSON.stringify({name,version:pkg.version,channel:'playable-preview',platform:'win32-x64',builtAt:new Date().toISOString(),baseCommit:commit,workingTreeSnapshot:!sourceCommit,totalBytes:files.reduce((n,f)=>n+f.bytes,0),files,projectLicense:pkg.license,excluded:['.git','saves','logs','output','Model_work','art-source','legacy root development/review documents','compiler caches','debug artifacts','obsolete native binaries']},null,2));
+await fs.writeFile(path.join(dest,'RELEASE-MANIFEST.json'),JSON.stringify({name,version:pkg.version,...(releaseTag?{releaseTag}:{}),channel:'playable-preview',platform:'win32-x64',builtAt:new Date().toISOString(),baseCommit:commit,workingTreeSnapshot:!sourceCommit,totalBytes:files.reduce((n,f)=>n+f.bytes,0),files,projectLicense:pkg.license,excluded:['.git','saves','logs','output','Model_work','art-source','legacy root development/review documents','compiler caches','debug artifacts','obsolete native binaries']},null,2));
 console.log('PACK staging ready; creating ZIP.');
 await exec('tar.exe',['-a','-cf',zip,'-C',parent,name],{cwd:root,windowsHide:true,timeout:600000,maxBuffer:1024*1024});
 const zipBytes=await fs.readFile(zip),sha256=createHash('sha256').update(zipBytes).digest('hex');

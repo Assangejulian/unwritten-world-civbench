@@ -13,6 +13,10 @@ try {
       if (!btn || btn.disabled) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (btn.id === 'menu-exit' && window.desktopGame?.quit) {
+        void window.desktopGame.quit();
+        return;
+      }
       window.__earlyMenuAction = btn.id;
       const loading = document.getElementById('menu-loading');
       if (loading) loading.hidden = false;

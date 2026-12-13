@@ -63,7 +63,7 @@ const pictureHeight=t=>terrainProfile(t).height;
 const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
 // Map visual effects, each 0 (off: previous look) / 1 (medium) / 2 (high). Purely presentational; stored per browser.
 export const MAP_FX_KEYS=['water','blend','contact','lighting','panScale'],MAP_FX_STORAGE='hex-civilizations-map-fx';
-function loadMapFx(){const fx={water:2,blend:2,contact:2,lighting:1,panScale:1};try{const saved=JSON.parse(localStorage.getItem(MAP_FX_STORAGE)||'null');for(const k of MAP_FX_KEYS)if([0,1,2].includes(saved?.[k]))fx[k]=saved[k];}catch{}return fx;}
+function loadMapFx(){const fx={water:2,blend:2,contact:2,lighting:1,panScale:0};try{const saved=JSON.parse(localStorage.getItem(MAP_FX_STORAGE)||'null');for(const k of MAP_FX_KEYS)if([0,1,2].includes(saved?.[k]))fx[k]=saved[k];}catch{}return fx;}
 
 function release(group){
   for(const item of [...group.children]){if(item.children?.length)release(item);group.remove(item);item.dispose?.();item.geometry?.dispose();if(Array.isArray(item.material))item.material.forEach(m=>m.dispose());else item.material?.dispose();}
@@ -87,7 +87,7 @@ export class MapRenderer extends BaseRenderer{
     this.gpu=new THREE.WebGLRenderer({canvas:this.groundCanvas,antialias:false,powerPreference:'high-performance'});
     this.groundCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.contextLost=true;});
     this.groundCanvas.addEventListener('webglcontextrestored',()=>{this.contextLost=false;this.groundFrameKey=null;this.copyRevision=null;this.lightingBakeKey=null;this.dirty=true;if(this.game){this.buildTerrain();this.buildStructures();this.buildBorders();}});
-    this.gpu.setPixelRatio(Math.min(devicePixelRatio,1.75));this.gpu.outputColorSpace=THREE.SRGBColorSpace;this.gpu.shadowMap.enabled=true;this.gpu.shadowMap.type=THREE.PCFSoftShadowMap;this.gpu.shadowMap.autoUpdate=false;
+    this.gpu.setPixelRatio(Math.min(devicePixelRatio||1,2));this.gpu.outputColorSpace=THREE.SRGBColorSpace;this.gpu.shadowMap.enabled=true;this.gpu.shadowMap.type=THREE.PCFSoftShadowMap;this.gpu.shadowMap.autoUpdate=false;
     this.gpu.toneMapping=THREE.ACESFilmicToneMapping;this.gpu.toneMappingExposure=WORLD_LIGHTING.exposure;this.contactPass=new ContactPass(this.gpu);
     this.scene=new THREE.Scene();this.softWaterMemory=true;this.chartCanvas=document.createElement('canvas');this.chartTexture=new THREE.CanvasTexture(this.chartCanvas);this.chartTexture.colorSpace=THREE.SRGBColorSpace;this.scene.background=this.chartTexture;
     this.camera=new THREE.OrthographicCamera(-500,500,300,-300,1,16000);
@@ -108,11 +108,11 @@ export class MapRenderer extends BaseRenderer{
     this.extraAtlas=new Image();this.extraAtlas.onload=()=>{this.unitSprites.register(this.extraAtlas,EXTRA_UNIT_TYPES,4,2);this.extraArtReady=true;this.dirty=true;};this.extraAtlas.src='/assets/unit-extra-atlas.png';
     this.mapFx=loadMapFx();this.mapLens='none';this.softCoast=localStorage.getItem('hex-civilizations-soft-coast')!=='off';this.unitGroundShadowTrial=this.mapFx.lighting===2;this.mapSurfaceLight=this.mapFx.lighting>0;this.structureLightingTrial=this.mapFx.lighting>0;this.structureShadowTrial=this.mapFx.lighting>0;this.colosseumFacadeTrial=this.mapFx.lighting>0;this.showGrid=false;this.showResources=true;this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');this.effects=[];this.renderedFrames=0;this.resize();
   }
-  resize(){super.resize();if(this.gpu){const ratio=Math.min(devicePixelRatio||1,1.75,Math.sqrt(2400000/Math.max(1,this.width*this.height)));this._baseGpuRatio=ratio;this._panGpuScale=1;this.gpu.setPixelRatio(ratio);this.gpu.setSize(this.width,this.height,false);const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());this.contactPass?.resize(size.x,size.y);if(this.chartCanvas){this.chartCanvas.width=Math.min(1400,Math.max(1,this.width));this.chartCanvas.height=Math.max(1,Math.round(this.height*this.chartCanvas.width/Math.max(1,this.width)));this.drawChartBackdrop(this.chartCanvas.getContext('2d'),this.chartCanvas.width,this.chartCanvas.height);this.chartTexture.needsUpdate=true;}this.groundFrameKey=null;this.dirty=true;}}
+  resize(){super.resize();if(this.gpu){const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(8300000/Math.max(1,this.width*this.height)));this._baseGpuRatio=ratio;this._panGpuScale=1;this.gpu.setPixelRatio(ratio);this.gpu.setSize(this.width,this.height,false);const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());this.contactPass?.resize(size.x,size.y);if(this.chartCanvas){this.chartCanvas.width=Math.min(2048,Math.max(1,this.width));this.chartCanvas.height=Math.max(1,Math.round(this.height*this.chartCanvas.width/Math.max(1,this.width)));this.drawChartBackdrop(this.chartCanvas.getContext('2d'),this.chartCanvas.width,this.chartCanvas.height);this.chartTexture.needsUpdate=true;}this.groundFrameKey=null;this.dirty=true;}}
   setMapLens(lens){const next=['none','loyalty','opinion'].includes(lens)?lens:'none';if(this.mapLens===next)return;this.mapLens=next;this._lensInputKey=this.game?lensInputKey(this.game,next):'';this.groundMarksKey=null;this.markCameraDirty();}
   syncPanResolution(active){
     if(!this.gpu||!this._baseGpuRatio)return;
-    const lvl=this.reduced?0:(this.mapFx?.panScale??1);
+    const lvl=this.reduced?0:(this.mapFx?.panScale??0);
     const target=active&&lvl>0?(lvl>=2?.65:.80):1;
     if(target===this._panGpuScale)return;
     this._panGpuScale=target;
@@ -868,7 +868,7 @@ export class MapRenderer extends BaseRenderer{
     const marksContentKey=[staticKey,this.borderKey,this.zoom,this.width,this.height,this.dpr,this.hovered,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',this._lensInputKey,ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
     const origin=this.groundMarksOrigin,mdx=origin?(origin.camX-this.cam.x)*this.zoom:0,mdy=origin?(origin.camY-this.cam.y)*this.zoom*SY:0;
     const canShiftMarks=marksMoving&&!rebuildStatic&&origin&&origin.key===marksContentKey&&Math.abs(mdx)<=128&&Math.abs(mdy)<=128&&this.visibleCopies.every(cycle=>this.staticLayers.get(cycle)?.ready);
-    const ms=this.marksScale=marksMoving?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));
+    const ms=this.marksScale=(marksMoving&&(this.mapFx?.panScale??0)>0)?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round(this.width*this.dpr*ms)),h=Math.max(1,Math.round(this.height*this.dpr*ms));
     const groundMarksKey=marksContentKey+'|'+ms+'|'+this.cam.x+'|'+this.cam.y;
     const rebuildMarks=!canShiftMarks&&(rebuildStatic||marks.width!==w||marks.height!==h||this.groundMarksKey!==groundMarksKey||this.visibleCopies.some(cycle=>!this.staticLayers.get(cycle)?.ready));
     const planningCopies=rebuildMarks&&(this.placementLabels?.length||this.settlementLens?.size)?[]:null;
@@ -886,7 +886,7 @@ export class MapRenderer extends BaseRenderer{
     }else{this.unitOnlyFrames=(this.unitOnlyFrames||0)+1;}
     const dx=(layer.cam.x-this.cam.x)*this.zoom,dy=(layer.cam.y-this.cam.y)*this.zoom*SY;
     this.labelBlocks.push(...layer.labels.map(rect=>({...rect,x:rect.x+dx,y:rect.y+dy})));
-    c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(layer.canvas,(dx-layer.pad)*this.dpr,(dy-layer.pad)*this.dpr);c.restore();
+    c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(layer.canvas,Math.round((dx-layer.pad)*this.dpr),Math.round((dy-layer.pad)*this.dpr));c.restore();
     if(rebuildMarks){
       gc.save();gc.setTransform(this.marksScale||1,0,0,this.marksScale||1,0,0);gc.drawImage(layer.ground,(dx-layer.pad)*this.dpr,(dy-layer.pad)*this.dpr);gc.restore();
       // Trade routes and nuclear previews form a light animated layer above the cached overlay.

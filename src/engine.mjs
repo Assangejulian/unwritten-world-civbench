@@ -312,9 +312,9 @@ export function refreshVisibility(g){
   const territories=new Map(g.players.map(p=>[p.id,[]]));for(const t of g.map.tiles)territories.get(t.owner)?.push(t.id);
   for(const p of g.players){
     const visible=new Set(),explored=new Set(p.explored);
-    const sources=[...ownedUnits(g,p).map(u=>({tile:u.tile,range:(UNITS[u.type].vision||2)+(heritageAura(g,u).waterSight||0),aerial:aerialSight(u)})),...ownedCities(g,p).map(c=>({tile:c.tile,range:operationalWonder(g,'great_lighthouse',p.id)&&g.wonders.great_lighthouse.city===c.id?4:3}))];
+    const sources=[...ownedUnits(g,p).map(u=>({tile:u.tile,range:(UNITS[u.type].vision||2)+(heritageAura(g,u).waterSight||0),aerial:aerialSight(u)})),...ownedCities(g,p).map(c=>({tile:c.tile,range:operationalWonder(g,'great_lighthouse',p.id)&&g.wonders.great_lighthouse.city===c.id?4:3,aerial:true}))];
     for(const id of territories.get(p.id)||[])visible.add(id);
-    for(const other of g.players)if(religionIntelAllowed(g,p.id,other.id)){for(const id of territories.get(other.id)||[])visible.add(id);for(const unit of ownedUnits(g,other))for(const id of visionCells(g,unit.tile,(UNITS[unit.type].vision||2)+(heritageAura(g,unit).waterSight||0),aerialSight(unit)))visible.add(id);for(const city of ownedCities(g,other))for(const id of visionCells(g,city.tile,operationalWonder(g,'great_lighthouse',other.id)&&g.wonders.great_lighthouse.city===city.id?4:3))visible.add(id);}
+    for(const other of g.players)if(religionIntelAllowed(g,p.id,other.id)){for(const id of territories.get(other.id)||[])visible.add(id);for(const unit of ownedUnits(g,other))for(const id of visionCells(g,unit.tile,(UNITS[unit.type].vision||2)+(heritageAura(g,unit).waterSight||0),aerialSight(unit)))visible.add(id);for(const city of ownedCities(g,other))for(const id of visionCells(g,city.tile,operationalWonder(g,'great_lighthouse',other.id)&&g.wonders.great_lighthouse.city===city.id?4:3,true))visible.add(id);}
     for(const source of sources)for(const id of visionCells(g,source.tile,source.range,source.aerial))visible.add(id);
     const visibleIds=[...visible].sort((a,b)=>a-b);for(const id of visibleIds)explored.add(id);
     if(p.visible.length!==visibleIds.length||p.visible.some((id,i)=>id!==visibleIds[i]))p.visible=visibleIds;

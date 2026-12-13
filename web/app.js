@@ -48,9 +48,10 @@ import {createModelObserver} from './model-observer.js';
 import {tileYieldPerspective} from './tile-yields.js';
 import {createClimatePanel} from './climate-panel.js';
 import {createSpectatorReplay} from './spectator-replay.js';
+import {mountUpdaterPanel} from './updater-panel.js';
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(String(c||''))?c:'#b78b3a',icon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`,fmt=n=>Number(n||0).toLocaleString('zh-CN',{maximumFractionDigits:1});
 let diplomacySecond=-1,courtTarget=null,imperialStamp='',imperialView=null,modelApiSeat=null;
-let game=null,session=null,selectedPlayer=0,selection=null,view=-1,drivers=[],activeModal=null,orderMode=null,polling=false,actionBusy=false,shownWinner=null,started=false,modalTab='relations',toastTimer,orderRequest=0,menuShown=false,setupLobbyTimer=null,setupStarting=false,envMatchUnsaved=false,activeSetupDispose=null;
+let game=null,session=null,selectedPlayer=0,selection=null,view=-1,drivers=[],activeModal=null,orderMode=null,polling=false,actionBusy=false,shownWinner=null,started=false,modalTab='relations',toastTimer,orderRequest=0,menuShown=false,setupLobbyTimer=null,setupStarting=false,envMatchUnsaved=false,activeSetupDispose=null,activeUpdaterDispose=null;
 const isOperator=()=>!!sessionStorage.getItem('hex-civ-host');
 function downloadJson(filename,text){const blob=new Blob([text],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 const startupQuery=new URLSearchParams(location.search),startupAccess=startupQuery.get('access');
@@ -109,7 +110,7 @@ function renderPanels(){
   $('app').classList.toggle('panels-hidden',!panels.left&&!panels.right);$('app').classList.toggle('left-hidden',!panels.left);$('app').classList.toggle('right-hidden',!panels.right);$('council-toggle').setAttribute('aria-expanded',String(panels.left));$('toggle-panels').setAttribute('aria-pressed',String(!panels.left&&!panels.right));$('toggle-panels').setAttribute('aria-label',panels.left||panels.right?'隐藏两侧面板':'展开两侧面板');
 }
 function addInspectorClose(){const head=$('inspector');if(!head)return;head.querySelector('.climate-tile-notice')?.remove();head.querySelector('.natural-wonder-notice')?.remove();const climateTile=game?.map?.tiles[selection?.tile];if(climateTile&&!climateTile.hidden)head.querySelector('.inspector-body')?.insertAdjacentHTML('afterbegin',tileNaturalMarkup(climateTile)+tileClimateMarkup(climateTile));const close=document.createElement('button');close.className='selection-close inspector-close';close.setAttribute('aria-label','收起详情面板');close.title='收起详情面板';close.innerHTML=icon('close');close.onclick=()=>setPanel('right',false);head.append(close);}
-async function api(route,data){const headers={};const lobbyRoute=route==='lobby'||route.startsWith('lobby/')||['compile','import-driver','set-driver'].includes(route);const access=sessionStorage.getItem(lobbyRoute?'hex-civ-host':'hex-civ-access');if(access)headers.Authorization='Bearer '+access;if(data!==undefined)headers['Content-Type']='application/json';const response=await fetch('/api/'+route,{headers,...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw new Error(result.error||'操作失败。');if(route==='lobby/save-local'&&session?.match_id&&session.match_id===result.match_id)envMatchUnsaved=result.unsaved!==false;return result;}
+async function api(route,data){const headers={};const lobbyRoute=route==='lobby'||route.startsWith('lobby/')||route.startsWith('update/')||['compile','import-driver','set-driver'].includes(route);const access=sessionStorage.getItem(lobbyRoute?'hex-civ-host':'hex-civ-access');if(access)headers.Authorization='Bearer '+access;if(data!==undefined)headers['Content-Type']='application/json';const response=await fetch('/api/'+route,{headers,...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw new Error(result.error||'操作失败。');if(route==='lobby/save-local'&&session?.match_id&&session.match_id===result.match_id)envMatchUnsaved=result.unsaved!==false;return result;}
 function isolatedSaveMessage({turn,file,unsaved}){return `已保存第 ${turn} 回合：${file}${unsaved?'（仍有未保存的新进度）':''}`;}
 function toast(message,error=false){clearTimeout(toastTimer);const el=$('toast');el.hidden=false;el.textContent=message;el.style.borderColor=error?'#cf8570':'#b9a16d';el.dataset.tone=error?'alert':'edict';el.setAttribute('aria-live',error?'assertive':'polite');if(el.showPopover){el.setAttribute('popover','manual');if(!el.matches(':popover-open'))el.showPopover();}if(error)void audio.feedback('error');toastTimer=setTimeout(()=>{if(el.hidePopover&&el.matches(':popover-open'))el.hidePopover();el.hidden=true;},error?7000:3500);}
 function currentPlayer(){return game?.players.find(p=>p.id===selectedPlayer)||game?.players[0];}
@@ -607,24 +608,26 @@ async function openModal(name,opts){
   cancelOrder();
   if(!document.dispatchEvent(new CustomEvent('hex:open-panel',{cancelable:true,detail:{name,archive:!!opts?.archive}})))return;
   disposeEndgameModal();
+  activeUpdaterDispose?.();activeUpdaterDispose=null;
   if(isEndgameModal(name))endgameViewKey=resultViewKey(game,session);
   delete $('modal').dataset.workshop;
   activeModal=name;$('modal').dataset.page=name;$('modal').scrollTop=0;$('modal').classList.toggle('research-modal',['tech','civic'].includes(name));if(name==='diplomacy')modalTab='relations';
   if(['setup','drivers','saves','round'].includes(name)&&session?.running)await api('pause');
-  $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'领袖与议题',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',help:'文明的第一步',victory:'历史铭记此刻'}[name]||'';
+  $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'领袖与议题',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',update:'检查更新',help:'文明的第一步',victory:'历史铭记此刻'}[name]||'';
   if(name==='round')$('modal-title').textContent='经济结算报告';
   if(name==='matchHistory')$('modal-title').textContent='赛后复盘';
-  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账'}[name]||'帝国枢机';
+  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',update:'星历校订',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账'}[name]||'帝国枢机';
   if(name==='matchHistory')$('modal-kicker').textContent='终局复盘';
-  $('modal-body').innerHTML=`<div class="modal-busy">${{saves:'正在开启编年书库…',religion:'正在展阅宗教典籍…',drivers:'正在检视演武机枢…',audio:'正在调音试弦…',setup:'正在铺展创世星图…'}[name]||'正在展卷…'}</div>`;if(!$('modal').open)$('modal').showModal();
+  $('modal-body').innerHTML=`<div class="modal-busy">${{saves:'正在开启编年书库…',religion:'正在展阅宗教典籍…',drivers:'正在检视演武机枢…',audio:'正在调音试弦…',setup:'正在铺展创世星图…',update:'正在探测更新源…'}[name]||'正在展卷…'}</div>`;if(!$('modal').open)$('modal').showModal();
   try{if(name==='setup'||name==='drivers')drivers=(await api('drivers')).drivers;await renderModal();}catch(e){$('modal-body').innerHTML=`<p class="driver-error">${esc(e.message)}</p>`;}
 }
 function stopSetupLobby(){clearInterval(setupLobbyTimer);setupLobbyTimer=null;}
 function cancelPendingLobby(){activeSetupDispose?.();activeSetupDispose=null;if(setupStarting)return;stopSetupLobby();api('lobby').then(status=>{if(status.prepared&&!status.started)return api('lobby/cancel',{});}).catch(()=>{});}
-function closeModal(){renderer.workshopPreview=null;renderer.dirty=true;climatePanel.close();document.dispatchEvent(new CustomEvent('hex:close-panel'));audio.stopPreview();const page=activeModal;disposeEndgameModal();delete $('modal').dataset.workshop;hideReplacementTip();activeModal=null;$('modal').close();if(page==='setup')cancelPendingLobby();}
+function closeModal(){renderer.workshopPreview=null;renderer.dirty=true;climatePanel.close();document.dispatchEvent(new CustomEvent('hex:close-panel'));audio.stopPreview();const page=activeModal;disposeEndgameModal();activeUpdaterDispose?.();activeUpdaterDispose=null;delete $('modal').dataset.workshop;hideReplacementTip();activeModal=null;$('modal').close();if(page==='setup')cancelPendingLobby();}
 async function renderModal(){
   if(activeModal==='modelApi'){await renderModelApi();return;}
   if(activeModal==='cityWorkshop'){renderCityWorkshop();return;}
+  if(activeModal==='update'){activeUpdaterDispose=mountUpdaterPanel($('modal-body'),{api,toast,esc,onBadgeChange:has=>$('menu-update')?.classList.toggle('has-update',!!has)});return;}
 
   if(['audience','governors','worldsystems'].includes(activeModal)){renderImperial();return;}
   if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory'){renderVictory();mountMatchHistoryButton($('modal-body'),game,()=>openModal('matchHistory'));}else if(activeModal==='matchHistory'&&game?.winner)disposeMatchHistory=mountMatchHistory($('modal-body'),game,{theme:victoryTheme(game.winner),back:async()=>{await openModal('victory');$('victory-replay')?.focus({preventScroll:true});}});else if(activeModal==='round')renderRound();
@@ -982,6 +985,17 @@ function updateMenu(){if(!game||!menuShown)return;label('menu-turn','第 '+game.
 // Player views with fog reveal only the discovered-tile count; observers (or fully revealed maps) keep full dimensions.
 function worldScaleLabel(){const tiles=game.map.tiles,known=view>=0?tiles.filter(t=>!t.hidden).length:tiles.length;return known<tiles.length?`已探索 ${fmt(known)} 格`:`${game.map.width} × ${game.map.height} · ${fmt(tiles.length)} 格`;}
 $('menu-audio').onclick=()=>openModal('audio');
+$('menu-update').onclick=()=>openModal('update');
+$('menu-exit').onclick=async()=>{
+  if(window.desktopGame?.quit){
+    const btn=$('menu-exit');btn.disabled=true;
+    try{const ok=await window.desktopGame.quit();if(!ok)btn.disabled=false;}
+    catch(error){btn.disabled=false;toast('退出失败：'+error.message,true);}
+    return;
+  }
+  window.close();
+  setTimeout(()=>{if(!window.closed)toast('请直接关闭浏览器标签页；游戏已在后台暂停。');},150);
+};
 $('menu-continue').onclick=hideStartMenu;$('menu-new').onclick=()=>openModal('setup');$('menu-load').onclick=()=>openModal('saves');$('menu-leaders').onclick=()=>openModal('leaders');
 $('menu-save').onclick=async()=>{if(session?.role){if(!isOperator()){toast('仅主机操作者可保存独立对局。',true);return;}try{const r=await api('lobby/save-local',{label:'',match_id:session.match_id});toast(isolatedSaveMessage(r));}catch(e){if(/不支持直接写入本地存档/.test(e.message))void openModal('saves');else toast(e.message,true);}return;}const result=await mutate('save',{label:''});if(result)toast('当前游戏已保存。');};
 function renderAudio(){
@@ -1046,7 +1060,7 @@ $('toggle-borders').onclick=()=>{renderer.setBorderStyle(borderModes[(borderMode
 $('home-map').onclick=()=>focusPlayer(selectedPlayer);
 // Map visual effects (water, terrain blending, grounding): independent 关/中/高 levels, presentation only.
 const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','接地阴影 · 森林'],['lighting','世界光照'],['panScale','拖图顺滑']],MAP_FX_LEVELS=['关','中','高'],MAP_LENSES=[['none','正常'],['loyalty','忠诚'],['opinion','舆论']];
-const mapFxNow=()=>renderer.mapFx||(()=>{try{return {water:2,blend:2,contact:2,lighting:1,panScale:1,...JSON.parse(localStorage.getItem('hex-civilizations-map-fx')||'{}')};}catch{return {water:2,blend:2,contact:2,lighting:1,panScale:1};}})();
+const mapFxNow=()=>renderer.mapFx||(()=>{try{return {water:2,blend:2,contact:2,lighting:1,panScale:0,...JSON.parse(localStorage.getItem('hex-civilizations-map-fx')||'{}')};}catch{return {water:2,blend:2,contact:2,lighting:1,panScale:0};}})();
 function renderMapFx(){let pop=$('map-fx-pop');if(!pop){pop=document.createElement('div');pop.id='map-fx-pop';pop.className='map-fx-pop';pop.hidden=true;pop.setAttribute('role','dialog');pop.setAttribute('aria-label','地图画质');document.body.append(pop);
   pop.onclick=e=>{const lb=e.target.closest('[data-lens]');if(lb){renderer.setMapLens?.(lb.dataset.lens);renderMapFx();return;}const b=e.target.closest('[data-fx]');if(!b)return;const k=b.dataset.fx,l=+b.dataset.level;if(renderer.setMapFx)renderer.setMapFx(k,l);else localStorage.setItem('hex-civilizations-map-fx',JSON.stringify({...mapFxNow(),[k]:l}));renderMapFx();};}
   const fx=mapFxNow(),lens=renderer.mapLens||'none';pop.innerHTML='<b>地图画质与滤镜</b>'+MAP_FX_ROWS.map(([k,l])=>`<div class="mfx-row"><span>${l}</span><span class="mfx-seg">${MAP_FX_LEVELS.map((t,i)=>`<button type="button" data-fx="${k}" data-level="${i}" aria-pressed="${fx[k]===i}">${t}</button>`).join('')}</span></div>`).join('')+`<div class="mfx-row"><span>热力滤镜</span><span class="mfx-seg">${MAP_LENSES.map(([k,t])=>`<button type="button" data-lens="${k}" aria-pressed="${lens===k}">${t}</button>`).join('')}</span></div>`+'<small>拖图顺滑：拖动期间动态降低渲染分辨率，松手即恢复锐利；热力滤镜显示忠诚与舆论分布。</small>';return pop;}
@@ -1154,6 +1168,7 @@ menuShown=!seated;$('start-menu').hidden=seated;$('app').classList.toggle('menu-
 renderPanels();await refresh(true);if(game){started=!!game.cities.length;focusPlayer(view>=0?view:0);if(seated){try{await renderer.ensure();}catch(error){toast('地图载入失败：'+error.message,true);}menuShown=false;renderer.menuOpen=false;renderer.dirty=true;$('start-menu').hidden=true;$('app').classList.remove('menu-open');}else await showStartMenu();}
 window.__appBooted=true;
 if(window.__earlyMenuAction){const id=window.__earlyMenuAction;window.__earlyMenuAction=null;const loading=$('menu-loading');if(loading)loading.hidden=true;const btn=$(id);if(btn&&!btn.disabled&&menuShown&&!(id==='menu-continue'&&!game))btn.click();}
+if(window.desktopGame){setTimeout(()=>{if(menuShown)void api('update/check',{}).then(r=>$('menu-update')?.classList.toggle('has-update',!!r?.updateAvailable)).catch(()=>{});},3000);}
 function schedulePoll(ms){clearTimeout(pollTimer);pollTimer=setTimeout(poll,ms);}
 async function poll(){
   if(renderer.instance?.isDragging){schedulePoll(140);return;}

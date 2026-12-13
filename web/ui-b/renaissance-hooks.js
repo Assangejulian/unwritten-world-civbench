@@ -13,12 +13,12 @@ const KICKER = {
   '千秋奇观': 'heritage', '群星列传': 'heritage', '青史留名': 'heritage', '终局复盘': 'heritage',
   'THE ARCHIVE OF HISTORY': 'archive', 'THE FIRST HORIZON': 'archive', 'SOUNDS OF CIVILIZATIONS': 'archive',
   'EIGHT MINDS. ONE WORLD.': 'archive', 'A WORLD WAITING TO BE WRITTEN': 'archive', 'THE ANNALS': 'archive',
-  '编年书库': 'archive', '制图手记': 'archive', '王家乐坊': 'archive', '演武机枢': 'archive', '创世星图': 'archive', '岁计总账': 'archive', '外部智囊': 'archive'
+  '编年书库': 'archive', '制图手记': 'archive', '王家乐坊': 'archive', '演武机枢': 'archive', '创世星图': 'archive', '岁计总账': 'archive', '外部智囊': 'archive', '星历校订': 'archive'
 };
 // Fallback on the visible Chinese title when a dialog reuses a stale kicker.
 const TITLE = [[/科技/, 'science'], [/市政|政体|总督|时代/, 'civics'], [/生产|城市|商路/, 'cities'],
   [/领袖|外交|大会|诸国|城邦|世界议会/, 'diplomacy'], [/军|战/, 'military'], [/宗教|信仰|万神/, 'faith'],
-  [/奇观|伟人|遗产|胜利/, 'heritage'], [/存档|声音|音乐|说明|玩家/, 'archive']];
+  [/奇观|伟人|遗产|胜利/, 'heritage'], [/存档|声音|音乐|说明|玩家|更新/, 'archive']];
 
 function classify(modal) {
   if (modal.hasAttribute('data-workshop')) return 'cities';

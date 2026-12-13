@@ -667,7 +667,7 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
     --r6n-etch-size: 100% auto, 400px auto, 230px auto, 220px 220px; --r6n-etch-pos: 50% 6px, right 28px bottom 18px, left 24px bottom 22px, 0 0;
     --r6n-etch-repeat: no-repeat, no-repeat, no-repeat, repeat;
   }
-  & #modal[data-page="drivers"] {
+  & #modal[data-page="drivers"], & #modal[data-page="update"] {
     --r6n-top: #172326; --r6n-bottom: #090e0f; --r6n-base: #101718;
     --r6n-glow: rgba(78, 166, 152, .18); --r6n-glow-2: rgba(196, 120, 58, .1);
     --r6n-accent: #8dd3c2; --r6n-panel: #1a2528; --r6n-panel-2: #131b1e;
@@ -676,7 +676,7 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
     --r6n-etch-repeat: no-repeat, no-repeat, repeat;
   }
 
-  & #modal:is([data-page="religion"], [data-page="audio"], [data-page="drivers"]):not([data-workshop]) {
+  & #modal:is([data-page="religion"], [data-page="audio"], [data-page="drivers"], [data-page="update"]):not([data-workshop]) {
     --r6n-text: #efe6d3; --r6n-text-2: #c7b9a0; --r6n-line: rgba(214, 178, 108, .26);
     color-scheme: dark;
     background-color: var(--r6n-base) !important;
@@ -799,6 +799,78 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
     }
     & .driver-table td:first-child { box-shadow: inset 3px 0 0 rgba(141, 211, 194, .45) !important; }
   }
+
+  /* Updater: gunmetal astrolabe — GitHub primary & AtomGit fallback status */
+  & #modal[data-page="update"]:not([data-workshop]) {
+    & .upd-shell { display: grid; gap: 14px; }
+    & .upd-summary {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 14px; align-items: center;
+      padding: 14px 16px; border-radius: 6px; border: 1px solid rgba(141, 211, 194, .28);
+      background: linear-gradient(180deg, rgba(29, 41, 44, .92), rgba(19, 27, 30, .94));
+    }
+    & .upd-summary small { display: block; font-size: 11px; color: var(--r6n-text-2) !important; -webkit-text-fill-color: var(--r6n-text-2) !important; margin-bottom: 3px; }
+    & .upd-summary strong { display: block; font-size: 18px; color: #f7ecd6 !important; -webkit-text-fill-color: #f7ecd6 !important; margin-bottom: 2px; }
+    & .upd-summary span { font-size: 12px; color: #b9c9c5 !important; -webkit-text-fill-color: #b9c9c5 !important; }
+    & .upd-banner {
+      padding: 10px 14px; border-radius: 6px; font-size: 13px; line-height: 1.5;
+      border: 1px solid rgba(226, 194, 122, .45); background: rgba(68, 48, 16, .58);
+      color: #f8ebd0 !important; -webkit-text-fill-color: #f8ebd0 !important;
+    }
+    & .upd-banner strong { color: #ffe3a3 !important; -webkit-text-fill-color: #ffe3a3 !important; }
+    & .upd-banner.err {
+      border-color: rgba(226, 122, 108, .55); background: rgba(74, 24, 22, .62);
+      color: #ffd9d2 !important; -webkit-text-fill-color: #ffd9d2 !important;
+    }
+    & .upd-sources h3, & .upd-release h3 { margin: 0 0 8px; font-size: 14px; color: var(--r6n-accent) !important; -webkit-text-fill-color: var(--r6n-accent) !important; }
+    & .upd-source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    & .upd-source-card {
+      padding: 11px 13px; border-radius: 6px; border: 1px solid rgba(141, 211, 194, .2);
+      background: rgba(15, 22, 24, .86);
+    }
+    & .upd-source-card.chosen { border-color: #d8b467; box-shadow: inset 0 0 0 1px rgba(216, 180, 103, .25); }
+    & .upd-source-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    & .upd-source-top strong { font-size: 13.5px; color: #f4ebd8 !important; -webkit-text-fill-color: #f4ebd8 !important; }
+    & .upd-source-card p { margin: 0; font-size: 12px; color: var(--r6n-text-2) !important; -webkit-text-fill-color: var(--r6n-text-2) !important; line-height: 1.45; }
+    & .upd-pill {
+      display: inline-block; font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, .18); color: #e8e0cf !important; -webkit-text-fill-color: #e8e0cf !important; background: rgba(255, 255, 255, .07);
+    }
+    & .upd-pill.ok { border-color: rgba(114, 206, 152, .55); background: rgba(34, 88, 58, .55); color: #c7f7d9 !important; -webkit-text-fill-color: #c7f7d9 !important; }
+    & .upd-pill.standby { border-color: rgba(216, 180, 103, .45); background: rgba(74, 58, 22, .45); color: #f6e1ad !important; -webkit-text-fill-color: #f6e1ad !important; }
+    & .upd-pill.bad { border-color: rgba(226, 122, 108, .55); background: rgba(90, 28, 26, .55); color: #ffd4cc !important; -webkit-text-fill-color: #ffd4cc !important; }
+    & .upd-release {
+      padding: 13px 15px; border-radius: 6px; border: 1px solid rgba(214, 178, 108, .28);
+      background: rgba(14, 20, 22, .88);
+    }
+    & .upd-release-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+    & .upd-release-head h3 { margin: 0 0 3px; font-size: 15px; color: #f7ebd2 !important; -webkit-text-fill-color: #f7ebd2 !important; }
+    & .upd-release-head small { color: #b9c9c5 !important; -webkit-text-fill-color: #b9c9c5 !important; }
+    & .upd-notes {
+      margin: 0; padding: 10px 12px; max-height: 145px; overflow: auto; border-radius: 4px;
+      background: rgba(0, 0, 0, .36); border: 1px solid rgba(255, 255, 255, .08);
+      font: 12px/1.55 "Microsoft YaHei", sans-serif; white-space: pre-wrap; word-break: break-word; color: #e5dcc9 !important; -webkit-text-fill-color: #e5dcc9 !important;
+    }
+    & .upd-progress {
+      padding: 11px 14px; border-radius: 6px; border: 1px solid rgba(141, 211, 194, .32);
+      background: rgba(20, 32, 34, .92);
+    }
+    & .upd-progress-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; margin-bottom: 7px; color: #efe6d3 !important; -webkit-text-fill-color: #efe6d3 !important; }
+    & .upd-progress-row :is(strong, span) { color: #f3ead6 !important; -webkit-text-fill-color: #f3ead6 !important; }
+    & .upd-progress progress { width: 100%; height: 10px; accent-color: #d8b467; }
+    & .upd-footer { display: grid; gap: 10px; padding-top: 4px; border-top: 1px solid var(--r6n-line); }
+    & .upd-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--r6n-text-2) !important; -webkit-text-fill-color: var(--r6n-text-2) !important; }
+    & .upd-note code { padding: 1px 5px; border-radius: 3px; background: rgba(255, 255, 255, .08); color: #f2dfb4 !important; -webkit-text-fill-color: #f2dfb4 !important; }
+    & .upd-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    & .upd-actions .button-primary {
+      background: linear-gradient(180deg, #cda254, #8c6222) !important; border: 1px solid #f2d592 !important;
+      color: #1c1306 !important; -webkit-text-fill-color: #1c1306 !important; font-weight: 700 !important;
+    }
+    & .upd-actions .button-secondary {
+      background: rgba(255, 255, 255, .08) !important; border: 1px solid rgba(214, 178, 108, .42) !important;
+      color: #f3e8d2 !important; -webkit-text-fill-color: #f3e8d2 !important;
+    }
+    & .upd-actions button:disabled { opacity: .48 !important; }
+  }
 }
 
 /* Night folio etchings at phone width: larger crops of the same motifs, kept clear of the text column. */
@@ -806,6 +878,8 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
   html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):not(#r6g):not(#r6h):not(#r6i) {
     & #modal[data-page="religion"] { --r6n-etch-size: 200% auto, 80px 80px; --r6n-etch-pos: 50% -6px, 0 0; }
     & #modal[data-page="audio"] { --r6n-etch-size: 230% auto, 250px auto, 150px auto, 200px 200px; --r6n-etch-pos: 100% 40px, right 6px bottom 10px, left 8px bottom 14px, 0 0; }
-    & #modal[data-page="drivers"] { --r6n-etch-size: 300px auto, 380px auto, 96px 96px; --r6n-etch-pos: right -60px bottom -70px, left -40px top 30px, 0 0; }
+    & #modal[data-page="drivers"], & #modal[data-page="update"] { --r6n-etch-size: 300px auto, 380px auto, 96px 96px; --r6n-etch-pos: right -60px bottom -70px, left -40px top 30px, 0 0; }
+    & #modal[data-page="update"] .upd-summary { grid-template-columns: 1fr; }
+    & #modal[data-page="update"] .upd-source-grid { grid-template-columns: 1fr; }
   }
 }

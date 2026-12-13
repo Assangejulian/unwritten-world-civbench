@@ -49,7 +49,7 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
       &::before { left: 50% !important; right: auto !important; top: auto !important; bottom: 3px !important; width: 64% !important; height: 1px !important;
         background: linear-gradient(90deg, transparent, rgba(251, 238, 196, .95), transparent) !important; transform: translateX(-50%) scaleX(0) !important; transition: transform .45s var(--r2-ease) !important; }
       & .mi { width: 15px !important; height: 15px !important; opacity: 0 !important; margin-left: -25px; transform: translateX(6px); transition: opacity .3s, transform .35s var(--r2-ease) !important; }
-      & .ml { flex: none !important; padding-left: .34em; }
+      & .ml { flex: none !important; position: relative; padding-left: .34em; }
       &:is(:hover, :focus-visible):not(:disabled) { padding-left: 22px !important; background: none !important; color: #fff6dc !important; text-shadow: 0 0 18px rgba(255, 226, 160, .45), 0 1px 2px #000 !important;
         &::before { transform: translateX(-50%) scaleX(1) !important; }
         & .mi { opacity: .85 !important; transform: translateX(0); }
@@ -71,6 +71,10 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
       &:is(:hover, :focus-visible):not(:disabled) { padding-left: 30px !important; color: #fffaf0 !important; filter: none !important;
         background: linear-gradient(180deg, rgba(255, 238, 196, .26), rgba(255, 238, 196, .08)) !important;
         box-shadow: inset 0 0 0 1px rgba(251, 238, 196, .9), inset 0 1px 0 rgba(255, 246, 216, .4), 0 0 28px rgba(232, 203, 136, .28), 0 10px 30px rgba(0, 0, 0, .42) !important; }
+    }
+    & .menu-actions #menu-update.has-update .ml::after {
+      content: ""; position: absolute; right: -10px; top: 50%; width: 6px; height: 6px;
+      margin-top: -3px; border-radius: 50%; background: #f2cf78; box-shadow: 0 0 8px rgba(242, 207, 120, .85);
     }
     & .menu-world, & .menu-footnote { text-align: center !important; }
     & .menu-world { margin-top: clamp(16px, 3.4vh, 30px) !important; }
@@ -95,6 +99,30 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
     &[data-medium="digicam"] { & .an-grain { opacity: .26; mix-blend-mode: soft-light; } & .an-stamp { opacity: .92; } }
   }
 
+  @media (max-height: 760px) {
+    & #start-menu {
+      & .menu-content { padding: clamp(14px, 3vh, 30px) 0 clamp(12px, 2.4vh, 22px) !important; }
+      & .menu-crest { margin-bottom: 12px !important; }
+      & .menu-actions { margin-top: clamp(14px, 3vh, 24px) !important; gap: 1px !important; }
+      & .menu-actions button { min-height: 33px !important; padding: 5px 22px !important; }
+      & .menu-actions #menu-continue { min-height: 44px !important; margin-bottom: 9px !important; }
+      & .menu-world { margin-top: clamp(10px, 2vh, 18px) !important; }
+    }
+  }
+
+  @media (max-height: 700px) {
+    & #start-menu {
+      & .menu-content { padding: 12px 0 10px !important; }
+      & .menu-crest { margin-bottom: 8px !important; width: 44px !important; height: 44px !important; }
+      & .menu-emblem { width: 32px !important; height: 32px !important; }
+      & .menu-intro { margin-top: 8px !important; }
+      & .menu-actions { margin-top: 12px !important; gap: 0 !important; }
+      & .menu-actions button { min-height: 29px !important; padding: 3px 22px !important; font-size: 14px !important; }
+      & .menu-actions #menu-continue { min-height: 38px !important; margin-bottom: 6px !important; }
+      & .menu-world { margin-top: 8px !important; }
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     & #start-menu .menu-content > *, & #start-menu .menu-actions > button, & #start-menu .an-chron { animation: none !important; }
     & #start-menu:is([data-medium="albumen"], [data-medium="silver"], [data-medium="kodachrome"], [data-medium="digicam"]) .an-grain { animation: r2-grain .8s steps(5) infinite; }
@@ -116,8 +144,10 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
       & .menu-actions > button:nth-child(4) { animation-delay: 1.79s !important; }
       & .menu-actions > button:nth-child(5) { animation-delay: 1.87s !important; }
       & .menu-actions > button:nth-child(6) { animation-delay: 1.95s !important; }
+      & .menu-actions > button:nth-child(7) { animation-delay: 2.03s !important; }
+      & .menu-actions > button:nth-child(8) { animation-delay: 2.11s !important; }
       & .menu-actions #menu-continue::before { animation: r2-glint 1.4s ease-in-out 2.4s both; }
-      & :is(.menu-world, .menu-footnote, .an-chron) { animation: r2-fade 1.2s ease both 2.1s !important; }
+      & :is(.menu-world, .menu-footnote, .an-chron) { animation: r2-fade 1.2s ease both 2.22s !important; }
     }
   }
 }

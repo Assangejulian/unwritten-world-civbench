@@ -103,7 +103,7 @@ export function drawChartFog(r,c){
    mc.globalCompositeOperation='destination-over';mc.drawImage(soft,0,0);
    mc.globalCompositeOperation='source-over';mc.filter='none';
   }
-  const blur=Math.max(3,Math.min(32,24*r.zoom))*SCALE;s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,size.sheetW,size.sheetH);s.filter=`blur(${blur}px)`;s.drawImage(mask,0,0);s.filter='none';
+  const blur=Math.max(3,Math.min(18,14*r.zoom))*SCALE;s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,size.sheetW,size.sheetH);s.filter=`blur(${blur}px)`;s.drawImage(mask,0,0);s.filter='none';
   const image=s.getImageData(0,0,size.sheetW,size.sheetH),d=image.data,remembered=hasMemory?mc.getImageData(0,0,size.sheetW,size.sheetH).data:null;
   const invScaleZoom=1/(SCALE*r.zoom),invScaleZoomY=1/(SCALE*r.zoom*SY),wx0=r.cam.x-r.width/(2*r.zoom),wy0=r.cam.y-r.height/(2*r.zoom*SY);
   let edgePixels=0;

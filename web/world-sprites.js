@@ -28,7 +28,7 @@ export class WorldSprites{
       e={canvas,mesh,geometry,kind,key,lighting,variants:new Map()};this.entries.set(id,e);this.group.add(mesh);
     }
     if(e.lighting)e.lighting.value=surfaceLight;
-    const ratio=Math.min(r.dpr||1,1.75),w=Math.max(1,Math.ceil(bounds.width*ratio)),h=Math.max(1,Math.ceil(bounds.height*ratio));
+    const ratio=Math.min(r.dpr||1,2),w=Math.max(1,Math.ceil(bounds.width*ratio)),h=Math.max(1,Math.ceil(bounds.height*ratio));
     if(e.canvas.width!==w||e.canvas.height!==h){e.texture?.dispose();e.texture=null;for(const variant of e.variants.values())variant.texture.dispose();e.variants.clear();e.canvas.width=w;e.canvas.height=h;}
     const preToken=preKey?[w,h,ratio,r.zoom,preKey].join(':'):null;
     let appearance=null,variant=preToken?e.variants.get(preToken):null;

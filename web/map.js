@@ -129,7 +129,11 @@ function badgeArt(type,color,active,ready,secondary){
 }
 export function drawUnitBadge(c,type,x,y,color,{scale=1,active=false,ready=true,secondary=null}={}){
   // Selected art paints the notched ring/chevrons out to r~23.6 (art units); hit bounds follow the painted extent (normal: ready dot reaches r~21.5).
-  const radius=(active?24:21.6)*scale;c.drawImage(badgeArt(type,color,active,ready,secondary),x-24*scale,y-24*scale,48*scale,48*scale);return {x:x-radius,y:y-radius,width:radius*2,height:radius*2};
+  const radius=(active?24:21.6)*scale;
+  c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  c.drawImage(badgeArt(type,color,active,ready,secondary),x-24*scale,y-24*scale,48*scale,48*scale);
+  c.restore();
+  return {x:x-radius,y:y-radius,width:radius*2,height:radius*2};
 }
 export const unitGlyph=type=>unitBadgeSvg(type,'unit-art');
 

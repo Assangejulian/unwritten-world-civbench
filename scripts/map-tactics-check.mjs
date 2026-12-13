@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as E from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
 import {initializeCityStates} from '../src/city-states.mjs';
-import {indexMap,neighbors} from '../src/world.mjs';
+import {indexMap,neighbors,tilesInRange} from '../src/world.mjs';
 import {climateProtection,initializeClimate,startDisaster} from '../src/climate.mjs';
 import {damSite} from '../src/waterworks.mjs';
 import {clearTerrainSight} from '../src/tactical-sight.mjs';
@@ -122,7 +122,7 @@ test('hills overlook ordinary wooded ground, not wooded hills; wrapping follows 
 test('chopping terrain updates cached fog immediately, without losing exploration',()=>{
   const {g,p,home,tile}=scenario(),src=tile(8,11),cover=tile(9,11),behind=tile(10,11);
   Object.assign(g.map.tiles[home.tile],{owner:null,cityId:null});
-  home.tile=tile(7,11).id;
+  home.tile=tile(6,11).id;
   Object.assign(g.map.tiles[home.tile],{owner:p.id,cityId:home.id});
   cover.feature='forest';cover.owner=p.id;
   p.techs.push('mining');p.explored=[behind.id];
@@ -279,4 +279,31 @@ test('existing city-only dam and grandfathered in-progress work survive a reload
   assert(queued.buildings.includes('dam'));
   assert(!queued.districts.some(d=>d.item==='dam'));
   assert(climateProtection(restored,restored.map.tiles[b.id],'flood'));
+});
+test('founding a city grants unobstructed 3-ring vision while direct firing lines stay terrain-blocked',()=>{
+  const {g,p,q,home,tile}=scenario();
+  const center=tile(12,12);
+  Object.assign(g.map.tiles[home.tile],{owner:null,cityId:null});
+  home.tile=center.id;
+  Object.assign(center,{terrain:'grass',hill:false,feature:null,owner:p.id,cityId:home.id});
+  const ring1=neighbors(g.map,center);
+  const obstacles=[
+    {terrain:'grass',hill:false,feature:'forest'},
+    {terrain:'grass',hill:false,feature:'jungle'},
+    {terrain:'grass',hill:true,feature:'forest'},
+    {terrain:'mountain',hill:false,feature:null},
+    {terrain:'plains',hill:true,feature:'jungle'},
+    {terrain:'mountain',hill:false,feature:null}
+  ];
+  ring1.forEach((n,i)=>Object.assign(n,obstacles[i%obstacles.length]));
+  E.refreshVisibility(g);
+  const full=tilesInRange(g.map,center,3);
+  assert(full.every(t=>p.visible.includes(t.id)&&p.explored.includes(t.id)));
+  const behindMountain=ring1.find(n=>n.terrain==='mountain'),outer=neighbors(g.map,behindMountain).find(t=>tilesInRange(g.map,center,3).some(x=>x.id===t.id)&&t.id!==center.id&&!ring1.includes(t));
+  const archer=E.addUnit(g,p.id,'archer',center.id),enemy=E.addUnit(g,q.id,'warrior',outer.id);
+  home.walls=200;
+  E.refreshVisibility(g);
+  assert(p.visible.includes(outer.id));
+  assert.equal(E.attackOrderFailure(g,p,archer,{type:'attack',unit:archer.id,targetUnit:enemy.id})?.code,'attack.obstructed');
+  assert.equal(E.canCityAttackUnit(g,p,home,enemy),false);
 });

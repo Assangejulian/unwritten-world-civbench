@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,Menu,dialog}=require('electron');
+const {app,BrowserWindow,ipcMain,Menu,dialog,shell}=require('electron');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -67,19 +67,34 @@ async function start(){
   await window.loadURL(operatorLink||URL);
 }
 function requestQuit(){
-  if(closingPrompt)return;
+  if(closingPrompt)return Promise.resolve(false);
   closingPrompt=true;
-  void (async()=>{
+  return (async()=>{
     try{
-      if(!await confirmIsolatedQuit({url:URL,operatorLink,stopsServer:!!server,window,dialog}))return;
+      if(!await confirmIsolatedQuit({url:URL,operatorLink,stopsServer:!!server,window,dialog}))return false;
       closeAuthorized=true;
       app.quit();
-    }catch(error){dialog.showErrorBox('无法安全退出',error.message);}
+      return true;
+    }catch(error){dialog.showErrorBox('无法安全退出',error.message);return false;}
     finally{closingPrompt=false;}
   })();
 }
 ipcMain.handle('desktop:fullscreen',()=>{if(!window||window.isDestroyed())return false;window.setFullScreen(!window.isFullScreen());return window.isFullScreen();});
-ipcMain.handle('desktop:state',()=>({desktop:true,fullscreen:(window&&!window.isDestroyed()&&window.isFullScreen())||false,version:app.getVersion()}));
+ipcMain.handle('desktop:state',()=>({desktop:true,fullscreen:(window&&!window.isDestroyed()&&window.isFullScreen())||false,version:app.getVersion(),pid:process.pid}));
+ipcMain.handle('desktop:quit',()=>{if(quitting)return true;if(!window||window.isDestroyed()){closeAuthorized=true;app.quit();return true;}return requestQuit();});
+ipcMain.handle('desktop:finish-update-exit',()=>{
+  closeAuthorized=true;quitting=true;
+  try{fs.unlinkSync(path.join(ROOT,'logs','desktop-server.pid'));}catch{}
+  if(window&&!window.isDestroyed())window.hide();
+  setTimeout(()=>app.exit(0),150);
+  return true;
+});
+ipcMain.handle('desktop:open-release',(_event,url)=>{
+  if(typeof url!=='string'||!(url.startsWith('https://github.com/Assangejulian/unwritten-world-civbench')||url.startsWith('https://gitcode.com/2401_82599375/CivBench-civbench-releases'))){
+    throw new Error('不允许打开非官方发布页链接。');
+  }
+  return shell.openExternal(url);
+});
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
   if(quitting)return;event.preventDefault();

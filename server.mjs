@@ -18,12 +18,14 @@ import {ROOT,listDrivers,compileDriver,validFile,readSource,importSource} from '
 import {MAP_SIZES,CIVS,selectLeaderKeys,NATIONAL_POLICIES,NATIONAL_STRATEGIES} from './src/rules.mjs';
 import {publicControllers} from './src/environment/controllers.mjs';
 import {Lobby} from './src/environment/lobby.mjs';
+import {GameUpdater} from './src/updater.mjs';
 
 const PORT=Number(process.env.PORT)||43821,HOST='127.0.0.1';
 const saveDir=path.join(ROOT,'saves');await mkdir(saveDir,{recursive:true});
 let game=createGame({seed:'FIRST-HORIZON',players:8}),busy=false,speed=1,revision=1,lastError='',lastRound=null,lastSaved=null;
 try{const saved=restore(await readFile(path.join(saveDir,'autosave.json'),'utf8'));if(saved.players.every(p=>validFile(p.driver?.file)))game=migrateRealtime(saved);}catch(e){if(e.code!=='ENOENT')console.warn(`Autosave could not be restored: ${e.message}`);}
 const transport=new StateTransport(),pool=new NativeDriverPool(),observations=new ObservationPool(2);
+const updater=new GameUpdater({root:ROOT});
 // Isolated pending match for the New Game screen. It never replaces `game` unless explicitly saved by the operator.
 const setupLobby=new Lobby({stub:false,saveLocal:async({contents})=>{const name='env-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6)+'.json';await writeSave(name,contents);return name;}});
 const changed=()=>{revision++;};
@@ -127,6 +129,7 @@ const server=http.createServer(async(req,res)=>{
       json(res,200,{world:worldToken,game:game.id,revision,...executionStatus(game,view,{units,rejections:history})});return;
     }
     if(req.method==='GET'&&route==='/api/drivers'){json(res,200,{drivers:await listDrivers()});return;}
+    if(req.method==='GET'&&route==='/api/update/status'){json(res,200,await updater.status());return;}
     if(req.method==='GET'&&route==='/api/lobby'){if(!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'只有主机可以管理准备中的对局。',code:'unauthorized'});return;}json(res,200,setupLobby.status());return;}
     if(req.method==='GET'&&route==='/api/source'){json(res,200,{file:url.searchParams.get('file'),source:await readSource(url.searchParams.get('file'))});return;}
     if(req.method==='GET'&&route==='/api/observation'){const p=game.players[Number(url.searchParams.get('player'))];if(!p)throw new Error('玩家不存在。');const target=url.searchParams.get('unit'),unit=target===null?undefined:Number(target);if(target!==null&&(!Number.isInteger(unit)||!game.units.some(u=>u.id===unit&&u.owner===p.id)))throw new Error('单位不存在。');json(res,200,await observations.prepare(game,p,{pathsForUnit:unit,nativeRoutes:false}));return;}
@@ -146,10 +149,43 @@ const server=http.createServer(async(req,res)=>{
         catch(error){json(res,error.status||400,{error:error.message,code:error.code||'invalid_action'});}
         return;
       }
-      if(!['/api/pause','/api/speed','/api/end-turn','/api/play','/api/step','/api/new','/api/settings','/api/strategy','/api/action','/api/batch','/api/cancel-order','/api/control','/api/compile','/api/import-driver','/api/set-driver','/api/save','/api/load'].includes(route)){json(res,404,{error:'Unknown API route'});return;}
+      if(!['/api/pause','/api/speed','/api/end-turn','/api/play','/api/step','/api/new','/api/settings','/api/strategy','/api/action','/api/batch','/api/cancel-order','/api/control','/api/compile','/api/import-driver','/api/set-driver','/api/save','/api/load','/api/update/check','/api/update/download','/api/update/cancel','/api/update/apply','/api/update/sync-git'].includes(route)){json(res,404,{error:'Unknown API route'});return;}
       if(['/api/compile','/api/import-driver','/api/set-driver'].includes(route)&&!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'只有主机可以管理或编译 C++ 驱动。',code:'unauthorized'});return;}
+      if(['/api/update/download','/api/update/cancel','/api/update/apply','/api/update/sync-git'].includes(route)&&!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'仅本机主机窗口可执行游戏更新。',code:'unauthorized'});return;}
       const data=await body(req,route==='/api/load'?64*1024*1024:1024*1024);
       detailEpoch++;
+      if(route==='/api/update/check'){json(res,200,await updater.checkUpdates({probeAll:data.probeAll===true}));return;}
+      if(route==='/api/update/download'){json(res,200,await updater.startDownload({force:data.force===true}));return;}
+      if(route==='/api/update/cancel'){json(res,200,updater.cancel());return;}
+      if(route==='/api/update/apply'){
+        const lobbyStatus=setupLobby.status();
+        if(lobbyStatus.started&&lobbyStatus.unsaved){json(res,409,{error:'请先保存并结束当前隔离对局，再应用更新。'});return;}
+        if(busy){json(res,409,{error:'正在推进回合或准备世界，请稍后再应用更新。'});return;}
+        const relaunchMode=['desktop','browser','none'].includes(data.relaunchMode)?data.relaunchMode:'desktop';
+        const waitPids=Array.isArray(data.waitPids)?data.waitPids.filter(n=>Number.isInteger(n)&&n>0):[];
+        const result=await updater.applyStagedUpdate({
+          relaunchMode,
+          waitPids,
+          onBeforeExit:async()=>{
+            pause();
+            for(let i=0;i<40&&busy;i++)await delay(150);
+            await writeSave('autosave.json',serialize(game));
+            await saving.catch(()=>{});
+          },
+        });
+        json(res,200,result);
+        setTimeout(()=>{pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();void unlink(operatorUrlFile).catch(()=>{});saving.catch(()=>{}).finally(()=>server.close(()=>process.exit(0)));},400);
+        return;
+      }
+      if(route==='/api/update/sync-git'){
+        if(busy){json(res,409,{error:'正在推进回合或准备世界，请稍后再同步源码。'});return;}
+        pause();busy=true;
+        try{
+          const result=await updater.syncGitSource({onBeforeExit:async()=>{await writeSave('autosave.json',serialize(game));await saving.catch(()=>{});}});
+          json(res,200,result);
+        }finally{busy=false;changed();}
+        return;
+      }
       if(route==='/api/pause'){pause();json(res,200,{ok:true});return;}
       if(route==='/api/speed'){const rate=Number(data.rate);if(![.5,1,2,4].includes(rate))throw new Error('无效的模拟速度。');speed=rate;simulation.rate=rate;changed();json(res,200,{ok:true});return;}
       if(busy){json(res,409,{error:'正在准备世界或驱动，请稍后重试。'});return;}
@@ -240,4 +276,4 @@ const server=http.createServer(async(req,res)=>{
 server.on('error',e=>{console.error(e.message);process.exitCode=1;});
 const operatorUrlFile=path.join(ROOT,'logs','desktop-operator.url');
 server.listen(PORT,HOST,()=>{const link=`http://${HOST}:${PORT}/#setup=${setupLobby.hostCapability}`;void mkdir(path.dirname(operatorUrlFile),{recursive:true}).then(()=>writeFile(operatorUrlFile,link+'\n',{mode:0o600})).catch(()=>{});if(process.send)process.send({type:'desktop-setup',url:link});else console.error(`New Game host setup (operator only, not an agent credential): ${link}`);console.log(`Hex Civilizations is ready: http://${HOST}:${PORT}/\nNative C++ players, deterministic hex world. Press Ctrl+C to stop.`);});
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();void unlink(operatorUrlFile).catch(()=>{});saving.catch(()=>{}).finally(()=>server.close(()=>process.exit()));});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{updater.cancel();pause();clearInterval(timer);simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();void unlink(operatorUrlFile).catch(()=>{});saving.catch(()=>{}).finally(()=>server.close(()=>process.exit()));});
