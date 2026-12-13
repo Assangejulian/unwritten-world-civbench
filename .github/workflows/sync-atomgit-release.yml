@@ -1,0 +1,168 @@
+name: Sync Release to AtomGit
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'GitHub release tag to mirror (e.g. v2.50.1-preview.4)'
+        required: true
+        type: string
+        default: 'v2.50.1-preview.4'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-atomgit-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror GitHub Release to AtomGit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+      GITCODE_REPO: 2401_82599375/CivBench-civbench-releases
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Mirror release metadata and binary assets to GitCode
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GITCODE_TOKEN:-}" ]; then
+            echo "ERROR: Repository secret GITCODE_TOKEN is empty or missing." >&2
+            exit 1
+          fi
+          if [ -z "${TAG:-}" ]; then
+            echo "ERROR: Target release tag is empty." >&2
+            exit 1
+          fi
+
+          API_BASE="https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}"
+          mkdir -p /tmp/assets
+
+          echo "Fetching GitHub release ${TAG} metadata..."
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --json tagName,name,body,isPrerelease,assets > /tmp/gh-release.json
+
+          DEFAULT_BRANCH=$(curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
+            "${API_BASE}" | jq -r '.default_branch // "main"')
+          if [ -z "${DEFAULT_BRANCH}" ] || [ "${DEFAULT_BRANCH}" = "null" ]; then
+            DEFAULT_BRANCH="main"
+          fi
+          echo "Target GitCode repository ${GITCODE_REPO} default branch: ${DEFAULT_BRANCH}"
+
+          jq -n \
+            --slurpfile gh /tmp/gh-release.json \
+            --arg tag "${TAG}" \
+            --arg branch "${DEFAULT_BRANCH}" \
+            '($gh[0]) as $r | {
+              tag_name: $tag,
+              target_commitish: $branch,
+              name: ($r.name // $tag),
+              body: ($r.body // ""),
+              prerelease: ($r.isPrerelease // false),
+              release_status: (if ($r.isPrerelease // false) then "pre" else "latest" end)
+            }' > /tmp/gc-payload.json
+
+          EXISTS_CODE=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
+            "${API_BASE}/releases/tags/${TAG}")
+
+          if [ "${EXISTS_CODE}" = "200" ]; then
+            echo "Updating existing AtomGit release ${TAG}..."
+            UPSERT_CODE=$(curl -sS -o /tmp/gc-upsert.json -w "%{http_code}" -X PATCH \
+              -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -H "Accept: application/json" \
+              --data-binary @/tmp/gc-payload.json \
+              "${API_BASE}/releases/${TAG}")
+          else
+            echo "Creating new AtomGit release ${TAG}..."
+            UPSERT_CODE=$(curl -sS -o /tmp/gc-upsert.json -w "%{http_code}" -X POST \
+              -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -H "Accept: application/json" \
+              --data-binary @/tmp/gc-payload.json \
+              "${API_BASE}/releases")
+          fi
+
+          if [ "${UPSERT_CODE}" != "200" ] && [ "${UPSERT_CODE}" != "201" ]; then
+            echo "ERROR: GitCode release upsert failed with HTTP ${UPSERT_CODE}" >&2
+            cat /tmp/gc-upsert.json >&2
+            exit 1
+          fi
+
+          curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
+            "${API_BASE}/releases/tags/${TAG}" > /tmp/gc-release.json
+
+          while IFS=$'\t' read -r NAME SIZE; do
+            EXISTING_SIZE=$(jq -r --arg n "${NAME}" \
+              '[.assets[]? | select(.type == "attach" and .name == $n)][0].size // empty' \
+              /tmp/gc-release.json)
+            EXISTING_ID=$(jq -r --arg n "${NAME}" \
+              '[.assets[]? | select(.type == "attach" and .name == $n)][0].id // empty' \
+              /tmp/gc-release.json)
+
+            if [ -n "${EXISTING_SIZE}" ] && [ "${EXISTING_SIZE}" = "${SIZE}" ]; then
+              echo "Skip unchanged attachment: ${NAME} (${SIZE} bytes)"
+              continue
+            fi
+
+            if [ -n "${EXISTING_ID}" ]; then
+              echo "Deleting stale attachment ${NAME} (id=${EXISTING_ID}, oldSize=${EXISTING_SIZE})..."
+              DEL_CODE=$(curl -sS -o /dev/null -w "%{http_code}" -X DELETE \
+                -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
+                "${API_BASE}/releases/${TAG}/attach_files/${EXISTING_ID}")
+              echo "Delete HTTP status: ${DEL_CODE}"
+            fi
+
+            echo "Downloading ${NAME} (${SIZE} bytes) from GitHub Release..."
+            gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+              --pattern "${NAME}" --dir /tmp/assets --clobber
+
+            ENC_NAME=$(jq -rn --arg v "${NAME}" '$v|@uri')
+            curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
+              "${API_BASE}/releases/${TAG}/upload_url?file_name=${ENC_NAME}" > /tmp/upload-info.json
+
+            UPLOAD_URL=$(jq -r '.url // empty' /tmp/upload-info.json)
+            if [ -z "${UPLOAD_URL}" ]; then
+              echo "ERROR: Missing upload URL for ${NAME}" >&2
+              cat /tmp/upload-info.json >&2
+              exit 1
+            fi
+
+            HEADER_ARGS=()
+            while IFS= read -r hdr; do
+              if [ -n "${hdr}" ]; then
+                HEADER_ARGS+=("-H" "${hdr}")
+              fi
+            done < <(jq -r '(.headers // {}) | to_entries[] | "\(.key): \(.value)"' /tmp/upload-info.json)
+
+            echo "Uploading ${NAME} to AtomGit object storage..."
+            curl --fail-with-body -sS -X PUT -T "/tmp/assets/${NAME}" \
+              --retry 3 --retry-delay 5 "${HEADER_ARGS[@]}" "${UPLOAD_URL}"
+            echo "Uploaded ${NAME}."
+            rm -f "/tmp/assets/${NAME}"
+          done < <(jq -r '.assets | sort_by(.name)[] | "\(.name)\t\(.size)"' /tmp/gh-release.json)
+
+          echo "Verifying mirrored assets on AtomGit..."
+          curl -fsSL -H "PRIVATE-TOKEN: ${GITCODE_TOKEN}" -H "Accept: application/json" \
+            "${API_BASE}/releases/tags/${TAG}" > /tmp/gc-final.json
+
+          while IFS=$'\t' read -r NAME SIZE; do
+            GOT_SIZE=$(jq -r --arg n "${NAME}" \
+              '[.assets[]? | select(.type == "attach" and .name == $n)][0].size // empty' \
+              /tmp/gc-final.json)
+            if [ "${GOT_SIZE}" != "${SIZE}" ]; then
+              echo "ERROR: Verification mismatch for ${NAME}: expected=${SIZE}, got=${GOT_SIZE:-missing}" >&2
+              jq '{tag_name, release_status, assets}' /tmp/gc-final.json >&2
+              exit 1
+            fi
+            echo "VERIFIED ${NAME}: ${GOT_SIZE} bytes"
+          done < <(jq -r '.assets[] | "\(.name)\t\(.size)"' /tmp/gh-release.json)
