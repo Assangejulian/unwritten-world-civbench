@@ -36,11 +36,13 @@
   <link rel="stylesheet" href="/ui-b/workshop-scenes.css" id="workshop-scenes-css">
   <link rel="stylesheet" href="/ui-b/annals-r5.css" id="annals-r5-css">
   <link rel="stylesheet" href="/ui-b/annals-r6.css" id="annals-r6-css">
+  <link rel="stylesheet" href="/unit-gallery.css">
   <link rel="stylesheet" href="/ui-b/nations-drawer.css">
   <link rel="stylesheet" href="/ui-b/research-node.css">
   <script type="module" src="/materials.js"></script>
   <link rel="stylesheet" href="/ui-b/progression-tree-layout.css">
   <link rel="stylesheet" href="/rule-help.css">
+  <link rel="stylesheet" href="/menu-settings.css">
   <script type="module" src="/rule-help.js"></script>
 </head>
 <body>
@@ -72,6 +74,7 @@
     <symbol id="i-m-scroll" viewBox="0 0 24 24"><path d="M7 4h11a2 2 0 0 1 2 2v11M7 4a2 2 0 0 0-2 2v2h4V6a2 2 0 0 0-2-2Zm2 4v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1h-9v1a2 2 0 0 1-2 2M12 8h5M12 11h5M12 14h3"/></symbol>
     <symbol id="i-m-seal" viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="6.5"/><path d="m12 6 1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3L12 6ZM8.3 14.8 6.5 21l2.8-1.4L11 22M15.7 14.8l1.8 6.2-2.8-1.4L13 22"/></symbol>
     <symbol id="i-m-lyre" viewBox="0 0 24 24"><path d="M8 21h8M9 21C5.5 17 4.5 9.5 7 4.5c1.2 2.6 2.6 3.6 5 3.6s3.8-1 5-3.6c2.5 5 1.5 12.5-2 16.5M10 9.5V18M12 9.5V18M14 9.5V18M8.6 17.5h6.8M5.5 6 4 4.5M18.5 6 20 4.5"/></symbol>
+    <symbol id="i-m-settings" viewBox="0 0 24 24"><path d="M3 5h5m4 0h9M3 12h11m4 0h3M3 19h3m4 0h11"/><circle cx="10" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="19" r="2"/></symbol>
     <symbol id="i-m-update" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 9m0-5v5h-5"/></symbol>
     <symbol id="i-m-exit" viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M15 8l4 4-4 4M9 12h10"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V3m0 0c5-4 9 4 14 0v10c-5 4-9-4-14 0"/></symbol>
@@ -88,7 +91,7 @@
       <div class="menu-cover-frame an-reel" aria-hidden="true"><figure class="an-slide on"><img class="menu-cover" src="/assets/ui/annals/menu-ancient-period-v2.webp" alt="" width="1920" height="1080" fetchpriority="high" draggable="false"></figure></div>
       <i class="menu-vignette" aria-hidden="true"></i>
       <div class="menu-content"><div class="menu-crest"><img class="menu-emblem" src="/assets/branding/game-icon.png" width="80" height="80" alt=""></div><span class="menu-kicker">HEX · CIVILIZATIONS</span><h1>诸文明<span>六角纪元</span></h1><p class="menu-intro">在这片世界，写下你的文明。</p>
-        <nav class="menu-actions" aria-label="主菜单选项"><button id="menu-continue"><svg class="mi" aria-hidden="true"><use href="#i-m-continue"/></svg><span class="ml">继续游戏</span> <span id="menu-turn"></span></button><button id="menu-new"><svg class="mi" aria-hidden="true"><use href="#i-m-compass"/></svg><span class="ml">开始新游戏</span></button><button id="menu-load"><svg class="mi" aria-hidden="true"><use href="#i-m-scroll"/></svg><span class="ml">加载存档</span></button><button id="menu-save"><svg class="mi" aria-hidden="true"><use href="#i-m-seal"/></svg><span class="ml">保存当前游戏</span></button><button id="menu-leaders"><svg class="mi" aria-hidden="true"><use href="#i-crown"/></svg><span class="ml">领袖与议题</span></button><button id="menu-audio"><svg class="mi" aria-hidden="true"><use href="#i-m-lyre"/></svg><span class="ml">音乐与声音</span></button><button id="menu-update"><svg class="mi" aria-hidden="true"><use href="#i-m-update"/></svg><span class="ml">检查更新</span></button><button id="menu-exit"><svg class="mi" aria-hidden="true"><use href="#i-m-exit"/></svg><span class="ml">退出游戏</span></button></nav><p id="menu-loading" class="menu-loading" role="status" hidden>正在载入山河与军队…</p>
+        <nav class="menu-actions" aria-label="主菜单选项"><button id="menu-continue"><svg class="mi" aria-hidden="true"><use href="#i-m-continue"/></svg><span class="ml">继续游戏</span> <span id="menu-turn"></span></button><button id="menu-new"><svg class="mi" aria-hidden="true"><use href="#i-m-compass"/></svg><span class="ml">开始新游戏</span></button><button id="menu-load"><svg class="mi" aria-hidden="true"><use href="#i-m-scroll"/></svg><span class="ml">加载存档</span></button><button id="menu-save"><svg class="mi" aria-hidden="true"><use href="#i-m-seal"/></svg><span class="ml">保存当前游戏</span></button><button id="menu-leaders"><svg class="mi" aria-hidden="true"><use href="#i-crown"/></svg><span class="ml">领袖与议题</span></button><button id="menu-audio"><svg class="mi" aria-hidden="true"><use href="#i-m-lyre"/></svg><span class="ml">音乐与声音</span></button><button id="menu-settings" aria-haspopup="dialog" aria-controls="modal"><svg class="mi" aria-hidden="true"><use href="#i-m-settings"/></svg><span class="ml">设置</span></button><button id="menu-update"><svg class="mi" aria-hidden="true"><use href="#i-m-update"/></svg><span class="ml">检查更新</span></button><button id="menu-exit"><svg class="mi" aria-hidden="true"><use href="#i-m-exit"/></svg><span class="ml">退出游戏</span></button></nav><p id="menu-loading" class="menu-loading" role="status" hidden>正在载入山河与军队…</p>
         <p id="menu-world" class="menu-world"></p><small class="menu-footnote">I–XVI CIVITATES · 1–16 个文明 · 离线世界</small>
       </div>
       <aside class="an-chron" aria-hidden="true"><small class="an-chron-k"></small><strong class="an-chron-t"></strong><span class="an-chron-s"></span><ol class="an-chron-pips"></ol></aside>

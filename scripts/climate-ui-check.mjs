@@ -114,6 +114,31 @@ try{
   }
   assert.equal(runtime.gameplayHash(),hash);pass('Actual More-menu entry, concise copy, eight phases and real privacy-safe totals fit 1100/960/390px; Escape returns focus');
 
+  for(const width of [320,390,1100]){
+    await page.setViewportSize({width,height:740});
+    const result=await page.evaluate(()=>{
+      const r=window.__civ.renderer,button=document.getElementById('toggle-map-fx');
+      const draw=()=>{r.menuOpen=false;r.render();r.menuOpen=true;};
+      button.click();const panel=document.getElementById('map-fx-pop');
+      const choose=(key,value)=>panel.querySelector(`[data-fx="${key}"][data-level="${value}"]`).click();
+      const old={...r.mapFx};
+      draw();
+      const before=[r.terrainRevision,r.lightingBakeCount,r.staticFrames];
+      choose('daylight',2);choose('weather',3);draw();
+      const uniform=r.contactPass.material.uniforms.skyState.value.toArray();
+      const bounds=panel.getBoundingClientRect();
+      const fits=bounds.x>=0&&bounds.right<=innerWidth+1&&bounds.y>=0&&bounds.bottom<=innerHeight+1&&panel.scrollWidth<=panel.clientWidth+1;
+      const after=[r.terrainRevision,r.lightingBakeCount,r.staticFrames];
+      choose('daylight',old.daylight);choose('weather',old.weather);draw();button.click();
+      return {before,after,uniform,fits};
+    });
+    assert(result.fits,`map effects overflow at ${width}`);
+    assert.equal(result.uniform[1],1);assert.equal(result.uniform[3],-1);
+    assert.deepEqual(result.before,result.after,'weather or time rebuilt the static scene');
+  }
+  assert.equal(runtime.gameplayHash(),hash);
+  pass('Night and snow reach the game renderer without changing cached terrain, HUD, lighting atlas or gameplay');
+
   await page.setViewportSize(desktop);await openClimate();
   const active=await page.evaluate(()=>{const c=window.__civ.game.climate,body=document.querySelector('.clp-body'),h=body.innerHTML;window.__civ.climatePanel.update(window.__civ.game);return {same:body.innerHTML===h,own:c.own.player,foreignNames:c.contributors.filter(p=>p.player!==c.own.player).map(p=>p.name),missing:c.rng!==undefined};});
   assert(active.same&&!active.missing&&active.own===0);assert.deepEqual(active.foreignNames,['其他文明']);
@@ -134,6 +159,68 @@ try{
     tile.hidden=false;tile.visible=false;drawClimateWeather(renderer,ctx);return {wrapped,hidden,remembered:count()};
   });assert(art.wrapped>100);assert.equal(art.hidden,0);assert.equal(art.remembered,0);
   pass('All seven transparent assets decode; projected storm ink wraps correctly and never paints hidden or remembered terrain');
+
+  const vortex=await page.evaluate(async()=>{
+    const {drawClimateWeather}=await import('/climate-weather.js');
+    const canvas=document.createElement('canvas');canvas.width=520;canvas.height=160;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true}),tile={id:0,terrain:'ocean',visible:true};
+    const r={game:{map:{width:6,wrapX:true,tiles:[tile]},climate:{enabled:true,
+      disasters:[{id:4,type:'hurricane',center:0,tiles:[0],severity:2}]}},
+      width:520,height:160,zoom:1,sky:{elapsed:0},screen:()=>({x:74,y:80})};
+    function snapshot(t){
+      r.sky.elapsed=t;ctx.clearRect(0,0,520,160);drawClimateWeather(r,ctx);
+      return ctx.getImageData(0,0,520,160).data;
+    }
+    // Compare two reduced frames after the browser has cached the cloud
+    // bitmap, not a cold canvas upload against a warmed one.
+    snapshot(0);
+    const a=snapshot(1),b=snapshot(2);
+    r.reduced=true;const still=snapshot(3),later=snapshot(23);
+    tile.visible=false;const memory=snapshot(24);
+    tile.visible=true;tile.hidden=true;const fog=snapshot(25);
+    const count=(data,col)=>data.reduce((n,v,i)=>n+(i%4===3&&v>0&&Math.abs((i>>2)%520-col)<40?1:0),0);
+    return {first:count(a,74),second:count(a,438),gap:count(a,256),moving:a.some((v,i)=>v!==b[i]),
+      frozen:still.every((v,i)=>v===later[i])&&count(still,74)>500,memory:memory.some(Boolean),fog:fog.some(Boolean)};
+  });
+  assert(vortex.first>500&&vortex.second>500&&!vortex.gap&&vortex.moving&&vortex.frozen&&!vortex.memory&&!vortex.fog,JSON.stringify(vortex));
+  pass('A moving eye wraps, stays within projected tiles and freezes for reduced motion');
+
+  const fronts=await page.evaluate(async()=>{
+    const {drawClimateWeather}=await import('/climate-weather.js');
+    const {updateStormGround}=await import('/storm-ground.js');
+    const T=await import('/vendor/three/three.module.js');
+    const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    ctx.canvas.width=520;ctx.canvas.height=160;
+    const tile={id:0,q:0,r:0,visible:true},event={center:0,tiles:[0],severity:2};
+    const storm=new T.Int8BufferAttribute(12,4);
+    const position=new T.Float32BufferAttribute([0,0,0,12,0,0,0,0,13],3);
+    const mesh={geometry:{attributes:{storm,position}}};
+    const r={game:{map:{tiles:[tile],wrapX:true,width:6},climate:{enabled:true,disasters:[event]}},
+      width:520,height:160,zoom:1,sky:{elapsed:0},screen:()=>({x:74,y:80}),position:()=>({x:0,y:0}),
+      index:new Map(),fogRanges:new Map([[0,[{mesh,start:0,end:3}]]])};
+    const draw=t=>{
+      r.sky.elapsed=t;ctx.clearRect(0,0,520,160);updateStormGround(r);drawClimateWeather(r,ctx);
+      return ctx.getImageData(0,0,520,160).data;
+    };
+    return ['drought','blizzard','duststorm'].map(type=>{
+      event.type=type;r.reduced=false;tile.hidden=false;tile.visible=true;
+      const a=draw(1),revision=storm.version,b=draw(2);
+      const armed=storm.getZ(0)>0&&storm.version===revision;
+      const left=ctx.getImageData(48,66,51,28).data.some(Boolean),right=ctx.getImageData(412,66,51,28).data.some(Boolean);
+      const gap=ctx.getImageData(128,0,227,160).data.some(Boolean);
+      r.reduced=true;
+      const still=draw(3),later=draw(13);
+      tile.visible=false;
+      const remembered=draw(4).some(Boolean)||storm.array.some(Boolean);
+      tile.visible=true;tile.hidden=true;
+      const hidden=draw(5).some(Boolean)||storm.array.some(Boolean);
+      tile.hidden=false;draw(6);r.game.climate.disasters=[];draw(7);r.game.climate.disasters=[event];
+      return {type,armed,left,right,gap,remembered,hidden,cleared:!storm.array.some(Boolean),
+        frozen:still.every((v,i)=>v===later[i]),moving:a.some((v,i)=>v!==b[i])};
+    });
+  });
+  for(const f of fronts)assert(f.armed&&f.left&&f.right&&!f.gap&&!f.remembered&&!f.hidden&&f.cleared&&f.frozen&&f.moving,JSON.stringify(f));
+  pass('Ground and airborne effects clear on expiry and lost sight, wrap and respect reduced motion');
 
   const weather=await page.evaluate(async()=>{
     const r=window.__civ.renderer,game=r.game,saved=game.climate,target=game.map.tiles[10*32+14];r.targetCam=null;r.cam={...r.position(target)};r.zoom=1.15;

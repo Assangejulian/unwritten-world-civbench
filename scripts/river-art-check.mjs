@@ -30,4 +30,16 @@ assert(branch.material.forceSinglePass&&branch.material.depthTest&&!branch.mater
 assert.equal((branch.material.fragmentShader.match(/texture2D\(waterNormal/g)||[]).length,2);
 const parts=spatialMeshes(branch,30,30);
 assert(parts.length>1&&parts.every(m=>m.material===branch.material&&m.geometry.attributes.riverStyle.count===m.geometry.attributes.position.count));
+const bend=(sign)=>{
+  const strip=waterways([...edge(0,0,35,sign*20),...edge(35,sign*20,70,0)],height,null,opts);
+  const {riverStyle}=strip.geometry.attributes;
+  return Array.from({length:riverStyle.count},(_,i)=>riverStyle.getW(i));
+};
+assert(Math.min(...bend(1))<-.2&&Math.max(...bend(-1))>.2,'the gravel shoal must swap banks with the bend');
+const flow=paths=>{
+  let width;
+  waterways(paths,height,null,{...opts,contact:{add(p){if(Math.abs(p.x-52)<1)width=Math.hypot(p.nx,p.nz);}}});
+  return width;
+};
+assert(flow([...flat,...edge(35,0,35,35)])>flow(flat),'the shared reach should broaden below a confluence');
 console.log('PASS river geometry, source taper, downstream flow, mouth, confluence, depth, and texture budget');

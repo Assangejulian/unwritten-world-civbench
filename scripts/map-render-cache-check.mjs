@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 const root=process.env.RENDER_ROOT||resolve(import.meta.dirname,'..');
 const file=f=>pathToFileURL(join(root,f)).href;
 registerHooks({resolve(spec,context,next){return next(/^\/[a-z-]+\.mjs$/.test(spec)?file('src'+spec):spec,context);}});
-const ctx=new Proxy({}, {get:(_,key)=>key==="createLinearGradient"||key==="createRadialGradient"?()=>({addColorStop(){}}):key==="createImageData"?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==="getImageData"?(_x,_y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==='then'?undefined:()=>{}});
+const ctx=new Proxy({}, {get:(_,key)=>key==="measureText"?()=>({width:18}):key==="createLinearGradient"||key==="createRadialGradient"?()=>({addColorStop(){}}):key==="createImageData"?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==="getImageData"?(_x,_y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==='then'?undefined:()=>{}});
 const canvas=()=>({width:300,height:150,getContext:()=>ctx});
 globalThis.Path2D=class {};
 globalThis.document={hidden:false,documentElement:{classList:{contains:()=>false}},createElement:canvas,getElementById:()=>null,querySelector:()=>null};
@@ -35,12 +35,14 @@ if(!base){
 }
 const counts={marks:0,structures:0,static:0,world:0,depth:0};
 const r=Object.create(MapRenderer.prototype);
+// Supply the flat fixture's height and metrics for the live resource label.
+r.surfaceHeight=()=>0;
 Object.assign(r,{gpu:{shadowMap:{}},ctx,width:1280,height:720,dpr:1,time:10,reduced:true,cam:{x:0,y:0},zoom:1.98,keys:new Set(),pointers:new Map(),orders:[],visibleCopies:[0],
   hovered:null,selected:null,showBorders:true,showResources:true,terrainTexture:{version:1},biomeTexture:{version:1},waterTexture:{version:1},waterReady:true,
   mapFx:{water:2,contact:2,panScale:1,lighting:1},structureGroup:{children:[]},borderGroup:{},resourceGroup:{children:[]},terrainGroup:{children:[]},worldCopies:new Map(),modernizationReady:true,
   cornerVertices:new Map(),fogRanges:new Map(),spectatorMotion:new SpectatorMotion(),unitJourneys:new Map(),unitTurns:new Map(),unitFacings:new Map(),animations:new Map(),groundMarksCanvas:canvas(),effects:[],unitSprites:{painted:{ensure(){}}},
   contactPass:{captureGround(){counts.depth++;},render(){counts.world++;},setGroundMarks(){counts.marks++;},setGroundMarksTransform(){},setMoving(){}},
-  worldSprites:{begin(){},end(){},clear(){}},unitShadows:{begin(){},end(){}},updateTerrain(){},buildStructures(){counts.structures++;},buildResources(){},buildBorders(){},
+  worldSprites:{begin(){},end(){},clear(){}},unitShadows:{begin(){},end(){}},civilians:{begin(){},end(){}},updateTerrain(){},buildStructures(){counts.structures++;},buildResources(){},buildBorders(){},
   buildMinimap(){},updateCamera(){},updateLightingBake(){},syncWorldCopies(){},cullScenery(){},drawStaticOverlay(){counts.static++;},drawLensOverlay(){},drawPlanning(){},
   drawUnits(){},drawActionEffects(){},drawOrderPreview(){},drawRouteOverlay(){},drawRouteDots(){},drawTraders(){},drawUnitBadges(){},drawUnitLabels(){},drawMinimap(){},
   syncPanResolution(){},flushVisibleTerrain(){},
@@ -112,7 +114,7 @@ if(!base){
   report.plainHover=capture(()=>{hover(home.tile);hover(wet);hover(null);});
   assert.deepEqual(report.plainHover,{marks:3,structures:0,static:0,world:3,depth:0});
   report.resourceHover=capture(()=>{hover(rail);hover(wet);});
-  assert.equal(report.resourceHover.static,2,'show and then remove an expanded resource name');
+  assert.deepEqual(report.resourceHover,{marks:2,structures:0,static:0,world:2,depth:0},'Resource names are drawn above the cached layer');
   r.zoom=1.45;r.markCameraDirty();tick();
   assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'no resource text at overview zoom');
   r.zoom=1.98;r.showResources=false;r.markCameraDirty();tick();

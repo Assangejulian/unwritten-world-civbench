@@ -1,0 +1,1391 @@
+import * as T from './vendor/three/three.module.js';
+import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
+import {useFieldDetail} from './map-effects.js';
+import {hullWash,rowCrew} from './company-marine.js';
+import {flightGlow,rotorWash} from './company-rotors.js';
+import {crawler,workshop} from './company-workshop.js';
+import {rideCompany} from './company-riding.js';
+import {animateGroup,soleContact,secondActor} from './company-groups.js';
+import {companyView} from './company-views.js';
+import {battlePose,greetClash} from './miniature-combat.js';
+import {UNIT_MOTIONS} from './visuals.js';
+import {strideMachine,titanStride} from './company-titan.js';
+import {projectRadiance,reactor} from './company-radiance.js';
+import {fieldFinish} from './company-finish.js';
+import {gaitAt} from './field-stride.js';
+import {unitModelKey} from './great-person-art.js';
+import {companies,visitors,passages} from './company-catalog.js';
+
+const wardrobe={...companies,...visitors,...passages};
+const sources=new Map(),requests=new Map();
+const pathFor=(type,field)=>'/assets/companies/'+(field?'field/':'')+type+'.glb';
+const step=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
+const pi=Math.PI,tau=pi*2;
+export const hasCompany=type=>Object.hasOwn(companies,type)||Object.hasOwn(visitors,type);
+
+export function loadCompany(type,field=false){
+  if(!Object.hasOwn(wardrobe,type))throw Error('Unknown company');
+  const key=pathFor(type,field);
+  if(!requests.has(key)){
+    const request=new GLTFLoader().loadAsync(key).then(({scene})=>{
+      const mesh=scene.children[0];
+      if(!mesh?.isSkinnedMesh||!mesh.geometry.attributes._alloy||!mesh.geometry.attributes.color)
+        throw Error('Incomplete company '+type);
+      mesh.geometry.computeBoundingBox();
+      sources.set(key,mesh);
+      return mesh;
+    }).catch(error=>{requests.delete(key);throw error;});
+    requests.set(key,request);
+  }
+  return requests.get(key);
+}
+
+// Only geometry and rest transforms are shared. Skeletons and playback belong to one actor.
+export function castCompany(type,source,sky=null,initialPose=true){
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,side:T.DoubleSide,forceSinglePass:true});
+  material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky):shader=>fieldFinish(shader);
+  const mesh=new T.SkinnedMesh(source.geometry,material);
+  mesh.name=type;mesh.receiveShadow=true;
+  mesh.cadence=Array.from(type).reduce((v,c)=>v*7%97+c.charCodeAt(0),0)%71/71*tau;
+  const bones=source.skeleton.bones.map(b=>b.clone(false)),joints={};
+  bones.forEach((b,i)=>{
+    const parent=source.skeleton.bones.indexOf(source.skeleton.bones[i].parent);
+    (bones[parent]??mesh).add(b);joints[b.name]=b;
+    b.rest=b.position.clone();
+  });
+  mesh.bind(new T.Skeleton(bones,source.skeleton.boneInverses.map(m=>m.clone())),new T.Matrix4());
+  mesh.joints=joints;
+  mesh.movingParts=bones.filter(b=>/^(paddle|wheel|rotor|fan|prop|sweep|canvas|pod)/.test(b.name));
+  if(type==='autonomousinfantry')material.defines.COMPANY_ANDROID=1;
+  if(type==='specops')material.defines.COMPANY_SCOUT=1;
+  if(joints.radiance){
+    mesh.power={value:new T.Vector3(1,0,0)};
+    material.defines.COMPANY_TITAN=1;
+    material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky,mesh.power):shader=>fieldFinish(shader,null,mesh.power);
+  }
+  if(wardrobe[type].family==='works'&&!joints.body){
+    material.defines.COMPANY_GROUND=1;
+    if(source.userData.tracks)mesh.tracks=crawler(joints,source.userData.tracks);
+    if(joints.wheel0L)material.defines.COMPANY_MOTOR=1;
+  }
+  if(wardrobe[type].family==='air'){
+    material.defines.COMPANY_FLIGHT=1;
+    if(type.startsWith('stealth'))material.defines.COMPANY_MATTE=1;
+    if(type==='helicopter')material.defines.COMPANY_CABIN=1;
+    if(joints.rotor0||joints.prop0){
+      mesh.shutter={value:1};
+      material.defines.COMPANY_ROTOR=1;
+      material.onBeforeCompile=shader=>fieldFinish(shader,sky,null,mesh.shutter);
+      mesh.wash=rotorWash(mesh);
+    }
+    if(joints.trail)mesh.flightGlow=flightGlow(mesh,sky);
+  }
+  if(source.userData.water){
+    mesh.bowWash=hullWash(mesh,source.userData.water,sky);
+    if(source.userData.water.rowHandles)mesh.oars=rowCrew(joints,source.userData.water);
+    material.defines.COMPANY_HULL=1;
+    if(source.userData.water.steel)material.defines.COMPANY_STEEL=1;
+    if(source.userData.water.submerged)material.defines.COMPANY_SUBMERGED=1;
+  }
+  if(joints.root_B)mesh.partner=secondActor(joints);
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,5,0),24);
+  mesh.company=wardrobe[type];
+  if(initialPose)poseCompany(mesh,'idle',0);
+  return mesh;
+}
+
+// Solve from the palm contact point, keeping both segment lengths and a
+// consistent bend direction as a target passes across the torso.
+function reach(j,side,target,rotation,amount,scale=1,room=0){
+  if(amount<.001)return;
+  const sign=side.startsWith('L')?-1:1;
+  const upper=j['arm'+side],fore=j['elbow'+side],palm=j['hand'+side];
+  const wrist=new T.Vector3(-.001*sign,-.143,.137).multiplyScalar(scale).applyQuaternion(rotation);
+  const dir=target.clone().sub(wrist).sub(upper.position),a=fore.position.length(),b=palm.position.length();
+  const d=T.MathUtils.clamp(dir.length(),Math.abs(a-b)+.014*scale,a+b-.018*scale);
+  dir.normalize();
+  const distance=(a*a+d*d-b*b)/(2*d);
+  const pole=new T.Vector3((.69+room)*sign,-1+.42*room,-.34+.616*room);
+  pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+  const elbow=dir.clone().multiplyScalar(distance).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-distance*distance)));
+  const top=new T.Quaternion().setFromUnitVectors(fore.position.clone().normalize(),elbow.clone().normalize());
+  const end=dir.multiplyScalar(d).sub(elbow).applyQuaternion(top.clone().invert());
+  const bend=new T.Quaternion().setFromUnitVectors(palm.position.clone().normalize(),end.normalize());
+  const grasp=top.clone().multiply(bend).invert().multiply(rotation);
+  upper.quaternion.slerp(top,amount);
+  fore.quaternion.slerp(bend,amount);
+  palm.quaternion.slerp(grasp,amount);
+}
+
+// Rest angles, dominant palm position and elbow clearance in the chest frame.
+const twoHanded={
+  musket:[.237,-1.156,-1.476,1.065,.709,1.632,-.161,2.201,-.997,.125,.216,-.099],
+  rifleman:[.699,-1.31,-1.185,.491,.778,1.43,.529,2.101,-1.641,1.318,.271,-.025],
+  infantry:[.72,-1.213,-1.054,.731,1.151,1.965,.09,1.743,-1.811,1.41,.196,.015],
+  specops:[.756,-1.21,-.723,.715,1.078,1.89,.616,2.595,-1.725,1.312,.213,.027],
+  autonomousinfantry:[.713,-1.387,-1.389,.889,.837,1.438,.208,2.166,-1.468,.699,.332,-.003],
+  crossbow:[.282,-1.075,-.839,.739,.984,1.771,.379,1.17,-1.308,.029,.149,.008],
+  qin_crossbow:[.319,-1.259,-1.356,.903,.9,1.761,.379,2.59,-1.283,.027,.182,.004],
+  ranger:[1.45,-1.074,-1.617,.011,1.241,1.744,1.296,1.731,-1.191,1.719,.139,.053],
+};
+function supportGrip(j,anchor,palm,room){
+  const target=anchor.clone(),rotation=palm.clone();
+  for(let bone=j.held;bone!==j.chest;bone=bone.parent){
+    target.applyQuaternion(bone.quaternion).add(bone.position);
+    rotation.premultiply(bone.quaternion);
+  }
+  reach(j,'L',target,rotation,1,1,room);
+}
+
+function look(j,key,v,guard,action,phase,work,swing,recoil,fall){
+  const t=phase*tau,breath=Math.sin(t+v),focus=Math.sin(t-v);
+  if(j.lidL){
+    const gap=Math.abs(((phase+.36+.21*v)%1)-.5);
+    const blink=step(.002,.027,gap);
+    const opening=action==='idle'?blink:1;
+    for(const side of ['L','R'])j['lid'+side].scale.y=Math.max(.058,opening*(1-.79*recoil-.41*swing-.93*fall));
+  }
+  if(j.pupilL){
+    // Look first, then turn the head. A small pair of glances is anchored
+    // to this actor's own cadence. Pupils inherit lid closure during a blink.
+    const u=(phase+v/tau)%1;
+    const glance=step(.079,.127,u)*(1-step(.321,.374,u))
+      -.79*step(.612,.662,u)*(1-step(.748,.806,u));
+    const reading=!!j.study||key==='naturalist'||key==='herbalist';
+    const singer=key==='rockband';
+    const watch=guard||key==='ranger'||key==='fieldmedic';
+    const shift=((watch?.014:.012)*glance*(1-.7*work)+.003*swing)*(1-fall);
+    const attention=(reading?1:0)*step(.036,.224,phase)*(1-step(.714,.931,phase))*(action==='work'?1:0);
+    const down=(key==='visitor_scientist'?-.0045:.0051)*attention+.0018*breath-.002*glance;
+    const raised=reading?.005*work:watch?-.005*swing:.002*focus;
+    const accent=(singer?.007*Math.sin(t*4+v):reading?.004*focus:.002*breath)*(1-fall);
+    for(const sign of [-1,1]){
+      const side=sign<0?'L':'R',pupil=j['pupil'+side],brow=j['brow'+side];
+      pupil.position.x+=shift;
+      pupil.position.y-=down;
+      pupil.position.z+=.0012-.36*sign*shift;
+      brow.position.y+=raised+.004*sign*glance+.005*breath-.009*recoil+accent*(1+.36*sign);
+      brow.position.z+=.001;
+      brow.rotation.z=sign*(.042*swing+.075*recoil-.016*focus+.034*attention)+.017*glance;
+    }
+    const voice=singer?(.023+.106*work+.077*swing)*(.53+.47*Math.sin(t*4+v)):
+      key==='reporter'?(.058+.116*work+.085*swing)*(.69+.31*Math.sin(5*t+v)):
+      (key==='envoy'||key==='inquisitor'||key==='apostle')?.046*work*(.52+.48*Math.sin(t*3+v)):
+      (guard?.07:.038)*swing;
+    j.jaw.rotation.x=(.003+.002*breath+voice+.039*recoil)*(1-fall);
+  }
+}
+
+function expression(mesh,action,phase,walk,work,swing,recoil,fall){
+  const j=mesh.joints,a=mesh.company,key=mesh.name;
+  const t=phase*tau,rest=action==='idle'?1:0;
+  const v=mesh.cadence;
+  const breath=Math.sin(t+v),focus=Math.sin(t-v);
+  const upright=1-Math.max(walk,work,recoil,fall,swing);
+  const guard=['scutum','blade','oval','pole'].includes(a.prop);
+  const calm=rest*(.5-.5*Math.cos(t));
+  look(j,key,v,guard,action,phase,work,swing,recoil,fall);
+  for(const [side,sign] of [['L',-1],['R',1]]){
+    const hand=j['hand'+side];
+    const open=side==='R'?['camera','lens','basket'].includes(a.prop):
+      !['scutum','oval','long','cross','tube','tripod','guitar'].includes(a.prop)&&
+      (a.prop!=='blade'||['hatamoto_samurai','cavalry','cuirassier','cossack','camelrider','mamluk_knight'].includes(key));
+    if(!open)continue;
+    for(let n=0;n<4;n++){
+      const finger=j['digit'+n+side];
+      if(!finger)break;
+      const gather=(key==='slinger'||key==='warakaq')?.281+.051*n:0;
+      const curl=gather+.061+.043*n+.086*walk+.096*calm+.061*Math.sin(t+.45*n+v)+.304*recoil+.228*swing;
+      const tip=j['digitTip'+n+side];
+      if(tip)tip.rotation.z=-sign*(.138+.028*n+.44*curl+.057*work);
+      finger.rotation.z=-sign*(curl+work*(key==='envoy'&&n===0?-.209:.162));
+      finger.rotation.x=(n-1.5)*(.013+.017*calm);
+    }
+    hand.rotation.y+=sign*(.19+.094*focus+.164*walk);
+    hand.rotation.z-=sign*.137*upright;
+    hand.rotation.x+=.076*breath+.176*walk;
+  }
+  // Lead with the eyes and sternum. Let wrists and fabric trail the hips.
+  j.chest.rotation.x-=.046*upright;
+  j.chest.rotation.y+=.041*breath*rest+.069*focus*work;
+  j.head.rotation.x-=.046*upright+.037*breath*rest;
+  j.head.rotation.y+=.124*calm*focus+.132*work*Math.sin(t+.45);
+  j.pelvis.position.x+=.067*rest*focus+.052*walk*Math.sin(t+.65);
+  j.pelvis.rotation.z+=.026*breath*walk;
+  j.chest.rotation.z-=.047*walk*Math.sin(t+.41);
+  if(j.drape){
+    j.drape.rotation.y+=.064*breath*walk+.136*swing;
+    j.drape.rotation.z+=.055*focus;
+  }
+  if(guard){
+    j.chest.rotation.y+=.102*work*Math.cos(t-.42);
+    j.head.rotation.y+=.069*upright;
+  }
+  if(key==='crossbow'||key==='qin_crossbow'||key==='wuju_guard'){
+    j.head.rotation.y+=(key==='wuju_guard'?.136:.093)*upright;
+    j.head.rotation.x+=(key==='qin_crossbow'?-.093:.034)*upright;
+  }
+  if(key==='hatamoto_samurai'){
+    j.armL.rotation.z-=.257*upright;j.elbowL.rotation.z+=.738*upright;
+    j.elbowL.rotation.x-=.241*upright;
+    j.head.rotation.y-=.216*calm;
+  }else if(key==='roman_legion'||key==='praetorian_guard'){
+    j.armL.rotation.x-=.169*upright;
+    j.handL.rotation.y+=(key==='roman_legion'?.38:.173)*upright;
+    j.head.rotation.y+=(key==='roman_legion'?.147:-.156)*calm;
+  }else if(key==='zulu_impi'||key==='slinger'){
+    j.armR.rotation.z+=.129*upright;
+    j.chest.rotation.y-=.125*upright;
+    j.armL.rotation.z-=.104*upright;
+    j.head.rotation.x-=.048*upright;
+  }else if(key==='archer'||key==='skirmisher'){
+    j.armL.rotation.x-=.113*upright;
+    j.elbowR.rotation.x-=(key==='archer'?.177:.35)*upright;
+    j.head.rotation.y+=.297*focus*calm;
+  }else if(key==='warriormonk'||key==='guru'){
+    reach(j,'L',new T.Vector3(-.434,1.289+.119*breath,1.319),
+      new T.Quaternion().setFromEuler(new T.Euler(.067,.49,2.991)),(.91-.37*work)*upright);
+  }else if(key==='archaeologist'||key==='envoy'||key==='great_person'){
+    j.head.rotation.x+=.18*calm;
+    j.elbowR.rotation.x-=.217*calm;
+    j.armL.rotation.z-=.239*upright;
+    j.elbowL.rotation.z+=.561*upright;
+  }else if(key==='herbalist'||key==='fieldmedic'||key==='surgeon'){
+    reach(j,'L',new T.Vector3(-.81,1.483+.102*breath,1.054),
+      new T.Quaternion().setFromEuler(new T.Euler(.298,-.345,2.786)),upright*.914);
+  }else if(a.prop==='guitar'){
+    j.chest.rotation.z+=.111*Math.cos(t*2);
+    j.head.rotation.x+=.14*Math.sin(t*2-.46);
+  }else if(a.prop==='lens'||a.prop==='camera'){
+    for(const [side,sign] of [['R',1],['L',-1]])
+      reach(j,side,new T.Vector3(.744*sign,1.001,1.159),
+        new T.Quaternion().setFromEuler(new T.Euler(.088,sign*.24,-sign*1.857)),.95*(1-fall)*(1-.381*walk));
+    j.head.rotation.x+=.151*work;
+  }else if(a.prop==='bag')j.handR.rotation.x-=.212*walk*Math.sin(t);
+}
+
+function posture(mesh,walk,work,swing,recoil,fall,beat){
+  const j=mesh.joints,a=mesh.company,prop=a.prop;
+  const guard=prop==='scutum'||prop==='oval'||prop==='blade';
+  const shield=guard&&!['hatamoto_samurai','cossack','cuirassier','cavalry','camelrider','mamluk_knight'].includes(mesh.name);
+  const long=['long','cross','tube','tripod'].includes(prop);
+  const ready=1-Math.max(work,swing,recoil,fall);
+  const calm=Math.max(0,ready*(1-walk));
+  const seated=a.family==='ride';
+  if(a.family==='foot'){
+    const step=guard?.132:long?.098:.077;
+    j.pelvis.position.x-=(guard?.122:.087)*calm;
+    j.pelvis.rotation.z+=.023*calm;
+    j.chest.rotation.z-=(guard?.039:.036)*calm;
+    j.chest.rotation.x+=(long?.044:guard?.023:.016)*calm;
+    j.head.rotation.x+=.012*calm;
+    j.head.rotation.y+=calm*(prop==='bow'?.187:guard?-.138:-.073);
+    j.head.rotation.z+=calm*(.041+.027*beat);
+    for(const [side,f] of [['L',-1],['R',1]]){
+      const front=f>0,flex=(front?step:step*.36)*calm;
+      j['thigh'+side].rotation.x-=flex;
+      j['thigh'+side].rotation.z+=f*(guard?.04:.003)*calm;
+      j['shin'+side].rotation.x+=2*flex;
+      j['foot'+side].rotation.x-=flex;
+      j['foot'+side].rotation.z-=f*(guard?.04:.003)*calm+.047*calm;
+      j['foot'+side].rotation.y+=f*(front?.091:.173)*calm;
+    }
+  }
+  if(seated){
+    j.chest.rotation.x+=.058+.063*walk;
+    j.head.rotation.x-=.072;
+    j.armL.rotation.z+=.253*ready;
+    j.elbowL.rotation.x+=.143*ready;
+  }else if(!long&&prop!=='guitar'){
+    j.armL.rotation.x+=(shield?.23:.452)*calm;
+    j.elbowL.rotation.x+=(shield?.069:.208)*calm;
+    j.armL.rotation.z+=.025*calm;
+  }
+  if(shield){
+    j.handL.rotation.x+=.133*ready;
+    j.handL.rotation.y-=.207*ready;
+    j.handL.rotation.z+=.119*ready;
+  }
+  if(prop==='blade'||prop==='scutum'||prop==='oval'){
+    j.armR.rotation.x+=.173*calm;
+    j.elbowR.rotation.x-=.121*calm;
+    j.armR.rotation.z+=.087*calm;
+    if(j.held){
+      j.held.rotation.x=(seated?.851:1.433)*(1-swing);
+      j.held.rotation.z=-.15;
+    }
+  }else if(long&&j.held){
+    // Pose both palms in the chest frame. The prop stays fixed to the
+    // dominant palm, so the other wrist can solve to its actual contact point.
+    const [pitch,yaw,tilt,x,y,z,right,left,roll=-.45,turn=0,padX=0,padY=0]=twoHanded[mesh.name]??[.024,-1.318,-.063,.849,1.087,1.291,0,0];
+    const direction=new T.Quaternion().setFromEuler(new T.Euler(
+      pitch+.039*beat-.167*swing-.091*work,yaw+.158*swing+.038*walk,tilt,'YXZ'));
+    const pad=new T.Vector3(padX,padY,0);
+    const quarter=new T.Quaternion().setFromEuler(new T.Euler(-pi/2,0,turn,'ZXY'));
+    const frame=direction.clone().multiply(quarter);
+    const anchor=j.support?.rest??new T.Vector3(0,prop==='cross'?.167:.114,prop==='cross'?1.156:1.895);
+    const palm=j.support?new T.Quaternion().setFromEuler(new T.Euler(-pi/2,0,roll,'ZXY')):quarter;
+    const lifted=direction.clone().multiply(palm);
+    const brace=mesh.name==='specops'||mesh.name==='ranger';
+    const center=new T.Vector3(x+(brace?-.048:.128)*recoil,
+      y+.042*beat+.219*swing+.136*work+.037*walk-.19*recoil-.36*fall,
+      z+.136*swing+.091*work+(mesh.name==='specops'?.197:mesh.name==='ranger'?.127:0)*recoil);
+    // Project the carry onto both arm spans before posing either wrist.
+    // Prefer raising the hands to sliding the supporting palm along a prop.
+    for(const side of ['L','R']){
+      const reachLimit=j['elbow'+side].position.length()+j['hand'+side].position.length()-.048;
+      const reference=new T.Vector3(side==='L'?.001:-.001,-.143,.137)
+        .applyQuaternion(side==='L'?lifted:frame).add(j['arm'+side].position);
+      if(side==='L')reference.sub(anchor.clone().sub(pad).applyQuaternion(direction));
+      const span=reachLimit*reachLimit-(center.x-reference.x)**2;
+      const dy=Math.sqrt(Math.max(.001,span-(center.z-reference.z)**2));
+      center.y=Math.max(center.y,reference.y-dy);
+    }
+    reach(j,'R',center,frame,1,1,right);
+    j.held.quaternion.copy(quarter).invert();
+    j.held.position.sub(pad.applyQuaternion(j.held.quaternion));
+    supportGrip(j,anchor,palm,left);
+  }else if(['staff','pole'].includes(prop)){
+    j.armR.rotation.x+=.019*calm;
+    j.elbowR.rotation.x-=.312*calm;
+    if(j.held){
+      const staff=prop==='staff';
+      j.held.rotation.x=.372*calm+work*(staff?1.107:.298);
+      j.held.rotation.z=-.087*calm-(staff?.184:0)*work;
+    }
+  }else if(prop==='bow'){
+    j.armR.rotation.x+=.129*calm;
+    if(j.held){j.held.rotation.x=.567*calm;j.held.rotation.z=-.299*calm;}
+  }else if(!['book','guitar','camera','lens','beads'].includes(prop)){
+    j.armR.rotation.x+=.413*calm;
+    j.elbowR.rotation.x+=.099*calm;
+    if(prop==='bag')j.handR.rotation.x-=.34*calm;
+  }
+}
+
+// Work in the elbow frame so the wrist can bend without the trailing
+// silhouette cutting through the cuff. The corrective arc is independent
+// of the mirror flag, mount scale and the rotation of the upper arm.
+// Distribute axial rotation up the forearm without moving the wrist or its
+// grip. Fade near the branch cut to keep full-turn gestures continuous.
+function pronate(j,side){
+  const hand=j['hand'+side],axis=hand.position.clone().normalize();
+  const q=hand.quaternion;
+  const v=axis.x*q.x+axis.y*q.y+axis.z*q.z;
+  const angle=2*Math.atan2(q.w<0?-v:v,Math.abs(q.w));
+  if(Math.abs(angle)<.001)return;
+  const roll=.644*angle*(1-step(2.71,pi,Math.abs(angle)));
+  const twist=new T.Quaternion().setFromAxisAngle(axis,roll);
+  j['elbow'+side].quaternion.multiply(twist);
+  q.premultiply(twist.invert());
+}
+
+function turnWrist(j){
+  const hand=j.handR,prop=j.held;
+  const rotation=hand.quaternion.clone().multiply(prop.quaternion);
+  const axis=new T.Vector3(0,.876,.482).normalize().applyQuaternion(rotation);
+  const arm=hand.position.clone().normalize();
+  const cosine=axis.dot(arm);
+  const right=axis.clone().addScaledVector(arm,-cosine);
+  const swing=right.length();
+  if(swing<.0001)return;
+  right.divideScalar(swing);
+  const limit=.661;
+  const amount=T.MathUtils.clamp(cosine,-limit,limit);
+  const corrected=arm.clone().multiplyScalar(amount).addScaledVector(right,Math.sqrt(1-amount*amount));
+  rotation.premultiply(new T.Quaternion().setFromUnitVectors(axis,corrected));
+  const wrist=prop.position.clone().normalize().applyQuaternion(hand.quaternion);
+  const target=arm.addScaledVector(corrected,-.83*amount).normalize();
+  hand.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(wrist,target));
+  prop.quaternion.copy(hand.quaternion).invert().multiply(rotation);
+}
+
+// Angles in radians, measured from the first painted pose. The first two
+// set leg spread and stride, followed by hip, torso and gaze yaw, chest
+// and head inclination, then front and rear knee flexion.
+const ordinary=[.079,.117,.068,.197,.109,-.005,-.041,.061,.053];
+const footStance={
+  journalist:[.073,.183,.068,.197,.109,.026,-.041,.116,.124],
+  herbalist:[.114,.138,.17,.091,.228,.028,.035,.077,.031],
+  surgeon:[.09,.102,.012,.225,.329,.033,.051,.155,.06],
+  fieldmedic:[.04,.118,.112,.152,.121,.031,.026,.051,.038],
+  envoy:[.034,.154,.131,.316,.435,.031,-.011,.15,.047],
+  archer:[.168,.114,-.075,-.027,.438,.013,.052,.214,.031],
+  crossbow:[.151,.137,-.193,-.033,.594,.04,-.013,.155,.054],
+  musket:[.22,.21,-.054,-.024,.464,.04,.042,.225,.053],
+  rifleman:[.086,.175,-.082,-.063,.578,.04,.007,.214,.122],
+  slinger:[.14,.129,-.012,-.086,.617,.04,.021,.129,.129],
+  pikeman:[.057,.087,-.139,.072,.2,.001,.012,.111,.018],
+  manatarms:[.218,.182,.034,.049,.467,.04,.026,.251,.123],
+  infantry:[.074,.117,-.051,.05,.398,.04,.05,.211,.049],
+  apostle:[.092,.102,.091,.102,.238,-.042,-.147,.066,.027],
+  inquisitor:[.111,.217,.068,.09,.328,.033,.063,.147,.047],
+  skirmisher:[.119,.326,-.193,-.176,.392,.04,.152,.232,.023],
+  ranger:[.137,.155,-.113,-.027,.176,.04,.086,.265,.031],
+  specops:[.094,.307,-.022,.176,.183,.04,.136,.284,.129],
+  pikeandshot:[.131,.139,.209,.078,.445,.034,.176,.132,.152],
+  militaryengineer:[.093,.156,-.001,.231,.04,.034,.015,.052,.029],
+  archaeologist:[.123,.224,.061,.077,.137,.043,.016,.063,.025],
+  naturalist:[.119,.189,-.016,.156,.171,.022,.028,.049,.028],
+  rockband:[.083,.185,-.015,.132,.339,.032,-.031,.083,.093],
+  guru:[.071,.126,.017,.096,.138,.02,.072,.091,.074],
+  warriormonk:[.187,.129,.156,.154,.593,.037,.032,.07,.075],
+  autonomousinfantry:[.162,.258,-.087,-.023,.263,.033,.151,.28,.154],
+  qin_crossbow:[.22,.171,-.099,-.126,.54,.034,.087,.318,.048],
+  wuju_guard:[.192,.079,-.013,.162,.413,.009,-.026,.093,.153],
+  hatamoto_samurai:[.113,.156,-.164,.112,.391,.038,.037,.14,.018],
+  roman_legion:[.166,.334,-.062,-.061,.369,.04,.043,.246,.115],
+  praetorian_guard:[.195,.214,-.046,.01,.623,.025,-.015,.113,.042],
+  persian_immortal:[.082,.079,.205,-.112,.686,.04,.018,.091,.169],
+  janissary:[.117,.113,.097,.372,.313,-.014,.087,.023,.136],
+  zulu_impi:[.077,.225,.04,.378,.401,.024,-.074,.253,.018],
+  warakaq:[.14,.189,-.113,-.034,.464,.04,.115,.093,.018],
+  great_person:[.124,.13,.082,.12,.206,.008,-.062,.058,.031],
+  visitor_general:[.106,.142,.167,.232,.432,.004,-.056,.065,.027],
+  visitor_engineer:[.121,.18,.016,.066,.384,.025,-.012,.047,.071],
+  visitor_merchant:[.107,.089,.093,.109,.377,.021,-.039,.049,.037],
+  visitor_writer:[.111,.167,.111,.114,.531,.022,-.009,.052,.034],
+  visitor_artist:[.136,.179,.094,.234,.295,.036,-.046,.047,.038],
+  visitor_musician:[.138,.132,.039,.054,.631,.023,-.081,.046,.034],
+  visitor_scientist:[.113,.135,.071,.197,.443,.013,-.137,.055,.041],
+  visitor_scientist_renaissance:[.037,.117,.069,-.127,.239,.021,-.057,.059,.044],
+  visitor_scientist_modern:[.046,.127,.059,-.101,.12,.041,-.007,.051,.04],
+};
+
+// Resolve the height of both ankles in the hip frame. The pelvis takes the
+// slope between them and the spine counters it to preserve the line of sight.
+// Cancelling the leg chain at each ankle levels the whole sole, heel to toe.
+const hipAxis=new T.Vector3(0,0,1),up=new T.Vector3(0,1,0);
+const legTurn=new T.Quaternion(),soleTurn=new T.Quaternion();
+const leftAnkle=new T.Vector3(),rightAnkle=new T.Vector3();
+function plantFeet(j,amount,mirror,toe=.059){
+  if(amount<=0)return;
+  for(const side of ['L','R']){
+    const thigh=j['thigh'+side],shin=j['shin'+side];
+    const point=side==='L'?leftAnkle:rightAnkle;
+    point.copy(j['foot'+side].position).applyQuaternion(shin.quaternion)
+      .add(shin.position).applyQuaternion(thigh.quaternion).add(thigh.position);
+  }
+  const span=rightAnkle.sub(leftAnkle);
+  const slope=T.MathUtils.clamp(-Math.atan2(span.y,span.x),-.094,.094);
+  const hip=j.pelvis;
+  legTurn.setFromAxisAngle(up,hip.rotation.y)
+    .multiply(soleTurn.setFromAxisAngle(hipAxis,slope));
+  legTurn.premultiply(soleTurn.copy(hip.quaternion).invert());
+  soleTurn.identity().slerp(legTurn,amount);
+  hip.quaternion.multiply(soleTurn);
+  j.chest.quaternion.premultiply(soleTurn.invert());
+  for(const sign of [-1,1]){
+    const side=sign<0?'L':'R',foot=j['foot'+side];
+    const yaw=hip.rotation.y+sign*(sign*mirror<0?.241:toe);
+    legTurn.copy(hip.quaternion).multiply(j['thigh'+side].quaternion)
+      .multiply(j['shin'+side].quaternion).invert()
+      .multiply(soleTurn.setFromAxisAngle(up,yaw));
+    foot.quaternion.slerp(legTurn,amount);
+  }
+}
+
+// Ease the painted pose into the foot contacts of the walk cycle.
+function stance(mesh,action,t,walk,work,swing,fall,recoil){
+  const j=mesh.joints,id=mesh.name;
+  const mirror=companyView(id)?.[2]??1;
+  const pose=1-Math.max(walk,fall,recoil);
+  const rest=pose*(1-.29*work-.47*swing),breath=Math.sin(t+mesh.cadence);
+  const [width,stride,torque,frame,focus,lean,nod,lead,trail]=footStance[id]??ordinary;
+  const adjust=(bone,axis,r,amount=rest)=>{bone.rotation[axis]+=amount*(r-bone.rotation[axis]);};
+  adjust(j.pelvis,'y',mirror*torque);
+  adjust(j.chest,'y',mirror*(frame-torque+.036*breath));
+  adjust(j.chest,'x',lean+.015*breath,rest*(1-work));
+  adjust(j.head,'y',mirror*(focus+.048*Math.sin(t-.64)),rest*(1-work));
+  adjust(j.head,'x',nod,rest*(1-work));
+  if(walk&&(j.study||j.pouch||id==='surgeon'||id==='great_person')){
+    // Absorb the paired footfalls above the waist, keeping the gaze level
+    // and the leg pose intact. Both grips are solved in this frame below.
+    const pitch=walk*(.013*Math.cos(2*t-.42)-(j.study||id==='great_person'?.021:.007));
+    j.chest.rotation.x+=pitch;
+    j.head.rotation.x-=pitch*.78;
+  }
+  for(const [side,f] of [['L',-1],['R',1]]){
+    const ahead=f*mirror;
+    const knee=ahead>0?lead:trail;
+    const thigh=j['thigh'+side],lower=j['shin'+side],foot=j['foot'+side];
+    const step=stride*ahead;
+    const clearance=((id==='roman_legion'||id==='janissary')?.063:id==='warriormonk'?.038:id==='musket'?.047:id==='zulu_impi'?.061:.027)*walk;
+    thigh.rotation.z+=f*clearance;
+    foot.rotation.z-=f*clearance;
+    adjust(thigh,'x',-knee-step,pose);
+    adjust(thigh,'z',f*width,pose);
+    adjust(lower,'x',2*knee,pose);
+    adjust(foot,'x',step-knee,pose);
+    adjust(foot,'y',(ahead<0?.241:.059)*f,pose);
+    adjust(foot,'z',-f*width-j.pelvis.rotation.z,pose);
+    if(id==='visitor_scientist_modern'||id==='visitor_scientist_renaissance'){
+      const modern=id==='visitor_scientist_modern';
+      const rate=pose*(1-.44*work-.854*swing);
+      if(f===1){
+        adjust(thigh,'x',modern?-.451:-.46,rate);
+        adjust(lower,'x',modern?1.293:1.251,rate);
+        adjust(foot,'x',modern?-.24:-.237,rate);
+      }else{
+        adjust(thigh,'x',modern?-.055:-.061,rate);
+        adjust(lower,'x',.069,rate);
+        adjust(foot,'x',modern?-.014:-.008,rate);
+        adjust(foot,'y',-.113,rate);
+      }
+    }
+  }
+  if(!j.press&&id!=='visitor_scientist_modern'&&id!=='visitor_scientist_renaissance'){
+    const turnOut=['slinger','warakaq','musket','pikeman','manatarms','roman_legion','hatamoto_samurai','rifleman'].includes(id);
+    plantFeet(j,pose,mirror,turnOut?.317:.059);
+  }
+}
+
+const carryAngles={
+  zulu_impi:[-.587,-.426],
+  roman_legion:[-.403,-.266],
+  praetorian_guard:[-.115,-1.258],
+  wuju_guard:[-.464,-.623],
+  manatarms:[-.836,-.675],
+};
+
+// Authored contact points in the chest frame. Each grip is solved on the
+// animated chest, leaving the shoulder, elbow and wrist free to follow it.
+function gestures(mesh,action,t,walk,work,swing,fall,recoil,phase){
+  const key=mesh.name,a=mesh.company,j=mesh.joints;
+  const free=1-Math.max(fall,recoil);
+  const rest=free*(1-Math.max(.82*walk,.91*work,.957*swing));
+  const carry=free*(1-Math.max(.29*walk,.93*work,.891*swing));
+  const breath=Math.sin(t+mesh.cadence),b=.044*breath;
+  let grasp;
+  const hand=(side,x,y,z,rx=0,ry=0,rz=0,amount=rest,room=0)=>{
+    const rot=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ'));
+    if(side==='R')grasp=rot;
+    reach(j,side,new T.Vector3(x,y,z),rot,amount,1,room);
+  };
+  const prop=(rotation,blend=carry)=>{
+    if(!j.held||blend===0)return;
+    const frame=grasp?.clone()??new T.Quaternion();
+    j.held.quaternion.slerp(frame.invert().multiply(rotation),blend);
+  };
+  const orient=(x,y,z,amount=carry)=>prop(new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ')),amount);
+  if(j.study){
+    // Desks, books, instruments and the parchment share the animated chest
+    // frame. Move both palms with the object even while the torso is turning.
+    const job=key.slice(8),u=j.study,read=work*free;
+    u.position.y+=.073*breath+read*(job==='musician'?.068:.221);
+    u.position.z+=.103*read;
+    u.rotation.x=-.122*read+.012*breath;
+    u.rotation.z=(job==='musician'?.09*Math.sin(t*3):-.037)*read;
+    const touch=(side,x,y,z,ax,ay,az,room=0)=>{
+      const p=new T.Vector3(x,y-6.187,z-1.423).applyQuaternion(u.quaternion).add(u.position);
+      const rot=new T.Quaternion().setFromEuler(new T.Euler(ax,ay,az,'YXZ')).premultiply(u.quaternion);
+      reach(j,side,p,rot,1,1,room);
+    };
+    const step=walk*.523*Math.sin(t);
+    if(j.coatTail){
+      j.coatTail.rotation.x=.019+.031*Math.sin(t-.934)+.038*walk+.039*work;
+      j.coatTail.rotation.z=.023*breath+.049*walk*Math.sin(t*2);
+    }
+    if(job==='writer')u.position.z+=.188;
+    // Keep the book bottom on the supporting fingers. Each binding has a
+    // different spine, tilt and sleeve clearance in the original portrait.
+    if(job==='merchant'){
+      u.position.x-=.087;
+      u.position.y+=.154;
+      u.position.z+=.952;
+      u.rotation.x+=.14;
+      u.rotation.y-=.474;
+      u.rotation.z-=.016;
+      touch('L',-1.758,5.168,1.065,.273,.267,1.736,.617);
+    }else if(job==='scientist'){
+      u.position.x-=.59;
+      u.position.y+=.333;
+      u.position.z+=1.091;
+      u.rotation.x+=.258;
+      u.rotation.y-=.294;
+      u.rotation.z+=.278;
+      touch('L',-1.567,5.067,.908,.163,.17,1.576,.488);
+    }else if(job==='scientist_modern'){
+      u.position.x-=.921;
+      u.position.y-=.126;
+      u.position.z+=1.019;
+      u.rotation.x+=.233;
+      u.rotation.y-=.467;
+      u.rotation.z-=.033;
+      touch('L',-1.789,5.342,1.146,-.743,.423,.376,-.011);
+    }
+    if(job==='engineer'){
+      u.position.x+=.574;
+      u.position.y-=.143;
+      u.position.z+=.544;
+      u.rotation.x-=.072;
+      u.rotation.y+=.063;
+      u.rotation.z-=.176;
+      touch('L',-1.136,6.134,1.33,-.101,.651,.243,.714);
+      hand('R',2.154,.851+.183*work,1.973,.054,-.493,.006,1-fall,.514);
+    }else if(job==='artist'){
+      u.position.x-=.069;
+      u.position.y+=.099;
+      u.position.z+=.113;
+      u.rotation.x+=.086;
+      u.rotation.y-=.181;
+      u.rotation.z+=.133;
+      touch('R',1.385,6.111,1.782,-1.131,.009,-1.565,-.175);
+      hand('L',-1.106+.266*read,.963+b+.263*read,1.924+.276*read,.153,.269,.346+.642*read,1-fall,.351);
+    }else if(job==='merchant'||job.startsWith('scientist')&&job!=='scientist_renaissance'){
+      if(job==='merchant')hand('R',1.991,1.153+b+.187*work,1.828,-.052,-.214,-.045,1-fall,.529);
+      else if(job==='scientist'){
+        hand('R',1.845,2.688+b+.184*read,1.419,-.009,-.434,-.118,1-fall,.328);
+        if(j.dial)j.dial.rotation.y=-.139-.473*read+.081*breath;
+      }
+      else hand('R',1.83,-.297,.514-step,.296,-.079,.127,free);
+    }else if(job==='writer'){
+      u.position.x-=.007;
+      u.position.y+=.017;
+      u.position.z+=.03;
+      u.rotation.x+=.037;
+      u.rotation.y-=.036;
+      u.rotation.z+=.052;
+      touch('R',1.135,5.847,1.58,-.094,-.068,-1.109,-.331);
+      hand('L',-1.242+.548*read,1.079+b+.05*Math.sin(t*8),1.893+.221*read,.064,.028,.654-1.361*read,1-fall,.392);
+    }else if(job==='musician'){
+      u.position.x+=.496;
+      u.position.y+=.182;
+      u.position.z+=.413;
+      u.rotation.x-=.467;
+      u.rotation.y-=.548;
+      u.rotation.z+=.083;
+      const playing=Math.max(.044*(1-walk),read);
+      const note=Math.sin(t*6)*playing;
+      touch('R',1.342-.156*read,6.969-.087*read,1.485,-.673,-.16,-.667,-.358);
+      touch('L',-1.113-.084*note,5.911+.011*breath+.069*note,1.952,-.526,1.421,.071,4.75);
+      for(let n=0;n<4;n++){
+        const digit=j['digit'+n+'L'];
+        if(!digit)break;
+        const pick=playing*Math.sin(6*t-n*.98);
+        digit.rotation.z=-.021+.016*n-.035*pick;
+        digit.rotation.x=-.097-.012*n+.031*pick;
+        j['digitTip'+n+'L'].rotation.z=.03+.011*n+.077*pick;
+      }
+    }else if(job==='general'){
+      hand('R',1.662,.096+b+.727*read,1.605,.435-.196*read,.324,-.313-.176*read,1-fall,.697);
+      hand('L',-2.002,-.371+.143*b,.572+.37*step,.182,.141,.239,free,.199);
+    }else{
+      hand('L',-1.084,1.226+b+.389*read,1.751,.416-.211*read,.314,-.428-.154*read,1-fall,.118);
+      hand('R',1.561,-.468,.719-step+.311*read,.088,.134,.173,carry);
+    }
+    for(const [side,sign] of [['L',-1],['R',1]]){
+      const cuff=j['sleeve'+side];
+      if(!cuff)continue;
+      const frame=j['arm'+side].quaternion.clone().multiply(j['elbow'+side].quaternion);
+      const swing=.062*Math.sin(2*t+.43*sign)*walk+.033*breath+.097*read;
+      const weight=new T.Quaternion().setFromEuler(new T.Euler(swing,-.18*sign,sign*(.13+.051*read)));
+      cuff.quaternion.slerp(frame.invert().multiply(weight),1-.49*fall);
+    }
+    // Idle gaze is authored in footStance. Only tilt the head again as
+    // the object is raised, without adding a second resting tilt.
+    j.head.rotation.x+=read*(job==='scientist'?-.206:job==='general'?-.104:.226);
+    return;
+  }
+  if(a.prop==='long'||a.prop==='cross')return;
+  if(j.pouch){
+    j.pouch.rotation.x=-.062+.067*Math.sin(t*2)*walk+.079*work;
+    j.pouch.rotation.z=(key==='herbalist'?.038:.025)+.105*walk+.037*Math.sin(t*4+.21)*walk;
+  }
+  if(key==='herbalist'){
+    hand('R',.439,1.204+.109*b,1.148,-.156,-.823,.781,1-fall,.563);
+    hand('L',-1.764,-.421+b,.459,.477,.194,.076,free,.245);
+  }else if(key==='surgeon'||key==='fieldmedic'){
+    if(key==='fieldmedic'){
+      hand('R',1.993,-.366+b+.241*work,.934+.086*breath+.451*work+.139*walk,.194,.266,.073,1-fall,.258);
+    }else{
+      const frame=new T.Quaternion().setFromEuler(new T.Euler(.062*breath+.162*work,1.416+.118*walk,.021,'YXZ'));
+      const turn=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-pi/2);
+      reach(j,'R',new T.Vector3(2.061+.058*work,-.278+b+.213*work,.667+.381*work+.191*walk),frame.multiply(turn),1-fall,1,.358);
+      j.held.quaternion.copy(turn).invert();
+      j.held.position.z+=.106;
+    }
+    hand('L',-1.642,-.398+b,.496,.483,.042,-.062,free,.242);
+  }else if(key==='envoy'||key==='archaeologist'){
+    const dig=key==='archaeologist';
+    const pitch=(dig?2.078:1.817)-.294*work-.218*swing;
+    const yaw=dig?.741:-.491;
+    const arm=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,.098,'YXZ'));
+    const turn=new T.Quaternion().setFromEuler(new T.Euler(0,dig?-.773:.664,pi,'YXZ'));
+    const palm=new T.Vector3(dig?1.974:1.917,-.346+b+.561*work+.42*swing,
+      (dig?1.173:1.246)+.511*work+.319*walk+.245*swing);
+    reach(j,'R',palm,arm.multiply(turn),free,1,dig?.691:.22);
+    j.held.quaternion.copy(turn).invert();
+    if(dig){
+      hand('L',-1.877,-.428+b+.762*work,.824+.475*work,-.811-.397*work,.013,.299,1-fall,.381);
+    }else hand('L',-1.816,-.504,.461,.452,-.33,-.117,rest);
+    j.held.position.z+=.138;
+  }else if(key==='archer'){
+    const shot=action==='attack';
+    const lift=shot?step(.011,.303,phase)*(1-step(.508,.924,phase)):.737*work,fixed=1-fall;
+    const stretch=shot?step(.052,.298,phase)*(1-step(.346,.525,phase)):0;
+    hand('R',1.914-.556*lift+.239*walk,-.216+b+2.105*lift+.379*walk+.24*recoil,1.428+.937*lift+.27*walk,
+      -.292+.217*lift,.31-.236*lift,.185-.171*lift,fixed,-.33);
+    orient(.418+.037*breath-.406*lift,.982+.375*lift,-.551+.48*lift,fixed);
+    if(j.tension){
+      // Blend through an intermediate elbow pose before the hand reaches
+      // the moving string. Keep both transitions independent of stride time.
+      j.tension.position.z-=1.681*stretch;
+      const target=new T.Vector3();
+      for(let node=j.tension;node!==j.chest;node=node.parent)
+        target.applyQuaternion(node.quaternion).add(node.position);
+      const palm=shot?step(0,.293,phase)*(1-step(.43,.81,phase)):0;
+      const touch=shot?step(.213,.301,phase)*(1-step(.346,.434,phase)):0;
+      const point=new T.Vector3(-1.803+1.373*palm,-.434+2.37*palm,.886+1.311*palm+.431*Math.sin(pi*palm));
+      point.lerp(target,touch);
+      hand('L',point.x,point.y,point.z,.386-.822*palm,.258+.154*palm,-.055+.773*palm,Math.max(rest,palm));
+    }else hand('L',-1.803,-.434,.886,.386,.258,-.055);
+    j.head.rotation.y+=.143*rest+.309*lift;
+  }else if(key==='skirmisher'){
+    const lift=Math.max(swing,.447*work),fixed=1-fall;
+    hand('R',1.499+.292*walk+.573*lift,.731+b+.233*walk+.574*lift,1.483+.497*lift,
+      -.11,-.102,.016,fixed);
+    hand('L',-1.823-.208*lift,.028+.562*lift,1.383+.343*lift,.042,-.896+.082*lift,.051,fixed,.557);
+    orient(.063+.871*lift+.086*walk,-.096-.302*lift,.011+.237*lift,fixed);
+  }else if(key==='slinger'||key==='warakaq'){
+    const sun=key==='warakaq';
+    j.head.rotation.x-=(sun?.131:.117)*rest;
+    j.head.rotation.y+=(sun?.19:.022)*rest;
+    // One man carries the loop close to his knee. The longer tunic leaves
+    // the other wrist outside the woven panels.
+    if(sun){
+      hand('R',1.8,-.503,1.017,.108,-.061,-.023,carry,-.28);
+      hand('L',-1.943,-.531+b,.837,.133,.298,-.171,rest,-.149);
+    }else{
+      hand('R',1.698,-.609,.759,.108,-.061,-.023,carry,-.28);
+      hand('L',-1.73,-.561+b,.906,.133,.298,-.171,rest,.127);
+    }
+    orient(.073+.045*breath,-.39,sun?.176:.035);
+    j.held.position.z+=.134;
+  }else if(key==='pikeman'||key==='pikeandshot'){
+    if(key==='pikeman'){
+      hand('R',1.513+.073*walk,-.464+b+.147*walk+.127*swing+.194*recoil,1.205+.205*swing,.227,-.469,.65,1,.199);
+      orient(.349-.191*swing+.057*recoil,-.249,.967+.049*walk+.186*swing+.078*work+.049*recoil,1);
+      const target=j.support?.rest.clone()??new T.Vector3(0,3.612,0);
+      for(let bone=j.held;bone!==j.chest;bone=bone.parent)target.applyQuaternion(bone.quaternion).add(bone.position);
+      const rotation=new T.Quaternion().setFromEuler(new T.Euler(-.129,.157,1.258));
+      reach(j,'L',target,rotation,1,1,-.136);
+    }else{
+      hand('R',1.806,.885+b+.264*walk,1.594,-.161,.063,.029,free);
+      hand('L',-1.782,-.348+b+.16*walk,.598+.35*walk,.194,-.417,.133,free,.338);
+      orient(.013-.16*swing,.112,-.017-.179*work,free);
+    }
+  }else if(key==='militaryengineer'){
+    hand('R',1.889,.044+b+.458*walk+.42*swing+.355*work+.197*recoil,1.589+.437*swing+.36*work,
+      -.061-.23*swing-.33*work,-.311,.119+.113*walk,free);
+    hand('L',-1.951,-.393+b,1.126,.282,.039,-.037,free);
+    j.held.position.z+=.167;
+  }else if(key==='naturalist'){
+    const book=j.pages,read=work*(1-fall),write=Math.sin(t*5)*read;
+    book.position.y+=b+.284*read-.107-.165*fall;
+    book.position.z+=.489+.119*walk-.226*fall;
+    book.rotation.set(-.598-.148*read-.032*breath,.127-.103*read,.023+.082*walk*Math.sin(t),'YXZ');
+    const at=(x,y,z)=>new T.Vector3(x,y,z).applyQuaternion(book.quaternion).add(book.position);
+    const support=book.quaternion.clone().multiply(new T.Quaternion().setFromEuler(
+      new T.Euler(.037,.477,1.66,'YXZ')));
+    reach(j,'L',at(-1.04,-.07,-.382),support,1,1,.981);
+    // The pencil is parented to the knuckles. Solve the wrist from the
+    // graphite point, so tiny writing movements stay on the sloped page.
+    const x=.39+.138*write+.063*read;
+    const nib=at(x,.255*x+.184,.062+.246*read+.054*Math.sin(3*t)*read);
+    const axis=new T.Vector3(.178,1.01,.196).normalize();
+    const frame=book.quaternion.clone().multiply(new T.Quaternion().setFromUnitVectors(
+      new T.Vector3(0,1,0),axis)).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-1.281));
+    const palm=nib.sub(new T.Vector3(0,-.423,.108).applyQuaternion(frame));
+    reach(j,'R',palm,frame,1,1,.867);
+    j.head.rotation.x+=.061+.19*read;
+    j.head.rotation.y-=.124+.049*read;
+  }else if(key==='inquisitor'){
+    hand('R',2.067,-.287+b+.131*swing,1.049,.063,-.105,.036,free);
+    // The book is bound to the chest. Carry it through recoil and the fall.
+    hand('L',-.681,1.267,1.581,-.256,-.563,1.187,1);
+    orient(.059*breath-.214*swing,-.071,.126+.153*walk,free);
+  }else if(key==='rockband'){
+    const play=Math.sin(4*t),intensity=Math.max(.38,work,swing);
+    if(j.guitar){
+      const body=j.guitar;
+      body.position.y+=.077*Math.cos(2*t)+.108*walk;
+      body.rotation.z=-.111+.032*breath+.093*work+.078*swing;
+      body.rotation.x=.029*play-.062*work;
+      const fret=3.464+.192*Math.sin(t)+.31*work*Math.sin(2*t);
+      const pick=.119+play*(.113+.083*intensity);
+      const onStrings=(side,x,y,z,base)=>{
+        const target=new T.Vector3(x,y,z).applyAxisAngle(new T.Vector3(0,0,1),.392)
+          .applyQuaternion(body.quaternion).add(body.position);
+        const rot=new T.Quaternion().setFromEuler(base).premultiply(body.quaternion);
+        reach(j,side,target,rot,1-fall,1,side==='L'?1.498:.468);
+      };
+      onStrings('R',fret,.044,.224,new T.Euler(.109,-.208,-1.118));
+      onStrings('L',.087,pick,.336,new T.Euler(.181+.166*play,.165,1.169+.158*play));
+      j.head.rotation.z+=.081*Math.sin(t+.67);
+      j.head.rotation.x+=.097+.06*Math.sin(2*t+.6);
+      for(let i=0;i<4;i++){
+        const pad=j['digitTip'+i+'R'];
+        if(!pad)continue;
+        const lift=.5+.5*Math.sin(4*t+1.886*i);
+        pad.rotation.y=.041-.516*lift*intensity;
+        j['digit'+i+'R'].rotation.y=.066-.181*lift*intensity;
+      }
+    }
+  }else if(key==='janissary'){
+    hand('R',1.736,1.135+b+.324*swing,1.573,-.281,.213,-.054,free,.841);
+    hand('L',-.541,.591+b,1.636,-.228,-.246,.817,carry,1.173);
+    orient(-.055-.046*work,0,.008,free);
+  }else if(a.prop==='staff'||key==='great_person'||key==='persian_immortal'){
+    const monk=key==='warriormonk',guru=key==='guru',persian=key==='persian_immortal';
+    const hold=free;
+    const lifting=.312*walk+.447*work+.466*swing;
+    hand('R',persian?1.709:monk?1.751-.183*work:1.523-.287*work,(monk?.913:guru?.851:key==='great_person'?1.544:persian?.949:1.183)+b+lifting,1.573+.166*swing,-.039,.047,.027,hold);
+    const writing=key==='great_person';
+    if(persian)hand('L',-1.828-.141*recoil,-.103+.185*recoil,1.431+.101*recoil,-.031,-1.009,.056,1-fall,1.481);
+    else if(monk)hand('L',-1.167-.215*recoil,.091+b+.418*work+.173*recoil,1.547+.289*work,.138,-.446,.854,1-fall,1.21);
+    else if(guru)hand('L',-1.024,.314+b+.356*work+.134*recoil,1.716+.127*walk,-.236,.129,1.439,1-fall,.56);
+    else if(writing)hand('L',-.844,.893+b+.237*work+.173*recoil,1.749,.017,.226,-.892,1-fall,.242);
+    else if(j.folio){
+      const lift=.41*work+.086*swing+.139*walk;
+      hand('L',-1.583,.091+b+lift,1.659+.116*work,.159,-.106,1.52,1-fall,.945);
+      const frame=j.armL.quaternion.clone().multiply(j.elbowL.quaternion).multiply(j.handL.quaternion);
+      j.folio.quaternion.copy(frame).invert().multiply(new T.Quaternion().setFromEuler(
+        new T.Euler(.216-.141*lift,-.269+.141*work,-.092+.038*breath,'YXZ')));
+    }
+    else hand('L',-1.659,-.217+b+.479*work,.99+.275*work,-.173,-.228,.489,free,.344);
+    orient((monk?.027:-.049)+.241*swing+.087*work+.043*walk,.023,(monk?.069:.051)+.225*work+.151*swing+.092*walk,hold);
+  }else if(['blade','scutum','oval'].includes(a.prop)){
+    const samurai=key==='hatamoto_samurai',zulu=key==='zulu_impi';
+    const legion=key==='roman_legion',guard=key==='praetorian_guard',mail=key==='manatarms';
+    const draw=samurai?1:carry;
+    if(samurai){
+      hand('R',2.273+.418*swing+.123*recoil,-.002+.382*work+.456*swing+b,.3+1.722*swing+1.003*work,.217,-.43,.089,draw,.205);
+      hand('L',-2.09,-.345+b,.27,-.301,.121,.414,draw,.639);
+    }else if(legion||guard||mail){
+      // Keep the arm extended around the rim when the shoulder moves. The
+      // centre of the shield follows the same grip throughout the recoil.
+      const lift=.241*swing+.119*work+.295*recoil;
+      if(legion){
+        hand('R',2.245,-.418+b,.446,.177,-.519,.049,draw,1.062);
+        hand('L',-1.615-.11*swing,-.471+b+lift,1.38+.172*swing,.044,-.328-.198*work,.046,1-fall,1.248);
+      }else if(guard){
+        hand('R',2.268,-.284+b,.592,.112,-.373,.011,draw,.498);
+        hand('L',-1.746,-.338+b+lift,1.575+.194*swing,.067,-.27-.127*swing,.017,1-fall,1.416);
+      }else{
+        hand('R',2.292,-.497+b,.679,.364,-.296,.103,draw,.89);
+        hand('L',-1.331-.089*swing,-.087+b+lift,1.141+.14*swing,-.094,-.541-.156*swing,.124,1-fall,1.219);
+      }
+    }else{
+      hand('R',zulu?2.423:2.077,(zulu?-.154:-.353)+b,zulu?.385:.424,.217,-.43,.089,draw,zulu?.284:0);
+      hand('L',zulu?-1.826:-1.973,(zulu?.123:.109)+b,zulu?1.791:1.623,zulu?.066:.045,zulu?.377:-.277,zulu?.073:.041,zulu?carry:1-fall,1.143);
+    }
+    const blade=new T.Vector3(0,2.934,1.615).normalize();
+    const [tipX,tipY]=carryAngles[key]??[-.463,-.413];
+    const tip=new T.Vector3(tipX,tipY,.817).normalize();
+    if(samurai){
+      // Sweep along the outside of the elbow. The shortest path from the
+      // resting pose to the high pose would flip the wrist halfway through.
+      const arc=.761*work+.937*swing;
+      const outward=new T.Vector3(.549+.371*Math.sin(Math.PI*arc),-.539+1.189*arc,-.765+1.926*arc).normalize();
+      prop(new T.Quaternion().setFromUnitVectors(blade,outward),1);
+    }else prop(new T.Quaternion().setFromUnitVectors(blade,tip),carry);
+    const angle=Math.atan2(1.615,2.934);
+    const follow=j.held.quaternion.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),angle));
+    j.handR.quaternion.multiply(follow);
+    j.held.quaternion.setFromAxisAngle(new T.Vector3(1,0,0),-angle);
+    j.held.position.z+=.114;
+  }
+}
+
+// A companion rig is used for a figure who travels with his vessel.
+function captain(j,t,walk,work,swing,recoil,fall,reach){
+  // Brace the raised boot on the forward step, with the back foot on the thwart.
+  j.pelvis_C.position.x+=.185;
+  j.pelvis_C.position.z+=.638;
+  const head=j.head_C,beat=Math.sin(t),turn=.126*Math.sin(t-.17)+.314*work;
+  j.pelvis_C.rotation.y=.196;
+  j.pelvis_C.position.y-=.312;
+  j.chest_C.rotation.set(.174-.121*recoil,-.469+.071*beat,.041);
+  head.rotation.set(-.184+.073*Math.sin(t-.316),.373+turn,.034);
+  j.thighL_C.rotation.x=-1.23925;
+  j.shinL_C.rotation.x=1.19099;
+  j.footL_C.rotation.x=.04826;
+  j.thighR_C.rotation.x=.13668;
+  j.shinR_C.rotation.x=.44213;
+  j.footR_C.rotation.x=-.57881;
+  const fold=.057*Math.cos(t)+.251*recoil+.43*fall;
+  const face=head.quaternion;
+  const turnGrip=new T.Quaternion().setFromEuler(new T.Euler(-pi*.5,0,.456+fold,'ZXY'));
+  const palm=face.clone().multiply(turnGrip);
+  const center=new T.Vector3(.227,.64,1.472).applyQuaternion(face).add(head.position);
+  center.sub(new T.Vector3(0,-.02,.117).multiplyScalar(.983).applyQuaternion(palm));
+  reach(j,'R_C',center,palm,1-fall,.983,-.067);
+  const idle=new T.Vector3(-1.93-.06*beat,-.621,-.881+.173*beat);
+  reach(j,'L_C',idle,new T.Quaternion().setFromEuler(new T.Euler(.494,.263,.013)),1-fall,.983,.341);
+  if(j.lidL_C){
+    const blink=step(.003,.037,Math.abs(t/tau-.629));
+    j.lidL_C.scale.y=Math.max(.04,(.422+.072*beat)*blink*(1-fall));
+    j.lidR_C.scale.y=Math.max(.04,blink*(1-fall));
+    j.browL_C.position.y-=.038;
+  }
+}
+
+// The grounded end stays in the same place during a breath. The palm follows
+// the moving rib cage on a walk and picks up the full object for a gesture.
+const grounded={
+  // Map-local resting grip X/Z, forward and lateral lean, elbow clearance.
+  apostle:[1.803,1.791,-.041,-.004,.271],
+  great_person:[1.682,2.004,-.051,-.031,.184],
+  guru:[1.733,1.751,-.001,.008,.141],
+  warriormonk:[1.399,2.032,-.12,-.135,-.058],
+  janissary:[1.684,1.607,.012,.007,.659],
+  persian_immortal:[1.692,1.591,-.087,-.004,.829],
+  skirmisher:[1.59,1.43,-.009,.027,.314],
+  pikeandshot:[1.776,1.958,.018,.05,.381],
+};
+function groundHandle(mesh,walk,work,swing,recoil,fall,beat){
+  const j=mesh.joints;
+  const [x,z,lean,angle,elbow]=grounded[mesh.name];
+  const torso=new T.Quaternion(),origin=new T.Vector3();
+  for(let b=j.chest;b!==mesh;b=b.parent){
+    origin.applyQuaternion(b.quaternion).add(b.position);
+    torso.premultiply(b.quaternion);
+  }
+  const depth=mesh.name==='janissary'?.207:mesh.name==='pikeandshot'?.197:.123;
+  j.held.position.z+=depth;
+  const turn=j.held.quaternion.clone(),grip=j.held.position.clone();
+  for(let b=j.handR;b!==j.chest;b=b.parent){
+    grip.applyQuaternion(b.quaternion).add(b.position);
+    turn.premultiply(b.quaternion);
+  }
+  const settled=1-Math.max(walk,work,swing,recoil,fall);
+  turn.premultiply(torso).slerp(new T.Quaternion().setFromEuler(new T.Euler(lean,0,angle)),settled);
+  const base=j.plant.rest.clone().applyQuaternion(turn);
+  grip.applyQuaternion(torso).add(origin);
+  const floor=.019-base.y;
+  grip.lerp(new T.Vector3(x,floor,z),settled);
+  grip.y=Math.max(grip.y,floor+(.375+.091*beat)*walk+.329*swing+.241*work+.187*recoil);
+  torso.invert();
+  turn.premultiply(torso).multiply(j.held.quaternion.clone().invert());
+  const target=grip.sub(origin).applyQuaternion(torso);
+  target.sub(new T.Vector3(0,0,depth).applyQuaternion(turn));
+  reach(j,'R',target,turn,1-fall,1,elbow*(.41+.59*settled));
+}
+
+const sailTrim={
+  quadrireme:-.214,caravel:[-.049,.201,.092],frigate:[-.318,-.409,-.409,-.409,-.364,-.364,.039,-.013],
+  privateer:[-.058,.017,.02],sea_dog:[-.246,-.164,-.164,-.141,-.141],
+  athenian_trireme:-.208,ptolemaic_flagship:-1.882,punt_expedition_ship:-.673
+};
+
+export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=null){
+  const a=mesh.company,j=mesh.joints;
+  if(companyView(mesh.name)?.[2]===-1)mesh.scale.x=-Math.abs(mesh.scale.x);
+  for(const b of mesh.skeleton.bones){b.position.copy(b.rest);b.rotation.set(0,0,0);}
+  // Reduced motion freezes an authored stance instead of displaying the bind pose.
+  if(still){action='idle';phase=.18;weight=0;}
+  const crossing=stridePhase!==null&&!still;
+  const legTime=crossing?stridePhase:phase;
+  const t=legTime*tau,beat=Math.sin(t),cos=Math.cos(t);
+  const walk=action==='move'||crossing?weight:0,work=action==='work'?Math.sin(phase*pi):0;
+  const swing=action==='attack'?step(.025,.325,phase)*(1-step(.46,.88,phase)):0;
+  const recoil=action==='hurt'?Math.sin(pi*phase)*(1-phase)*1.42:0;
+  const fall=action==='death'?step(.09,.84,phase):0;
+  const ship=a.family==='fleet',air=a.family==='air',ride=a.family==='ride',root=j.root;
+  if(j.pelvis&&!j.dais){
+    const mounted=!!j.mount;
+    const stroll=a.family==='foot',rest=1-Math.max(walk,work,swing,recoil,fall);
+    const studious=['camera','lens','book','scroll','brush','beads'].includes(a.prop);
+    const guard=['scutum','oval','blade'].includes(a.prop);
+    const turn=stroll?(guard?.224:studious?-.08:.114):0;
+    j.pelvis.position.y+=(ride?.11:.059)*Math.cos(2*t)*walk-.41*recoil-(stroll?.084:0);
+    j.pelvis.rotation.y=turn*(1-walk);
+    j.pelvis.position.x+=.07*beat*walk;
+    if(j.trunk)j.pelvis.position.copy(j.pelvis.rest);
+    if(stroll)j.pelvis.position.y+=walk*gaitAt(legTime,8);
+    j.chest.rotation.x=.016*beat+.062*walk+(.159+.111*Math.sin(t-.31))*work+.174*swing-.306*recoil;
+    j.chest.rotation.y=.128*beat*walk-.33*swing-1.9*turn*(1-walk);
+    j.head.rotation.y=.094*Math.sin(t+.86)-j.chest.rotation.y*.46;
+    j.head.rotation.x=-.022*beat-.061*walk+.15*work+(studious?.049:guard?-.017:0)*rest;
+    if(studious)j.head.rotation.y+=.224*rest;
+    j.chest.position.y+=.025*beat*rest;
+    if(j.drape)j.drape.rotation.x=.072+walk*(.22+.09*Math.sin(2*t))+.027*cos;
+    for(const [side,sign] of [['L',-1],['R',1]]){
+      const w=mounted?0:walk;
+      const index=side==='L'?0:3;
+      const stance=stroll?(1-walk)*sign:0;
+      j['thigh'+side].rotation.z=stance*.091;
+      const hip=gaitAt(legTime,index)*w,knee=gaitAt(legTime,index+1)*w;
+      j['thigh'+side].rotation.x=hip-stance*.157;
+      j['foot'+side].rotation.z=-stance*.091;
+      j['foot'+side].rotation.y=stance*.177;
+      j['shin'+side].rotation.x=knee;
+      j['foot'+side].rotation.x=-hip-knee+stance*.157+.74*w*gaitAt(legTime,index+2);
+      const arm=j['arm'+side],elbow=j['elbow'+side];
+      const fixed=['bow','pole','long','tube','tripod','cross','staff'].includes(a.prop)&&sign===1;
+      arm.rotation.x=gaitAt(legTime,index?7:6)*w*(fixed?.38:1.68)-(mounted?.351:0)-.25*recoil+.029*beat;
+      arm.rotation.z=sign*(.088+.082*work+.138*recoil);
+      elbow.rotation.x=-.039*(1+cos)-.18*walk-(sign<0?.329:.153);
+      if(sign===1&&fixed)j.handR.rotation.x=.215;
+      if(studious&&sign===1){
+        arm.rotation.x-=.278*rest;elbow.rotation.x-=.739*rest;
+        elbow.rotation.z-=.84*rest;j.handR.rotation.y+=.47*rest;
+      }
+      if(guard&&sign===-1)elbow.rotation.x-=.278*rest;
+      if(fixed&&sign===1)elbow.rotation.x-=.118*rest;
+      if(sign===1){
+        const lift=['camera','lens','book','scroll','brush','hammer','staff','bag','beads'].includes(a.prop);
+        arm.rotation.x-=(lift?.713:.362)*work+(fixed?.162:.812)*swing;
+        elbow.rotation.x-=(lift?.842:.188)*work+.241*swing;
+        j.handR.rotation.x+=(fixed?.332:0)*swing+.17*work;
+        if(a.prop==='guitar')elbow.rotation.z=-.68-.18*beat;
+      }else if(a.prop==='guitar'){arm.rotation.x=-.813;elbow.rotation.z=.737;}
+    }
+    posture(mesh,walk,work,swing,recoil,fall,beat);
+    expression(mesh,action,phase,walk,work,swing,recoil,fall);
+    if(stroll){
+      stance(mesh,action,t,walk,work,swing,fall,recoil);
+      gestures(mesh,action,t,walk,work,swing,fall,recoil,phase);
+      if(j.tuftR)for(const side of ['L','R']){
+        const band=j['tuft'+side],upper=j['arm'+side];
+        band.quaternion.slerp(upper.quaternion.clone().invert(),.784-.443*fall);
+        band.rotation.x+=.047*walk*Math.sin(t+.6)+.119*swing;
+      }
+    }
+  }
+  if(j.root_B){
+    animateGroup(mesh,phase,walk,work,swing,recoil,fall,reach,walk*t);
+    if(j.dais)look(j,mesh.name,mesh.cadence,true,action,phase,work,swing,recoil,fall);
+    look(mesh.partner,j.press?'reporter':'assistant',mesh.cadence+2.091,!!j.dais,action,phase,work,swing,recoil,fall);
+  }
+  if(a.family==='foot'&&!j.dais&&!fall){
+    // The lower sole sets the common pelvis height, without cancelling swing clearance.
+    root.position.y-=soleContact(mesh,j);
+    if(j.press)mesh.partner.root.position.y-=soleContact(mesh,mesh.partner);
+  }
+  if(j.streamer)j.streamer.rotation.y=-.275+.061*beat+.104*walk*Math.sin(2*t)+.146*swing;
+  if(j.plant)groundHandle(mesh,walk,work,swing,recoil,fall,beat);
+  if(j.sleeveL&&!j.study){
+    for(const side of ['L','R']){
+      const sign=side==='R'?1:-1;
+      const frame=new T.Quaternion();
+      for(let b=j['elbow'+side];b!==mesh;b=b.parent)frame.premultiply(b.quaternion);
+      const wave=.051*cos+.139*walk*Math.sin(t+.299*sign)+.104*swing-.13*work;
+      const gravity=new T.Quaternion().setFromEuler(new T.Euler(wave,-.137*sign,.157*sign));
+      j['sleeve'+side].quaternion.slerp(frame.clone().invert().multiply(gravity),1-.54*fall);
+      if(side==='L'&&j.rosary){
+        const swing=new T.Quaternion().setFromEuler(new T.Euler(.036*beat+.208*walk*cos+.253*work,.118,.061*cos+.154*walk*beat));
+        j.rosary.quaternion.slerp(frame.multiply(j.handL.quaternion).invert().multiply(swing),1-.54*fall);
+      }
+    }
+  }
+  if(j.foreLHoof)rideCompany(mesh,t,walk,work,swing,recoil,fall,reach);
+  else if(j.mount){
+    j.mount.position.y+=walk*.154*Math.sin(2*t);
+    j.bridle.rotation.x=.049*beat+walk*.145*cos+.219*work;
+    if(j.trunk)j.trunk.rotation.x=.141*cos-.616*work;
+    for(const [i,k] of ['foreL','foreR','hindR','hindL'].entries()){
+      const u=t+(i%2)*pi+(i>1?.451:0);
+      j[k].rotation.x=.43*walk*Math.sin(u);
+      j[k+'Leg'].rotation.x=walk*(i>1?-.429:.524)*(.5+.5*Math.cos(u));
+    }
+  }
+  if(j.held&&(a.prop==='blade'||a.prop==='scutum'||a.prop==='oval'))turnWrist(j);
+  if(j.charter)pronate(j,j.charter.parent===j.handR?'R':'L');
+  if(mesh.name==='naturalist'){pronate(j,'L');pronate(j,'R');}
+  if(mesh.name==='archaeologist')pronate(j,'L');
+  if(mesh.name==='archaeologist'||mesh.name==='envoy'||a.prop==='blade'||a.prop==='scutum'||a.prop==='oval')pronate(j,'R');
+  if(j.body){
+    strideMachine(j,t,walk,action,phase,recoil);
+    reactor(mesh,action,phase);
+  }
+  if(ship){
+    root.rotation.z=.033*beat+.073*recoil;
+    root.position.y=.107*cos;
+    if(j.scope_C)captain(j,t,walk,work,swing,recoil,fall,reach);
+    if(j.oars){j.oars.rotation.x=.139*beat;j.oars.rotation.y=.062*cos;}
+    if(j.scanner)j.scanner.rotation.y=t;
+  }
+  if(air&&!j.station0){
+    const sky=mesh.name;
+    const heavy=sky==='stealthbomber'||sky==='bomber';
+    const hovering=sky==='helicopter';
+    const sweep=action==='attack'?step(.037,.331,phase)*(1-step(.481,.967,phase)):0;
+    // A broad wing holds a shallow bank. Shorter planes roll out before
+    // they settle, and the cabin inclines forward under a rotor disc.
+    const bank=heavy?.083:hovering?.119:.258;
+    const turn=walk*beat+(heavy?.69:1.044)*sweep;
+    root.position.y=(hovering?.226:heavy?.108:.159)*beat+.073*walk*Math.sin(2*t)-.224*sweep;
+    const trim=sky==='stealthfighter'?-.076:sky==='jetfighter'?-.031:0;
+    root.rotation.z=(hovering?-.039:heavy?.019:.037)*cos+trim*(1-walk)+bank*turn+.249*recoil;
+    root.rotation.x=hovering?.023+.105*walk+.071*swing+.037*beat:
+      (.042*Math.sin(t+.21)-.029)*walk+(heavy?.043:.123)*sweep-.091*recoil;
+    root.rotation.y=(hovering?.143:heavy?.034:.069)*walk*beat+.078*swing;
+  }
+  if(j.station0)for(let i=0;j['pod'+i];i++){
+    const unit=j['pod'+i],phase=t+1.827*i;
+    const optics=j['optics'+i],screen=j['monitor'+i];
+    unit.position.y+=.297*Math.sin(phase)+.47*walk+.312*work;
+    unit.rotation.set(.037*Math.cos(phase)+.149*walk,.111*Math.sin(phase)+.201*work,.044*Math.cos(phase+.77)+.147*recoil);
+    const grouped=mesh.name==='swarmdrone',hover=1-walk;
+    unit.rotation.z-=(grouped?.055:.049)*hover;
+    unit.rotation.y+=(grouped?-.113:.039)*hover;
+    unit.rotation.x+=(grouped?-.024:.091)*hover;
+    optics.rotation.x=.042+.094*Math.sin(phase)+.297*work;
+    const fork=j['pan'+i]??optics;
+    fork.rotation.y=(mesh.name==='observationdrone'?.283:.211)*Math.sin(phase+.212)+.326*work+(grouped?.185:.254)*hover;
+    if(screen)screen.rotation.x=-.212+.027*beat+1.724*walk;
+    j['station'+i].rotation.y=screen?-1.118:.183;
+  }
+  if(a.family==='works'&&!j.body)workshop(mesh,phase,walk,work,swing,recoil,fall,reach);
+  if(mesh.tracks&&walk)mesh.tracks.advance(walk*legTime);
+  for(const b of mesh.movingParts){
+    if(b.name.startsWith('paddle'))b.rotation.x=t*walk+.111*beat;
+    if(b.name.startsWith('wheel'))b.rotation.x=walk*t;
+    if(b.name.startsWith('rotor'))b.rotation.y=(Number(b.name.slice(5))%2?-1:1)*t*7;
+    if(b.name.startsWith('fan'))b.rotation.x=t*8;
+    if(b.name.startsWith('prop'))b.rotation.z=ship?5*t*walk+.087*beat:t*6;
+    if(b.name.startsWith('sweep')){
+      const turn=b.name[5]==='L'?-1:1;
+      const paddle=Number(b.name.slice(6))*.073;
+      b.rotation.y=turn*(.04+(mesh.oars?.352:.417)*walk)*Math.sin(t+paddle);
+      b.rotation.z=turn*(.018+(mesh.oars?.178:.226)*walk)*Math.cos(t+paddle);
+    }
+    if(b.name.startsWith('canvasFlag'))b.rotation.y=.18*Math.sin(2*t)+.041*beat;
+    else if(b.name.startsWith('canvas')){
+      const trim=sailTrim[mesh.name]??-.396;
+      const yaw=Array.isArray(trim)?trim[Number(b.name.slice(6))]:trim;
+      b.rotation.y=yaw+(mesh.name==='caravel'?.049:.106)*beat;
+    }
+    if(b.name.startsWith('pod')&&!j.station0)b.position.y+=.315*Math.sin(t+Number(b.name.slice(3)));
+  }
+  if(fall&&!j.dais&&!j.body){
+    const heavy=['chariot','works','elephant','ride'].includes(a.family);
+    root.rotation.x-=fall*(ship?.29:heavy?.155:1.465);
+    root.rotation.z+=fall*(ship?1.34:heavy?.223:.155);
+    root.position.y+=fall*(ship?-3:air?1.52:a.family==='foot'?.93:-.33);
+  }
+  mesh.wash?.(still);
+  mesh.flightGlow?.(t,walk,recoil,fall,still);
+  mesh.oars?.();
+  mesh.bowWash?.(legTime,walk,fall,still);
+}
+
+const sizeFor={foot:1.91,ride:1.58,chariot:1.43,elephant:1.42,fleet:1.48,air:1.39,works:1.65};
+export function companyCharge(actor){
+  if(!hasCompany(actor.type))return false;
+  if(actor.type==='giantdeathrobot')return actor.ranged===false;
+  return ['melee','cavalry','naval'].includes(UNIT_MOTIONS[actor.type]?.family);
+}
+
+// Scale the free space between silhouettes with their actual map LOD.
+// A camera change may enlarge the figures, but must not bury either actor.
+function encounter(r,u,mesh,pose,event,ghost,size){
+  const a=mesh.company,kind=a.family;
+  const start=r.game.map.tiles[event.actor.tile],end=r.game.map.tiles[event.target.tile];
+  if(!start||!end||start.hidden||end.hidden||start.visible===false||end.visible===false)return;
+  const src=r.position(start),dst=r.position(end),period=r.cameraBounds?.period;
+  let dx=dst.x-src.x;
+  if(r.game.map.wrapX&&period)dx-=Math.round(dx/period)*period;
+  const distance=Math.hypot(dx,dst.y-src.y);
+  if(distance<.01)return;
+  const target=wardrobe[event.target.type];
+  const front=mesh.joints.radiance?5.594:kind==='foot'?(a.prop==='pole'?6.42:4.08):
+    kind==='ride'?8.31:kind==='fleet'?9.1:kind==='elephant'?8.72:10.61;
+  const other=target?.family;
+  const radius=other==='fleet'||event.target.type==='galley'?8.39:
+    other==='ride'||event.target.type==='horseman'?5.51:other==='works'?4.44:
+    other==='chariot'||other==='elephant'?6.91:event.target.id==null?5.81:2.61;
+  const gap=front+radius*(sizeFor[other]||1.7)/sizeFor[kind];
+  const advance=T.MathUtils.clamp(1-size*gap/distance,.126,.878);
+  const state=battlePose(r,u,pose,ghost?null:event,null,ghost,advance);
+  const height=target?.height||10;
+  const rise=height*.566*(sizeFor[other]||1.64)/sizeFor[kind];
+  return {pose:state,front,rise};
+}
+
+// Only these rigs have a self-contained resting pose. Position, model
+// scale and heading still follow the camera and terrain on every draw.
+function mapPose(mesh,action,phase,weight,still,crossing){
+  const family=mesh.company.family;
+  if((family==='foot'||family==='ride')&&(still||action==='idle'&&crossing===null)){
+    const idle=still?.18:phase;
+    if(mesh.idlePhase===idle){
+      if(companyView(mesh.name)?.[2]===-1)mesh.scale.x=-Math.abs(mesh.scale.x);
+      return;
+    }
+    mesh.idlePhase=idle;
+  }else mesh.idlePhase=null;
+  poseCompany(mesh,action,phase,weight,still,crossing);
+}
+
+export class CompanyLayer{
+  constructor(renderer){
+    this.r=renderer;this.live=new Map();this.pending=new Set();this.failed=new Set();
+    this.spares=[];
+  }
+  // Keep a small strip of recently culled ranks off the scene graph.
+  // They neither animate nor participate in selection until placed again.
+  retire(m){
+    m.removeFromParent();
+    if(m.formation)m.formation.length=0;
+    if(m.idlePhase!=null&&!m.material.transparent){
+      this.spares.push(m);
+      if(this.spares.length<=18)return;
+      m=this.spares.shift();
+    }
+    m.skeleton.dispose();m.material.dispose();
+  }
+  acquire(type,source,ghost){
+    if(!ghost){
+      const slot=this.spares.findIndex(m=>m.geometry===source.geometry);
+      if(slot>=0)return this.spares.splice(slot,1)[0];
+    }
+    // The first map pose is applied immediately after placement.
+    const m=castCompany(type,source,this.r.sky.state,false);
+    m.material.transparent=!!ghost;
+    return m;
+  }
+  begin(){for(const m of this.live.values())m.visible=false;}
+  end(){
+    for(const [key,m] of this.live)if(!m.visible){
+      this.retire(m);this.live.delete(key);
+    }
+  }
+  source(type,field){
+    const key=pathFor(type,field);
+    if(!sources.has(key)&&!this.pending.has(key)&&!this.failed.has(key)){
+      this.pending.add(key);
+      loadCompany(type,field).then(()=>{this.r.unitFrame=true;this.r.dirty=true;},
+        ()=>{
+          this.failed.add(key);
+          if(!this.r.disposed&&!this.failed.has(pathFor(type,!field)))this.source(type,!field);
+          this.r.unitFrame=true;
+        }).finally(()=>this.pending.delete(key));
+    }
+    return sources.get(key)||sources.get(pathFor(type,!field));
+  }
+  place(u,pose,p,action,phase,work,ghost,active,scale,projection,attack,hurt,opts){
+    const r=this.r,type=opts.transport?'passage-'+opts.transport:unitModelKey(u),a=wardrobe[type],off=r.renderOffset||0;
+    const {ground,altitude=0,deck=false}=opts;
+    const plot=r.tileAtWorld(ground.x,ground.y);
+    if(!plot||plot.hidden||plot.visible===false)return null;
+    const key=off+':'+u.id+':'+type+':'+!!ghost;
+    let m=this.live.get(key);
+    const field=useFieldDetail(r,m?.field);
+    const source=this.source(type,field);
+    if(!source)return null;
+    if(m&&m.geometry!==source.geometry){
+      this.retire(m);this.live.delete(key);m=null;
+    }
+    if(!m){
+      m=this.acquire(type,source,ghost);this.live.set(key,m);
+      m.field=source===sources.get(pathFor(type,true));
+      r.worldSprites.group.add(m);
+    }
+    if(work)this.working?.add(work);
+    const size=sizeFor[a.family]*(deck?.391:1)*Math.min(1.49,Math.sqrt(Math.max(1,1.29/r.zoom)));
+    const event=ghost?.kind==='death'?ghost.charge:action==='attack'?attack:null;
+    const contact=event?.target&&!r.reduced&&companyCharge(event.actor)&&!opts.transport
+      ?encounter(r,u,m,pose,event,ghost,size):null;
+    const incoming=!r.reduced&&!attack&&!opts.transport&&r.civilians.incoming.get(u.id);
+    if(contact)pose=contact.pose;
+    else if(incoming){
+      pose={...pose,state:ghost?.kind};
+      greetClash(r,pose,incoming);
+    }
+    const base=r.projectGround(ground.x,ground.y);
+    let x=ground.x+(p.x-base.x)/r.zoom,z=ground.y+(p.y-base.y)/(.6*r.zoom);
+    if(contact){
+      x+=pose.position.x-ground.x;z+=pose.position.y-ground.y;
+    }
+    const shifted=r.tileAtWorld(x,z);
+    if(!shifted||shifted.visible===false||shifted.hidden){x=ground.x;z=ground.y;}
+    const surface=r.surfaceHeight(x,z),lift=(deck?4.91:plot.road&&!plot.roadPillaged?.48:.11)+altitude/(.8*r.zoom);
+    const px=size*r.zoom;
+    m.visible=true;m.scale.setScalar(size);m.position.set(x+off,surface+lift,z);
+    let heading=pose.heading;
+    if(!contact&&attack?.target&&!r.reduced){
+      const dest=r.game.map.tiles[attack.target.tile];
+      if(dest&&!dest.hidden&&dest.visible!==false){
+        const q=r.screenNear(dest,p);
+        if(Math.hypot(q.x-p.x,q.y-p.y)>1)heading=Math.atan2((q.y-p.y)/.6,q.x-p.x);
+      }
+    }
+    m.rotation.y=pi*.5-heading;
+    if(ghost?.kind==='death'){action='death';phase=step(0,1,(r.actionTime-ghost.started)/ghost.duration);}
+    else if(hurt&&!attack){action='hurt';phase=step(0,1,(r.actionTime-hurt.started)/hurt.duration);}
+    if(ghost)m.material.opacity=1-step(.73,1,phase);
+    const stride=a.family==='foot'?6.93:a.family==='ride'?14.6:a.family==='elephant'?9.1:m.joints.body?titanStride:m.tracks?.stride??8;
+    const cycle=action==='move'?pose.phase/tau*61/(1.7*stride*size):phase;
+    const melee=m.joints.radiance&&action==='attack'&&attack?.actor.ranged===false;
+    const crossing=contact&&!ghost?pose.phase*4/(pi*stride*size):null;
+    mapPose(m,melee?'strike':action,cycle,pose.weight,r.reduced,crossing);
+    if(contact&&!ghost){
+      if(melee){
+        const arm=m.joints['arm-1'];
+        const reach=step(.166,.438,cycle)*(1-step(.533,.846,cycle));
+        const drop=T.MathUtils.clamp((7.35-contact.rise)/5.04,-.16,.43);
+        arm.rotation.x+=drop*reach;
+        arm.rotation.z+=.219*reach;
+      }
+      // Place the flash on the gauntlet, not on a fixed fraction of a tile.
+      const tip=melee?m.joints['clutch-1'].localToWorld(new T.Vector3(0,-.863,.392)):
+        m.localToWorld(new T.Vector3(0,a.family==='fleet'?2.91:5.93,contact.front));
+      const point=r.projectGround(tip.x-off,tip.z);
+      point.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
+      r.civilians.contacts.set(attack,point);
+    }
+    if(m.joints.station0){
+      for(let i=0;m.joints['station'+i];i++){
+        m.joints['station'+i].position.y-=altitude/(.8*r.zoom*size);
+      }
+    }
+    if(m.joints.radiance)projectRadiance(r,m,!ghost&&action==='attack'?attack:null,cycle);
+    // Extra ranks are visual members, sharing the leader's single logical pick and badge.
+    const count=opts.formation&&a.family==='foot'&&!m.partner?2:opts.formation&&a.family==='ride'?1:0;
+    const wingSource=count?(r.zoom>=2.8?source:this.source(type,true)):null;
+    const escorts=(m.formation??=[]);escorts.length=0;
+    for(let i=0;i<count&&wingSource;i++){
+      const f=i===0?-1:1;
+      const sideView=Math.abs(Math.cos(heading))**4;
+      const flank=count===1?-9:f*(10.45+sideView);
+      const trail=count===1?-8.5:-5.94-(4.25+4.25*f)*sideView;
+      const wx=x+flank*Math.sin(heading)+trail*Math.cos(heading);
+      const wz=z-flank*Math.cos(heading)+trail*Math.sin(heading);
+      const t=r.tileAtWorld(wx,wz);
+      if(!t||t.hidden||t.visible===false||t.terrain==='coast'||t.terrain==='ocean')continue;
+      const id=key+':wing'+i;
+      let wing=this.live.get(id);
+      if(!wing||wing.geometry!==wingSource.geometry){
+        if(wing)this.retire(wing);
+        wing=this.acquire(type,wingSource,ghost);
+        this.live.set(id,wing);
+        r.worldSprites.group.add(wing);
+      }
+      wing.visible=true;wing.material.opacity=m.material.opacity;
+      wing.position.set(wx+off,r.surfaceHeight(wx,wz)+(t.road&&!t.roadPillaged?.474:.093),wz);
+      wing.rotation.y=m.rotation.y+f*.128*(1-pose.weight);
+      wing.scale.setScalar(size*(i?.971:.938));
+      mapPose(wing,action,cycle+(['move','idle'].includes(action)?.274*(i+1):0),pose.weight,r.reduced,crossing);
+      escorts.push(wing);
+      if(projection)r.unitShadows.add('rank:'+u.id+':'+i,wx,wz,false,off,false,{kind:'walker',height:size*a.height});
+    }
+    const sea=a.family==='fleet',air=a.family==='air';
+    if(projection&&!deck)r.unitShadows.add(u.id,x,z,!!m.joints.mount,off,a.style==='tracks',
+      {kind:air?'air':sea?'sea':'walker',height:air?lift:sea?0:size*a.height,heading,hull:size*a.width*.5});
+    const foot=r.projectGround(x,z),top=foot.y-.8*(lift*r.zoom+a.height*px)-.22*a.width*px-(count?5*r.zoom:0);
+    if(!ghost&&(active||u.hp<(u.maxHp||100))){
+      const rad=13*px;
+      r.worldSprites.draw('dynamic','foot:'+u.id,{x,y:z},{x:foot.x-rad,y:foot.y-rad,width:2*rad,height:2*rad},ctx=>{
+        if(active){ctx.strokeStyle='#ffe0a0';ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(foot.x,foot.y,rad*.79,rad*.48,0,0,tau);ctx.stroke();}
+        if(u.hp<(u.maxHp||100)){
+          ctx.fillStyle='#472728';ctx.fillRect(foot.x-9*scale,foot.y+6*scale,18*scale,2.6*scale);
+          ctx.fillStyle='#bed878';ctx.fillRect(foot.x-9*scale,foot.y+6*scale,18*scale*u.hp/(u.maxHp||100),2.6*scale);
+        }
+      },{bottom:3});
+    }
+    return {mesh:m,foot,px,top,pose,action};
+  }
+}

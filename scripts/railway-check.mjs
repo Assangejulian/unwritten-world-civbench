@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {field} from './imperial-fixture.mjs';
+import {addUnit,foundCity,applyAction,refreshVisibility,cityYields,restore,serialize,legalActions} from '../src/engine.mjs';
+import {railwayService,tradeGeometry,infrastructureTradeGold} from '../src/trade-network.mjs';
+import {fieldActions,roadMultiplier} from '../src/warfare.mjs';
+
+const {g,p,tile,home}=field();
+g.settings.strategicStock=1;p.strategicStock={coal:8};p.techs.push('trade');
+const dest=foundCity(g,p,addUnit(g,0,'settler',tile(9,3).id));
+const path=Array.from({length:7},(_,i)=>tile(i+3,3).id);
+const engineer=addUnit(g,0,'militaryengineer',path[0]);
+const canBuild=()=>fieldActions(g,p,engineer).find(a=>a.type==='buildRailroad');
+const act=(id,type)=>{
+  engineer.tile=id;engineer.acted=false;engineer.moves=2;
+  applyAction(g,p,{type,unit:engineer.id});
+};
+assert(!canBuild());p.techs.push('steam');assert(canBuild());
+p.strategicStock.coal=0;assert(!canBuild());p.strategicStock.coal=8;
+const startingCharges=engineer.charges;
+for(const [i,id] of path.entries()){
+  g.map.tiles[id].owner=0;
+  act(id,'buildRailroad');
+  assert.equal(p.strategicStock.coal,7-i);
+  assert.equal(railwayService(g.map,path).gold,[0,2,2,3,3,3,5][i]);
+  assert(!canBuild());
+}
+assert.equal(engineer.charges,startingCharges);
+assert.equal(roadMultiplier(g,p,engineer,tile(4,3),tile(5,3)),.25);
+const trader=addUnit(g,0,'trader',tile(3,4).id);
+trader.tradeHome=home.id;
+refreshVisibility(g);
+const offer=legalActions(g,p).find(a=>a.type==='trade'&&a.unit===trader.id&&a.targetCity===dest.id);
+assert.equal(offer?.hint.railGold,5);
+applyAction(g,p,{type:'trade',city:home.id,targetCity:dest.id,unit:trader.id});
+const route=g.routes[0];assert.deepEqual(route.path,path);
+const total=cityYields(g,home).gold;
+assert.equal(infrastructureTradeGold(g,route),5);
+const broken=tile(6,3);broken.roadPillaged=true;
+assert.equal(roadMultiplier(g,p,engineer,tile(5,3),broken),1);
+assert.equal(infrastructureTradeGold(g,route),2);
+// City multipliers and rounding apply after the three-gold base difference.
+assert(total>cityYields(g,home).gold);
+act(broken.id,'repair');
+assert.equal(total,cityYields(g,home).gold);
+const loaded=restore(serialize(g));assert.equal(infrastructureTradeGold(loaded,loaded.routes[0]),5);
+assert.equal(infrastructureTradeGold(g,{path}),null);
+assert.equal(railwayService(g.map,[path[0],path[2]]).gold,0);
+const alt=[tile(6,2),tile(7,2)];
+for(const t of alt)Object.assign(t,{owner:0,road:true,railroad:true});
+broken.roadPillaged=true;
+const find=seen=>tradeGeometry(g,p,home,seen,true)(dest);
+const rerouted=find(id=>g.map.tiles[id]);
+assert.equal(railwayService(g.map,rerouted.path).direct,true);
+assert(!rerouted.path.includes(broken.id));
+assert.equal(rerouted.railGold,5);
+const memory=find(id=>({...g.map.tiles[id],railroad:false}));
+assert.equal(memory.railGold,undefined);
+assert.deepEqual(find(id=>alt.some(t=>t.id===id)?null:g.map.tiles[id]).path,path);
+const legacy=field(),u=addUnit(legacy.g,0,'militaryengineer',legacy.home.tile);
+legacy.g.settings.strategicStock=0;legacy.p.techs.push('steam');
+const gold=legacy.p.gold;
+applyAction(legacy.g,legacy.p,{type:'buildRailroad',unit:u.id});
+assert.equal(legacy.p.gold,gold-15);
+console.log('PASS Steam, resource costs, adjacent rail, route tiers, break, repair, roundtrip and fog-safe detour');

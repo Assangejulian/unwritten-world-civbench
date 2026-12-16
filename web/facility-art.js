@@ -59,6 +59,7 @@ export function facilityFrame(tile,city){
   if(tile.improvement==='pasture'&&tile.resource==='horses')return 'horse-ranch';
   if(tile.improvement==='plantation'&&tile.resource==='silk')return 'sericulture';
   const item=tile.district?.item||tile.improvement,stage=tile.district?.stage||districtStage(item,tile.visible===false?null:city);
+  if(item==='theater'&&stage==='archaeological_museum')return 'museum';
   return FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)||isExpansionFacility(stage)?stage:null;
 }
 
@@ -112,7 +113,12 @@ export function facilityMeshes(renderer,entries,atlas='base'){
   const mineMode=e=>mineTrial&&e.frame==='mine'&&!e.remembered?mineLightingBiome(renderer.game?.map.tiles[e.tile]):0;
   const emit=(data,remembered,castShadow,order,condition)=>{
     if(!data.positions.length)return;
+    if(renderer.streetClearance){
+      for(const run of data.runs)renderer.riverlands.structures.set(run.tile,run);
+      return;
+    }
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.normals,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(data.uvs,2));geometry.computeBoundingSphere();
+    if(renderer.riverlands)for(const run of data.runs)renderer.riverlands.structures.set(run.tile,{...run,geometry});
     const tinted=data.mineLighting?.length>0;
     if(tinted)geometry.setAttribute('mineLighting',new THREE.Float32BufferAttribute(data.mineLighting,3));
     const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.12,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
@@ -145,10 +151,11 @@ export function facilityMeshes(renderer,entries,atlas='base'){
   for(const entry of entries){const key=Math.floor(entry.x/960)+':'+Math.floor(entry.z/720)+':'+!!entry.remembered+':'+(entry.condition||0);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);counts[entry.frame]++;}
   for(const bucket of buckets.values()){
     const condition=bucket[0].condition||0;
-    const up={positions:[],uvs:[],normals:[],surfaceUV:[],tiles:[],mineLighting:bucket.some(mineMode)?[]:null},gnd={conditionUV:condition?[]:null,positions:[],uvs:[],normals:[],tiles:[]};
+    const up={runs:[],positions:[],uvs:[],normals:[],surfaceUV:[],tiles:[],mineLighting:bucket.some(mineMode)?[]:null},gnd={runs:[],conditionUV:condition?[]:null,positions:[],uvs:[],normals:[],tiles:[]};
     for(const e of bucket){
       const cell=frames.indexOf(e.frame),bounds=atlasBounds[cell],left=bounds.left/texture.image.width+uv.x,right=bounds.right/texture.image.width-uv.x,top=1-bounds.top/texture.image.height-uv.y,bottom=1-bounds.bottom/texture.image.height+uv.y;
       const placement=facilityPlacement(e.frame,structureDensity(renderer.index,renderer.game?.map?.tiles[e.tile])),width=e.width??placement.width,anchorY=e.anchorY??placement.anchorY,height=width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left),groundOffset=height*(1-anchorY);
+      const data=groundCover.has(e.frame)?gnd:up,start=data.positions.length/3;
       // Move along the viewing axis: projected scale/anchor stay identical while
       // the complete painted ground footprint clears the actual terrain depth.
       if(groundCover.has(e.frame)){
@@ -158,6 +165,7 @@ export function facilityMeshes(renderer,entries,atlas='base'){
         for(let iy=0;iy<=sub;iy++){const ty=iy/sub,rise=height*ty-groundOffset,v=bottom+(top-bottom)*ty,pz=e.z-rise/.6;for(let ix=0;ix<=sub;ix++){const tx=ix/sub,px=e.x-width/2+width*tx,u=left+(right-left)*tx,py=renderer.surfaceHeight(px,pz)+.55;pts.push([px,py,pz,u,v]);maxD=Math.max(maxD,py*.6+pz*cos);}}
         const w=sub+1;for(let iy=0;iy<sub;iy++)for(let ix=0;ix<sub;ix++)for(const idx of [iy*w+ix,iy*w+ix+1,(iy+1)*w+ix,(iy+1)*w+ix,iy*w+ix+1,(iy+1)*w+ix+1]){const [px,py,pz,u,v]=pts[idx];gnd.positions.push(px,py,pz);gnd.normals.push(0,1,0);gnd.uvs.push(u,v);gnd.conditionUV?.push((idx%w)/sub,Math.floor(idx/w)/sub);}
         if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,maxD));
+        if(renderer.riverlands)gnd.runs.push({key:e.frame,tile:e.tile,width,start,end:gnd.positions.length/3,condition,remembered:e.remembered});
         continue;
       }
       if(expansion)up.tiles.push(e.tile);
@@ -166,6 +174,7 @@ export function facilityMeshes(renderer,entries,atlas='base'){
       if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,e.y*.6+e.z*cos+depthLift));
       const corners=[[-width/2,0,left,bottom],[width/2,0,right,bottom],[-width/2,height,left,top],[width/2,height,right,top]];
       for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);up.surfaceUV.push(x/width+.5,h/height);up.mineLighting?.push(x/width+.5,h/height,mode);}
+      if(renderer.riverlands)up.runs.push({key:e.frame,tile:e.tile,width,start,end:up.positions.length/3,condition,remembered:e.remembered});
     }
     emit(gnd,bucket[0].remembered,false,10,condition);emit(up,bucket[0].remembered,true,25,condition);
 

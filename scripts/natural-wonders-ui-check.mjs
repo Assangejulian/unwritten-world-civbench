@@ -12,9 +12,13 @@ import {Lobby} from '../src/environment/lobby.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
 import {listen} from '../src/environment/http.mjs';
 import browserRuntime from './browser-runtime.cjs';
-const out=path.resolve('output/natural-wonders-real35-20261030/ui');await mkdir(out,{recursive:true});
+const out=path.resolve(process.env.HCX_CHECK_OUTPUT||'output/natural-wonders-real35-20261030/ui');await mkdir(out,{recursive:true});
 const checks=[],errors=[],httpErrors=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
 const f=naturalWorld(),{g,p,tile,cells}=f;
+// The fixture only knows this distant mountain by memory. Put a scout in
+// the adjacent valley so the player actually sees the near mesh.
+E.addUnit(g,0,'scout',cells.zhangjiajie.id+1);
+E.refreshVisibility(g);
 for(const player of g.players)assignController(player,player.id===0?'human':'inactive');
 const runtime=await MatchRuntime.create({players:3,size:'small',naturalWondersEnabled:false,seats:[{seat:0,kind:'human'},{seat:1,kind:'inactive'},{seat:2,kind:'inactive'}],execute:async()=>({orders:[],memory:null,ms:0,stderr:''})});
 await runtime.hostLoad(runtime.hostToken,E.serialize(g),{record:false});const {token}=await runtime.reassign(runtime.hostToken,0,{kind:'human'},{record:false});
@@ -42,8 +46,16 @@ try{
     await page.setViewportSize({width,height});
     await page.evaluate(id=>{const r=window.__civ.renderer,t=window.__civ.game.map.tiles[id];r.targetCam=null;r.cam={...r.position(t)};r.zoom=1.9;r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;window.__civ.selectTile(t);},cells.zhangjiajie.id);
     await page.locator('#inspector .natural-wonder-notice').waitFor();assert((await page.locator('#inspector').innerText()).includes('张家界'));
+    // The sprite is now the distant view. Check it and then the near model.
+    await page.evaluate(()=>{const r=window.__civ.renderer;r.zoom=1.1;r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;});
     await page.waitForFunction(()=>window.__civ.renderer.naturalArtRevision>0);
     const painted=await page.evaluate(id=>{const r=window.__civ.renderer;r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;return [...r.worldSprites.entries.values()].some(e=>e.key==='natural:'+id&&e.mesh.visible&&e.variants.size>0);},cells.zhangjiajie.id);assert(painted);
+    await page.waitForFunction(()=>window.__civ.renderer.riverlands.models.has('zhangjiajie'));
+    const near=await page.evaluate(id=>{
+      const r=window.__civ.renderer;r.zoom=1.9;r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;
+      return r.riverlands.sites.get('zhangjiajie')?.some(s=>s.id===id)&&
+        ![...r.worldSprites.entries.values()].some(e=>e.key==='natural:'+id&&e.mesh.visible);
+    },cells.zhangjiajie.id);assert(near);
     const box=await page.locator('#inspector').boundingBox();assert(box.x>=0&&box.x+box.width<=width+1);await shot('zhangjiajie-'+width);
   }
   pass('The real 3D map and concise landmark inspector fit desktop and mobile without changing gameplay');

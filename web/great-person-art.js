@@ -12,6 +12,16 @@ export function greatPersonArtKey(unit){
  if(cls!=='scientist')return cls;
  return unit.greatPersonEra>=5?'scientist-modern':unit.greatPersonEra>=2?'scientist-renaissance':cls;
 }
+export const GREAT_PERSON_MODELS=Object.fromEntries(['general','engineer','merchant','writer','artist','musician','scientist','scientist-renaissance','scientist-modern'].map(key=>{
+ const [cls,era]=key.split('-');
+ const title=GREAT_PERSON_CLASS_NAMES[cls];
+ return ['visitor_'+key.replace('-','_'),cls!=='scientist'?title:title+' · '+(era==='modern'?'近现代':era==='renaissance'?'文艺复兴':'古代')];
+}));
+export function unitModelKey(unit){
+ const name=greatPersonArtKey(unit);
+ if(!name)return unit.type;
+ return name==='admiral'?'great_admiral':name==='prophet'?'great_person':'visitor_'+name.replace('-','_');
+}
 function artImage(unit,onReady,movement=false){
  const cls=greatPersonArtKey(unit);if(!cls)return null;const key=cls+(movement?'-move':'');
  let entry=images.get(key);

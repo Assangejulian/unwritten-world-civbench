@@ -15,7 +15,7 @@ export class WorldSprites{
     this.entries=new Map();this.sources=new WeakMap();this.nextSource=0;renderer.scene.add(this.group);
   }
   begin(kind){this.seen??={};this.seen[kind]=new Set();}
-  draw(kind,key,anchor,bounds,paint,{bottom=6,lift=0,minDepth=-Infinity,preKey=null,onHit=null,paintShadow=true,shadowPaint=null,surfaceLight=0}={}){
+  draw(kind,key,anchor,bounds,paint,{bottom=6,lift=0,minDepth=-Infinity,preKey=null,onHit=null,rasterScale=0,paintShadow=true,shadowPaint=null,surfaceLight=0}={}){
     const r=this.renderer,id=kind+':'+(r.renderOffset||0)+':'+key;this.seen[kind].add(id);
     let e=this.entries.get(id);
     if(!e){
@@ -28,9 +28,13 @@ export class WorldSprites{
       e={canvas,mesh,geometry,kind,key,lighting,variants:new Map()};this.entries.set(id,e);this.group.add(mesh);
     }
     if(e.lighting)e.lighting.value=surfaceLight;
-    const ratio=Math.min(r.dpr||1,2),w=Math.max(1,Math.ceil(bounds.width*ratio)),h=Math.max(1,Math.ceil(bounds.height*ratio));
+    // An idle painted figure can reuse the next larger pixel size while
+    // zooming. Its world quad and picking still follow the continuous scale.
+    const bucket=Math.ceil(rasterScale*4)/4;
+    const ratio=Math.min(r.dpr||1,2)*(bucket?bucket/rasterScale:1);
+    const w=Math.max(1,Math.ceil(bounds.width*ratio-1e-6)),h=Math.max(1,Math.ceil(bounds.height*ratio-1e-6));
     if(e.canvas.width!==w||e.canvas.height!==h){e.texture?.dispose();e.texture=null;for(const variant of e.variants.values())variant.texture.dispose();e.variants.clear();e.canvas.width=w;e.canvas.height=h;}
-    const preToken=preKey?[w,h,ratio,r.zoom,preKey].join(':'):null;
+    const preToken=preKey?[w,h,bucket||ratio,bucket?'idle':r.zoom,preKey].join(':'):null;
     let appearance=null,variant=preToken?e.variants.get(preToken):null;
     if(variant){
       e.variants.delete(preToken);e.variants.set(preToken,variant);
@@ -112,7 +116,7 @@ export class WorldSprites{
   }
   castShadow(r,e,bounds,ratio,w,h,shadowKey='',sourceOverride=null){
     // The sheared, softened silhouette is rendered once per painted variant; static-layer rebuilds then only blit it
-    // axis-aligned (the ground layer is a CPU canvas, where transformed blits were the cost).
+    // axis-aligned. Start the shadow under the base of the artwork.
     const src=sourceOverride||e.mesh.material.map?.image||e.canvas,crop=e.crop||{x:0,y:0,width:w,height:h};if(!src?.width)return;
     const dw=crop.width/ratio,dh=crop.height/ratio,x0=bounds.x+crop.x/ratio,y0=bounds.y+crop.y/ratio,K=.34,S=.30;
     this.shadows??=new Map();const key=e.kind+':'+e.key+':'+shadowKey;let cast=this.shadows.get(key);
@@ -123,7 +127,7 @@ export class WorldSprites{
       cast={canvas,dw,dh};this.shadows.delete(key);this.shadows.set(key,cast);
       if(this.shadows.size>512)this.shadows.delete(this.shadows.keys().next().value);
     }
-    const g=r.groundCtx;g.globalAlpha=r.mapFx.contact>1?.30:.22;g.drawImage(cast.canvas,x0+dw*.04,y0+dh*.97,dw+K*dh,S*dh);g.globalAlpha=1;
+    const g=r.groundCtx;g.globalAlpha=r.mapFx.contact>1?.30:.22;g.drawImage(cast.canvas,x0+dw*.01,y0+dh*.81,dw+K*dh,S*dh);g.globalAlpha=1;
   }
   end(kind){
     if(kind!=='dynamic'){

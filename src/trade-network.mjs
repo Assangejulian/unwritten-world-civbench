@@ -45,6 +45,9 @@ export function tradeGeometry(g,p,from,seen,hasCartography){
  const postIds=new Set(p.tradingPosts||[]);
  const posts=g.cities.filter(c=>postIds.has(c.id)&&(c.owner===p.id||p.knownCities?.[c.id]?.tile===c.tile)&&seen(c.tile));
  const land=search([from.tile],seen,g.map,onLand,LAND_RANGE,new Set(posts.map(c=>c.tile)));
+ // Prefer a through line only inside the normal range and a small detour.
+ const running=t=>onLand(t)&&t.road&&t.railroad&&!t.roadPillaged;
+ const rail=running(seen(from.tile))?search([from.tile],seen,g.map,running,LAND_RANGE):null;
  const ports=city=>{
   const center=g.map.tiles[city.tile],out=[];
   if(seen(center.id))for(const t of neighbors(g.map,center))if(onSea(seen(t.id),seen(center.id)))out.push({tile:t.id,prefix:[center.id]});
@@ -67,6 +70,12 @@ export function tradeGeometry(g,p,from,seen,hasCartography){
     if(!winner||path.length<winner.path.length)winner={kind:'sea',path};
    }
   }
+  const express=rail?.(to.tile);
+  if(winner&&express?.length>=4&&express.length<=winner.path.length+2)winner={kind:'land',path:express};
+  if(winner){
+   const gold=railwayService(g.map,winner.path,seen).gold;
+   if(gold)winner.railGold=gold;
+  }
   return winner;
  };
 }
@@ -81,12 +90,25 @@ export function newTradeDuration(g,path){
  const needed=2*Math.max(1,path.length-1),base=Math.max(12,Math.round(25*gamePace(g).factor));
  return Math.ceil(base/needed)*needed;
 }
+// Re-evaluate the actual route at settlement. A broken line may still have local service.
+export function railwayService(map,path,seen=id=>map.tiles[id]){
+ let links=0,run=0,longest=0,previous=null;
+ for(const id of path){
+  const t=seen(id);
+  if(!t?.road||!t.railroad||t.roadPillaged||isWater(t)){previous=null;run=0;continue;}
+  if(previous&&dist(previous,map.tiles[id],map)===1){
+   links++;longest=Math.max(longest,++run);
+  }else run=0;
+  previous=map.tiles[id];
+ }
+ const direct=links>=3&&links===path.length-1;
+ return {links,longest,direct,gold:direct?5:longest>=3?3:links?2:0};
+}
 export function infrastructureTradeGold(g,route){
  if(!route.routing)return null;
- let canal=false,rails=false;
- for(const id of route.path){const t=g.map.tiles[id];if(!t)continue;
-  if(!t.pillaged&&['canal','panama_canal'].includes(t.district?.item))canal=true;
-  if(t.railroad&&!t.roadPillaged)rails=true;
- }
- return Number(canal)*2+Number(rails)*2;
+ const canal=route.path.some(id=>{
+  const t=g.map.tiles[id];
+  return !!t&&!t.pillaged&&['canal','panama_canal'].includes(t.district?.item);
+ });
+ return Number(canal)*2+railwayService(g.map,route.path).gold;
 }

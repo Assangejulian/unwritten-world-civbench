@@ -1,7 +1,7 @@
 import {cityOwnerView} from './city-owner-view.js';
 import {drawExpansionFacility2D,isExpansionFacility} from './facility-expansion.js';
 import {conditionFilter,cityBodyCondition,tileBodyCondition} from './facility-condition.js';
-import {structureDensity} from './structure-layout.js';
+import {activeFarm,structureDensity} from './structure-layout.js';
 import {paintMarch,paintMoveCell} from './march-presentation.js';
 import {drawClimateWeather,drawCityDam} from './climate-weather.js';
 import {cityDams,projectDam} from './dam-placement.js';
@@ -15,9 +15,9 @@ import {drawNaturalWonder} from './natural-wonder-art.js';
 import {drawWorldWonder,drawUniqueDistrictStructure,drawUniqueCityStructures,uniqueDistrictKey} from './unique-structures.js';
 import {worldBounds,exploredBounds,chartX,wholeWorldZoom,constrainCamera} from './world-camera.js';
 import {greatPersonSource,greatPersonMoveSource,GREAT_PERSON_CLASS_NAMES} from './great-person-art.js';
-import {drawCityWalls,drawAirport,drawMissileSilo} from './siege-art.js';
+import {drawCityWalls,drawAirport,drawMissileSilo} from './structure-bitmaps.js';
 const airBadgeImages=new Map();
-function airBadge(renderer,type){if(!['fighter','jetfighter','stealthfighter','stealthbomber','antiair','sam','submarine','nuclearsubmarine','aircraftcarrier'].includes(type))return null;let image=airBadgeImages.get(type);if(!image){image=new Image();image.onload=()=>renderer.dirty=true;image.src='/assets/'+(type==='aircraftcarrier'?'carrier':UNITS[type].submarine?'naval-warfare':'air-warfare')+'/'+type+'-icon.webp';airBadgeImages.set(type,image);}return image.complete&&image.naturalWidth?image:null;}
+function airBadge(renderer,type){if(!['fighter','jetfighter','stealthfighter','stealthbomber','antiair','sam','submarine','nuclearsubmarine','aircraftcarrier'].includes(type))return null;let image=airBadgeImages.get(type);if(!image){image=new Image();image.onload=()=>{image.onload=image.onerror=null;renderer.dirty=true;};image.onerror=()=>{image.onload=image.onerror=null;};image.src='/assets/'+(type==='aircraftcarrier'?'carrier':UNITS[type].submarine?'naval-warfare':'air-warfare')+'/'+type+'-icon.webp';airBadgeImages.set(type,image);}return image.complete&&image.naturalWidth?image:null;}
 import {cityLabelSize,drawCityLabel,drawRememberedCityMarker,drawCityPressure} from './city-label.js';
 import {rememberedCityModels} from './city-memory.js';
 import {tileYieldPerspective} from './tile-yields.js';
@@ -151,8 +151,13 @@ export class MapRenderer{
   constructor(canvas,minimap,onSelect,onHover){
     this.canvas=canvas;this.ctx=canvas.getContext('2d');this.mini=minimap;this.mc=minimap.getContext('2d');this.onSelect=onSelect;this.onHover=onHover;this.zoom=.75;this.cam={x:800,y:700};this.selected=null;this.hovered=null;this.showYields=false;this.showBorders=true;this.orders=[];this.time=0;this.base=document.createElement('canvas');this.width=1;this.height=1;this.pointers=new Map();this.pointerStart=null;this.lastFrame=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.showUnitNames=false;this.unitHits=[];this.animations=new Map();this.keys=new Set();this.miniBase=document.createElement('canvas');this.borderStyle='soft';
-    new ResizeObserver(()=>this.resize()).observe(canvas);this.resize();
-    canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0012));},{passive:false});
+    this.inputController=new AbortController();
+    const {signal}=this.inputController;
+    const listen=(target,event,callback,options)=>target.addEventListener(event,callback,{...options,signal});
+    this.resizeObserver=new ResizeObserver(()=>{if(!signal.aborted)this.resize();});
+    this.resizeObserver.observe(canvas);
+    this.resize();
+    listen(canvas,'wheel',e=>{e.preventDefault();this.zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0012));},{passive:false});
     let pendingHover=null,hoverRaf=0;
     const runHover=()=>{
       hoverRaf=0;const e=pendingHover;pendingHover=null;
@@ -163,30 +168,43 @@ export class MapRenderer{
       this.setHover(t,unit);
       this.onHover(t,e,unit);
     };
-    const scheduleHover=e=>{pendingHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
+    const scheduleHover=e=>{if(signal.aborted)return;pendingHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
     const cancelHover=()=>{pendingHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
-    canvas.addEventListener('pointerdown',e=>{cancelHover();if(e.button!==0&&e.pointerType!=='touch')return;this.targetCam=null;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);this.pointerStart={x:e.clientX,y:e.clientY,cam:{...this.cam},moved:false};if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];this.pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};}canvas.classList.add('dragging');});
-    canvas.addEventListener('pointermove',e=>{
+    signal.addEventListener('abort',cancelHover,{once:true});
+    listen(canvas,'pointerdown',e=>{cancelHover();if(e.button!==0&&e.pointerType!=='touch')return;this.targetCam=null;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);this.pointerStart={x:e.clientX,y:e.clientY,cam:{...this.cam},moved:false};if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];this.pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};}canvas.classList.add('dragging');});
+    listen(canvas,'pointermove',e=>{
       if(this.pointers.has(e.pointerId)){
         cancelHover();
         this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];const distance=Math.hypot(a.x-b.x,a.y-b.y);if(this.pinch)this.zoom=Math.max(.03,Math.min(2.8,this.pinch.zoom*distance/this.pinch.distance));if(this.pointerStart)this.pointerStart.moved=true;}
+        if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];const distance=Math.hypot(a.x-b.x,a.y-b.y);if(this.pinch)this.zoom=Math.max(.03,Math.min(this.zoomLimit??2.8,this.pinch.zoom*distance/this.pinch.distance));if(this.pointerStart)this.pointerStart.moved=true;}
         else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5)this.pointerStart.moved=true;this.cam.x=this.pointerStart.cam.x-dx/this.zoom;this.cam.y=this.pointerStart.cam.y-dy/(this.zoom*SY);}
         this.markCameraDirty();
       }else{scheduleHover(e);}
     });
     const end=e=>{cancelHover();if(e.type==='pointerup'&&e.button!==0&&e.pointerType!=='touch')return;const click=e.type!=='pointercancel'&&this.pointerStart&&!this.pointerStart.moved&&this.pointers.size===1;this.pointers.delete(e.pointerId);let selected=false;if(click){const placing=!!this.placementLabels?.length,unit=placing?null:this.hitUnit(e.clientX,e.clientY,true),tile=placing?this.pick(e.clientX,e.clientY):unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY);if(tile){this.onSelect(tile,e,unit);selected=true;}}this.pointerStart=null;this.pinch=null;canvas.classList.remove('dragging');if(selected)this.dirty=true;else this.markCameraDirty();};
-    canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('pointerleave',()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}});
+    listen(canvas,'pointerup',end);listen(canvas,'pointercancel',end);listen(canvas,'pointerleave',()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}});
     const miniPan=e=>{if(!this.game)return;this.targetCam=null;const rect=minimap.getBoundingClientRect(),scale=this.miniScale;this.cam={x:((e.clientX-rect.left)*minimap.width/rect.width-this.miniOffset.x)/scale,y:((e.clientY-rect.top)*minimap.height/rect.height-this.miniOffset.y)/(scale*SY)};this.applyCameraBounds();this.markCameraDirty();};
     minimap.style.touchAction='none';minimap.style.cursor='grab';
-    minimap.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();this.miniPointer=e.pointerId;minimap.setPointerCapture(e.pointerId);minimap.style.cursor='grabbing';miniPan(e);});
-    minimap.addEventListener('pointermove',e=>{if(this.miniPointer===e.pointerId)miniPan(e);});
+    listen(minimap,'pointerdown',e=>{if(e.button!==0)return;e.preventDefault();this.miniPointer=e.pointerId;minimap.setPointerCapture(e.pointerId);minimap.style.cursor='grabbing';miniPan(e);});
+    listen(minimap,'pointermove',e=>{if(this.miniPointer===e.pointerId)miniPan(e);});
     const miniEnd=e=>{if(this.miniPointer!==e.pointerId)return;this.miniPointer=null;minimap.style.cursor='grab';if(minimap.hasPointerCapture(e.pointerId))minimap.releasePointerCapture(e.pointerId);};
-    minimap.addEventListener('pointerup',miniEnd);minimap.addEventListener('pointercancel',miniEnd);
-    addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(document.querySelector('dialog[open]')||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();this.keys.add(e.code);this.targetCam=null;}});
-    addEventListener('keyup',e=>this.keys.delete(e.code));addEventListener('blur',()=>this.keys.clear());
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden){this.dirty=true;this.lastFrame=0;}});
-    this.tick=timestamp=>{if(this.menuOpen||document.hidden||document.documentElement.classList.contains('b4-codex-open')){this.lastFrame=timestamp;this.renderTime=null;}else{const next=frameDeadline(this.lastFrame,timestamp);if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();this.presentMapTacks?.(this);}}requestAnimationFrame(this.tick);};requestAnimationFrame(this.tick);
+    listen(minimap,'pointerup',miniEnd);listen(minimap,'pointercancel',miniEnd);
+    listen(window,'keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(document.querySelector('dialog[open]')||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();this.keys.add(e.code);this.targetCam=null;}});
+    listen(window,'keyup',e=>this.keys.delete(e.code));listen(window,'blur',()=>this.keys.clear());
+    listen(document,'visibilitychange',()=>{if(!document.hidden){this.dirty=true;this.lastFrame=0;}});
+    this.tick=timestamp=>{if(signal.aborted)return;if(this.menuOpen||document.hidden||document.documentElement.classList.contains('b4-codex-open')){this.lastFrame=timestamp;this.renderTime=null;}else{const next=frameDeadline(this.lastFrame,timestamp,this.frameInterval?.());if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();this.presentMapTacks?.(this);}}this.tickId=requestAnimationFrame(this.tick);};this.tickId=requestAnimationFrame(this.tick);
+  }
+  dispose(){
+    this.inputController.abort();
+    this.resizeObserver.disconnect();
+    cancelAnimationFrame(this.tickId);
+    for(const id of this.pointers.keys())if(this.canvas.hasPointerCapture(id))this.canvas.releasePointerCapture(id);
+    if(this.miniPointer!=null&&this.mini.hasPointerCapture(this.miniPointer))this.mini.releasePointerCapture(this.miniPointer);
+    this.keys.clear();this.pointers.clear();this.animations.clear();
+    this.canvas.classList.remove('dragging');this.mini.style.cursor='grab';
+    this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+    this.mc.clearRect(0,0,this.mini.width,this.mini.height);
+    this.base.width=0;this.miniBase.width=0;
   }
   get isDragging(){return this.pointers.size>0||this.keys.size>0;}
   resize(){const dpr=Math.min(devicePixelRatio||1,2),rect=this.canvas.getBoundingClientRect();this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this._insets=null;this.dirty=true;}
@@ -195,7 +213,7 @@ export class MapRenderer{
   world(x,y){return {x:(x-this.width/2)/this.zoom+this.cam.x,y:(y-this.height/2)/(this.zoom*SY)+this.cam.y};}
   hitCityLabel(x,y,part=null){
     const box=this.canvas.getBoundingClientRect(),hits=this.labelBlocks||[];x-=box.left;y-=box.top;
-    for(let i=hits.length-1;i>=0;i--){const hit=hits[i];if(part==='growth'&&(!hit.growth||x<hit.x+2||x>hit.x+32||y<hit.y+2||y>hit.y+47))continue;if(hit.city!==undefined&&x>=hit.x&&x<=hit.x+hit.width&&y>=hit.y&&y<=hit.y+hit.height&&(this.cityIndex?.get(hit.tile)?.id===hit.city||this.rememberedCityIndex?.get(hit.tile)?.id===hit.city))return this.game.map.tiles[hit.tile];}
+    for(let i=hits.length-1;i>=0;i--){const hit=hits[i],s=hit.scale||1;if(part==='growth'&&(!hit.growth||x<hit.x+2*s||x>hit.x+32*s||y<hit.y+2*s||y>hit.y+47*s))continue;if(hit.city!==undefined&&x>=hit.x&&x<=hit.x+hit.width&&y>=hit.y&&y<=hit.y+hit.height&&(this.cityIndex?.get(hit.tile)?.id===hit.city||this.rememberedCityIndex?.get(hit.tile)?.id===hit.city))return this.game.map.tiles[hit.tile];}
     return null;
   }
   pick(x,y){if(!this.game)return null;const w=this.world(x,y),r=(w.y-90)/(R*1.5),q=(w.x-75)/(R*SQ)-r/2;let cx=q,cz=r,cy=-cx-cz;let rx=Math.round(cx),ry=Math.round(cy),rz=Math.round(cz);const dx=Math.abs(rx-cx),dy=Math.abs(ry-cy),dz=Math.abs(rz-cz);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dy>dz)ry=-rx-rz;else rz=-rx-ry;const col=rx+Math.floor(rz/2);return col<0||col>=this.game.map.width||rz<0||rz>=this.game.map.height?null:this.index?.get(`${rx},${rz}`)||null;}
@@ -226,19 +244,31 @@ export class MapRenderer{
     const nextMemoryKey=(game.rememberedCities||[]).map(c=>`${c.id}:${c.tile}:${c.owner}:${c.name}:${c.isCapital?1:0}`).join('|');
     const memoryChanged=this.cityMemoryKey!==nextMemoryKey;this.cityMemoryKey=nextMemoryKey;
     this.structureCities=[...game.cities,...rememberedCityModels(game)];
-    const tilesChanged=isNew||oldTiles!==game.map.tiles;
+    // Risk records are already exploration-filtered. They can be refreshed
+    // independently of the tile array, including when switching seats.
+    const previousVents=this.volcanoes;
+    this.volcanoes=new Set();
+    if(game.climate?.enabled)for(const risk of game.climate.risks||[]){
+      const t=game.map.tiles[risk.tile];
+      if(risk.volcano&&t&&!t.hidden&&!t.naturalWonder&&t.terrain==='mountain')this.volcanoes.add(t.id);
+    }
+    const ventsChanged=previousVents?.size!==this.volcanoes.size||[...this.volcanoes].some(id=>!previousVents.has(id));
+    const tilesChanged=isNew||oldTiles!==game.map.tiles||ventsChanged;
     const changedTiles=isNew?null:[];
     if(tilesChanged){
       const tiles=game.map.tiles;
       if(isNew||!this.tileTerrainKeys||this.tileTerrainKeys.length!==tiles.length)this.tileTerrainKeys=new Array(tiles.length);
       for(let i=0;i<tiles.length;i++){
         const t=tiles[i];
-        if(!isNew&&oldTiles&&t===oldTiles[i])continue;
+        if(!isNew&&oldTiles&&t===oldTiles[i]&&(!ventsChanged||previousVents?.has(i)===this.volcanoes.has(i)))continue;
         const old=oldTiles?.[i],farm=tile=>tile?.improvement==='farm'&&!tile.pillaged?tile.owner:null;
         if(!isNew&&this.yieldCache&&farm(old)!==farm(t))for(const [dq,dr]of DIRECTIONS){const neighbor=this.index.get(`${t.q+dq},${t.r+dr}`);if(neighbor)this.yieldCache.delete(neighbor);}
 
-        const tk=t.hidden?'h':`${t.archaeology||''}|${t.terrain}|${t.hill?1:0}|${t.feature||''}|${t.improvement||''}|${t.resource||''}|${t.cityId??''}|${t.district?.item||''}|${t.district?.stage||''}|${t.construction?.item||''}|${t.construction?.stage||''}|${t.fort?1:0}|${t.ruin?1:0}|${t.village?1:0}|${t.cityState??''}|${t.camp?1:0}|${t.variant}|${t.naturalWonder||''}|${t.riverEdges||''}`;
-        if(tk!==this.tileTerrainKeys[i]){this.tileTerrainKeys[i]=tk;if(changedTiles)changedTiles.push(i);}
+        // Changing scaffolds invalidates the structure layer, not the earthworks.
+        const site=t.visible!==false&&t.construction;
+        const tk=t.hidden?'h':`${t.archaeology||''}|${t.terrain}|${t.hill?1:0}|${t.feature||''}|${t.road&&(t.feature||!t.hill&&['grass','plains'].includes(t.terrain))?1:0}|${t.improvement||''}|${activeFarm(t)?1:0}|${t.resource||''}|${t.cityId??''}|${t.district?.item||''}|${t.district?.stage||''}|${site?.item||''}|${t.fort?1:0}|${t.ruin?1:0}|${t.village?1:0}|${t.cityState??''}|${t.camp?1:0}|${t.variant}|${t.naturalWonder||''}|${t.riverEdges||''}|${t.tunnel?1:0}`;
+        const terrainKey=this.volcanoes.has(i)?tk+'|vent':tk;
+        if(terrainKey!==this.tileTerrainKeys[i]){this.tileTerrainKeys[i]=terrainKey;if(changedTiles)changedTiles.push(i);}
       }
     }
     let baseChanged=false;
@@ -289,8 +319,8 @@ export class MapRenderer{
   applyCameraBounds(){if(!this.game)return;this.cameraBounds=this.chartBounds||worldBounds(this.game.map,R);this.minimumZoom=wholeWorldZoom(this.cameraBounds,this.width,this.height,SY);this.zoom=Math.max(this.minimumZoom,Math.min(2.8,this.zoom));this.cam=constrainCamera(this.cam,this.zoom,this.width,this.height,this.cameraBounds,false,SY,this.chartInsets);}
   fit(){if(!this.game)return;this.targetCam=null;const b=this.chartBounds||worldBounds(this.game.map,R);this.zoom=wholeWorldZoom(b,this.width,this.height,SY);this.cam={x:(b.left+b.right)/2,y:(b.top+b.bottom)/2};this.applyCameraBounds();this.dirty=true;
   }
-  focus(tile,zoom){if(!this.game)return;this.applyCameraBounds();const t=typeof tile==='number'?this.game.map.tiles[tile]:tile;if(!t)return;this.targetZoom=Math.max(this.minimumZoom,Math.min(2.8,zoom||Math.max(this.zoom,DEFAULT_ZOOM)));this.targetCam=constrainCamera(this.position(t),this.targetZoom,this.width,this.height,this.cameraBounds,!!this.wrapWorld,SY,this.chartInsets);this.dirty=true;}
-  zoomAt(x,y,factor){if(this.game)this.applyCameraBounds();const before=this.world(x,y);this.zoom=Math.max(this.minimumZoom||.03,Math.min(2.8,this.zoom*factor));const after=this.world(x,y);this.cam.x+=before.x-after.x;this.cam.y+=before.y-after.y;this.targetCam=null;this.applyCameraBounds();this.dirty=true;}
+  focus(tile,zoom){if(!this.game)return;this.applyCameraBounds();const t=typeof tile==='number'?this.game.map.tiles[tile]:tile;if(!t)return;this.targetZoom=Math.max(this.minimumZoom,Math.min(this.zoomLimit??2.8,zoom||Math.max(this.zoom,DEFAULT_ZOOM)));this.targetCam=constrainCamera(this.position(t),this.targetZoom,this.width,this.height,this.cameraBounds,!!this.wrapWorld,SY,this.chartInsets);this.dirty=true;}
+  zoomAt(x,y,factor){if(this.game)this.applyCameraBounds();const before=this.world(x,y);this.zoom=Math.max(this.minimumZoom||.03,Math.min(this.zoomLimit??2.8,this.zoom*factor));const after=this.world(x,y);this.cam.x+=before.x-after.x;this.cam.y+=before.y-after.y;this.targetCam=null;this.applyCameraBounds();this.markCameraDirty();}
   terrainType(tile){return !tile.hidden&&isWater(tile)&&this.waterDepths?.has(tile.id)?this.waterDepths.get(tile.id)<=SHALLOW_WATER_LIMIT?'coast':'ocean':tile.terrain;}
   setBorderStyle(style){this.borderStyle=style==='hidden'?'hidden':'soft';this.showBorders=this.borderStyle!=='hidden';this.dirty=true;}
   drawChartBackdrop(c,width=this.width,height=this.height){
@@ -312,7 +342,7 @@ export class MapRenderer{
     for(const {owner,points}of paths){const projected=points.map(p=>this.projectBorderVertex(p));if(projected.every(p=>p.x<-30)||projected.every(p=>p.x>this.width+30)||projected.every(p=>p.y<-30)||projected.every(p=>p.y>this.height+30))continue;c.beginPath();projected.forEach((p,i)=>(i?c.lineTo:c.moveTo).call(c,p.x,p.y));c.lineWidth=(selected?style.selected:style.normal)+1.3;c.strokeStyle='#f4e6cba0';c.stroke();c.lineWidth=selected?style.selected:style.normal;c.strokeStyle=selected?'#fce3a1':this.game.players[owner]?.color||'#b48756';c.stroke();}c.restore();
   }
   drawBaseBorders(c){
-    const key=this.game.id+'|'+this.game.map.tiles.map(t=>t.hidden?'h':t.owner??'-').join(',');if(key!==this.baseBorderKey){this.baseBorderKey=key;const edges=[];for(const t of this.game.map.tiles){if(t.hidden||t.owner==null)continue;const p=this.position(t);for(let i=0;i<6;i++){const [dq,dr]=DIRECTIONS[i],n=this.index.get(`${t.q+dq},${t.r+dr}`);if(n?.owner===t.owner)continue;const a=(-30-i*60)*Math.PI/180,b=(30-i*60)*Math.PI/180;edges.push({owner:t.owner,edge:[p.x+Math.cos(a)*R,0,p.y+Math.sin(a)*R,p.x+Math.cos(b)*R,0,p.y+Math.sin(b)*R]});}}this.baseBorderPaths=this.traceBorderEdges(edges);}this.strokeBorderPaths(c,this.baseBorderPaths);
+    const key=this.minimapRevision;if(key!==this.baseBorderKey){this.baseBorderKey=key;const edges=[];for(const t of this.game.map.tiles){if(t.hidden||t.owner==null)continue;const p=this.position(t);for(let i=0;i<6;i++){const [dq,dr]=DIRECTIONS[i],n=this.index.get(`${t.q+dq},${t.r+dr}`);if(n?.owner===t.owner)continue;const a=(-30-i*60)*Math.PI/180,b=(30-i*60)*Math.PI/180;edges.push({owner:t.owner,edge:[p.x+Math.cos(a)*R,0,p.y+Math.sin(a)*R,p.x+Math.cos(b)*R,0,p.y+Math.sin(b)*R]});}}this.baseBorderPaths=this.traceBorderEdges(edges);}this.strokeBorderPaths(c,this.baseBorderPaths);
   }
   buildTerrain(){
     const g=this.game;this.base.width=R*SQ*(g.map.width+.8)+150;this.base.height=R*1.5*(g.map.height+1)+160;const c=this.base.getContext('2d');c.clearRect(0,0,this.base.width,this.base.height);
@@ -337,20 +367,26 @@ export class MapRenderer{
     if(!this.game)return;
     const delta=cameraElapsed(this.renderTime,this.time);this.renderTime=this.time;
     if(this.keys.size&&!document.querySelector('dialog[open]')){const step=18*delta*30/this.zoom,x=(this.keys.has('ArrowRight')||this.keys.has('KeyD')?1:0)-(this.keys.has('ArrowLeft')||this.keys.has('KeyA')?1:0),y=(this.keys.has('ArrowDown')||this.keys.has('KeyS')?1:0)-(this.keys.has('ArrowUp')||this.keys.has('KeyW')?1:0);this.cam.x+=x*step;this.cam.y+=y*step/SY;this.dirty=true;}
-    for(const [id,a]of this.animations){if(this.time-a.started>=.55||!this.game.units.some(u=>u.id===id))this.animations.delete(id);this.dirty=true;}
+    for(const [id,a]of this.animations){if((this.actionTime??this.time)-a.started>=.55||!this.unitById.has(id))this.animations.delete(id);this.dirty=true;}
     if(this.targetCam){this.applyCameraBounds();this.targetZoom=Math.max(this.minimumZoom,Math.min(2.8,this.targetZoom));this.targetCam=constrainCamera(this.targetCam,this.targetZoom,this.width,this.height,this.cameraBounds,false,SY,this.chartInsets);const f=this.reduced?1:cameraEase(delta);this.cam.x+=(this.targetCam.x-this.cam.x)*f;this.cam.y+=(this.targetCam.y-this.cam.y)*f;this.zoom+=(this.targetZoom-this.zoom)*f;if(Math.abs(this.cam.x-this.targetCam.x)+Math.abs(this.cam.y-this.targetCam.y)<.7&&Math.abs(this.zoom-this.targetZoom)<.002){this.cam={...this.targetCam};this.zoom=this.targetZoom;this.targetCam=null;}this.dirty=true;}
     this.applyCameraBounds();if(!this.dirty&&!this.game.routes.length)return;this.dirty=false;
     const c=this.ctx;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,this.width,this.height);
     this.drawChartBackdrop(c);
-    c.save();c.translate(this.width/2,this.height/2);c.scale(this.zoom,this.zoom*SY);c.translate(-this.cam.x,-this.cam.y);c.drawImage(this.base,0,0);
-    const worldPaint=[];
-    for(const t of this.viewportTiles()){const {x,y}=this.position(t);
+    c.save();c.translate(this.width/2,this.height/2);c.scale(this.zoom,this.zoom*SY);c.translate(-this.cam.x,-this.cam.y);
+    // Keep the same world-space transform and one texel of filtering margin.
+    const lo=this.world(0,0),hi=this.world(this.width,this.height);
+    const sx=Math.max(0,Math.floor(lo.x)-1),sy=Math.max(0,Math.floor(lo.y)-1);
+    const sw=Math.min(this.base.width,Math.ceil(hi.x)+1)-sx,sh=Math.min(this.base.height,Math.ceil(hi.y)+1)-sy;
+    if(sw>0&&sh>0)c.drawImage(this.base,sx,sy,sw,sh,sx,sy,sw,sh);
+    const worldPaint=[],visible=this.viewportTiles();
+    for(const t of visible){const {x,y}=this.position(t);
       if(t.hidden){polygon(c,x,y,R-.5);c.strokeStyle='#76928c12';c.lineWidth=.6;c.stroke();continue;}
+      if(this.showGrid){polygon(c,x,y,R);c.lineWidth=.74/this.zoom;c.strokeStyle='#f9efd255';c.stroke();}
       if(t.owner!==null&&t.owner!==undefined&&this.showBorders){const color=cityOwnerView(this.game,t.owner)?.color||'#d6b67c';polygon(c,x,y,R);c.fillStyle=color+'14';c.fill();}
       worldPaint.push({depth:y,id:t.id,paint:()=>{
       if(t.improvement){c.save();if(t.pillaged)c.filter=conditionFilter(2);this.drawImprovement(c,t,x,y);c.restore();}
       if(t.district){c.save();if(tileBodyCondition(t)&&!uniqueDistrictKey(t,this.citiesById?.get(t.district.city)))c.filter=conditionFilter(2);this.drawDistrict(c,t,x,y);c.restore();}else if(t.construction){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawWorldWonder(this,c,t);c.restore();}
-      if(t.resource&&!t.cityId&&!t.district)this.drawResource(c,t,x,y);
+      if(this.showResources!==false&&t.resource&&!t.cityId&&!t.district)this.drawResource(c,t,x,y);
       if(t.village||t.cityState){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawEncounterArt(this,c,t);drawCityStateLabel(this,c,t);c.restore();}
       if(t.archaeology){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawArchaeologyMark(c,t,this.screen(t),this.zoom);c.restore();}
       if(t.ruin){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawRuin(this,c,t,this.screen(t));c.restore();}
@@ -379,7 +415,7 @@ export class MapRenderer{
     drawChartFog(this,c);
     const vignette=c.createRadialGradient(this.width*.5,this.height*.48,this.height*.25,this.width*.5,this.height*.48,this.width*.7);vignette.addColorStop(0,'#6c573000');vignette.addColorStop(1,'#6c573022');c.fillStyle=vignette;c.fillRect(0,0,this.width,this.height);
     for(const o of this.orders)if(o.type==='move')this.drawMarchCell(c,this.game.map.tiles[o.tile]);
-    this.drawPlanning(c,this.viewportTiles());this.drawMarchPath(c,true);this.drawRememberedCities(c);this.drawUnitLabels(c);this.drawCompass(c);this.drawMinimap();
+    this.drawPlanning(c,visible);this.drawMarchPath(c,true);this.drawMovementReplay?.(c);this.drawRememberedCities(c);this.drawUnitLabels(c);this.drawCompass(c);this.drawMinimap();
   }
   drawImprovement(c,t,x,y){
     if(t.improvement==='farm'||t.improvement==='plantation'){c.save();c.translate(x,y+4);c.rotate(-.15);c.fillStyle=t.improvement==='farm'?'#bda567':'#92a26b';c.fillRect(-17,-12,34,22);for(let i=0;i<6;i++)line(c,[[-16,-10+i*4],[16,-10+i*4]],'#756c4160',1);c.restore();house(c,x+13,y+9,.65);}
@@ -412,6 +448,7 @@ export class MapRenderer{
   drawCity(c,city,phase='all'){
     const t=this.game.map.tiles[city.tile];if(t?.hidden)return;const {x,y}=this.position(t),p=cityOwnerView(this.game,city.owner),population=city.population;
     if(phase!=='labels'){
+    if(!this.gpu){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawCityWalls(this,c,city,true);c.restore();}
     c.fillStyle='#c5c0a0';c.beginPath();c.ellipse(x,y+5,24,14,0,0,Math.PI*2);c.fill();
     for(let j=0;j<Math.min(8,population+3);j++){const a=j*2.399,rad=j===0?0:10+Math.floor(j/4)*7;house(c,x+Math.cos(a)*rad,y+Math.sin(a)*rad*.55+9,.7+hash(city.id+j)*.35,'#e0d2b2',p.color);}
     house(c,x,y+4,1.3,'#e9dec3',p.color);c.fillStyle='#e8dcc0';c.fillRect(x-2,y-26,4,17);c.fillStyle=p.color;c.beginPath();c.moveTo(x+1,y-26);c.lineTo(x+13,y-22);c.lineTo(x+1,y-18);c.closePath();c.fill();
@@ -428,7 +465,8 @@ export class MapRenderer{
     const t=this.game.map.tiles[tile];if(!t||t.hidden||!this.inView(t,160)&&!units.some(u=>this.animations.has(u.id)))return;
     const city=this.cityIndex.has(tile),names=this.showUnitNames&&this.zoom>=.55,badgeScale=Math.max(.35,Math.min(1,this.zoom/.65)),spread=names?62:29*badgeScale;
     for(let i=0;i<units.length;i++){
-      const u=units[i],p=this.game.players[u.owner],spec=UNITS[u.type],color=p?.color||(u.cityState?'#adbdc1':'#df8875'),a=this.animations.get(u.id),f=a?Math.max(0,Math.min(1,(this.time-a.started)/.55)):1,ease=f*f*(3-2*f),pos=a?{x:a.from.x+(a.to.x-a.from.x)*ease,y:a.from.y+(a.to.y-a.from.y)*ease}:this.position(t),x=pos.x+(i-(units.length-1)/2)*spread/this.zoom,y=pos.y+(city?24:0),active=this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted;
+      const u=units[i],p=this.game.players[u.owner],spec=UNITS[u.type],color=p?.color||(u.cityState?'#adbdc1':'#df8875'),a=this.animations.get(u.id),f=a?Math.max(0,Math.min(1,((this.actionTime??this.time)-a.started)/.55)):1,ease=f*f*(3-2*f),pos=a?a.sample?.(f)??{x:a.from.x+(a.to.x-a.from.x)*ease,y:a.from.y+(a.to.y-a.from.y)*ease}:this.position(t),x=pos.x+(i-(units.length-1)/2)*spread/this.zoom,y=pos.y+(city?24:0),active=this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted;
+      if(this.paintUnit?.(c,u,t,{x,y,active,ready,names,color,motion:a,progress:f}))continue;
       c.save();c.translate(x,y);c.scale(badgeScale/this.zoom,badgeScale/(this.zoom*SY));
       c.shadowColor='#0a202dbb';c.shadowBlur=5;c.fillStyle='#142e36f5';c.strokeStyle=active?'#ffe0a0':color;c.lineWidth=active?2.4:1.7;
       c.beginPath();if(spec.civilian)c.roundRect(-17,-20,34,36,10);else if(spec.domain==='sea')c.roundRect(-19,-19,38,34,4);else{c.moveTo(0,-22);c.lineTo(18,-13);c.lineTo(16,9);c.lineTo(0,20);c.lineTo(-16,9);c.lineTo(-18,-13);c.closePath();}c.fill();c.stroke();c.shadowBlur=0;
@@ -439,7 +477,7 @@ export class MapRenderer{
     }
   }
   drawUnitLabels(c){
-    drawClimateWeather(this,c);
+    if(!this.gpu)drawClimateWeather(this,c);
     const overlaps=(a,b)=>a.x<b.x+b.width+3&&a.x+a.width+3>b.x&&a.y<b.y+b.height+3&&a.y+a.height+3>b.y;
     for(const label of this.unitLabels){
       const {unit:u,screen:p,color,active,ready,transport}=label;if(p.y<84||p.y>this.height-102||p.x<10||p.x>this.width-10)continue;

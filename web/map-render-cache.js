@@ -1,14 +1,16 @@
 import {cityWallTier,isWater} from '/rules.mjs';
 import {cityBannerGrowth,cityBannerProduction} from './city-label.js';
 import {cityBodyCondition} from './facility-condition.js';
+import {hasFoundation} from './terrain-relief.js';
 export {cityBodyCondition};
 
 export function structureTileKey(t) {
   if(t.hidden||!(t.district||t.construction||t.improvement||t.camp||t.road||t.fort||t.tunnel))return '';
-  const visibilityAffectsMeshes=!!(t.district||t.improvement);
+  const visibilityAffectsMeshes=!!(t.district||t.improvement||t.tunnel||t.camp);
   return JSON.stringify([t.district?.item,t.district?.stage,t.district?.kind,t.district?.city,t.district?t.owner:null,
     visibilityAffectsMeshes?t.visible!==false:null,t.construction?.item,t.construction?.stage,t.improvement,
-    t.camp,t.terrain,t.hill,t.road,t.roadPillaged,t.road&&!t.roadPillaged&&!!t.railroad,
+    t.improvement==='pasture'&&t.resource==='horses',t.improvement==='plantation'&&t.resource==='silk',
+    t.camp,t.terrain,t.hill,t.road,t.roadPillaged,t.road&&hasFoundation(t),t.road&&!t.roadPillaged&&!!t.railroad,
     t.terrain==='mountain'&&!!t.tunnel,(t.road&&!t.roadPillaged||t.tunnel)?t.riverEdges:null,t.pillaged,t.fort?.hp]);
 }
 
@@ -32,9 +34,9 @@ export function tileInStaticCache(renderer,tile,sy,cos) {
   const p=renderer.position(tile),height=renderer.heightAt(tile),{width,height:h,zoom}=renderer;
   const period=renderer.cameraBounds?.period||0;
   for(const [copy,layer] of renderer.staticLayers)if(layer.ready){
-    const pad=100+layer.pad;
-    if(Math.abs((p.x+copy*period-layer.cam.x)*zoom)<width/2+pad&&
-       Math.abs(((p.y-layer.cam.y)*sy-height*cos)*zoom)<h/2+pad)return true;
+    const pad=100+layer.pad,s=layer.zoom??zoom;
+    if(Math.abs((p.x+copy*period-layer.cam.x)*s)<width/2+pad&&
+       Math.abs(((p.y-layer.cam.y)*sy-height*cos)*s)<h/2+pad)return true;
   }
   return false;
 }

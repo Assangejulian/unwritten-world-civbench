@@ -28,7 +28,10 @@ export function populateStructures(renderer){
     if(!previous.has(end))return;const path=[];let id=end;while(id!==null){const t=game.map.tiles[id],p=renderer.position(t);if(period&&path.length)p.x+=Math.round((path.at(-1).x-p.x)/period)*period;path.push({x:p.x,y:renderer.heightAt(t)+.65,z:p.y});id=previous.get(id);}const curve=new THREE.CatmullRomCurve3(path.map(p=>new THREE.Vector3(p.x,p.y,p.z)),false,'centripetal');const points=curve.getPoints(Math.max(4,path.length*4));for(let i=1;i<points.length;i++)road({x:points[i-1].x,y:points[i-1].y,z:points[i-1].z},{x:points[i].x,y:points[i].y,z:points[i].z},2.1);
   };
   roadArt.network(game.map.tiles);
-  for(const t of game.map.tiles)if(!t.hidden&&t.tunnel&&t.terrain==='mountain'){const p=renderer.position(t),y=renderer.heightAt(t);add('box',p.x,y+4,p.y+8,11,9,7,'#7d7568');add('box',p.x,y+3,p.y+10,6.5,6.5,4,'#1c1a18');}
+  for(const t of game.map.tiles)if(!t.hidden&&t.tunnel&&t.terrain==='mountain'){
+    const p=renderer.position(t),y=renderer.heightAt(t),kind=t.visible===false?'box':'portal';
+    add(kind,p.x,y+4,p.y+8,11,9,7,'#7d7568');add(kind,p.x,y+3,p.y+10,6.5,6.5,4,'#1c1a18');
+  }
   const cathedral=(x,y,z,color)=>{
     models.house(x,y,z,1.65,0);models.place('tower',x-9,y,z+2,7,28,7);models.place('tower',x+9,y,z+2,7,28,7);models.place('keep',x,y+10,z-5,9,17,9);add('cylinder',x,y+21,z-5,5,4,5,'#d2b270');add('dome',x,y+23,z-5,5,5,5,'#cfb867');
     add('box',x,y+30,z-5,.6,5,.6,color);add('box',x,y+31,z-5,3,.5,.5,color);
@@ -39,6 +42,7 @@ export function populateStructures(renderer){
   };
   for(const city of renderer.structureCities||game.cities){const tile=game.map.tiles[city.tile];if(tile.hidden)continue;const p=renderer.position(tile),y=renderer.heightAt(tile),owner=cityOwnerView(game,city.owner),era=city.visualEra??civilizationEra(owner);
     if(renderer.modernizationReady){modernFacilities.push({frame:'city-'+cityEraStyle(era),x:p.x,y:y+.35,z:p.y,tile:city.tile,remembered:!!city.remembered,condition:cityBodyCondition(city),...cityCorePlacement(city,structureDensity(renderer.index,tile))});continue;}
+    if(renderer.painted)continue;
     add('cylinder',p.x,y+.2,p.y,19,.4,19,'#c3b896');
     for(let j=0;j<Math.min(22,city.population*2+5);j++){const angle=j*2.399,ring=11+Math.floor(j/7)*7,x=p.x+Math.cos(angle)*ring,z=p.y+Math.sin(angle)*ring,size=.58+random(city.id*17+j)*.32;models.house(x,y+.4,z,size,angle,j%3===0,j<3?0:j<7?.3:.65);if(j<7)road({x:p.x,y:y+.65,z:p.y},{x,y:y+.65,z},1.5,'#beb298');}
     if(era>=4){for(let j=0;j<4;j++)add('box',p.x+(j%2-.5)*12,y+9+j*2,p.y+(Math.floor(j/2)-.5)*12,9,18+j*4,9,'#a6b4af');}
@@ -65,7 +69,7 @@ export function populateStructures(renderer){
     }
     if(frame&&MODERNIZATION_FRAMES.includes(frame)&&renderer.modernizationReady){modernFacilities.push(art);if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
     if(frame&&renderer.facilityReady&&!MODERNIZATION_FRAMES.includes(frame)){facilities.push(art);if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
-    if(['barracks','airport','aqueduct','dam'].includes(tile.district?.item))continue;
+    if(renderer.painted||['barracks','airport','aqueduct','dam'].includes(tile.district?.item))continue;
     if(tile.district?.kind==='wonder'&&WONDER_STRUCTURE_ART[tile.district.item])continue;
     if(tile.district){const item=tile.district.item,city=renderer.citiesById?.get(tile.district.city)??game.cities.find(c=>c.id===tile.district.city),color=game.players[tile.owner]?.color||'#8baaaa';
       if(city&&!isWater(tile))connect(city.tile,tile.id);
@@ -83,13 +87,27 @@ export function populateStructures(renderer){
     }
     if(['farm','plantation'].includes(tile.improvement)){for(let row=0;row<10;row++){const xx=x-21+row*4.6;add('box',xx,y+.3,z,2.8,.6,34,row%3?'#9baf4a':'#d1bb66');for(let j=0;j<9;j++)add('cone',xx,y+1.5,z-16+j*4,.5,2,.5,row%2?'#d6c873':'#819a37');}models.house(x-16,y,z-13,.5,0,true);}
     if(['mine','quarry','well'].includes(tile.improvement)){models.house(x-8,y,z,1,0,true);models.place('cart',x+8,y,z+5,5,3,5);add('box',x+5,y+10,z-5,1.7,20,1.7,'#7d725d');add('box',x+10,y+16,z-5,14,1.5,1.5,'#887252');}
-    if(tile.camp){models.house(x,y,z,.8,0,true);models.place('cart',x+9,y,z+8,5,3,5);}
+    if(tile.camp&&tile.visible===false){models.house(x,y,z,.8,0,true);models.place('cart',x+9,y,z+8,5,3,5);}
   }
   for(const route of game.routes){const a=renderer.citiesById?.get(route.from)??game.cities.find(c=>c.id===route.from),b=renderer.citiesById?.get(route.to)??game.cities.find(c=>c.id===route.to);if(!game.map.roadRules&&a&&b)connect(a.tile,b.tile);}
-  models.finish(group);wallRearMeshes(renderer);
+  models.finish(group);
+  if(!renderer.streetClearance)wallRearMeshes(renderer);
+  models.begin();
+  for(const t of game.map.tiles)if(t.camp&&!t.hidden&&t.visible!==false){
+    const {x,y:z}=renderer.position(t),y=renderer.heightAt(t);
+    models.house(x,y,z,.8,0,true);models.place('cart',x+9,y,z+8,5,3,5);
+  }
+  const firstCamp=group.children.length;
+  models.finish(group);
+  for(const mesh of group.children.slice(firstCamp))mesh.userData.fallback='outpost';
   const geometries={box:()=>new THREE.BoxGeometry(1,1,1),cylinder:()=>new THREE.CylinderGeometry(1,1,1,24),column:()=>new THREE.CylinderGeometry(.85,1,1,8),dome:()=>new THREE.SphereGeometry(1,20,10,0,Math.PI*2,0,Math.PI/2),cone:()=>new THREE.ConeGeometry(1,1,12)};
   const object=new THREE.Object3D(),color=new THREE.Color();
-  for(const [kind,entries]of shapes){const mesh=new THREE.InstancedMesh(geometries[kind.split(':')[0]](),new THREE.MeshStandardMaterial({roughness:.86,color:'#ffffff'}),entries.length);entries.forEach((e,i)=>{object.position.set(e.x,e.y,e.z);object.scale.set(e.sx,e.sy,e.sz);object.rotation.set(0,e.angle,0);object.updateMatrix();mesh.setMatrixAt(i,object.matrix);mesh.setColorAt(i,color.set(e.color));});mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);}
+  for(const [kind,entries]of shapes){
+    const shape=kind.split(':')[0],portal=shape==='portal';
+    const mesh=new THREE.InstancedMesh(geometries[portal?'box':shape](),new THREE.MeshStandardMaterial({roughness:.86,color:'#ffffff'}),entries.length);
+    if(portal)mesh.userData.fallback='tunnel';
+    entries.forEach((e,i)=>{object.position.set(e.x,e.y,e.z);object.scale.set(e.sx,e.sy,e.sz);object.rotation.set(0,e.angle,0);object.updateMatrix();mesh.setMatrixAt(i,object.matrix);mesh.setColorAt(i,color.set(e.color));});mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);
+  }
   roadArt.finish(group);
   if(renderer.facilityReady)facilityMeshes(renderer,facilities);
   if(renderer.modernizationReady)facilityMeshes(renderer,modernFacilities,true);

@@ -18,6 +18,13 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
  try{
   browser=await chromium.launch({headless:true,executablePath:require('./browser-runtime.cjs').chromiumExecutable()});const page=await browser.newPage({viewport:{width:1280,height:900}});page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('404'))errors.push(m.text());});
   await page.addInitScript(()=>{localStorage.setItem('hex.uiStyle','B');});
+  // Keep the original sprite pixel test deterministic during the GLB fetch.
+  // Then let the two real wonders replace the sprites in this same camera.
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  if(!before)await page.route('**/map-3d/{191-chichen_itza,203-temple_of_heaven}.glb',async route=>{
+    await pending;await route.continue();
+  });
   await page.route('**/api/**',async route=>{const name=new URL(route.request().url()).pathname;const body=name==='/api/state'?{game:projection,session:{time:0,paused:true,running:false,busy:false,revision:1,speed:1,world:1}}:name==='/api/drivers'?{drivers:R.CIVS.map(c=>({file:c.file,status:'ready'}))}:name==='/api/saves'?{entries:[],files:[]}:{ok:true};await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});});
   await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.__civ?.menuShown);await page.locator('#menu-continue').click();await page.waitForFunction(()=>window.__civ.renderer?.camera);await page.keyboard.press('Tab');
   await page.evaluate(id=>{const r=window.__civ.renderer;window.__depthRender=()=>{r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;};r.reduced=true;r.targetCam=null;r.cam=r.position(r.game.map.tiles[id]);r.zoom=2.8;r.selected={type:'city',id:r.game.cities[0].id};window.__depthRender();},city.tile);
@@ -39,6 +46,18 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
     return {overlap,mismatches,sceneObjects:entries.length,depthEnabled:materials.every(m=>m.depthTest&&m.depthWrite),labels:r.labelBlocks.filter(l=>l.city!==undefined).length,unitHits:r.unitHits.length,diagnostics:r.diagnostics};
    },{city,wonder,unit});
    assert(metrics.overlap>30,JSON.stringify(metrics));assert.equal(metrics.mismatches,0,'Foreground wonder must cover the rear wall, independent of submission order');assert(metrics.depthEnabled);assert(metrics.labels>0&&metrics.unitHits>0);checks.push('Real overlapping city-wall and wonder opaque pixels respect world depth in both submission orders');checks.push('Units and static artwork share depth testing while city labels retain HUD hit boxes');
+   release();
+   await page.waitForFunction(()=>['chichen_itza','temple_of_heaven'].every(k=>window.__civ.renderer.riverlands.models.has(k)));
+   metrics.wonders=await page.evaluate(tiles=>{
+    const r=window.__civ.renderer;window.__depthRender();
+    return tiles.map(({id,district:{item}})=>{
+      const mesh=r.riverlands.batches.get(item);
+      return mesh?.visible&&mesh.material.depthTest&&mesh.material.depthWrite&&
+        mesh.placements.some(s=>s.id===id)&&!r.worldSprites.entries.has(`static:0:tile:${id}`);
+    });
+   },[wonder,back]);
+   assert.deepEqual(metrics.wonders,[true,true]);
+   checks.push('Both completed wonders switch to depth-tested models without residual painted layers');
    metrics.picking=await page.evaluate(async id=>{
     const r=window.__civ.renderer,THREE=await import('/vendor/three/three.module.js'),hit=r.unitHits.find(h=>h.kind==='sprite'&&h.unit.id===id),art=hit.art;
     let point;for(let y=.2;y<.85&&!point;y+=.025)for(let x=.2;x<.8&&!point;x+=.025){const n=art.frame.resolution;if(art.frame.alpha[Math.floor(y*n)*n+Math.floor(x*n)]<200)continue;const lx=art.left+x*art.size,ly=art.top+y*art.size,xx=art.scaleX*lx+art.shear*ly,sx=art.anchor.x+xx*Math.cos(art.rotation)-ly*Math.sin(art.rotation),sy=art.anchor.y+xx*Math.sin(art.rotation)+ly*Math.cos(art.rotation);if(r.hitUnit(sx,sy)?.id===id)point={x:sx,y:sy};}
@@ -70,7 +89,9 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
     const r=window.__civ.renderer,THREE=await import('/vendor/three/three.module.js'),w=Math.round(r.width),h=Math.round(r.height),target=new THREE.WebGLRenderTarget(w,h),sample=()=>{r.gpu.setRenderTarget(target);r.gpu.render(r.contactPass.scene,r.contactPass.camera);const pixels=new Uint8Array(w*h*4);r.gpu.readRenderTargetPixels(target,0,0,w,h,pixels);return pixels;},withMarks=sample(),original=r.contactPass.material.uniforms.groundMarks.value,emptyCanvas=document.createElement('canvas');emptyCanvas.width=emptyCanvas.height=1;const empty=new THREE.CanvasTexture(emptyCanvas);r.contactPass.material.uniforms.groundMarks.value=empty;const without=sample();r.contactPass.material.uniforms.groundMarks.value=original;
     const gc=r.groundMarksCanvas.getContext('2d'),marks=gc.getImageData(0,0,r.groundMarksCanvas.width,r.groundMarksCanvas.height),ratio=r.dpr;let tested=0,bad=0;
     for(const e of r.worldSprites.entries.values()){if(e.kind!=='static')continue;const data=e.canvas.getContext('2d').getImageData(0,0,e.canvas.width,e.canvas.height).data;for(let y=1;y<e.canvas.height-1;y++)for(let x=1;x<e.canvas.width-1;x++){
-      if(data[(y*e.canvas.width+x)*4+3]<240)continue;const sx=e.bounds.x+x/e.ratio,sy=e.bounds.y+y/e.ratio,mx=Math.floor(sx*ratio),my=Math.floor(sy*ratio);if(mx<0||my<0||mx>=marks.width||my>=marks.height||marks.data[(my*marks.width+mx)*4+3]<200)continue;
+      // Project the centre of the opaque texel. Its left edge may round down
+      // to the transparent neighbour (e.g. 561.9999999999993 instead of 562).
+      if(data[(y*e.canvas.width+x)*4+3]<240)continue;const sx=e.bounds.x+(x+.5)/e.ratio,sy=e.bounds.y+(y+.5)/e.ratio,mx=Math.floor(sx*ratio),my=Math.floor(sy*ratio);if(mx<0||my<0||mx>=marks.width||my>=marks.height||marks.data[(my*marks.width+mx)*4+3]<200)continue;
       const i=((h-1-Math.floor(sy))*w+Math.floor(sx))*4;if(i<0||i>=withMarks.length)continue;tested++;if([0,1,2].some(k=>Math.abs(withMarks[i+k]-without[i+k])>1))bad++;
     }}empty.dispose();target.dispose();r.gpu.setRenderTarget(null);window.__depthRender();return {tested,bad};
    });assert(metrics.groundInk.tested>5&&metrics.groundInk.bad===0,JSON.stringify(metrics.groundInk));checks.push('Territory/highlight pixels overlapping opaque building art are suppressed by the ground-depth mask');
@@ -89,6 +110,9 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
    }
    await page.setViewportSize({width:1280,height:900});await page.waitForTimeout(100);metrics.wrap=await page.evaluate(()=>{const r=window.__civ.renderer;r.zoom=r.minimumZoom;r.cam.x=r.cameraBounds.right;window.__depthRender();const count=r.worldSprites.entries.size,copies=[...r.visibleCopies];r.cam.x-=r.cameraBounds.period*3;window.__depthRender();return {copies,count,after:r.worldSprites.entries.size,layers:r.staticLayers.size,visible:r.visibleCopies.length};});assert(metrics.wrap.copies.length>1);assert(metrics.wrap.layers<=metrics.wrap.visible);checks.push('Desktop/mobile resizing, repeated texture reallocations, zoom and wrapped copies retain bounded caches');
    metrics.spectatorViewport=await page.evaluate(async({cityTile,farTile})=>{
+    // Finish asynchronous work before overriding the clock: an intervening
+    // app poll would restore the fixture's non-autonomous session.
+    const {lightingPointInRegion}=await import('/world-lighting.js');
     const r=window.__civ.renderer;
     r.setSimulationState({mode:'turns',autonomous:true,presentationPaused:true,running:false});
     r.zoom=1.98;r.cam=r.position(r.game.map.tiles[cityTile]);window.__depthRender();
@@ -109,7 +133,6 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,process.env.HCX_CHECK
     const deferredElevation=r.heightAt(raised[farTile])===oldHeight;
     r.cam=r.position(raised[farTile]);window.__depthRender();
     const updatedElevation=r.heightAt(raised[farTile])>oldHeight&&r.borderRevision>borders&&!r.terrainBuildStats.sceneryOnly;
-    const {lightingPointInRegion}=await import('/world-lighting.js');
     r.cam.x=r.cameraBounds.right-25;window.__depthRender();
     const region=r.lightingRegion, x=r.cam.x, z=r.cam.y;
     const seam=region.period>0&&lightingPointInRegion(region,x,z)&&lightingPointInRegion(region,x-region.period,z)

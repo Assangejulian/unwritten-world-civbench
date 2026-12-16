@@ -9,6 +9,7 @@ Apache-2.0 permits use, modification, redistribution and commercial reuse subjec
 | Component | License and attribution location |
 | --- | --- |
 | Three.js | `web/vendor/three/LICENSE` |
+| Walk cycle in `web/field-stride.js` | [CMU motion capture credit and usage terms](#walk-cycle) |
 | Music and sound | `web/assets/audio/CREDITS.md` and referenced notices |
 | Water texture | `web/assets/WATER-LICENSE.txt` |
 | Model kits | License files within `web/assets/castle-kit-source/` and `web/assets/fantasy-town-source/` |
@@ -18,6 +19,14 @@ Apache-2.0 permits use, modification, redistribution and commercial reuse subjec
 | MCP SDK and transitive dependencies | License files in each installed package under `environment/mcp/node_modules/` |
 
 Downloaded runtimes and dependency installations are included in the portable distribution and excluded from the source repository. Keep their original license and notice files when distributing them. Additional asset provenance is retained with the assets.
+
+## Walk cycle
+
+The walk cycle in [field-stride.js](../web/field-stride.js) uses [subject 35, trial 01](https://mocap.cs.cmu.edu/search.php?subjectnumber=35) from the Carnegie Mellon University Graphics Lab Motion Capture Database. The project team selected a single stride, smoothed nine motion channels, sampled them at 33 points and retargeted the motion to the game's character rigs.
+
+The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap.cs.cmu.edu/). The database was created with funding from NSF EIA-0196217.
+
+[CMU's usage terms](https://mocap.cs.cmu.edu/) allow inclusion in commercial products and prohibit direct resale of the data, including converted versions.
 
 ## Public source and local records
 

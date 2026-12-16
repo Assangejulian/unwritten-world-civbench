@@ -1,3 +1,4 @@
+import {unitModelKey} from '../great-person-art.js';
 import {cityOwnerView} from '../city-owner-view.js';
 // Universe presentation: layout and views use the shared game command bridge.
 // Data source: the published client snapshot and shared control DOM. No additional requests.
@@ -102,8 +103,8 @@ function dossier(){
   let html='';const more='<button class="b-more" data-b-more title="展开全部详情">⋯</button>';
   if(sel?.type==='unit'){const u=g.units.find(x=>x.id===sel.id),spec=u&&UNITS[u.type];if(u&&spec){const o=g.players[u.owner]||g.cityStates?.states.find(s=>-s.id-1===u.owner),hp=u.hp??100,person=GREAT_PEOPLE.find(p=>p.key===u.greatPerson);
     const busy=u.activity?.action?.type||u.receivingTreatment||u.acted;
-    html=`<h2>${esc(person?.name||spec.name)}</h2><p class="b-owner" style="--civ:${esc(o?.color||(u.cityState?'#adbdc1':'#a55'))}" title="${esc(o?.name||(u.mutiny?'叛军':'蛮族'))}"><i class="b-dot"></i>${esc(o?.short||o?.name||'—')}${u.level?`<span class="b-pips" title="晋升 ${u.level} 级">${'▴'.repeat(Math.min(5,u.level))}</span>`:''}<span class="b-state ${busy?'busy':'ready'}" title="${busy?'行动中 / 冷却':'待命'}"></span>${more}</p>
-${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['战力',spec.strength??spec.combat],['远程',u.ranged===false?0:spec.ranged],['移动',u.moves!==undefined?u.moves+'/'+(u.movementAllowance??spec.moves??'—'):spec.moves]].filter(([,v])=>v!==undefined&&v!==null&&v!==0).slice(0,3).map(([k,v])=>`<div><dd>${esc(v)}</dd><dt>${k}</dt></div>`).join('')}</dl>${(u.zocUntil||0)>(g.realtime?.time??g.turn*20)?'<p class="b-person-charge">控制区停步 · '+num(u.zocUntil-(g.realtime?.time??g.turn*20))+' 秒</p>':''}${ins.querySelector('[data-civilian-mission]')?'<p class="b-person-charge">剩余 '+u.charges+' 次任务</p><button class="b-person-activate" data-b-mission>'+esc(ins.querySelector('[data-civilian-mission]').textContent)+'</button>':''}${u.type==='giantdeathrobot'?'<p class="b-person-charge">'+(u.ranged?'远程火炮 · 3 格':'远程火炮与跳跃 · 未来科技解锁')+'</p><button class="b-person-activate" data-b-jump '+(!ins.querySelector('[data-unit-action="jump"]')||ins.querySelector('[data-unit-action="jump"]').disabled?'disabled':'')+'>动力跳跃 · 2 移动力</button>':''}${spec.engineer?'<p class="b-person-charge">工务次数 '+u.charges+'</p><div>'+[['buildFort','建造堡垒'],['buildRoad','铺路'],['repair','修复']].map(([key,n])=>'<button class="b-person-activate" data-b-engineer="'+key+'">'+n+'</button>').join('')+'</div>':''}${person?'<p class="b-person-charge">剩余 '+u.charges+' 次能力</p>'+(ins.querySelector('[data-open-great-person]')?'<button class="b-person-activate" data-b-great-person>能力档案 · 激活</button>':''):''}`;}}
+    html=`<h2><button type="button" data-unit-view="${esc(unitModelKey(u))}" title="查看单位" aria-label="${esc(person?.name||spec.name)} · 查看单位">${esc(person?.name||spec.name)}<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M10 1 18 5.5v9L10 19l-8-4.5v-9Z M2 5.5l8 4.6 8-4.6M10 10v9"/></svg></button></h2><p class="b-owner" style="--civ:${esc(o?.color||(u.cityState?'#adbdc1':'#a55'))}" title="${esc(o?.name||(u.mutiny?'叛军':'蛮族'))}"><i class="b-dot"></i>${esc(o?.short||o?.name||'—')}${u.level?`<span class="b-pips" title="晋升 ${u.level} 级">${'▴'.repeat(Math.min(5,u.level))}</span>`:''}<span class="b-state ${busy?'busy':'ready'}" title="${busy?'行动中 / 冷却':'待命'}"></span>${more}</p>
+${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['战力',spec.strength??spec.combat],['远程',u.ranged===false?0:spec.ranged],['移动',u.moves!==undefined?u.moves+'/'+(u.movementAllowance??spec.moves??'—'):spec.moves]].filter(([,v])=>v!==undefined&&v!==null&&v!==0).slice(0,3).map(([k,v])=>`<div><dd>${esc(v)}</dd><dt>${k}</dt></div>`).join('')}</dl>${(u.zocUntil||0)>(g.realtime?.time??g.turn*20)?'<p class="b-person-charge">控制区停步 · '+num(u.zocUntil-(g.realtime?.time??g.turn*20))+' 秒</p>':''}${ins.querySelector('[data-civilian-mission]')?'<p class="b-person-charge">剩余 '+u.charges+' 次任务</p><button class="b-person-activate" data-b-mission>'+esc(ins.querySelector('[data-civilian-mission]').textContent)+'</button>':''}${u.type==='giantdeathrobot'?'<p class="b-person-charge">'+(u.ranged?'远程火炮 · 3 格':'远程火炮与跳跃 · 未来科技解锁')+'</p><button class="b-person-activate" data-b-jump '+(!ins.querySelector('[data-unit-action="jump"]')||ins.querySelector('[data-unit-action="jump"]').disabled?'disabled':'')+'>动力跳跃 · 2 移动力</button>':''}${spec.engineer?'<p class="b-person-charge b-works-left">工务次数 '+u.charges+'</p><div class="b-works">'+[...ins.querySelectorAll('[data-engineer-action]')].map(b=>'<button class="b-person-activate" data-b-engineer="'+esc(b.dataset.engineerAction)+'" '+(b.disabled?'disabled':'')+'>'+esc(b.textContent)+'</button>').join('')+'</div>':''}${person?'<p class="b-person-charge">剩余 '+u.charges+' 次能力</p>'+(ins.querySelector('[data-open-great-person]')?'<button class="b-person-activate" data-b-great-person>能力档案 · 激活</button>':''):''}`;}}
   else if(sel?.type==='city'){const c=g.cities.find(x=>x.id===sel.id);if(c){const o=cityOwnerView(g,c.owner),y=c.yields||{},w=c.production,ps=c.productionStatus,spec=w&&(ps?.cost??w.cost),mhp=c.maxHp||200,gs=c.growthStatus,mine=c.owner===state.selectedPlayer&&!!window.__hexUi?.canControl?.(c.owner);
     const growth=gs?(gs.starvationTurns?['饥荒 '+gs.starvationTurns+' 周期','bad']:gs.turns?[gs.turns+' 周期',gs.multiplier<1?'warn':'']:['停滞','warn']):null;
     // Annals: a compact city card in the unit-card slot; the production gear opens the workshop list.
@@ -121,7 +122,14 @@ ${mine?`<div class="b-cacts an-cacts" role="group" aria-label="城市指令">${[
   if(!html){box?.remove();ins.classList.remove('b-has-dossier','b-expanded','an-city');return;}
   if(!box){box=dbox=document.createElement('section');box.id='b-dossier';}
   if(box.parentNode!==ins)ins.prepend(box);ins.classList.add('b-has-dossier');
-  if(box.dataset.h!==html){box.dataset.h=html;const t=document.createElement('template');t.innerHTML=html;morph(box,t.content);}
+  const flat=document.documentElement.dataset.renderer==='2d';
+  if(box.dataset.h!==html||box.dataset.flat!==String(flat)){
+    box.dataset.h=html;box.dataset.flat=String(flat);
+    const t=document.createElement('template');t.innerHTML=html;
+    const inspect=flat&&t.content.querySelector('[data-unit-view]');
+    if(inspect)inspect.replaceWith(inspect.textContent);
+    morph(box,t.content);
+  }
 }
 
 /* ---------- modal: text status -> visual status ---------- */
@@ -160,6 +168,14 @@ function modal(){
   for(const el of mb.querySelectorAll('.diplomatic-intel[data-intel-age]')){const a=+el.dataset.intelAge||0,s=a<=5?'fresh':a<=15?'mid':'old';if(el.dataset.bStale!==s)el.dataset.bStale=s;}
 }
 function onDocClick(e){
+  const inspect=e.target.closest('[data-unit-view]');
+  if(inspect&&document.documentElement.dataset.renderer!=='2d'){
+    import('../unit-gallery.js').then(({inspectUnit})=>{
+      if(document.documentElement.dataset.renderer!=='2d')inspectUnit(inspect.dataset.unitView);
+    })
+      .catch(error=>{console.warn('[unit-gallery]',error);inspect.title='载入失败，请重试';});
+    return;
+  }
   if(e.target.closest('[data-b-victory-detail]')){$('rankings')?.click();$('b-victory')?.classList.remove('open');return;}
   const mb=e.target.closest('[data-b-menu]'),vb=e.target.closest('[data-b-vic]');
   if(mb){$('b-menu')?.classList.toggle('open');}else if(!e.target.closest('#b-menu'))$('b-menu')?.classList.remove('open');

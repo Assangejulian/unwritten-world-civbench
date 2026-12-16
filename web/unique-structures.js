@@ -1,6 +1,6 @@
 import {drawConstructionFoundation} from './construction-foundation.js';
 import {colosseumFacadeFrame} from './colosseum-facade-lighting.js';
-import {WORLD_LIGHTING} from './world-lighting.js';
+import {MAP_SUN} from './map-surface-light.js';
 // Draw authored intact / battle / ruin states using projected state only.
 // Images load on visible demand; decoded memory is bounded to the catalogue.
 import {cityAttachmentSlots,paintedStructureSize,structureDensity} from './structure-layout.js';
@@ -58,13 +58,13 @@ export function drawWorldWonder(renderer,ctx,tile){
 function drawStructureSprite(renderer,ctx,key,file,tile,state=0,construction=null,placement=STRUCTURE_SIZE){
  if(!file||!tile||tile.hidden||tile.visible===false&&construction)return false;
  const remembered=tile.visible===false;
- let image=images.get(key);if(!image){image=new Image();image.onload=()=>{if(renderer.gpu)scheduleStructureScan(image,renderer);else{image.structureFrame=structureFrame(image);renderer.dirty=true;}};image.onerror=()=>{image.failed=true;};image.src='/assets/'+file;images.set(key,image);}
+ let image=images.get(key);if(!image){image=new Image();image.onload=()=>{image.onload=image.onerror=null;if(renderer.inputController?.signal.aborted)return;if(renderer.gpu)scheduleStructureScan(image,renderer);else{image.structureFrame=structureFrame(image);renderer.dirty=true;}};image.onerror=()=>{image.onload=image.onerror=null;image.failed=true;};image.src='/assets/'+file;images.set(key,image);}
  if(!image.complete||!image.naturalWidth||image.failed)return false;
  const frame=image.structureFrame||(image.structureFrame=structureFrame(image)),p=renderer.screen(tile),zoom=Math.max(.001,renderer.zoom??1),scale=Math.min(placement.width/frame.width,placement.height/frame.height)*zoom,width=frame.width*scale,height=frame.height*scale;
  const profile=!remembered&&key==='colosseum'&&state===0?structureLightingProfile(renderer,tile):null;
  const facade=!remembered&&renderer.gpu&&key==='colosseum'&&state===0&&!construction&&(renderer.colosseumFacadeTrial||renderer.mapSurfaceLight||renderer.colosseumFacadeReference);
  const materialSource=profile?structureLightingFrame(image,'colosseum',profile):image;
- const source=facade?colosseumFacadeFrame(materialSource,WORLD_LIGHTING.sun,renderer.colosseumFacadeTrial||renderer.mapSurfaceLight):materialSource;
+ const source=facade?colosseumFacadeFrame(materialSource,MAP_SUN,renderer.colosseumFacadeTrial||renderer.mapSurfaceLight):materialSource;
  const center=p.x+(placement.offsetX||0)*zoom,left=center-width*.5,ground=p.y+placement.groundOffset*zoom,top=ground-height;
  if(construction){
   ctx.save();ctx.beginPath();ctx.rect(left-zoom,ground-height*(construction==='started'?.18:.65),width+2*zoom,height);ctx.clip();
@@ -83,13 +83,17 @@ function drawStructureSprite(renderer,ctx,key,file,tile,state=0,construction=nul
  }
  return true;
 }
+export function uniqueCityKeys(city){
+ const districts=new Set((city.districts||[]).map(d=>structureDistrict(d.item)).filter(Boolean));
+ return [...new Set(city.buildings||[])].filter(key=>UNIQUE_STRUCTURE_ART[key]&&!districts.has(structureDistrict(key))).sort();
+}
 export function drawUniqueCityStructures(renderer,ctx,city){
  const tile=renderer.game.map.tiles[city.tile];if(!tile||tile.hidden||city.remembered)return false;
- const districts=new Set((city.districts||[]).map(d=>structureDistrict(d.item)).filter(Boolean));
- const keys=[...new Set(city.buildings||[])].filter(key=>UNIQUE_STRUCTURE_ART[key]&&!districts.has(structureDistrict(key))).sort();
+ const keys=uniqueCityKeys(city);
  const slots=cityAttachmentSlots(keys.length,!!cityWallTier(city));
  let drawn=false;
  for(const [i,key] of keys.entries()){
+  if(renderer.riverlands?.attachments.get(tile.id)?.has(key))continue;
   const walls=!!BUILDINGS[key]?.wallLevel,state=city.hp<=0||walls&&city.walls<=0?2:city.hp<CITY_MAX_HP*.8||walls&&city.walls<(city.wallMax||100)*.7?1:0;
   drawn=drawStructureSprite(renderer,ctx,key,UNIQUE_STRUCTURE_ART[key],tile,state,null,slots[i])||drawn;
  }

@@ -21,7 +21,41 @@ function impact(c,p,age,scale,water,heavy,vfx,solid=false){
   for(let i=0;i<(heavy?10:5);i++){const a=i*2.4,x=p.x+Math.cos(a)*f*21*scale,y=p.y+Math.sin(a)*f*8*scale-Math.sin(f*Math.PI)*(9+i%3*5)*scale;c.fillStyle=water?'#d3e9e7':i%2?'#6c6960':'#edc37f';c.beginPath();c.arc(x,y,(heavy?3:1.3)*(1-f)*scale,0,TAU);c.fill();}
   if(heavy&&!water){c.globalAlpha*=.4;c.fillStyle='#555b56';c.beginPath();c.ellipse(p.x-4*f*scale,p.y-13*f*scale,7*f*scale,11*f*scale,0,0,TAU);c.fill();}c.restore();
 }
-export function drawAttack(c,{a,b,f,family,type,scale=1,water=false,vfx=null,painted=false}){
+// The opening flourish uses the existing painted atlas. It is part of a
+// single naval clip; only the logged collision produces a damage number.
+function volley(c,{from,to,px},f,vfx,water){
+  if(f<.112||f>.682)return;
+  c.save();
+  c.globalAlpha=1;
+  for(let i=0;i<6;i++){
+    const rank=i%3,side=i%2?1:-1;
+    const flight=.283+rank*.017,age=f-.112-.018*i;
+    const origin={x:from.x+side*.69*px,y:from.y+side*.48*px};
+    const end={x:to.x+(rank-1)*px*3.48,y:to.y+px*(side*1.83-.61)};
+    if(age>=0&&age<flight){
+      const t=age/flight,arc=(7.61+rank*2.28+side*.509)*px;
+      const tip=point(origin,end,t,arc),tail=point(origin,end,Math.max(0,t-.234),arc);
+      const angle=Math.atan2(end.y-origin.y-Math.PI*arc*Math.cos(t*Math.PI),end.x-origin.x);
+      const fade=c.createLinearGradient(tail.x,tail.y,tip.x,tip.y);
+      fade.addColorStop(0,'#ffe9ac00');fade.addColorStop(.65,'#fff4c99c');fade.addColorStop(1,'#ffefc9ec');
+      c.strokeStyle=fade;c.lineWidth=Math.max(1.15,px*.188);
+      c.beginPath();c.moveTo(tail.x,tail.y);
+      for(let j=1;j<=5;j++){
+        const q=point(origin,end,Math.max(0,t-.234*(1-j/5)),arc);
+        c.lineTo(q.x,q.y);
+      }
+      c.stroke();
+      vfx?.draw(c,'arrow',tip,Math.max(17,5.68*px),0,angle);
+    }else if(age>=flight&&age<flight+.158){
+      const p=(age-flight)/.158;
+      c.save();c.globalAlpha=1-p;
+      vfx?.draw(c,water?'splash':'dust',end,px*(2.84+4.32*p),p,0,[.5,.875]);c.restore();
+    }
+  }
+  c.restore();
+}
+
+export function drawAttack(c,{a,b,f,family,type,scale=1,water=false,vfx=null,painted=false,contact=null}){
   type=projectileModel(type);
   if(family==='torpedo'){
     const {release,flight}=attackTiming(type,family),age=f-release,angle=Math.atan2(b.y-a.y,b.x-a.x);
@@ -31,8 +65,9 @@ export function drawAttack(c,{a,b,f,family,type,scale=1,water=false,vfx=null,pai
   if(family==='bomb'){const age=f-.375,flight=.32;if(age>=0&&age<flight){const drop=age/flight,p=type==='drone'?point(a,b,drop,12*scale):{x:b.x,y:b.y-(1-drop)*55*scale},angle=type==='drone'?Math.atan2(b.y-a.y,b.x-a.x):Math.PI/2;vfx?.draw(c,'bomb',p,17*scale,drop,angle);}impact(c,b,age-flight,scale,water,true,vfx);return;}
   const direction=Math.atan2(b.y-a.y,b.x-a.x),arrow=family==='arrow',bullet=family==='bullet',shell=family==='shell'||family==='missile',siege=family==='siege';
   if(!arrow&&!bullet&&!shell&&!siege){
+    if(contact?.volley)volley(c,contact.volley,f,vfx,water);
     // The weapon stays on its sprite; a short painted edge follows the contact swing.
-    const p=point(a,b,.78,0);
+    const p=contact??point(a,b,.78,0);
     if(family!=='naval'&&f>=.43&&f<=.60){c.save();c.globalAlpha*=Math.sin((f-.43)/.17*Math.PI);vfx?.draw(c,'slash',p,22*scale,0,direction);c.restore();}
     impact(c,p,f-.50,scale,water,false,vfx);return;
   }

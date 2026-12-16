@@ -136,7 +136,8 @@ export class UnitGroundShadows{
         if(!air&&water!==sea)return null;
         return r.surfaceHeight(wx,wz);
       };
-      const footprint=alternate?surfaceUnitShadowFootprint(x,z,this.sun,receiver,{kind,height,heading,large,hull:alternate.hull})
+      const footprint=kind==='walker'?unitShadowFootprint(x,z,height,2.79,2.36,this.sun,receiver)
+        :alternate?surfaceUnitShadowFootprint(x,z,this.sun,receiver,{kind,height,heading,large,hull:alternate.hull})
         :unitShadowFootprint(x,z,large?24:21,large?8.4:6.6,large?6.4:5.1,this.sun,receiver,tracked,contactHalfWidth);
       entry={key,footprint};this.solves++;
     }

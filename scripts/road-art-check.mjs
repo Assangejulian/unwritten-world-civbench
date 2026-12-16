@@ -6,7 +6,7 @@ const hooks=registerHooks({resolve(specifier,context,next){
 }});
 const {DIRECTIONS}=await import('../src/rules.mjs');
 const {visibleRiverEdges}=await import('../src/river-network.mjs');
-const {createRoadArt}=await import('../web/road-art.js');
+const {createRoadArt,tunnelMouths}=await import('../web/road-art.js');
 const {structureTileKey}=await import('../web/map-render-cache.js');
 const THREE=await import('../web/vendor/three/three.module.js');
 hooks.deregister();
@@ -50,6 +50,25 @@ assert(all.some(([x,y,z,k])=>k===2&&Math.abs(x-mid)<.001&&y-ground(x,z)>1.45));
 assert(all.some(([x,y,z,k])=>k===1&&x>at(fixture[6]).x),'rail palette used on the same ground batch');
 assert.notEqual(structureTileKey(fixture[2]),structureTileKey({...fixture[2],riverEdges:[]}));
 assert.equal(structureTileKey(fixture[2]),structureTileKey({...fixture[2],variant:123}));
+
+// buildTunnel marks the mountain as a road as well. Through traffic must
+// disappear into both mouths instead of drawing a road across the summit.
+const ridge=tile(0,4,4,{terrain:'mountain',tunnel:true});
+const pass=[ridge,tile(1,4,5),tile(2,4,3),tile(3,5,4,{roadPillaged:true}),tile(4,3,4,{hidden:true})];
+const alpine={...renderer,index:new Map(pass.map(t=>[`${t.q},${t.r}`,t]))};
+const approach=createRoadArt(alpine,{roadAllowed:()=>true},0,left),slopes=new THREE.Group();
+approach.network(pass);approach.finish(slopes);
+const portals=tunnelMouths(alpine,ridge);
+assert.equal(portals.length,2);
+const approachPoints=slopes.children.flatMap(m=>{
+  const p=m.geometry.getAttribute('position');
+  return Array.from({length:p.count},(_,i)=>[p.getX(i),p.getZ(i)]);
+});
+assert(approachPoints.every(([x,z])=>Math.hypot(x-at(ridge).x,z-at(ridge).y)>20));
+for(const mouth of portals){
+  assert(approachPoints.some(([x,z])=>Math.hypot(x-mouth.x,z-mouth.z)<3));
+}
+console.log('PASS tunnel approaches reach both portals without painting over the summit');
 
 // Confirm that gameplay direction d maps to the actual visual river edge
 // and that road and river midpoints coincide on all six hex sides.

@@ -1,4 +1,6 @@
 import {mountVictoryNotice,victoryIcon} from './victory-notice.js';
+import {loadMapFx,MAP_FX_STORAGE} from './map-effects.js';
+import {mountMenuSettings} from './menu-settings.js';
 import {cityOwnerView} from './city-owner-view.js';
 import {ruleHelp} from './rule-help.js';
 import {congressOpeningLabel} from '/congress.mjs';
@@ -14,6 +16,7 @@ import {markMarchStop,marchArrivalText} from './march-presentation.js';
 import {PlayerPlanning} from './player-planning.js';
 import {mountMapTacks} from './map-tacks.js';
 import {PlayerTaskDock,incomingBattles} from './player-tasks.js';
+import {engineerButtons} from './engineer-actions.js';
 import {controlGlyph} from './ui-b/ui-b-icons.js';
 import {installGameTimeLabels} from './game-time.js';
 import {mountCityWorkshop,workshopIcon,DISTRICT_YIELD} from './city-workshop.js';
@@ -389,7 +392,7 @@ function renderInspector(){
     if((view===u.owner||view<0)&&u.supplyShortage){const badge=document.createElement('span');badge.className='quiet-button';badge.tabIndex=0;badge.textContent='⚠ 缺补给';badge.title=(RESOURCES[spec.resource]?.name||'战略资源')+'不足，本周期战斗力 −8。';badge.setAttribute('aria-label',badge.title);$('inspector').querySelector('.inspector-body').prepend(badge);}
     if(control&&['archaeologist','naturalist','rockband','guru','apostle','inquisitor'].includes(u.type)){const b=document.createElement('button');b.dataset.civilianMission='';b.className='quiet-button';b.textContent={archaeologist:'发掘文物',naturalist:'建立国家公园',rockband:'举办巡演',guru:'治疗宗教单位',apostle:'神学辩论',inquisitor:'神学辩论'}[u.type];b.onclick=()=>unitMissionDialog(u);$('inspector').querySelector('.inspector-body').append(b);}
     if(control&&u.type==='trader'){const b=document.createElement('button');b.className='quiet-button';b.textContent='商路与驻地';b.dataset.traderOrder='';b.disabled=inactive;b.onclick=()=>tradeDialog(null,u);$('inspector').querySelector('.inspector-body').prepend(b);}
-    if(control&&spec.engineer){for(const [a,n]of [['buildFort','建造堡垒'],['buildRoad','铺设道路'],['repair','修复设施']]){const b=document.createElement('button');b.className='quiet-button';b.textContent=n;b.dataset.engineerAction=a;b.onclick=()=>unitCommand(u,a);$('inspector').querySelector('.inspector-body').append(b);}}
+    if(control&&spec.engineer)engineerButtons($('inspector').querySelector('.inspector-body'),game,u,inactive,unitCommand);
     if(u.greatPerson){
       const person=GREAT_PEOPLE.find(v=>v.key===u.greatPerson);
       if(person){
@@ -522,9 +525,9 @@ async function tradeDialog(c,u=null){try{
  $('modal-body').innerHTML='<div class="workshop-controls">'+ruleHelp('商路说明','商人从驻地出发；完整往返后返回并建立贸易站，可为以后的商路续航。驻地调整占本回合行动。')+'</div>'+actions.map((a,i)=>{
    const move=a.type==='relocateTrader',id=move?a.city:a.targetCity,target=game.cities.find(c=>c.id===id)||game.rememberedCities?.find(c=>c.id===id);
    const title=(move?'迁往 · ':'')+(target?.name||'目标城市');
-   const summary=move?'更换驻地':(a.hint.domain==='sea'?'海路':'陆路')+(a.hint.turns?' · '+a.hint.turns+' 回合':'');
+   const summary=move?'更换驻地':(a.hint.domain==='sea'?'海路':'陆路')+(a.hint.turns?' · '+a.hint.turns+' 回合':'')+(a.hint.railGold?' · 铁路 +'+a.hint.railGold+' 金/回合':'');
    const detail=move?'目的地必须是有部署空位的本国城市。':a.hint.foreign?'国际路线，每回合提供金币、科技与文化。':'国内路线，每回合提供食物与生产力。';
-   return `<div class="workshop-controls"><button class="production-option" data-trade="${i}"><span>${esc(title)}</span><small>${summary}</small></button>${ruleHelp('查看'+title,detail)}</div>`;
+   return `<div class="workshop-controls"><button class="production-option" data-trade="${i}"><span>${esc(title)}</span><small>${summary}</small></button>${ruleHelp('查看'+title,detail+(a.hint?.railGold?' 铁路加成按已知线路估算，结算时以完好路段为准。':''))}</div>`;
  }).join('');
  $('modal-body').querySelectorAll('[data-trade]').forEach(b=>b.onclick=async()=>{try{await act(actions[+b.dataset.trade],selectedPlayer,{rethrow:true});closeModal();}catch{}});
  if(!$('modal').open)$('modal').showModal();
@@ -613,10 +616,10 @@ async function openModal(name,opts){
   delete $('modal').dataset.workshop;
   activeModal=name;$('modal').dataset.page=name;$('modal').scrollTop=0;$('modal').classList.toggle('research-modal',['tech','civic'].includes(name));if(name==='diplomacy')modalTab='relations';
   if(['setup','drivers','saves','round'].includes(name)&&session?.running)await api('pause');
-  $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'领袖与议题',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',update:'检查更新',help:'文明的第一步',victory:'历史铭记此刻'}[name]||'';
+  $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'领袖与议题',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',settings:'设置',update:'检查更新',help:'文明的第一步',victory:'历史铭记此刻'}[name]||'';
   if(name==='round')$('modal-title').textContent='经济结算报告';
   if(name==='matchHistory')$('modal-title').textContent='赛后复盘';
-  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',update:'星历校订',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账'}[name]||'帝国枢机';
+  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',settings:'诸文明',update:'星历校订',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账'}[name]||'帝国枢机';
   if(name==='matchHistory')$('modal-kicker').textContent='终局复盘';
   $('modal-body').innerHTML=`<div class="modal-busy">${{saves:'正在开启编年书库…',religion:'正在展阅宗教典籍…',drivers:'正在检视演武机枢…',audio:'正在调音试弦…',setup:'正在铺展创世星图…',update:'正在探测更新源…'}[name]||'正在展卷…'}</div>`;if(!$('modal').open)$('modal').showModal();
   try{if(name==='setup'||name==='drivers')drivers=(await api('drivers')).drivers;await renderModal();}catch(e){$('modal-body').innerHTML=`<p class="driver-error">${esc(e.message)}</p>`;}
@@ -625,6 +628,14 @@ function stopSetupLobby(){clearInterval(setupLobbyTimer);setupLobbyTimer=null;}
 function cancelPendingLobby(){activeSetupDispose?.();activeSetupDispose=null;if(setupStarting)return;stopSetupLobby();api('lobby').then(status=>{if(status.prepared&&!status.started)return api('lobby/cancel',{});}).catch(()=>{});}
 function closeModal(){renderer.workshopPreview=null;renderer.dirty=true;climatePanel.close();document.dispatchEvent(new CustomEvent('hex:close-panel'));audio.stopPreview();const page=activeModal;disposeEndgameModal();activeUpdaterDispose?.();activeUpdaterDispose=null;delete $('modal').dataset.workshop;hideReplacementTip();activeModal=null;$('modal').close();if(page==='setup')cancelPendingLobby();}
 async function renderModal(){
+  if(activeModal==='settings'){
+    mountMenuSettings($('modal-body'),{
+      audio,renderer,mapOptions,setMapOption,setBorders,setRendererMode,
+      fxRows:MAP_FX_ROWS,fxLevels:MAP_FX_LEVELS,fx:mapFxNow(),setMapFx,
+      openLibrary:()=>openModal('audio')
+    });
+    return;
+  }
   if(activeModal==='modelApi'){await renderModelApi();return;}
   if(activeModal==='cityWorkshop'){renderCityWorkshop();return;}
   if(activeModal==='update'){activeUpdaterDispose=mountUpdaterPanel($('modal-body'),{api,toast,esc,onBadgeChange:has=>$('menu-update')?.classList.toggle('has-update',!!has)});return;}
@@ -985,6 +996,7 @@ function updateMenu(){if(!game||!menuShown)return;label('menu-turn','第 '+game.
 // Player views with fog reveal only the discovered-tile count; observers (or fully revealed maps) keep full dimensions.
 function worldScaleLabel(){const tiles=game.map.tiles,known=view>=0?tiles.filter(t=>!t.hidden).length:tiles.length;return known<tiles.length?`已探索 ${fmt(known)} 格`:`${game.map.width} × ${game.map.height} · ${fmt(tiles.length)} 格`;}
 $('menu-audio').onclick=()=>openModal('audio');
+$('menu-settings').onclick=()=>openModal('settings');
 $('menu-update').onclick=()=>openModal('update');
 $('menu-exit').onclick=async()=>{
   if(window.desktopGame?.quit){
@@ -1053,24 +1065,69 @@ $('brand').onclick=()=>showStartMenu();document.querySelectorAll('[data-modal]')
 $('play').onclick=async()=>{if(session.mode==='turns'&&!session.autonomous){await mutate('end-turn',turnEnvelope({player:view,view}));return;}if(session.autonomous&&session.running)await pauseAutonomousTurns();else if(session.running)await mutate('pause');else await mutate('play');};$('step').onclick=()=>mutate('step',{seconds:1});$('speed').onchange=()=>mutate('speed',{rate:Number($('speed').value)});
 $('takeover').onclick=async()=>{const p=currentPlayer(),result=await mutate('control',{player:p.id,manual:!p.manual});if(result){if(currentPlayer().manual){setGameView(p.id);await refresh(true);toast('你已接管 '+p.name+'。按文明顺序行动，完成后点击结束回合。');}else{toast('C++ 驱动已重新接管此文明。');}focusPlayer(p.id);}};
 $('rankings').onclick=()=>{if($('modal').open)closeModal();openRankings(rankingsContext());};mountRankingsButton(()=>openRankings(rankingsContext()));$('perspective').onchange=async()=>{cancelOrder();const transition=setGameView(Number($('perspective').value));selection=null;if(view>=0)selectedPlayer=view;await refresh(true);if(transition!==viewGeneration||game?.visuals?.view!==view)return;if(view>=0)focusPlayer(view);else renderer.fit();};
-$('zoom-in').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,1.25);$('zoom-out').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,.8);$('fit-map').onclick=()=>renderer.fit();const borderModes=['soft','hidden'],borderLabels={soft:'虚线',hidden:'隐藏'};
+$('zoom-in').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,1.25);$('zoom-out').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,.8);$('fit-map').onclick=()=>renderer.fit();const borderLabels={soft:'虚线',hidden:'隐藏'};
 function updateBorderButton(){const button=$('toggle-borders');button.textContent=borderLabels[renderer.borderStyle];button.title='国家边界：'+(renderer.borderStyle==='hidden'?'隐藏':'粗虚线')+' · 点击显示 / 隐藏';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(renderer.showBorders));button.dataset.mode=renderer.borderStyle;button.classList.toggle('active',renderer.showBorders);}
-$('toggle-borders').onclick=()=>{renderer.setBorderStyle(borderModes[(borderModes.indexOf(renderer.borderStyle)+1)%borderModes.length]);localStorage.setItem('hex-civilizations-border-style',renderer.borderStyle);updateBorderButton();};updateBorderButton();
+function setBorders(visible){
+  renderer.setBorderStyle(visible?'soft':'hidden');
+  try{localStorage.setItem('hex-civilizations-border-style',renderer.borderStyle);}catch{}
+  updateBorderButton();
+}
+$('toggle-borders').onclick=()=>setBorders(!renderer.showBorders);updateBorderButton();
 
 $('home-map').onclick=()=>focusPlayer(selectedPlayer);
 // Map visual effects (water, terrain blending, grounding): independent 关/中/高 levels, presentation only.
-const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','接地阴影 · 森林'],['lighting','世界光照'],['panScale','拖图顺滑']],MAP_FX_LEVELS=['关','中','高'],MAP_LENSES=[['none','正常'],['loyalty','忠诚'],['opinion','舆论']];
-const mapFxNow=()=>renderer.mapFx||(()=>{try{return {water:2,blend:2,contact:2,lighting:1,panScale:0,...JSON.parse(localStorage.getItem('hex-civilizations-map-fx')||'{}')};}catch{return {water:2,blend:2,contact:2,lighting:1,panScale:0};}})();
+const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','森林与阴影'],['lighting','世界光照'],['panScale','拖图顺滑']],MAP_FX_LEVELS=['关','中','高'],MAP_LENSES=[['none','正常'],['loyalty','忠诚'],['opinion','舆论']];
+MAP_FX_ROWS.push(['detail','单位细节',['轻量','自动','精细']],['daylight','昼夜',['白昼','黄昏','夜晚','循环']],['weather','天气',['晴朗','自动','细雨','飘雪']]);
+const mapFxNow=()=>renderer.mapFx||loadMapFx();
+function setMapFx(key,level){
+  if(renderer.setMapFx)renderer.setMapFx(key,level);
+  else try{localStorage.setItem(MAP_FX_STORAGE,JSON.stringify({...mapFxNow(),[key]:level}));}catch{}
+}
+function syncRendererControls(){
+  const flat=renderer.mode==='2d',button=$('toggle-map-fx');
+  document.documentElement.dataset.renderer=renderer.mode;
+  button.hidden=false;
+  if(flat)$('unit-gallery')?.close();
+  button.setAttribute('aria-expanded','false');
+  if($('map-fx-pop'))$('map-fx-pop').hidden=true;
+}
+async function setRendererMode(mode){
+  try{await renderer.setMode(mode);}
+  catch(error){toast('地图模式切换失败：'+error.message,true);}
+  syncRendererControls();
+}
+syncRendererControls();
 function renderMapFx(){let pop=$('map-fx-pop');if(!pop){pop=document.createElement('div');pop.id='map-fx-pop';pop.className='map-fx-pop';pop.hidden=true;pop.setAttribute('role','dialog');pop.setAttribute('aria-label','地图画质');document.body.append(pop);
-  pop.onclick=e=>{const lb=e.target.closest('[data-lens]');if(lb){renderer.setMapLens?.(lb.dataset.lens);renderMapFx();return;}const b=e.target.closest('[data-fx]');if(!b)return;const k=b.dataset.fx,l=+b.dataset.level;if(renderer.setMapFx)renderer.setMapFx(k,l);else localStorage.setItem('hex-civilizations-map-fx',JSON.stringify({...mapFxNow(),[k]:l}));renderMapFx();};}
-  const fx=mapFxNow(),lens=renderer.mapLens||'none';pop.innerHTML='<b>地图画质与滤镜</b>'+MAP_FX_ROWS.map(([k,l])=>`<div class="mfx-row"><span>${l}</span><span class="mfx-seg">${MAP_FX_LEVELS.map((t,i)=>`<button type="button" data-fx="${k}" data-level="${i}" aria-pressed="${fx[k]===i}">${t}</button>`).join('')}</span></div>`).join('')+`<div class="mfx-row"><span>热力滤镜</span><span class="mfx-seg">${MAP_LENSES.map(([k,t])=>`<button type="button" data-lens="${k}" aria-pressed="${lens===k}">${t}</button>`).join('')}</span></div>`+'<small>拖图顺滑：拖动期间动态降低渲染分辨率，松手即恢复锐利；热力滤镜显示忠诚与舆论分布。</small>';return pop;}
-if($('toggle-map-fx')){$('toggle-map-fx').onclick=e=>{const pop=renderMapFx(),r=e.currentTarget.getBoundingClientRect();pop.style.left=Math.max(8,r.left)+'px';pop.style.bottom=Math.max(8,innerHeight-r.top+8)+'px';pop.hidden=!pop.hidden;e.currentTarget.setAttribute('aria-expanded',String(!pop.hidden));};
+  pop.onclick=e=>{const lb=e.target.closest('[data-lens]');if(lb){renderer.setMapLens?.(lb.dataset.lens);renderMapFx();return;}const b=e.target.closest('[data-fx]');if(!b)return;setMapFx(b.dataset.fx,+b.dataset.level);renderMapFx();};}
+  const fx=mapFxNow(),lens=renderer.mapLens||'none';
+  pop.innerHTML='<b>地图画质</b>'+MAP_FX_ROWS.filter(([key])=>key!=='detail'||renderer.mode!=='2d').map(([k,l,labels=MAP_FX_LEVELS])=>`<div class="mfx-row"><span>${l}</span><span class="mfx-seg">${labels.map((t,i)=>`<button type="button" data-fx="${k}" data-level="${i}" aria-pressed="${fx[k]===i}">${t}</button>`).join('')}</span></div>`).join('')+`<div class="mfx-row"><span>滤镜</span><span class="mfx-seg">${MAP_LENSES.map(([k,t])=>`<button type="button" data-lens="${k}" aria-pressed="${lens===k}">${t}</button>`).join('')}</span></div>`;
+  return pop;
+}
+if($('toggle-map-fx')){$('toggle-map-fx').onclick=e=>{
+    const pop=renderMapFx(),r=e.currentTarget.getBoundingClientRect();
+    pop.hidden=!pop.hidden;e.currentTarget.setAttribute('aria-expanded',String(!pop.hidden));
+    if(!pop.hidden){
+      pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px';
+      pop.style.bottom=Math.max(8,Math.min(innerHeight-r.top+8,innerHeight-pop.offsetHeight-8))+'px';
+    }
+  };
   document.addEventListener('pointerdown',e=>{const pop=$('map-fx-pop');if(pop&&!pop.hidden&&!e.target.closest('#map-fx-pop,#toggle-map-fx')){pop.hidden=true;$('toggle-map-fx').setAttribute('aria-expanded','false');}});}
-const mapOptions=[['toggle-grid','showGrid'],['toggle-unit-names','showUnitNames'],['toggle-yields','showYields'],['toggle-resources','showResources']];
+const mapOptions=[['toggle-grid','showGrid','六角网格'],['toggle-unit-names','showUnitNames','单位名称'],['toggle-yields','showYields','地块产出'],['toggle-resources','showResources','资源标识']];
 try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-map-options'));for(const [,flag]of mapOptions)if(typeof saved?.[flag]==='boolean'&&(flag!=='showUnitNames'||saved.unitNamesV2))renderer[flag]=saved[flag];}catch{}
+function syncMapOption(id,flag){
+  const button=$(id);
+  button.classList.toggle('active',renderer[flag]);
+  button.setAttribute('aria-pressed',String(renderer[flag]));
+}
+function setMapOption(id,flag,value){
+  renderer[flag]=value;
+  syncMapOption(id,flag);
+  renderer.dirty=true;
+  try{localStorage.setItem('hex-civilizations-map-options',JSON.stringify({...Object.fromEntries(mapOptions.map(([,key])=>[key,renderer[key]])),unitNamesV2:true}));}catch{}
+}
 for(const [id,flag]of mapOptions){
-  const button=$(id),update=()=>{button.classList.toggle('active',renderer[flag]);button.setAttribute('aria-pressed',String(renderer[flag]));};update();
-  button.onclick=()=>{renderer[flag]=!renderer[flag];update();renderer.dirty=true;try{localStorage.setItem('hex-civilizations-map-options',JSON.stringify({...Object.fromEntries(mapOptions.map(([,key])=>[key,renderer[key]])),unitNamesV2:true}));}catch{}};
+  syncMapOption(id,flag);
+  $(id).onclick=()=>setMapOption(id,flag,!renderer[flag]);
 }
 $('left-panel-tab').onclick=()=>setPanel('left',!panels.left);$('right-panel-tab').onclick=()=>setPanel('right',!panels.right);
 $('toggle-panels').onclick=togglePanels;$('round-report').onclick=()=>openModal('round');

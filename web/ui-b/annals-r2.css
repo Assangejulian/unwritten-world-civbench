@@ -146,6 +146,7 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
       & .menu-actions > button:nth-child(6) { animation-delay: 1.95s !important; }
       & .menu-actions > button:nth-child(7) { animation-delay: 2.03s !important; }
       & .menu-actions > button:nth-child(8) { animation-delay: 2.11s !important; }
+      & .menu-actions > button:nth-child(9) { animation-delay: 2.19s !important; }
       & .menu-actions #menu-continue::before { animation: r2-glint 1.4s ease-in-out 2.4s both; }
       & :is(.menu-world, .menu-footnote, .an-chron) { animation: r2-fade 1.2s ease both 2.22s !important; }
     }

@@ -9,11 +9,19 @@ import {addUnit,foundCity,snapshot,refreshVisibility} from '../src/engine.mjs';
 import {frameDeadline,cameraElapsed,cameraEase} from '../web/frame-pacing.js';
 const root=path.resolve(import.meta.dirname,'..'),out=path.resolve(process.env.CIV_FRAME_OUTPUT||'output/web-experience-20261024');fs.mkdirSync(out,{recursive:true});
 const pacing=[];
+for(const refresh of [60,90,120,144,240]){
+  let previous=0,frames=0;
+  for(let i=1;i<=refresh*3;i++){
+    const due=frameDeadline(previous,i*1000/refresh,1000/144);
+    if(due!==null){previous=due;frames++;}
+  }
+  assert(Math.abs(frames-Math.min(refresh,144)*3)<=1);
+}
 for(const refresh of [30,60,120,144]){let previous=0,frames=0;for(let i=1;i<=refresh*3;i++){const due=frameDeadline(previous,i*1000/refresh);if(due!==null){previous=due;frames++;}}assert(Math.abs(frames-Math.min(refresh,60)*3)<=1);pacing.push({refresh,frames,seconds:3});}
 const eased=hz=>{let x=0,last=0;for(let i=1;i<=hz;i++){const t=i/hz;x+=(100-x)*cameraEase(cameraElapsed(last,t));last=t;}return x;};assert(Math.abs(eased(30)-eased(60))<1e-8);assert(Math.abs(eased(60)-eased(144))<1e-8);
 const f=field();foundCity(f.g,f.p,addUnit(f.g,0,'settler',f.tile(16,11).id));for(const [i,type]of ['warrior','settler','archer','builder'].entries())addUnit(f.g,0,type,f.tile(17+i,11).id);f.tile(16,10).resource='wheat';refreshVisibility(f.g);const game=snapshot(f.g,-1,{manualOptionsOnly:true});
 const html=variant=>`<!doctype html><style>html,body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%}#minimap{display:none}</style><canvas id="map"></canvas><canvas id="minimap" width="200" height="120"></canvas><script type="module">
-import {MapRenderer} from '/${variant}/map3d.js';
+import {MapRenderer} from '/${variant==='painted'?'candidate/map2d':variant+'/map3d'}.js';
 const game=await fetch('/fixture').then(r=>r.json());const r=window.r=new MapRenderer(document.querySelector('#map'),document.querySelector('#minimap'),()=>{},()=>{});r.menuOpen=true;r.setState(game);r.reduced=true;r.zoom=1.1;r.cam=r.position(game.map.tiles[game.cities.at(-1).tile]);r.targetCam=null;window.baseCam={...r.cam};
 window.step=(time=11)=>{r.menuOpen=false;r.time=time;r.setSimulationState({time,running:false});try{r.render();}finally{r.menuOpen=true;}};
 window.capture=()=>{const c=document.createElement('canvas');c.width=r.width;c.height=r.height;const x=c.getContext('2d');x.drawImage(r.groundCanvas,0,0,c.width,c.height);x.drawImage(r.canvas,0,0,c.width,c.height);return c.toDataURL('image/png').split(',')[1];};window.ready=true;
@@ -45,8 +53,16 @@ try{for(const variant of ['baseline','candidate']){
     r.zoom=1.7;r.showResources=true;r.markCameraDirty();window.step();
     const wheat=r.game.map.tiles.find(t=>t.resource==='wheat'&&r.inView(t));
     if(!wheat)throw Error('Missing visible wheat for hover test');
-    check('resource-name-hover',()=>r.setHover(wheat));
-    check('resource-name-leave',()=>r.setHover(null));
+    const paintedNames=[],c=r.ctx,paintText=c.fillText;
+    const before=r.staticFrames;
+    c.fillText=function(text,...args){paintedNames.push(text);return paintText.call(this,text,...args);};
+    try{
+      r.setHover(wheat);window.step();
+      if(!paintedNames.length)throw Error('Resource label was missing');
+      const label=paintedNames[0];paintedNames.length=0;
+      r.setHover(null);window.step();
+      if(paintedNames.includes(label)||r.staticFrames!==before)throw Error('Resource hover must leave the scenery intact');
+    }finally{c.fillText=paintText;}
     check('selection',()=>{r.selected={type:'city',id:r.game.cities.at(-1).id,tile:r.game.cities.at(-1).tile};r.unitFrame=true;});
     check('zoom',()=>{r.zoom*=1.05;r.markCameraDirty();});
     check('sheet-boundary',()=>{r.cam.x+=160/r.zoom;r.markCameraDirty();});
@@ -63,6 +79,40 @@ try{for(const variant of ['baseline','candidate']){
     const positions=[];for(let i=1;i<=30;i++){window.step(11+i/60);const hit=r.unitHits.find(h=>h.unit.id===unit.id&&h.kind==='sprite');if(hit?.ground)positions.push(hit.ground.x);}
     return {samples:positions.length,distinct:new Set(positions.map(x=>x.toFixed(5))).size,monotonic:positions.every((x,i)=>!i||x>=positions[i-1]-.0001)};
   });assert(data.motion.samples===30&&data.motion.distinct>18&&data.motion.monotonic,'Actual rendered marching positions lost interpolation or advanced inconsistently');
+  data.zoomCache=await page.evaluate(()=>{
+    r.zoom=3;r.markCameraDirty();window.step();
+    const prior=r.staticFrames;
+    r.zoomAt(r.width/2,r.height/2,1.04);window.step();
+    const source=r.groundMarksOrigin,s=r.contactPass.material.uniforms.marksUvScale.value.x;
+    const reused=prior===r.staticFrames&&Math.abs(s-r.width/(r.width+2*source.margin)/1.04)<1e-6;
+    r.marksMovingUntil=0;r.markCameraDirty();window.step();
+    return {reused,sharp:r.staticFrames>prior&&r.groundMarksOrigin.zoom===r.zoom&&r.contactPass.material.uniforms.marksUvScale.value.x===1};
+  });
+  assert(data.zoomCache.reused&&data.zoomCache.sharp,'Zoom must reuse aligned ink in motion and repaint at rest');
+  data.realtimeGround=await page.evaluate(id=>{
+    const tiles=r.game.map.tiles.slice(),tile=tiles[id];
+    r.setSimulationState({mode:'realtime',running:false,time:11});
+    tiles[id]={...tile,improvement:'farm',pillaged:false};
+    const shore=r.shore;
+    r.setState({...r.game,map:{...r.game.map,tiles}});
+    const partial=r.observerView&&r.shore===shore&&r.terrainBuildStats.partial;
+    const read=()=>new Map(r.terrainGroup.children.filter(m=>m.name==='terrain-ground')
+      .map(m=>[m.userData.spatialChunk,m.geometry.attributes]));
+    const changed=read();
+    r.buildTerrain();
+    const full=read();
+    let checked=0;
+    for(const [key,attrs] of full)for(const [name,attribute] of Object.entries(attrs)){
+      const a=attribute.array,b=changed.get(key)?.[name]?.array;
+      if(!b||a.length!==b.length||a.some((v,i)=>v!==b[i]))throw Error('Partial ground mismatch '+key+' '+name);
+      checked+=a.byteLength;
+    }
+    return {partial,checked,chunks:changed.size};
+  },f.tile(16,12).id);
+  assert(data.realtimeGround.partial&&data.realtimeGround.checked>0);
+  // Airport artwork lives in the painted renderer. Test its real material and fog transitions.
+  await page.goto(`http://127.0.0.1:${server.address().port}/?variant=painted`);
+  await page.waitForFunction(()=>window.ready&&r.width>10);
   data.facilityFog=await page.evaluate(async id=>{
     const tile=r.game.map.tiles[id],city=r.game.cities.at(-1);
     r.reduced=true;r.zoom=1.1;r.cam=r.position(tile);r.targetCam=null;

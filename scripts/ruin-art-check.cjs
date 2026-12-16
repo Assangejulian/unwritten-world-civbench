@@ -20,6 +20,11 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/ruin-art-2026
  try{
   browser=await chromium.launch({headless:true,executablePath:require('./browser-runtime.cjs').chromiumExecutable()});
   const page=await browser.newPage({viewport:{width:1100,height:720}});page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',r=>{errors.push('Unexpected live API');return r.abort();});await page.goto('http://127.0.0.1:'+server.address().port);
+  // Hold the foreground GLB while checking the original sprite. Once it
+  // arrives it must replace the sprite, not leave duplicate artwork behind.
+  let release;
+  const loading=new Promise(resolve=>{release=resolve;});
+  if(!before)await page.route('**/019-ruin.glb',async route=>{await loading;await route.continue();});
   await page.evaluate(async({projection,id})=>{
    const {MapRenderer}=await import('/map3d.js');window.r=new MapRenderer(document.querySelector('#map'),document.querySelector('#mini'),()=>{},()=>{});r.menuOpen=true;r.reduced=true;r.setState(projection);r.cam=r.position(r.game.map.tiles[id]);r.targetCam=null;r.zoom=2.6;
    window.paint=()=>{r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;};paint();
@@ -40,10 +45,23 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/ruin-art-2026
    }r.setState(structuredClone(original));paint();return states;
   },tile.id);assert.equal(changes.hidden,false);assert.equal(changes.consumed,false);assert.equal(changes.remembered,true);assert(changes.rememberedKey.includes('remembered'));checks.push('Hidden and explored ruins disappear; remembered artwork uses only the projected last-seen flag');
   const copies=await page.evaluate(id=>{const result=[];for(const zoom of [.25,1,2.8]){r.zoom=zoom;r.cam=r.position(r.game.map.tiles[id]);r.targetCam=null;paint();const es=[...r.worldSprites.entries.values()].filter(e=>e.key==='ruin:'+id);result.push({zoom,count:es.length,copies:r.visibleCopies.length,visible:es.every(e=>e.mesh.visible),variants:es.map(e=>e.variants.size)});}r.zoom=2.6;paint();return result;},tile.id);assert(copies.every(s=>s.count>0&&s.count<=s.copies&&s.visible&&s.variants.every(n=>n===1)),JSON.stringify(copies));checks.push('Overview, normal and close zoom retain bounded single-variant art across cylindrical map copies');
+  release();
+  await page.waitForFunction(()=>r.riverlands.models.has('ruin'));
+  assert(await page.evaluate(id=>{
+   paint();
+   return r.riverlands.sites.get('ruin')?.some(s=>s.id===id)&&
+    ![...r.worldSprites.entries.values()].some(e=>e.key==='ruin:'+id&&e.mesh.visible);
+  },tile.id));
+  checks.push('Near GLB replaces the temporary painted ruin without double drawing');
   const meta=await sharp(path.join(root,'web/assets/scenery/ancient-ruins-v1.webp')).metadata();assert(meta.hasAlpha);assert.equal(meta.width,512);checks.push('Runtime image is a compact transparent WebP derived from the retained ImageGen source');
-  const u=E.addUnit(g,0,'scout',tile.id-1),p=g.players[0],gold=p.gold,faith=p.faith,research=JSON.stringify(p.researchProgress),rng=g.rngState;
-  E.applyAction(g,p,{type:'move',unit:u.id,tile:tile.id});assert.equal(u.tile,tile.id);assert.equal(tile.ruin,false);assert(p.gold!==gold||p.faith!==faith||JSON.stringify(p.researchProgress)!==research);assert.notEqual(g.rngState,rng);
-  const consumed=E.snapshot(g,-1,{manualOptionsOnly:true});await page.evaluate(s=>{r.setState(s);paint();},consumed);assert.equal(await page.evaluate(id=>[...r.worldSprites.entries.values()].some(e=>e.key==='ruin:'+id)),false);checks.push('Real authoritative scout movement consumes the ruin, grants an existing exploration reward and removes the sprite');
+  const u=E.addUnit(g,0,'scout',tile.id-1),p=g.players[0],gold=p.gold,faith=p.faith,research=JSON.stringify(p.researchProgress),bank=p.scienceBank??0,rng=g.rngState;
+  E.applyAction(g,p,{type:'move',unit:u.id,tile:tile.id});assert.equal(u.tile,tile.id);assert.equal(tile.ruin,false);
+  assert(p.gold>gold||p.faith>faith||JSON.stringify(p.researchProgress)!==research||p.scienceBank===bank+20);
+  assert.notEqual(g.rngState,rng);
+  const consumed=E.snapshot(g,-1,{manualOptionsOnly:true});await page.evaluate(s=>{r.setState(s);paint();},consumed);
+  assert.equal(await page.evaluate(id=>!!r.riverlands.sites.get('ruin')?.some(s=>s.id===id)||
+   [...r.worldSprites.entries.values()].some(e=>e.key==='ruin:'+id),tile.id),false);
+  checks.push('Real scout movement consumes the ruin, grants an existing reward and removes both representations');
   await page.reload();await page.evaluate(async({projection,id})=>{
    const {MapRenderer}=await import('/map.js');window.r=new MapRenderer(document.querySelector('#map'),document.querySelector('#mini'),()=>{},()=>{});r.menuOpen=true;r.reduced=true;r.setState(projection);r.cam=r.position(r.game.map.tiles[id]);r.targetCam=null;r.zoom=2.6;r.dirty=true;r.render();
   },{projection,id:tile.id});await page.waitForFunction(()=>r.ruinArtReady);

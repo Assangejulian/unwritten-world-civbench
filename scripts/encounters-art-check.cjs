@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/encounters-fa
  const E=await import(pathToFileURL(path.join(root,'src/engine.mjs'))),R=await import(pathToFileURL(path.join(root,'src/rules.mjs'))),F=await import(pathToFileURL(path.join(root,'src/religion.mjs')));
  const g=E.createGame({players:2,size:'small',seed:'ENCOUNTER-ART',barbarians:false,leaders:[R.LEADERS.find(l=>l.key!=='caesar').key,'caesar']});g.units=[];g.cities=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'plains',hill:false,feature:null,resource:null,river:false,riverEdges:[],owner:null,cityId:null,district:null,construction:null,improvement:null,ruin:false,village:false,camp:false,fort:null});
- const tile=(x,y)=>g.map.tiles[y*g.map.width+x],home=E.foundCity(g,g.players[0],E.addUnit(g,0,'settler',tile(12,15).id)),other=E.foundCity(g,g.players[1],E.addUnit(g,1,'settler',tile(20,18).id));g.units=[];
+ const tile=(x,y)=>g.map.tiles[y*g.map.width+x],home=E.foundCity(g,g.players[0],E.addUnit(g,0,'settler',tile(12,15).id)),other=E.foundCity(g,g.players[1],E.addUnit(g,1,'settler',tile(20,19).id));g.units=[];
  for(const p of g.players){p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.manual=true;p.gold=p.faith=10000;}
  home.population=8;g.players[0].religion='wisdom';home.faithPressure={secular:0,0:1000};F.updateFollowers(g,home);
  const aqueduct=tile(14,15),village=tile(16,15),bath=tile(18,15),holy=tile(11,15);aqueduct.owner=0;aqueduct.district={kind:'district',item:'aqueduct',city:home.id};home.districts.push({item:'aqueduct',tile:aqueduct.id});home.buildings.push('aqueduct');
@@ -16,6 +16,9 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/encounters-fa
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
  try{
   browser=await chromium.launch({headless:true,executablePath:require('./browser-runtime.cjs').chromiumExecutable()});const page=await browser.newPage({viewport:{width:1280,height:800}});page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',r=>{errors.push('Unexpected API request in renderer');return r.abort();});await page.goto('http://127.0.0.1:'+server.address().port);
+  // Exercise the painted fallback in WebGL, even when the local GLB is present.
+  // The successful load and real exploration path are covered by village-3d-check.mjs.
+  await page.route('**/map-3d/*.glb',route=>route.abort());
   await page.evaluate(async({projection,id})=>{const {MapRenderer}=await import('/map3d.js');window.r=new MapRenderer(document.querySelector('#map'),document.querySelector('#mini'),()=>{},()=>{});r.menuOpen=true;r.reduced=true;r.setState(projection);r.cam=r.position(r.game.map.tiles[id]);r.targetCam=null;r.zoom=2.5;window.paint=()=>{r.menuOpen=false;r.dirty=true;r.render();r.menuOpen=true;};paint();},{projection,id:village.id});
   await page.waitForFunction(()=>r.textureReady&&r.biomeReady&&r.modelsReady);if(!before)await page.waitForFunction(()=>r.encounterArtReady?.village&&r.encounterArtReady?.aqueduct);await page.evaluate(()=>paint());await page.waitForTimeout(500);await page.evaluate(()=>paint());await page.screenshot({path:path.join(out,before?'art-before.png':'art-after.png')});if(before)return;
   const art=await page.evaluate(({aqueduct,village,bath})=>{
@@ -28,16 +31,16 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/encounters-fa
   const ui=await browser.newPage({viewport:{width:1440,height:900}});ui.on('pageerror',e=>errors.push(e.message));await ui.addInitScript(()=>{localStorage.setItem('hex.uiStyle','B');});
   await ui.route('**/api/**',async route=>{
    const request=route.request(),name=new URL(request.url()).pathname;let body={ok:true};
-   if(name==='/api/state')body={game:E.snapshot(g,0,{manualOptionsOnly:true}),session:{time:0,paused:true,running:false,busy:false,revision:actions.length+1,speed:1,world:1}};
+   if(name==='/api/state')body={game:E.snapshot(g,Number(new URL(request.url()).searchParams.get('view')??-1),{manualOptionsOnly:true}),session:{mode:'turns',activePlayer:0,time:0,paused:true,running:false,busy:false,revision:actions.length+1,speed:1,world:1}};
    else if(name==='/api/drivers')body={drivers:R.CIVS.map(c=>({file:c.file,status:'ready'}))};
    else if(name==='/api/saves')body={entries:[],files:[]};
    else if(name==='/api/observation')body=E.observation(g,g.players[0]);
    else if(name==='/api/action'){const data=request.postDataJSON();const action=data.action||data;try{E.applyAction(g,g.players[0],action);actions.push(action);}catch(e){return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:e.message})});}}
    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
   });
-  await ui.goto('http://127.0.0.1:'+server.address().port+'/index.html');await ui.waitForFunction(()=>window.__civ?.menuShown);await ui.locator('#menu-continue').click();await ui.waitForFunction(()=>window.__civ.renderer?.camera);await ui.keyboard.press('Tab');
+  await ui.goto('http://127.0.0.1:'+server.address().port+'/index.html');await ui.waitForFunction(()=>window.__civ?.menuShown&&window.__civ.game);await ui.locator('#menu-continue').click();await ui.waitForFunction(()=>window.__civ.renderer?.camera);await ui.keyboard.press('Tab');
   await ui.evaluate(id=>{const r=window.__civ.renderer;r.reduced=true;r.cam=r.position(r.game.map.tiles[id]);r.targetCam=null;r.zoom=2.5;r.menuOpen=false;r.dirty=true;r.render();},village.id);const point=await ui.evaluate(id=>window.__civ.renderer.screen(window.__civ.game.map.tiles[id]),village.id);await ui.mouse.move(point.x,point.y);await ui.waitForFunction(()=>!document.querySelector('#hover').hidden&&document.querySelector('#hover').textContent.includes('部落村庄'));checks.push('Real B UI hover identifies the village and explains the first-visit reward');await ui.screenshot({path:path.join(out,'village-hover-ui.png')});
-  await ui.evaluate(async()=>{const {religionMarkup}=await import('/religion-panel.js');document.body.insertAdjacentHTML('beforeend','<div id="faith-note">'+religionMarkup(window.__civ.game,window.__civ.game.players[0])+'</div>');});assert((await ui.locator('#faith-note').innerText()).includes('神社解锁传教士'));checks.push('The shared religion overview explains shrine/temple requirements and per-type recruitment prices');
+  await ui.evaluate(async()=>{const {religionMarkup}=await import('/religion-panel.js');document.body.insertAdjacentHTML('beforeend','<div id="faith-note">'+religionMarkup(window.__civ.game,window.__civ.game.players[0])+'</div>');});assert.match(await ui.locator('#faith-note').innerText(),/神社[^。]*传教士[^。]*寺庙[^。]*招募次数递增/);checks.push('The shared religion overview explains shrine/temple requirements and per-type recruitment prices');
   await ui.evaluate(()=>document.querySelector('#faith-note').remove());
   await ui.locator('[data-b-menu]').click();await ui.getByRole('menuitem',{name:'\u4fe1\u4ef0\u8bae\u4f1a',exact:true}).click();await ui.locator('[data-religion-tab="recruitment"]').click();
   await ui.waitForFunction(()=>document.querySelector('[data-religion-item]')?.textContent.includes('\u4f20\u6559\u58eb'));

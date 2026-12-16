@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>河谷图鉴 · 未书之境</title>
+<style>
+@font-face{font-family:Cinzel;src:url(/assets/fonts/Cinzel-VF.ttf)}
+:root{height:100%;--gold:#efcb88;--paper:#ffedd0;--ink:#071b1e;background:var(--ink);font:16px "STKaiti","KaiTi","SimSun",serif;color:var(--paper)}
+body{margin:0;background:radial-gradient(ellipse at 47% 42%,#335451 0,#162f32 46%,#08191e 77%,#071316);overflow:hidden}
+canvas,#field,body{position:absolute;inset:0;width:100%;height:100%}
+canvas{touch-action:none;outline-offset:-4px}
+#studio,#map{cursor:grab}
+#studio:active,#map:active{cursor:grabbing}
+#field{visibility:hidden}
+.map #field{visibility:visible}
+.map #studio,#mini{display:none}
+#terrain-3d{pointer-events:none}
+.map:after{content:"";position:absolute;inset:0;background:linear-gradient(165deg,#03171be0,transparent 26%),linear-gradient(0deg,#03171bdf,transparent 21%);pointer-events:none}
+header,footer{position:absolute;left:4vw;right:4vw;z-index:1;pointer-events:none}
+header{top:5vh;text-shadow:0 2px 16px #09191f}
+small{display:flex;align-items:center;gap:12px;color:var(--gold);font-size:15px;letter-spacing:.22em}
+small:before{content:"";width:24px;height:1px;background:currentColor}
+span{font:500 13px Cinzel,serif;letter-spacing:.16em}
+h1{font-size:clamp(32px,3.1vw,58px);font-weight:400;letter-spacing:.1em;margin:10px 0}
+#catalog{display:flex;align-items:center;gap:4px;pointer-events:auto}
+#catalog button{font:24px Georgia;padding:0;width:38px;height:40px;color:var(--gold)}
+select{font:16px "STKaiti","KaiTi","SimSun",serif;color:var(--paper);background:#102b2e;padding:9px 12px;border:1px solid #dfb66888;max-width:215px;cursor:pointer}
+.map #catalog{display:none}
+#tour{pointer-events:auto;display:block;margin-top:10px;max-width:48vw;color:var(--gold);background:#102b2ecc}
+#rehearsal:not([hidden]){pointer-events:auto;position:absolute;top:0;right:0;display:grid;grid-template-columns:auto auto auto;gap:6px}
+#rehearsal button{white-space:nowrap;padding:7px 12px;color:var(--gold);background:#102b2ecc;border:1px solid #dfb66888}
+#rehearsal #compare[aria-pressed=true]{background:linear-gradient(135deg,#f3db9e,#d3ad6d);color:var(--ink)}
+#pair{position:absolute;inset:0;pointer-events:none}
+.map #pair{display:none}
+#paper{position:absolute;overflow:hidden}
+#painting{inset:50% auto auto 50%;transform:translate(-50%,-50%)}
+#seam{position:absolute;height:1px;transform:translate(-50%,-50%) rotate(90deg);background:linear-gradient(90deg,transparent,#dabb8075 25%,#dabb8052 49%,transparent 49%,transparent 51%,#dabb8052 51%,#dabb8075 75%,transparent)}
+#seam:after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;border:1px solid #e5cc92ba;transform:translate(-50%,-50%) rotate(45deg)}
+#pair.stack #seam{transform:translate(-50%,-50%)}
+#scrub{grid-column:1/-1;width:100%;height:24px;margin:0;accent-color:var(--gold);cursor:ew-resize}
+@media(max-width:1110px){#rehearsal:not([hidden]){top:48px}}
+@media(max-width:760px){
+  #rehearsal:not([hidden]){top:calc(100% + 8px);left:0;right:auto;width:min(242px,88vw)}
+  #rehearsal select,#rehearsal button{font-size:14px;padding:6px}
+}
+@media(max-height:560px) and (min-width:540px){#rehearsal:not([hidden]){left:auto;top:40px;right:0;width:240px}#rehearsal button{padding:6px 9px;font-size:14px}}
+#sky-controls{display:none}
+.map #sky-controls{position:absolute;right:0;top:0;display:flex;gap:6px;pointer-events:auto}
+#sky-controls select{min-width:0;max-width:31vw;font-size:15px;color:#f4dfac;background:#0c252adb}
+@media(max-width:650px),(max-height:500px){
+  .map #sky-controls{top:54px;flex-direction:column}
+  #sky-controls select{font-size:14px;padding:7px}
+}
+#catalog button:disabled{opacity:.4}
+#studio.changed{animation:lift .42s ease-out}
+@keyframes lift{from{opacity:.44;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){#studio.changed{animation:none}}
+footer{bottom:5vh;display:flex;justify-content:space-between;align-items:center;gap:18px}
+button{pointer-events:auto;cursor:pointer;color:var(--paper);background:none;font:inherit;font-size:17px;letter-spacing:.1em;border:none;padding:12px 21px;transition:color .18s,background .18s}
+button:hover,button:focus-visible{color:#ffe8b4;background:#dbae5526}
+button[aria-pressed=true]{background:linear-gradient(135deg,#f3db9e,#d3ad6d);color:var(--ink);text-shadow:0 1px #ffecb9}
+nav{display:flex;background:#081e22eb;padding:4px;border:1px solid #d2b2707d;box-shadow:0 7px 24px #03121655;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+#reset{display:flex;gap:9px;align-items:center;font-size:15px;color:var(--gold);padding:12px 0}
+#hint{opacity:.87;font-size:15px;letter-spacing:.06em}
+output{position:absolute;top:48%;width:100%;text-align:center;letter-spacing:.2em;pointer-events:none}
+@media(max-width:1110px){
+  .map #sky-controls{top:48px}
+  header{top:4vh;left:6vw}small{font-size:13px}
+  footer{bottom:4vh;height:52px;left:6vw;right:6vw}
+  nav{width:100%}nav button{padding:12px 0;flex:1;font-size:clamp(14px,3.8vw,17px);letter-spacing:0}
+  #reset{position:fixed;right:6vw;top:4vh}
+  #hint{position:absolute;bottom:calc(100% + 2vh);width:100%;text-align:center}
+}
+@media(max-width:460px){
+  small{gap:8px;letter-spacing:.13em}small:before{width:16px}span{font-size:11px;letter-spacing:.11em}
+  h1{font-size:clamp(23px,7.5vw,32px);line-height:1.18;text-wrap:balance}
+  #catalog select{min-width:0;flex:1}#catalog button{flex:none}nav{box-sizing:border-box}
+  #reset{top:calc(4vh - 12px)}
+}
+@media(max-height:500px){header{top:12px}h1{font-size:25px}#hint{display:none}footer{bottom:8px}#reset{position:fixed;right:4vw;top:2vh}}
+.paired:not(.map) #tour{display:none}
+@media(max-width:760px){
+  .paired:not(.map) small{display:none}
+  .paired:not(.map) h1{font-size:clamp(20px,5.9vw,29px);max-width:71vw;margin-top:0}
+  .paired:not(.map) #rehearsal:not([hidden]){top:calc(100% + 6px)}
+}
+@media(max-height:560px) and (min-width:540px){
+  .paired:not(.map) #rehearsal:not([hidden]){top:40px}
+  .paired:not(.map) #edition{max-width:min(204px,calc(92vw - 342px))}
+}
+</style>
+</head>
+<body>
+<canvas id="studio" aria-label="河谷模型，可拖动旋转" tabindex="0"></canvas>
+<div id="pair" hidden><div id="paper"><canvas id="painting" role="img" aria-label="原画"></canvas></div><div id="seam"></div></div>
+<div id="field"><canvas id="map" aria-label="临时地图"></canvas><canvas id="mini"></canvas></div>
+<header><small>未书之境 <span id="folio"></span></small><h1 aria-live="polite">河谷图鉴</h1>
+  <div id="catalog">
+    <button id="back" aria-label="上一件">‹</button>
+    <select id="edition" aria-label="选择模型"></select>
+    <button id="next" aria-label="下一件">›</button>
+  </div>
+  <select id="tour" aria-label="地图游览"><option value="" disabled selected>游览新景</option></select>
+  <div id="rehearsal" hidden>
+    <select id="motion" aria-label="单位动作"><option>连贯演示</option><option>待机</option><option>行走</option><option>作业</option></select>
+    <button id="play" type="button">暂停</button>
+    <button id="compare" type="button" aria-label="与原画对照" aria-pressed="false">对照</button>
+    <input id="scrub" aria-label="动作进度" type="range" min="0" max="1000" value="0">
+  </div>
+  <div id="sky-controls">
+    <select id="phase" aria-label="建筑状态" hidden></select>
+    <select id="sunlight" aria-label="昼夜"><option>白昼</option><option>黄昏</option><option>夜晚</option><option>昼夜循环</option></select>
+    <select id="weather" aria-label="背景天气"><option>晴朗</option><option>自动天气</option><option>细雨</option><option>飘雪</option></select>
+  </div>
+</header>
+<output>正在展开沙盘…</output>
+<footer>
+  <div id="hint">拖动旋转 · 滚轮缩放</div>
+  <nav aria-label="预览场景">
+    <button data-scene="studio" aria-pressed="true">模型</button>
+    <button data-scene="river" aria-pressed="false">河谷</button>
+    <button data-scene="hill" aria-pressed="false">山坡</button>
+    <button data-scene="grove" aria-pressed="false">密林</button>
+    <button data-scene="skyline" aria-pressed="false">城区</button>
+    <button data-scene="wonders" aria-pressed="false">奇观</button>
+    <button data-scene="landscape" aria-pressed="false">山海</button>
+    <button data-scene="heritage" aria-pressed="false">文明</button>
+  </nav>
+  <button id="reset"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3v5h5M3 8a7.3 7.3 0 1 1 .6 5"/></svg>复位</button>
+</footer>
+<script type="module" src="/preview.js"></script>
+</body>
+</html>

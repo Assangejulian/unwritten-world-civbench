@@ -5,17 +5,52 @@ const root=path.resolve(__dirname,'..'),output=path.join(root,'output/playwright
 const baseline=process.argv.includes('--baseline'),checks=[],metrics={},errors=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
 const server=http.createServer((req,res)=>{
   const route=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
-  const shared=['/rules.mjs','/river-network.mjs','/nations.mjs'];
-  const file=route==='/'?path.join(output,'lake-connections-preview.html'):shared.includes(route)?path.join(root,'src',route.slice(1)):path.resolve(root,'web','.'+route);
-  if(route!=='/'&&!shared.includes(route)&&!file.startsWith(path.join(root,'web')+path.sep)){res.writeHead(404).end();return;}
+  if(route==='/favicon.ico')return res.writeHead(204).end();
+  if(route==='/'){
+    res.setHeader('Content-Type','text/html');
+    return res.end('<!doctype html><style>body{margin:0}canvas{position:absolute;inset:0;width:100%;height:100%}#mini{display:none}</style><canvas id="map"></canvas><canvas id="mini"></canvas>');
+  }
+  const shared=['/rules.mjs','/river-network.mjs','/nations.mjs','/governor-data.mjs','/heritage-data.mjs','/epoch-content.mjs',
+    '/leader-rework.mjs','/unique-content.mjs','/epoch-data.mjs','/age-data.mjs'];
+  const file=shared.includes(route)?path.join(root,'src',route.slice(1)):path.resolve(root,'web','.'+route);
+  if(!shared.includes(route)&&!file.startsWith(path.join(root,'web')+path.sep)){res.writeHead(404).end();return;}
   fs.readFile(file,(error,data)=>{if(error){errors.push('Missing '+route);res.writeHead(404).end();return;}res.setHeader('Content-Type',{'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.json':'application/json'}[path.extname(file)]||'application/octet-stream');res.end(data);});
 });
 (async()=>{
+  fs.mkdirSync(output,{recursive:true});
+  const {createGame,snapshot}=await import('../src/engine.mjs');
+  const world=snapshot(createGame({players:2,size:'small',seed:'LAKE-SHORE',barbarians:false}),-1,{manualOptionsOnly:true});
+  world.units=[];world.cities=[];world.cityStates.states=[];
   let browser;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   try{
     browser=await chromium.launch({headless:true,executablePath:require('./browser-runtime.cjs').chromiumExecutable()});
     const page=await browser.newPage({viewport:{width:1100,height:760}});page.on('pageerror',e=>errors.push(e.stack));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    // Build the fixture from a disposable projection, not a developer's
+    // untracked output/playwright/lake-connections-preview.html.
+    await page.evaluate(async world=>{
+      const {MapRenderer}=await import('/map3d.js'),{DIRECTIONS}=await import('/rules.mjs');
+      const r=new MapRenderer(document.querySelector('#map'),document.querySelector('#mini'),()=>{},()=>{});
+      r.reduced=true;
+      const {width,tiles}=world.map,period=width*Math.sqrt(3)*35;
+      function fixture(kind,direction=0){
+        const water=kind==='large'||kind==='ocean';
+        const plots=tiles.map(({id,col,row,q,r})=>({id,col,row,q,r,variant:id,terrain:water?'ocean':'grass',
+          visible:kind!=='fog',hidden:kind==='fog',hill:false,riverEdges:[],owner:null}));
+        const a=plots[10*width+(kind==='wrap'?width-1:14)], [dq,dr]=DIRECTIONS[direction];
+        const b=kind==='wrap'?plots[10*width]:plots.find(t=>t.q===a.q+dq&&t.r===a.r+dr);
+        if(!water)for(const t of [a,kind==='separated'?plots[a.id+2]:b])Object.assign(t,{terrain:'coast',visible:true,hidden:false});
+        r.setState({...world,id:`lake-${kind}-${direction}`,map:{...world.map,wrapX:true,tiles:plots}});
+        const p=r.position(a),q=r.position(b);
+        const edge={x:(p.x+q.x+(kind==='wrap'?period:0))/2,y:(p.y+q.y)/2};
+        // Focus just inside the last column. At the exact seam the camera
+        // wraps to the first column, projecting this copy outside the canvas.
+        r.targetCam=null;r.cam={...edge,x:kind==='wrap'?p.x:edge.x};r.zoom=2.8;r.dirty=true;r.render();
+        return {pair:[a.id,b.id],edge};
+      }
+      window.lakePreview={renderer:r,fixture};
+      fixture('pair');
+    },world);
     await page.waitForFunction(()=>window.lakePreview?.renderer.waterReady&&window.lakePreview.renderer.biomeReady&&window.lakePreview.renderer.modelsReady);
     metrics.adjacency=[];
     for(const [kind,direction]of [...Array.from({length:6},(_,i)=>['pair',i]),['wrap',0],['fog',0]]){

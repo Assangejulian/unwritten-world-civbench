@@ -1,29 +1,59 @@
 // Keep title-screen startup independent of WebGL and world artwork.
 import {tileYield} from '/rules.mjs';
 import {tileYieldPerspective} from './tile-yields.js';
+const MODE_KEY='hex-civilizations-renderer';
 export class LazyMapRenderer {
   constructor(...args) {
+    this._mode=localStorage.getItem(MODE_KEY)==='2d'?'2d':'3d';
     this.instance=null;this.loading=null;this.args=args;this.game=null;this.session=null;this.yieldPlayer=null;this.cameraIntent=null;this.liveSpectatorSuspended=false;
     this.options={menuOpen:true,keys:new Set(),dirty:true,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,showGrid:false,showYields:false,showResources:true,showUnitNames:false,borderStyle:'soft',selected:null,orders:[],orderPreview:null};
     this.setBorderStyle(localStorage.getItem('hex-civilizations-border-style')||'soft');
     return new Proxy(this,{get:(target,key)=>key in target?typeof target[key]==='function'?target[key].bind(target):target[key]:target.instance?typeof target.instance[key]==='function'?target.instance[key].bind(target.instance):target.instance[key]:target.options[key],set:(target,key,value)=>{if(key in target)target[key]=value;else{target.options[key]=value;if(target.instance)target.instance[key]=value;}return true;}});
+  }
+  get mode(){return this._mode;}
+  async setMode(mode){
+    if(mode!=='2d'&&mode!=='3d')throw new RangeError('Expected 2d or 3d');
+    localStorage.setItem(MODE_KEY,mode);
+    if(mode===this.mode)return mode;
+    const previous=this.instance;
+    this._mode=mode;
+    if(previous){
+      if(previous.game)this.cameraSnapshot={id:previous.game.id,world:this.session?.world,view:previous.game.visuals?.view,cam:{...previous.cam},zoom:previous.zoom};
+      this.instance=null;
+      previous.dispose();
+    }
+    this.options.dirty=true;
+    if(!this.options.menuOpen)await this.ensure();
+    return this.mode;
   }
   get initialized(){return !!this.instance;}
   async ensure(){
     if(this.instance)return this.instance;
     if(this.loading)return this.loading;
     this.loading=(async()=>{
-      const {MapRenderer}=await import('./map3d.js');
+      // A second choice may arrive while the first module is being fetched.
+      // Construct only the final renderer, with the most recent live state.
+      let mode,MapRenderer;
+      do{
+        mode=this.mode;
+        ({MapRenderer}=await (mode==='2d'?import('./map2d.js'):import('./map3d.js')));
+      }while(mode!==this.mode);
       const real=new MapRenderer(...this.args);
-      Object.assign(real,this.options);
-      if(this.session)real.setSimulationState(this.session);
-      if(this.liveSpectatorSuspended)real.setLiveSpectatorSuspended(true);
-      if(this.game)real.setState(this.game);
-      if(this.movementReplay)real.setMovementReplay(this.movementReplay);
-      if(this.waitingMovementView!==undefined)real.clearMovementPresentation(this.waitingMovementView);
-      if(this.yieldPlayer)real.setYieldPlayer(this.yieldPlayer,this.yieldView);
-      if(this.cameraIntent)real[this.cameraIntent.method](...this.cameraIntent.args);
-      this.cameraIntent=null;this.instance=real;return real;
+      try{
+        Object.assign(real,this.options,{mode});
+        if(this.session)real.setSimulationState(this.session);
+        if(this.liveSpectatorSuspended)real.setLiveSpectatorSuspended(true);
+        if(this.game)real.setState(this.game);
+        if(this.movementReplay)real.setMovementReplay(this.movementReplay);
+        if(this.waitingMovementView!==undefined)real.clearMovementPresentation(this.waitingMovementView);
+        if(this.yieldPlayer)real.setYieldPlayer(this.yieldPlayer,this.yieldView);
+        const snapshot=this.cameraSnapshot;
+        if(snapshot&&snapshot.id===this.game?.id&&snapshot.world===this.session?.world&&snapshot.view===this.game?.visuals?.view){
+          real.cam=snapshot.cam;real.zoom=snapshot.zoom;real.targetCam=null;real.applyCameraBounds();
+        }
+        if(this.cameraIntent)real[this.cameraIntent.method](...this.cameraIntent.args);
+        this.cameraSnapshot=null;this.cameraIntent=null;this.instance=real;return real;
+      }catch(error){real.dispose();throw error;}
     })();
     try{return await this.loading;}finally{this.loading=null;}
   }

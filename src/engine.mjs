@@ -1570,7 +1570,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
       const traders=usesTraders(g)?units.filter(u=>restingTrader(u)&&u.tradeHome===c.id):[null];
       if(traders.length)for(const target of g.cities){
         const trip=tradeQuote(g,p,c,target,known,true);if(!trip)continue;
-        for(const trader of traders)actions.push({type:'trade',city:c.id,targetCity:target.id,...(trader?{unit:trader.id}:{}),hint:{foreign:target.owner!==p.id,...(trip.aligned?{distance:trip.path.length-1,turns:newTradeDuration(g,trip.path),domain:trip.kind}: {})}});
+        for(const trader of traders)actions.push({type:'trade',city:c.id,targetCity:target.id,...(trader?{unit:trader.id}:{}),hint:{foreign:target.owner!==p.id,...(trip.aligned?{distance:trip.path.length-1,turns:newTradeDuration(g,trip.path),domain:trip.kind,...(trip.railGold?{railGold:trip.railGold}:{})}: {})}});
       }
     }
     if(c.walls>0&&!c.attacked)for(const u of g.units.filter(u=>canCityAttackUnit(g,p,c,u)))actions.push({type:'cityAttack',city:c.id,targetUnit:u.id,health:u.hp,hint:{expectedDamage:Math.round(combatDamage(...cityFireStrengths(g,p,c,u,p.id)))}});

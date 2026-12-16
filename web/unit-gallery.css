@@ -1,0 +1,68 @@
+#b-dossier h2 button[data-unit-view] {
+  display:inline-flex!important; align-items:center; gap:.42em; width:auto!important;
+  color:inherit!important; font:inherit!important; letter-spacing:inherit!important; text-shadow:inherit;
+  min-width:0!important; min-height:0!important; height:auto!important; padding:0!important;
+  border:0!important; background:none!important; box-shadow:none!important; cursor:zoom-in;
+}
+#b-dossier h2 [data-unit-view] svg { color:#cfa65d; flex:none; transition:transform .2s; }
+#b-dossier h2 [data-unit-view]:hover svg { color:#ffe399; transform:rotateY(42deg); }
+dialog#unit-gallery {
+  position:fixed; inset:0; margin:auto; padding:0; overflow:hidden;
+  width:min(94vw,840px); height:min(90dvh,790px); max-width:none; max-height:none;
+  border:1px solid #ad915b; border-radius:4px;
+  background:
+    radial-gradient(ellipse at 50% 85%,#9e805970,transparent 36%),
+    radial-gradient(ellipse at 50% 52%,transparent 23%,#08121466 69%,#070f14cc),
+    radial-gradient(ellipse at 37% 36%,#90846f,#424944 43%,#1c292b 87%);
+  box-shadow:0 25px 86px #0009,inset 0 0 0 4px #091723,inset 0 0 0 5px #b3996144;
+  color:#f4dfb3; color-scheme:dark;
+}
+#unit-gallery::backdrop { background:#02111bc9; }
+#unit-gallery canvas { width:100%; height:100%; display:block; position:absolute; inset:0; touch-action:none; cursor:grab; }
+#unit-gallery canvas:active { cursor:grabbing; }
+#unit-gallery .ug-top,#unit-gallery .ug-track {
+  position:absolute; display:flex; align-items:center; justify-content:space-between; gap:6px;
+}
+#unit-gallery .ug-top { top:16px; left:22px; right:18px; pointer-events:none; }
+#unit-gallery .ug-track {
+  left:50%; bottom:18px; transform:translateX(-50%); padding:4px;
+  background:#081c27ed; border-block:1px solid #cda86077;
+}
+#unit-gallery :is(button,select) {
+  pointer-events:auto; cursor:pointer; width:auto; margin:0; padding:0 clamp(9px,2.2vw,20px); height:38px;
+  background:none; border:0; border-radius:0; box-shadow:none; color:inherit;
+  font:600 15px/1.1 "Microsoft YaHei",sans-serif; white-space:nowrap; transition:color .18s,background-color .18s;
+}
+#unit-gallery select {
+  background:transparent; font:600 clamp(17px,2.5vw,22px) "Noto Serif SC","Songti SC",serif;
+  max-width:calc(100% - 48px); padding-inline:9px; border-bottom:1px solid #cda86088;
+}
+#unit-gallery select option { background:#152120; }
+#unit-gallery button[data-close] { font:30px/1 Georgia,serif; padding-inline:9px; }
+#unit-gallery button[data-play] { padding:0; width:38px; }
+#unit-gallery :is(button,select):hover { color:#fff4d6; background-color:#e6d09223; }
+#unit-gallery button[aria-pressed=true] { background:#e6c07c; color:#0d2330; }
+#unit-gallery :focus-visible { outline:2px solid #ffda81; outline-offset:-2px; }
+#unit-gallery output:not([hidden]) { position:absolute; inset:50% 0 auto; text-align:center; pointer-events:none; }
+@media (max-height:520px) {
+  #unit-gallery .ug-top { top:7px; left:10px; right:10px; }
+  #unit-gallery .ug-track { bottom:7px; padding:2px; }
+  #unit-gallery :is(button,select) { height:32px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #unit-gallery[open] { animation:ug-arrive .23s ease-out; }
+  @keyframes ug-arrive { from { opacity:0; transform:translateY(9px); } }
+}
+@media (prefers-reduced-motion:reduce) {
+  #b-dossier h2 [data-unit-view] svg,#unit-gallery :is(button,select) { transition:none; }
+}
+#inspector #b-dossier .b-works-left { color:#ebd3a5!important; margin:5px 0; }
+#inspector #b-dossier .b-works { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+#inspector #b-dossier .b-works button.b-person-activate {
+  background:#142d42!important; border:1px solid #ad935f!important; color:#ffe6ad!important;
+  box-shadow:inset 0 1px #ffe4ab24!important; padding:5px 0!important; width:auto!important;
+  min-width:0!important; margin:0!important; font-size:13px!important; letter-spacing:0;
+}
+#inspector #b-dossier .b-works button.b-person-activate:hover:not(:disabled) { background:#335369!important; }
+#inspector #b-dossier .b-works button.b-person-activate:disabled { opacity:.58; }
+#inspector #b-dossier .b-works button:last-child:nth-child(odd) { grid-column:span 2; }
