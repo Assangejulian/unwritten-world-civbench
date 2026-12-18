@@ -41,5 +41,9 @@ const fresh=()=>createGame({players:2,barbarians:false,size:'small',seed:'COURT-
  sail(0);
  assert.equal(snapshot(g,0).events.filter(e=>e.type==='exploration'&&e.text.includes('环球航行')).length,1);
  assert(g.firstVoyage);sail(1);
+ const other=g.players[1];
+ other.visible.push(boat.tile);other.explored.push(boat.tile);
+ const contact=snapshot(g,1).units.find(u=>u.id===boat.id);
+ assert(contact&&!Object.hasOwn(contact,'voyage'),'an opponent must not learn the starting longitude');
  console.log('PASS signed longitude across wrap, backtracking and a complete voyage');
 }
