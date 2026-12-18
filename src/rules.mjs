@@ -11,6 +11,13 @@ export const RESEARCH_FEATURES=Object.fromEntries([...Object.entries(TECH_EXTRA_
 // Equipment strength remains decisive even for long-lived veteran units.
 export function veteranCombatBonus(unit){return Math.min(5,Math.max(0,Math.floor(unit.level||0)))*3;}
 // Shared by authoritative hits, public combat estimates and movement risk.
+// Compress passive bonuses only. Formation tactics like an intact five-role fleet keep their full value.
+const stackableStrength=new Set(['training','experience','formation','foreignMinistry','promotion','leader','dedication','national','civilization','epoch','heritage','intelligence','militaryAlliance']);
+export function strengthAdjustment(modifiers){
+  const extra=modifiers.reduce((total,m)=>total+(stackableStrength.has(m.key)?Math.max(0,m.value):0),0)-24;
+  if(extra<=0)return 0;
+  return Math.round((8*extra/(8+extra)-extra)*10)/10;
+}
 export function combatDamage(attack,defense,variation=1){return Math.max(1,Math.min(90,27*Math.exp((attack-defense)/27)*variation));}
 export const traditionIndex=p=>p?.leaderRulesVersion===2?(HISTORICAL_TRADITIONS[p.leaderKey]??p.id%8):p.id%8;
 export const MAP_SIZES = {
@@ -190,20 +197,20 @@ export function improvementName(tile,item=tile?.improvement){
 }
 const tech = (name,cost,era,requires,description,eureka) => ({name,cost,era,requires,description,eureka});
 export const TECHS = {
-  pottery:tech('制陶术',22,0,[],'解锁粮仓。','建造第一座城市'),
-  animal:tech('畜牧业',24,0,[],'解锁牧场、营地，揭示马匹。','发现牛群'),
-  mining:tech('采矿业',26,0,[],'解锁矿山；建造者可以砍伐森林。','建造第一座矿山'),
+  pottery:tech('制陶术',22,0,[],'解锁粮仓，可收获小麦。','建造第一座城市'),
+  animal:tech('畜牧业',24,0,[],'解锁牧场、营地，揭示马匹，可收获牛群和鹿群。','发现牛群'),
+  mining:tech('采矿业',26,0,[],'解锁矿山，可砍伐森林、收获铜矿。','建造第一座矿山'),
   sailing:tech('航海术',30,0,[],'解锁桨帆船、渔场；建造者可进入近海。','在沿海建立城市'),
   writing:tech('文字',38,0,['pottery'],'解锁学院与图书馆。','遇见另一文明'),
   archery:tech('弓箭',35,0,['animal'],'解锁弓箭手。','击败一个单位'),
   irrigation:tech('灌溉',34,0,['pottery'],'解锁种植园。','改良一块资源'),
-  masonry:tech('砌砖',42,0,['mining'],'解锁城墙、采石场与金字塔。','发现石材'),
+  masonry:tech('砌砖',42,0,['mining'],'解锁城墙、采石场与金字塔，可收获石材。','发现石材'),
   bronze:tech('青铜铸造',48,0,['mining'],'解锁矛兵，揭示铁矿；建造者可以清理雨林。','拥有三个军事单位'),
   currency:tech('货币',65,1,['writing'],'解锁商业中心与市场。','运行一条贸易路线'),
   horseback:tech('骑马',65,1,['animal','archery'],'解锁骑手。','改良马匹'),
   ironwork:tech('炼铁',75,1,['bronze'],'解锁剑士。','改良铁矿'),
   engineering:tech('工程',80,1,['masonry','archery'],'解锁水渠与投石机，过河无额外耗费。','建造城墙'),
-  celestial:tech('天文导航',70,1,['sailing','astrology'],'解锁港口和灯塔；远洋通行另需制图学。','建立两座沿海城市'),
+  celestial:tech('天文导航',70,1,['sailing','astrology'],'解锁港口和灯塔，可收获鱼群。远洋通行另需制图学。','建立两座沿海城市'),
   education:tech('教育',110,2,['currency','engineering'],'解锁大学。','拥有两座学院'),
   apprenticeship:tech('学徒',100,2,['currency','bronze'],'解锁披甲战士、工业区和工坊；矿山 +1 生产力。','拥有三个矿山'),
   machinery:tech('机械',110,2,['engineering','ironwork'],'解锁弩手与森林伐木场；保留树木并增加生产力。','拥有三个弓箭手'),
@@ -328,8 +335,19 @@ export function cityDefense(city){const hp=Math.max(0,Math.min(CITY_MAX_HP,city.
 export function cityDamageMultiplier(type){const spec=UNITS[type],era=TECHS[spec?.tech]?.era??CIVICS[spec?.civic]?.era??0;return spec?.ranged&&era<=3?(spec.siege?.75:.5):1;}
 // Apply the early-model reduction once, retaining wall specialties and tier mismatch.
 export function siegeMatchesWall(type,city,player){const spec=UNITS[type],tier=cityWallTier(city),level=tier?WALL_TIERS.indexOf(tier):1,flex=player?leaderFor(player).passive?.effects?.siegeTierFlex||0:0;return !!spec?.siegeTier&&(spec.siegeTier===level||level===spec.siegeTier+1&&!!flex);}
-export function wallDamageMultiplier(type,city,player,context={}){const spec=UNITS[type],tier=cityWallTier(city),level=tier?WALL_TIERS.indexOf(tier):1;if(spec?.siege&&spec.siegeTier)return 1.75*(siegeMatchesWall(type,city,player)?1:.5)*cityDamageMultiplier(type);if(context.ram&&level===1)return 1;return spec?.ancientWallDamage&&level===1&&context.wallSpecialty?spec.ancientWallDamage*cityDamageMultiplier(type):0;}
-export function cityAttackDamage(type,city,raw,player,context={}){if(city.walls>0&&context.tower&&WALL_TIERS.indexOf(cityWallTier(city))<=2){const cityDamage=Math.min(city.hp,raw);return {wallDamage:0,cityDamage,total:cityDamage};}if(city.walls<=0){const multiplier=cityDamageMultiplier(type),dealt=multiplier===1?raw:Math.max(1,Math.round(raw*multiplier)),cityDamage=Math.min(city.hp,dealt);return {wallDamage:0,cityDamage,total:cityDamage};}const multiplier=wallDamageMultiplier(type,city,player,context),dealt=multiplier?Math.max(1,Math.round(raw*multiplier)):1,wallDamage=Math.min(city.walls,dealt),cityDamage=multiplier?Math.min(city.hp,Math.max(0,dealt-city.walls)):0;return {wallDamage,cityDamage,total:wallDamage+cityDamage};}
+// Support applies to infantry and anti-cavalry, including their unique replacements.
+const siegeInfantry=new Set(['warrior','swordsman','manatarms','musket','rifleman','infantry','mechanized','autonomousinfantry']);
+export function siegeSupportEligible(type){
+  const spec=UNITS[type];
+  return !!spec&&!spec.civilian&&!spec.ranged&&!['sea','air'].includes(spec.domain)&&(!!spec.antiCavalry||siegeInfantry.has(spec.replaces||type));
+}
+export function siegeAidFits(aid,city){
+  if(!(city?.walls>0))return false;
+  const level=WALL_TIERS.indexOf(cityWallTier(city));
+  return aid==='ram'?level===1:aid==='tower'&&level>=1&&level<=2;
+}
+export function wallDamageMultiplier(type,city,player,context={}){const spec=UNITS[type],tier=cityWallTier(city),level=tier?WALL_TIERS.indexOf(tier):1;if(spec?.siege&&spec.siegeTier)return 1.75*(siegeMatchesWall(type,city,player)?1:.5)*cityDamageMultiplier(type);if(context.ram&&level===1&&siegeSupportEligible(type))return 1;return spec?.ancientWallDamage&&level===1&&context.wallSpecialty?spec.ancientWallDamage*cityDamageMultiplier(type):0;}
+export function cityAttackDamage(type,city,raw,player,context={}){if(context.tower&&siegeSupportEligible(type)&&siegeAidFits('tower',city)){const cityDamage=Math.min(city.hp,raw);return {wallDamage:0,cityDamage,total:cityDamage};}if(city.walls<=0){const multiplier=cityDamageMultiplier(type),dealt=multiplier===1?raw:Math.max(1,Math.round(raw*multiplier)),cityDamage=Math.min(city.hp,dealt);return {wallDamage:0,cityDamage,total:cityDamage};}const multiplier=wallDamageMultiplier(type,city,player,context),dealt=multiplier?Math.max(1,Math.round(raw*multiplier)):1,wallDamage=Math.min(city.walls,dealt),cityDamage=multiplier?Math.min(city.hp,Math.max(0,dealt-city.walls)):0;return {wallDamage,cityDamage,total:wallDamage+cityDamage};}
 export function unitHasRanged(player,type){const s=UNITS[type];return !!s?.ranged&&(!s.rangedTech||!!player?.techs?.includes(s.rangedTech));}
 export function occupationUnit(type){const spec=UNITS[type];return !!spec&&!spec.civilian&&(!spec.ranged||!!spec.canCapture)&&spec.strength>0;}
 export const UNITS = {
@@ -393,10 +411,10 @@ Object.assign(UNITS,{
   caravel:{name:'轻快帆船',cost:85,moves:4,strength:48,domain:'sea',tech:'cartography',icon:'⚓',description:'文艺复兴远洋近战舰，承接桨帆船与铁甲舰。'},
   privateer:{name:'私掠船',cost:110,moves:4,strength:42,ranged:50,range:2,domain:'sea',navalOnly:true,civic:'mercenaries',icon:'⚓',description:'海上突袭舰，只能攻击水上目标；可掠夺敌对商路，升级为潜艇。'},
   ironclad:{name:'铁甲舰',cost:145,moves:4,strength:66,domain:'sea',tech:'steam',resource:'coal',icon:'⚓',description:'工业蒸汽装甲近战舰，升级为驱逐舰。'},
-  batteringram:{name:'攻城锤',cost:45,moves:2,strength:0,civilian:true,support:'ram',tech:'masonry',icon:'♜',description:'相邻己方近战和反骑兵攻击远古城墙时，恢复正常破墙伤害；不叠加。'},
-  siegetower:{name:'攻城塔',cost:75,moves:2,strength:0,civilian:true,support:'tower',tech:'construction',icon:'♜',description:'相邻己方近战和反骑兵可绕过一、二级城墙，直接攻击城内；不能绕过三级以上城墙。'},
+  batteringram:{name:'攻城锤',cost:45,moves:2,strength:0,civilian:true,support:'ram',tech:'masonry',icon:'♜',description:'紧邻敌城时，己方近战步兵和反骑兵对远古城墙造成完整伤害，不叠加。'},
+  siegetower:{name:'攻城塔',cost:75,moves:2,strength:0,civilian:true,support:'tower',tech:'construction',icon:'♜',description:'紧邻敌城时，己方近战步兵和反骑兵可绕过远古和中世纪城墙，直接攻打并占领城市。'},
   trader:{name:'商人',cost:40,moves:2,strength:0,civilian:true,tech:'trade',icon:'¤',description:'在所属城市建立商路，或先更换所属城市。完成往返可在目的地建立贸易站。'},
-  militaryengineer:{name:'军工兵',cost:85,moves:2,strength:0,civilian:true,engineer:true,charges:3,tech:'apprenticeship',building:'barracks',icon:'⚒',description:'修复、筑路、筑堡与钢铁时代开凿隧道共用三次工务。蒸汽科技解锁铁路，铺轨另耗 1 煤（旧制 15 金）。相邻铁路移动消耗为基础的 ¼。商路经铁路每回合 +2 金，连续三段 +3 金，三段以上全线贯通 +5 金，取最高档。'},
+  militaryengineer:{name:'军工兵',cost:85,moves:2,strength:0,civilian:true,engineer:true,charges:3,tech:'apprenticeship',building:'barracks',icon:'⚒',description:'有三次工务。启用前线补给时，普通筑路与抢修道路只消耗行动。35 金和一次工务可在己方或无主空地建立补给站。城市运距 24 内的站点可节省最多 12 运距，不叠加。蒸汽科技解锁铁路，铺轨另耗 1 煤（旧制 15 金）。相邻铁路移动消耗为基础的 ¼。商路经铁路每回合 +2 金，连续三段 +3 金，三段以上全线贯通 +5 金，取最高档。'},
   balloon:{name:'观察气球',cost:120,moves:2,strength:0,civilian:true,support:'spotter',vision:3,tech:'flight',icon:'⌖',description:'一格内己方陆地攻城炮兵 +1 射程，取最高不叠加。'},
   observationdrone:{name:'侦察无人机',cost:180,moves:3,strength:0,civilian:true,support:'spotter',vision:4,tech:'robotics',icon:'⌖',description:'数字化炮兵侦校：一格内陆地攻城炮兵 +1 射程，视野 4；与攻击无人机分属不同单位。'},
   helicopter:{name:'直升机',cost:265,moves:6,strength:96,class:'cavalry',ignoreTerrain:true,tech:'composites',resource:'aluminum',icon:'✈',description:'轻骑兵终代，低空伴随地面部队，忽略崎岖地形；属于陆地战斗单位，仍受国境与水域规则约束。'},
@@ -488,7 +506,11 @@ export const BUILDINGS = {
   windplant:building('风力发电站',185,{production:14},{tech:'computers',building:'factory'},'+14 生产力；为 6 格内城市最多供应 4 电力，无发电排放。'),
   solarplant:building('太阳能发电站',195,{production:15},{tech:'satellites',building:'factory'},'+15 生产力；为 6 格内城市最多供应 6 电力，无发电排放。'),
   seaport:building('海港码头',125,{gold:6,production:3},{tech:'electricity',building:'shipyard'},'+6 金币、+3 生产力。港口第四级建筑。'),
-  entertainment:district('娱乐中心',65,{culture:3},{civic:'games'},'+3 文化。'),
+  entertainment:district('娱乐中心',65,{culture:3},{civic:'games'},'+3 文化。与水上乐园互斥。'),
+  waterpark:district('水上乐园',78,{},{civic:'naturalhistory',water:true},'建在靠陆地的浅海或湖岸，不能占用礁石。与娱乐中心互斥。+1 宜居度，邻接剧院广场 +2 文化。'),
+  ferriswheel:building('摩天轮',88,{tourism:2},{civic:'naturalhistory',building:'waterpark'},'本城 +2 宜居度、+2 旅游。'),
+  aquarium:building('水族馆',126,{},{civic:'naturalhistory',building:'ferriswheel'},'距乐园 9 格内的本国城市 +1 宜居度，同类不叠加。本城工作中的近岸资源、沉船或礁石格各 +1 科技。'),
+  aquaticscenter:building('水上运动中心',158,{},{civic:'professional',building:'aquarium'},'距乐园 9 格内的本国城市 +1 宜居度，供电充足再 +2，同类不叠加。本城每座在海岸上或紧邻海岸的奇观 +2 旅游。'),
   opera:building('歌剧院',90,{culture:7,tourism:5},{civic:'opera',building:'amphitheater'},'+7 文化、+5 旅游。'),
   neighborhood:district('社区',100,{food:2},{civic:'urbanization',housing:5},'+5 住房、+2 食物。'),
   nationalpark:district('国家公园',120,{culture:4,tourism:12},{civic:'conservation'},'+4 文化、+12 旅游。'),
@@ -505,14 +527,14 @@ export const BUILDINGS = {
   sanctuary:building('自然圣所',145,{culture:2,tourism:4},{civic:'conservation',building:'grove'},'相邻未改良地块：魅力 2–3 时 +1 科技、+1 金币；魅力 4 以上时改为 +2 科技、+2 金币、+2 生产力。'),
   canal:district('运河',110,{gold:2},{tech:'steam',industrialAdjacency:2},'在平地连接两片水域，或连接水域和市中心；船只可从两端通行。相邻工业区 +2 生产力。')
 };
-export const POWER_DEMAND={factory:2,lab:2,nuclear:2,exchange:2,broadcast:2,stadium:2,seaport:2,airport:2,spaceport:3};
+export const POWER_DEMAND={factory:2,lab:2,nuclear:2,exchange:2,broadcast:2,stadium:2,aquaticscenter:3,seaport:2,airport:2,spaceport:3};
 export const PLANT_FUEL={coalplant:'coal',oilplant:'oil',powerplant:'uranium'};
 export function tileAppeal(g,t){
   if(!t||t.hidden||isWater(t))return 0;
   let a=t.terrain==='mountain'?2:0;
   if(t.river)a+=1;
   if(t.naturalWonder)a+=2;
-  if(t.feature==='forest')a+=1;
+  if(t.feature==='forest'&&!t.plantedForest)a+=1;
   if(t.feature==='jungle')a-=1;
   if(t.pillaged)a-=1;
   for(const [dq,dr]of DIRECTIONS){
@@ -520,8 +542,8 @@ export function tileAppeal(g,t){
     if(!n)continue;
     if(n.terrain==='coast'||n.terrain==='mountain'||n.feature==='forest')a+=1;
     if(n.naturalWonder)a+=2;
-    if(n.feature==='jungle')a-=1;
-    if(n.district&&['holy','theater','preserve','nationalpark','entertainment','canal'].includes(baseItem(n.district.item))||n.district?.kind==='wonder')a+=1;
+    if(n.feature==='jungle'||n.feature==='marsh')a-=1;
+    if(n.district&&['holy','theater','preserve','nationalpark','entertainment','waterpark','canal'].includes(baseItem(n.district.item))||n.district?.kind==='wonder')a+=1;
     if(n.district&&['industrial','airport','missilesilo'].includes(baseItem(n.district.item)))a-=1;
     if(['mine','quarry','well'].includes(n.improvement)||n.pillaged)a-=1;
   }
@@ -540,7 +562,9 @@ export const WONDERS = {
 for(const w of HERITAGE_WONDERS)WONDERS[w.key]={...w,kind:'wonder',yields:w.recurringYields,description:w.passiveEffects.description,history:w.historicalBackground,water:w.placement.validTerrains.every(t=>['coast','ocean'].includes(t)),...(WONDER_DESIGN[w.key]?{epoch:WONDER_DESIGN[w.key]}:{})};
 UNITS.great_person={name:'伟人',cost:0,kind:'unit',civilian:true,heritage:true,moves:3,strength:0,domain:'land',description:'历史伟人；前往适宜的城市激活能力。'};
 UNITS.great_admiral={...UNITS.great_person,name:'大海军家',domain:'sea'};
+export const WALL_REPAIR='repair_outer_defenses';
 export const PROJECTS = {
+  [WALL_REPAIR]:{name:'修复外防',cost:50,kind:'project',description:'修复本城全部城墙。连续 3 回合未受攻击且未被围城时可施工。再次受击会停工，保留进度并按损伤重算费用。'},
   carbonrecapture:{name:'碳捕集',cost:120,kind:'project',tech:'computers',civic:'conservation',building:'factory',description:'封存工业排放、延缓海平面上涨（已淹没海岸无法退回），可重复运行。'},
   atomicbomb:{name:'原子弹',cost:700,kind:'project',tech:'nuclearfission',resource:'uranium',description:'增加一枚核弹头，最多储备三枚；杀伤范围 5×5 格。'},
   research:{name:'科研资助',cost:45,kind:'project',repeatable:true,building:'campus',description:'完成获得 45 科技。'},
@@ -571,7 +595,7 @@ registerUniqueBuildings(BUILDINGS);
 export const PRODUCTION = {...UNITS,...BUILDINGS,...WONDERS,...PROJECTS};
 // Ordinary units and repeatable projects are distinct orders; unique construction is keyed by item, not site.
 export function productionQueueConflict(city,item){
-  if(UNITS[item]||PROJECTS[item]&&!PROJECTS[item].stage)return false;
+  if(UNITS[item]||PROJECTS[item]&&!PROJECTS[item].stage&&item!==WALL_REPAIR)return false;
   const family=baseItem(item),same=order=>!!order&&baseItem(order.item)===family;
   return same(city.production)||!!(city.productionQueue?.owner===city.owner&&city.productionQueue.items.some(same));
 }
@@ -649,7 +673,7 @@ export function districtStage(item,city){
 }
 // Completed stages are independent of technology availability; power choices share a tier.
 export const POWER_PLANTS=['coalplant','oilplant','powerplant','hydroplant','windplant','solarplant'];
-export const DISTRICT_LEVELS={campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']]};
+export const DISTRICT_LEVELS={campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
 for(const [key,spec]of Object.entries(UNIQUE_BUILDINGS))for(const levels of Object.values(DISTRICT_LEVELS))for(const group of levels)if(group.includes(spec.replaces))group.push(key);
 export function districtStatus(item,city,district){
   const levels=DISTRICT_LEVELS[item],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
@@ -664,14 +688,47 @@ export function improvementFor(player,tile){
   let item=null;
   if(isWater(tile))item=revealed&&tile.resource==='fish'?'fishery':null;
   else if(tile.feature){
-    if(revealed&&resource.improvement==='camp')item='camp';
-    else if(!revealed&&(tile.feature==='forest'||techs.includes('massproduction')))item='lumbermill';
+    // A horse pasture can use a woodland clearing without a separate logging action.
+    if(revealed&&tile.resource==='horses'&&['forest','jungle'].includes(tile.feature))item='pasture';
+    else if(revealed&&resource.improvement==='camp')item='camp';
+    else if(!revealed&&(tile.feature==='forest'||tile.feature==='jungle'&&techs.includes('massproduction')))item='lumbermill';
   }else if(revealed&&resource.improvement!=='fishery')item=resource.improvement;
   else if(tile.hill)item='mine';
   else if(['grass','plains'].includes(tile.terrain))item='farm';
   if(!item||IMPROVEMENTS[item].tech&&!techs.includes(IMPROVEMENTS[item].tech)||tile.improvement===item)return null;
   if(tile.improvement&&!(revealed&&item===resource.improvement))return null;
   return item;
+}
+// A harvest consumes the deposit. Clearing a feature or starting a district
+// is a separate action and must never grant this one-time yield.
+export const HARVESTS={
+  wheat:{tech:'pottery',yield:'food',base:20},
+  cattle:{tech:'animal',yield:'food',base:20},
+  fish:{tech:'celestial',yield:'food',base:20},
+  deer:{tech:'animal',yield:'production',base:20},
+  stone:{tech:'masonry',yield:'production',base:20},
+  copper:{tech:'mining',yield:'gold',base:50}
+};
+export function canRemoveImprovement(player,tile){
+  return !!tile&&!tile.hidden&&tile.visible!==false&&tile.owner===player?.id&&tile.cityId==null&&
+    !tile.district&&!tile.fort&&!tile.construction&&!tile.naturalWonder&&tile.terrain!=='mountain'&&
+    Object.hasOwn(IMPROVEMENTS,tile.improvement);
+}
+export function harvestSpec(player,tile){
+  if(!tile||tile.hidden||tile.visible===false||tile.owner!==player?.id||tile.cityId!=null||tile.district||
+    tile.improvement||tile.fort||tile.construction||tile.naturalWonder||tile.terrain==='mountain'||tile.pillaged||
+    RESOURCES[tile.resource]?.category!=='bonus'||!resourceRevealed(tile.resource,player))return null;
+  const spec=HARVESTS[tile.resource];
+  return spec&&player.techs.includes(spec.tech)&&isWater(tile)===(tile.resource==='fish')?spec:null;
+}
+// Work availability must be identical on a hidden deposit and an empty plot.
+export function featureWork(player,tile){
+  if(!tile||tile.hidden||tile.visible===false||tile.owner!==player?.id||tile.cityId!=null||tile.district||
+    tile.improvement||tile.fort||tile.construction||tile.naturalWonder||tile.pillaged||tile.camp||tile.village||tile.ruin)return null;
+  if(tile.feature==='marsh'&&tile.terrain==='grass'&&!tile.hill&&player.techs?.includes('irrigation'))return 'clearMarsh';
+  if(!tile.feature&&['grass','plains','tundra'].includes(tile.terrain)&&!resourceRevealed(tile.resource,player)&&
+    player.civics?.includes('conservation'))return 'plantForest';
+  return null;
 }
 export const chopTechnology = tile => tile?.feature==='forest'?'mining':tile?.feature==='jungle'?'bronze':null;
 export function canChop(player,tile){
@@ -1850,7 +1907,10 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1},game=null) {
   const y=Object.fromEntries(YIELD_KEYS.map(k=>[k,TERRAINS[tile.terrain]?.[k]||0]));
   if(tile.hill)y.production++;
   if(tile.feature==='forest')y.production++;
-  if(tile.feature==='jungle')y.food++;
+  if(tile.feature==='jungle'||tile.feature==='marsh')y.food++;
+  if(tile.feature==='oasis'){y.food+=3;y.gold++;}
+  if(tile.feature==='reef'){y.food++;y.production++;}
+  if(tile.feature==='geothermal')y.science++;
   if(tile.river)y.gold++;
   const resource=tile.pillaged?null:RESOURCES[tile.resource],imp=tile.pillaged?null:IMPROVEMENTS[tile.improvement];
   if(resource&&resourceRevealed(tile.resource,player))for(const k of YIELD_KEYS)y[k]+=resource[k]||0;
@@ -1877,21 +1937,45 @@ export function cityGrowth(g,city,yields){
   return {capacity,multiplier,rate,turns:rate>0?Math.max(1,Math.ceil((capacity-food)/rate)):null,starvationTurns:rate<0&&city.population>1?Math.max(1,Math.ceil(food/-rate)):null};
 }
 export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}
-export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);const boostKeep=g.settings?.epochRules>=3?.72:.65;if(pace.legacy)return spec.cost*(boosted?boostKeep:1);const age=(g.turn-1)/pace.factor,expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=g.settings?.balanceVersion>=2?1+Math.min(7,Math.max(0,expected-age)/65)**1.5:1,slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*pace.factor*slow*ahead*(boosted?boostKeep:1));}
-// Civ6 escalation (civ6Rules worlds): every settler / builder already trained or bought raises the next price
-// (Civ6 standard: settler 80 +30 each, builder 50 +4 each). Counted per player in p.unitsTrained.
+export function aheadFactor(g,expected,age){
+  if(!(g.settings?.balanceVersion>=2))return 1;
+  const lead=Math.max(0,expected-age)/65;
+  return 1+(g.settings?.researchCeiling===1?Math.min(7,lead**1.5):Math.min(7,lead)**1.5);
+}
+export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);const boostKeep=g.settings?.epochRules>=3?.72:.65;if(pace.legacy)return spec.cost*(boosted?boostKeep:1);const age=(g.turn-1)/pace.factor,expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=aheadFactor(g,expected,age),slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*pace.factor*slow*ahead*(boosted?boostKeep:1));}
+// Builders have independent production and gold curves. Pre-split saves keep their
+// existing production queue and start purchases at the base gold price.
 export const UNIT_ESCALATION={settler:.375,builder:.08};
-export function unitEscalation(g,key,player){const base=baseItem(key),step=player&&civ6Rules(g)?UNIT_ESCALATION[base]:0;return step?1+step*(player.unitsTrained?.[base]||0):1;}
-export function productionCost(g,key,player){const cost=baseProductionCost(g,key),scale=unitEscalation(g,key,player);return scale===1?cost:Math.ceil(cost*scale);}
-function baseProductionCost(g,key){
+export function unitEscalation(g,key,player,gold=false){
+  const base=baseItem(key),step=player&&civ6Rules(g)?UNIT_ESCALATION[base]:0;
+  if(!step)return 1;
+  const count=gold&&base==='builder'?player.buildersPurchased:player.unitsTrained?.[base];
+  return 1+step*(count||0);
+}
+function scaledCost(g,key,player,gold){
+  // Finishing the first builder can span several turns. Keep calendar
+  // inflation out of the gold quote, even at a cost rounding boundary.
+  const turn=gold&&baseItem(key)==='builder'&&civ6Rules(g)?1:g.turn;
+  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold);
+  return scale===1?cost:Math.ceil(cost*scale);
+}
+export function productionCost(g,key,player,city){
+  if(key===WALL_REPAIR){
+    // Base price per 100 missing HP, independent of the calendar inflation curve.
+    const damage=city?cityWallCapacity(city)-city.walls:100;
+    return Math.max(1,Math.ceil(damage*PROJECTS[key].cost*gamePace(g).factor/100));
+  }
+  return scaledCost(g,key,player,false);
+}
+function baseProductionCost(g,key,turn){
   const spec=PRODUCTION[key];if(!spec)return 0;const pace=gamePace(g);if(pace.legacy)return spec.cost;
   const era=Math.max(0,TECHS[spec.tech]?.era||0,CIVICS[spec.civic]?.era||0),kind=spec.kind;
   let curve=kind==='wonder'?2.8+era*.55:kind==='district'?2.2+era*.5:kind==='building'?1.9+era*.4:kind==='project'?2.1+era*.45:1.6+era*.32;
   if(PROJECTS[key]?.stage)curve={satellite:9,moon:10,colony:12,mars_colony:10,exoplanet:12}[key]??curve;
-  if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(g.turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
+  if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
   return Math.ceil(spec.cost*curve*pace.factor);
 }
-export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;return Math.ceil(productionCost(g,key,player)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
+export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;return Math.ceil(scaledCost(g,key,player,true)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
 export function calendarYear(g){const pace=gamePace(g),turn=(g.turn-1)/pace.factor;if(pace.legacy)return -4000+Math.min(turn,50)*50+Math.max(0,Math.min(turn-50,60))*35+Math.max(0,turn-110)*25;const stops=[[0,-4000],[80,-1000],[140,0],[230,1400],[300,1800],[380,2000],[500,2050]];for(let i=1;i<stops.length;i++)if(turn<=stops[i][0]){const [a,year]=stops[i-1],[b,next]=stops[i];return Math.round((year+(next-year)*(turn-a)/(b-a))/5)*5;}return 2050+Math.floor((turn-500)/4);}
 
 // Ages (时代系统): tiers and dedications. Effects merge into nationalEffects() so every existing yield/combat path applies them symmetrically.
@@ -1929,11 +2013,16 @@ export const describeEpoch=spec=>describeSpec(spec,epochName);
 export const RESEARCH_EFFECTS={};
 for(const [civic,cat]of [[false,TECHS],[true,CIVICS]])for(const [key,spec]of Object.entries(cat)){
  const prefix=(civic?'c:':'t:')+key,texts=[...(RESEARCH_FEATURES[prefix]||[]),...describeEpoch(spec.epoch).map(t=>t+'。')];
+ const harvests=civic?[]:Object.entries(HARVESTS).filter(([,s])=>s.tech===key).map(([item])=>RESOURCES[item].name);
+ const harvestText=harvests.length?'建造者可收获'+harvests.join('、')+'。':
+  prefix==='t:irrigation'?'建造者可清除沼泽，为所属城市获得一次性食物。':
+  prefix==='c:conservation'?'建造者可在草原、平原和冻土人工植林。人工林可建伐木场，砍伐不提供生产力。':'';
+ if(harvestText)texts.push(harvestText);
  if(civic&&GOVERNOR_TITLE_CIVICS.includes(key))texts.push('获得 1 个总督头衔，可招募或晋升总督。');
  texts.forEach((description,i)=>{RESEARCH_EFFECTS[prefix+':'+i]={name:description,description,icon:civic?'scales':'gear'};});
  if(spec.boost)spec[civic?'inspiration':'eureka']=describeBoost(spec.boost,epochName);
  const unlocked=[...Object.values(UNITS).filter(u=>u[civic?'civic':'tech']===key&&!u.unique&&!u.replaces),...Object.values(BUILDINGS).filter(b=>b[civic?'civic':'tech']===key&&!b.unique&&!b.replaces&&!b.leader),...Object.values(WONDERS).filter(w=>w[civic?'civic':'tech']===key)].map(x=>x.name);
- spec.description=[spec.note?spec.note+(/[。？！]$/.test(spec.note)?'':'。'):'',unlocked.length?'解锁'+unlocked.slice(0,6).join('、')+(unlocked.length>6?'等':'')+'。':'',describeEpoch(spec.epoch).join('；')+(spec.epoch?'。':'')].join('');
+ spec.description=[spec.note?spec.note+(/[。？！]$/.test(spec.note)?'':'。'):'',unlocked.length?'解锁'+unlocked.slice(0,6).join('、')+(unlocked.length>6?'等':'')+'。':'',harvestText,describeEpoch(spec.epoch).join('；')+(spec.epoch?'。':'')].join('');
 }
 for(const spec of Object.values(POLICIES))spec.description=describeEpoch(spec.epoch).join('；')+'。'+(spec.combo?`组合「${spec.combo.name}」（同时装备${spec.combo.with.map(k=>POLICIES[k]?.name||k).join('、')}）：${describeEpoch(spec.combo.epoch).join('；')}。`:'')+(spec.note?spec.note:'');
 for(const spec of Object.values(GOVERNMENTS))spec.description=describeEpoch(spec.epoch).join('；')+'。'+(spec.legacy?`传承「${spec.legacy.name}」：执政满 ${spec.legacy.periods} 周期后永久获得——${describeEpoch(spec.legacy.epoch).join('；')}。`:'');

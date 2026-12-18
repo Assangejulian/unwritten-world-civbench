@@ -11,7 +11,8 @@ import {STRATEGY_HINT_KEYS} from '../src/environment/catalog.mjs';
 const out=process.env.AI_REVIEW_OUTPUT||'output/ai-review-fixes-20261021';await mkdir(out,{recursive:true});
 const checks=[];async function check(name,fn){try{await fn();checks.push({name,passed:true});console.log('PASS '+name);}catch(error){checks.push({name,passed:false,error:error.stack});console.error('FAIL '+name+': '+error.message);}}
 function world(){
-  const g=E.createGame({players:2,size:'small',seed:'AI-REVIEW-FIXES',playMode:'turns',barbarians:false,autosaveEnabled:false});
+  // This fixture replaces every plot with grass. Do not leave a mountain or sea landmark on that plain.
+  const g=E.createGame({players:2,size:'small',seed:'AI-REVIEW-FIXES',playMode:'turns',barbarians:false,autosaveEnabled:false,naturalWondersEnabled:false});
   g.cityStates={version:1,states:[],seeded:true};g.units=[];
   for(const t of g.map.tiles){Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,river:false,cityId:null,owner:null,district:null,improvement:null,camp:false,ruin:false});delete t.cityStateTerritory;}
   for(const p of g.players){p.manual=false;p.met=[1-p.id];E.foundCity(g,p,E.addUnit(g,p.id,'settler',g.map.width*12+12+p.id*12));}

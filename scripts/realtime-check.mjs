@@ -9,7 +9,10 @@ import {transferCityTerritory} from '../src/territory.mjs';
 import {beginWar} from '../src/warfare.mjs';
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)).catch(()=>null),checks=[],metrics={};
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
-function field(seed='RT-RULES',players=2){const g=createGame({seed,players,size:'small',barbarians:false,naturalWondersEnabled:false});for(const t of g.map.tiles){t.terrain='grass';t.hill=false;t.feature=null;t.river=false;t.camp=false;t.ruin=false;}for(const p of g.players){p.explored=g.map.tiles.map(t=>t.id);p.visible=[...p.explored];}return g;}
+function field(seed='RT-RULES',players=2){const g=createGame({seed,players,size:'small',barbarians:false,naturalWondersEnabled:false});for(const t of g.map.tiles){t.terrain='grass';t.hill=false;t.feature=null;t.river=false;t.camp=false;t.ruin=false;}
+ // This fixture replaces the entire terrain after initial exploration. Drop the old map's cached sight lines.
+ g.map={...g.map};
+ for(const p of g.players){p.explored=g.map.tiles.map(t=>t.id);p.visible=[...p.explored];}return g;}
 const warrior=(g,owner,tile,type='warrior')=>{const template=g.units.find(u=>!UNITS[u.type].civilian);const u={...template,id:g.nextId++,owner,tile,type,hp:100,moves:UNITS[type].moves,acted:false,fortified:false};delete u.activity;delete u.linkedUnit;g.units.push(u);return u;};
 {
  const g=createGame({seed:'SNOW-HILLS-0',players:8,size:'small',barbarians:false}),polar=g.map.tiles.filter(t=>t.terrain==='snow');assert(polar.some(t=>t.hill));assert(polar.some(t=>!t.hill));

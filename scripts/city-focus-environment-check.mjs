@@ -13,7 +13,7 @@ try{
  const p=match.game.players[0];p.explored.push(foreign.tile);p.visible.push(foreign.tile);
  const token=match.connectionCard().seats.find(s=>s.seat===0).token;
  const options=await match.options(token,{city:city.id,type:'setCityWorkFocus',include_catalogue:true});
- assert.deepEqual(options.actions.map(a=>a.focus),['food','production','gold']);
+ assert.deepEqual(options.actions.map(a=>a.focus),['food','production','gold','science','culture','faith']);
  assert.deepEqual(options.catalogue.find(a=>a.type==='setCityWorkFocus').fields,['city','focus']);
  assert.equal((await match.options(token,{city:foreign.id,type:'setCityWorkFocus'})).total,0);
  const decision=await match.observe(token);

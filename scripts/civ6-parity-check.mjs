@@ -2,7 +2,7 @@
 // automated exploration, shelved production and the city production queue. Isolated in-memory worlds only.
 import assert from 'node:assert/strict';
 import {createGame,applyAction,finishTurn,serialize,restore,snapshot,productionOptions,movementCost,moveFailureReason,foundCity} from '../src/engine.mjs';
-import {TECHS,researchPath,productionCost,purchaseCost,canEmbark,oceanTech,isWater} from '../src/rules.mjs';
+import {TECHS,dist,researchPath,productionCost,purchaseCost,canEmbark,oceanTech,isWater} from '../src/rules.mjs';
 import {GameSimulation} from '../src/turns.mjs';
 import {cleanActions} from '../src/environment/projection.mjs';
 import {actionSpec} from '../src/environment/catalog.mjs';
@@ -45,7 +45,7 @@ await check('a locked technology/civic queues its path, keeps the current item a
  assert.throws(()=>applyAction(g,p,{type:'research',item:'pottery'}),/尚未解锁/);
 });
 
-await check('settlers and builders get more expensive with each one trained or bought (Civ6 worlds only)',()=>{
+await check('settlers share escalation while builder production and gold purchases advance independently',()=>{
  const {g,p,c}=world();c.population=6;p.gold=1e5;
  assert.equal(g.settings.civ6Rules,1);
  const s0=productionCost(g,'settler',p),b0=productionCost(g,'builder',p);
@@ -54,16 +54,105 @@ await check('settlers and builders get more expensive with each one trained or b
  assert.deepEqual(p.unitsTrained,{settler:1});
  const s1=productionCost(g,'settler',p);assert(s1>s0*1.3,`settler ${s0} -> ${s1}`);
  assert.equal(purchaseCost(g,'settler',p,c),Math.ceil(productionCost(g,'settler',p)*4.5));
- applyAction(g,p,{type:'purchase',city:c.id,item:'builder'});
- assert.equal(p.unitsTrained.builder,1);assert(productionCost(g,'builder',p)>b0);
  applyAction(g,p,{type:'produce',city:c.id,item:'builder'});const locked=c.production.cost;
+ const gold0=purchaseCost(g,'builder',p,c);
+ assert.equal(purchaseCost({...g,turn:1},'builder',p,c),gold0);
+ assert.equal(purchaseCost({...g,turn:90},'builder',p,c),gold0);
  applyAction(g,p,{type:'purchase',city:c.id,item:'builder'});
- assert(c.production.cost>locked,'a builder already in production is re-priced after another one is bought');
+ assert.equal(p.buildersPurchased,1);assert.equal(c.production.cost,locked);
+ const gold1=purchaseCost(g,'builder',p,c);assert(gold1>gold0);
+ c.production.progress=c.production.cost;finishTurn(g);
+ assert.equal(p.unitsTrained.builder,1);assert(productionCost(g,'builder',p)>b0);
+ assert.equal(purchaseCost(g,'builder',p,c),gold1);
+ const saved=restore(serialize(g));assert.equal(saved.players[0].buildersPurchased,1);
+ const old=JSON.parse(serialize(g));delete old.players[0].buildersPurchased;
+ const oldPlayer=restore(JSON.stringify(old)).players[0];
+ assert.equal(purchaseCost(g,'builder',oldPlayer,c),gold0);
+ old.players[0].buildersPurchased=-1;
+ assert.throws(()=>restore(JSON.stringify(old)),/purchase counter/);
  const legacy=world({civ6Rules:false});assert.equal(legacy.g.settings.civ6Rules,undefined);
  legacy.p.unitsTrained={settler:4};
  assert.equal(productionCost(legacy.g,'settler',legacy.p),productionCost(legacy.g,'settler'));
  const bad=JSON.parse(serialize(g));bad.players[0].unitsTrained={warrior:2};
  assert.throws(()=>restore(JSON.stringify(bad)),/trained unit/);
+});
+
+await check('land quotes are private, visible, and revalidated when issued',()=>{
+ const {g,p,c}=world();p.manual=true;p.gold=2000;
+ const quote=()=>snapshot(g,p.id).cities.find(o=>o.id===c.id).tilePurchases;
+ const [first]=quote();assert(first);
+ assert.equal(snapshot(g,-1).cities.find(o=>o.id===c.id).tilePurchases,undefined);
+ const order={type:'buyTile',city:c.id,tile:first.tile},gold=p.gold;
+ const sight=p.visible;
+ p.visible=sight.filter(id=>id!==first.tile);
+ assert(!quote().some(q=>q.tile===first.tile));
+ assert(!cleanActions(g,p).some(a=>a.type==='buyTile'&&a.tile===first.tile));
+ assert.throws(()=>applyAction(g,p,order),/报价/);
+ p.visible=sight;
+ assert.throws(()=>applyAction(g,p,{...order,expectedCost:first.cost+1}),/报价/);
+ assert.equal(p.gold,gold);
+ applyAction(g,p,{...order,expectedCost:first.cost});
+ assert.equal(p.gold,gold-first.cost);assert.equal(g.map.tiles[first.tile].territoryCity,c.id);
+ assert(!quote().some(q=>q.tile===first.tile));
+});
+
+await check('third-ring paths are quoted to the owner and purchased atomically',()=>{
+ const {g,p,c}=world();p.manual=true;
+ const view=()=>snapshot(g,p.id).cities.find(o=>o.id===c.id);
+ const first=view().tilePurchaseRoutes[0];assert(first);
+ const {via,tile,cost}=first,origin=g.map.tiles[c.tile],a=g.map.tiles[via],b=g.map.tiles[tile];
+ assert.equal(dist(origin,b,g.map),3);assert(neighbors(g.map,b).includes(a));
+ assert.equal(view().tilePurchases.some(q=>q.tile===tile),false);
+ assert.equal(snapshot(g,-1).cities.find(o=>o.id===c.id).tilePurchaseRoutes,undefined);
+ const buy={type:'buyTile',city:c.id,via,tile,expectedCost:cost};
+ p.gold=cost-1;assert.throws(()=>applyAction(g,p,buy),/金币不足/);assert.equal(p.gold,cost-1);
+ p.gold=cost;
+ for(const patch of [{via:undefined},{via:tile},{expectedCost:undefined},{expectedCost:1}]){
+   assert.throws(()=>applyAction(g,p,{...buy,...patch}));
+ }
+ const sight=p.visible;p.visible=sight.filter(id=>id!==via);
+ assert(!view().tilePurchaseRoutes.some(q=>q.via===via));
+ assert.throws(()=>applyAction(g,p,buy));p.visible=sight;
+ a.owner=1;assert.throws(()=>applyAction(g,p,buy));a.owner=null;
+ assert.equal(a.owner,null);assert.equal(b.owner,null);assert.equal(p.gold,cost);
+ p.civics.push('empire');
+ applyAction(g,p,{type:'policies',items:['landSurveyors']});
+ const price=view().tilePurchaseRoutes.find(q=>q.tile===tile);
+ assert.equal(price.cost,Math.ceil(.8*45)+Math.ceil(.8*70));
+ assert.throws(()=>applyAction(g,p,buy),/报价/);assert.equal(p.gold,cost);
+ applyAction(g,p,{...buy,expectedCost:price.cost});
+ assert.equal(p.gold,cost-price.cost);
+ for(const t of [a,b]){assert.equal(t.territoryCity,c.id);assert.equal(t.owner,p.id);}
+});
+await check('culture grows along city borders to five rings, work and purchases stop at three',()=>{
+ const {g,p,c}=world();p.manual=true;p.gold=1000;
+ const origin=g.map.tiles[c.tile],ring=t=>dist(origin,t,g.map);
+ const view=()=>snapshot(g,p.id).cities.find(o=>o.id===c.id);
+ const mark=view().tileGrowth;
+ assert(mark?.turns>0);
+ assert.equal(snapshot(g,-1).cities.find(o=>o.id===c.id).tileGrowth,undefined);
+ c.culture=10000;finishTurn(g);assert.equal(g.map.tiles[mark.tile].territoryCity,c.id);
+ for(const d of [4,5,6]){
+   for(const t of g.map.tiles)if(ring(t)<d&&t.owner===null&&!t.cityStateTerritory&&!t.cityState){
+     t.owner=p.id;t.territoryCity=c.id;
+   }
+   const prior=new Set(g.map.tiles.filter(t=>t.territoryCity===c.id).map(t=>t.id));
+   finishTurn(g);
+   const gained=g.map.tiles.filter(t=>t.territoryCity===c.id&&!prior.has(t.id));
+   assert.equal(gained.length,d===6?0:1);
+   for(const t of gained){
+     assert.equal(ring(t),d);assert(neighbors(g.map,t).some(n=>prior.has(n.id)));
+     assert(!view().worked.includes(t.id));
+     assert.throws(()=>applyAction(g,p,{type:'setCityWorkTile',mode:'lock',city:c.id,tile:t.id}),/三格/);
+     const further=neighbors(g.map,t).find(n=>ring(n)>3&&n.owner===null);
+     if(further){
+       p.visible=[...p.visible,further.id];
+       assert.throws(()=>applyAction(g,p,{type:'buyTile',city:c.id,tile:further.id}),/不可购入/);
+     }
+   }
+ }
+ const restored=restore(serialize(g));
+ assert(restored.map.tiles.some(t=>ring(t)===5&&t.territoryCity===c.id));
 });
 
 await check('Sailing embarks builders, Shipbuilding every land unit, Steam heavy equipment; Cartography opens deep ocean',()=>{

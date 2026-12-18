@@ -6,6 +6,7 @@ import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {addUnit,applyAction,createGame,refreshVisibility,snapshot} from '../src/engine.mjs';
 import runtime from './browser-runtime.cjs';
+import {missingFigureSkins} from './procedural-fixture.mjs';
 
 const root=path.resolve(import.meta.dirname,'..'),out=path.resolve(root,process.env.HCX_CHECK_OUTPUT||'output/playwright/pioneers');
 await mkdir(out,{recursive:true});
@@ -46,6 +47,7 @@ try{
   browser=await runtime.load('playwright').chromium.launch({executablePath:runtime.chromiumExecutable(),
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:960,height:640},reducedMotion:'reduce'});
+  await missingFigureSkins(page);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'||m.text().includes('GL_INVALID'))errors.push(m.text().slice(-400));});
   await page.route(url,r=>r.fulfill({contentType:'text/html',body:`<style>body{margin:0}canvas{position:absolute;width:100%;height:100%}#mini{display:none}</style><canvas id="map"></canvas><canvas id="mini"></canvas>`}));
@@ -64,6 +66,7 @@ try{
     window.rigs=()=>[...r.civilians.figures.values()].filter(m=>m.visible);
     window.bodies=()=>r.unitHits.filter(h=>h.model);
     draw(1);
+    await window.awaitProceduralFallback(r,()=>draw(1));
   },before);
   await page.waitForFunction(()=>r.civilians.art&&r.modelsReady&&r.textureReady&&r.biomeReady);
   async function settle(){
@@ -179,7 +182,9 @@ try{
     const r=new MapRenderer(document.querySelector('#map'),document.querySelector('#mini'),()=>{},()=>{});
     r.menuOpen=true;r.setState(world);r.zoom=2.8;r.cam=r.position(world.map.tiles[world.units[0].tile]);
     r.menuOpen=false;r.render();r.menuOpen=true;
-    await r.civilians.pending;
+    await window.awaitProceduralFallback(r,()=>{
+      r.menuOpen=false;r.unitFrame=true;r.render();r.menuOpen=true;
+    });
     r.menuOpen=false;r.unitFrame=true;r.render();r.menuOpen=true;
     const badges=r.unitHits.filter(h=>h.kind==='badge');
     return {failed:!!r.civilians.loadError,bodies:r.unitHits.some(h=>h.kind==='sprite'||h.model||h.art),

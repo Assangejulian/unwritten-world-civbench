@@ -24,7 +24,7 @@ export function plantWoodland(r,tiles,clearance,random){
   for(const t of tiles){
     const trees=[];
     r.lightingCasters.trees.set(t.id,trees);
-    if(t.hidden||!t.feature||t.feature==='marsh'||t.cityId!=null||t.naturalWonder||isWater(t))continue;
+    if(t.hidden||!['forest','jungle'].includes(t.feature)||t.cityId!=null||t.naturalWonder||isWater(t))continue;
     const p=r.position(t),wet=t.feature==='jungle',mixed=enhanced&&t.terrain==='grass'&&!t.hill;
     const clearing=t.improvement==='lumbermill'||t.improvement==='camp';
     const sloped=r.reliefProfiles.get(t.id)?.sloped;

@@ -61,6 +61,32 @@ test('ownership and save validation are strict; conquered cities do not inherit 
   assert.equal(current(E.restore(E.serialize(g)),home).workFocus,undefined);
 });
 
+test('combined priorities survive saves, reject forged weights and leave locked jobs untouched',t=>{
+  const {g,p,q,home,food,production}=cityFocusFixture();
+  const sim=new GameSimulation(g);t.after(()=>sim.dispose());
+  const focus=f=>sim.command(p,{type:'setCityWorkFocus',city:home.id,focus:f});
+  const prefs={food:-1,production:1,science:1};
+  focus(prefs);prefs.food=1;
+  const chosen=pick(g,home);
+  assert.deepEqual(chosen.worked,[production.id]);
+  assert.deepEqual(home.workFocus,{food:-1,production:1,science:1});
+  const copy=E.restore(E.serialize(g)),city=current(copy,home);
+  assert.deepEqual(city.workFocus,home.workFocus);
+  assert.deepEqual(pick(copy,city),chosen);
+  q.visible.push(home.tile);q.explored.push(home.tile);
+  assert.equal(current(E.snapshot(g,q.id,{isolateWorld:true}),home).workFocus,undefined);
+  for(const invalid of [null,[],{},['science'],{science:3},{science:0},{fake:1},{constructor:1},{gold:'1'},{faith:true}]){
+    assert.throws(()=>focus(invalid));
+    const raw=JSON.parse(E.serialize(g));current(raw,home).workFocus=invalid;
+    assert.throws(()=>E.restore(JSON.stringify(raw)),/Invalid city work focus/);
+  }
+  sim.command(p,{type:'setCityWorkTile',mode:'lock',city:home.id,tile:food.id});
+  assert.deepEqual(pick(g,home).worked,[food.id]);
+  focus({faith:1});assert.equal(home.workFocus,'faith');
+  focus('auto');assert.equal(home.workFocus,undefined);
+  assert.deepEqual(pick(g,home).worked,[food.id]);
+});
+
 test('automatic remains the old ranking; manual specialists remain assigned at every focus',t=>{
   const {g,p,home,tile}=cityFocusFixture(),s=new GameSimulation(g);t.after(()=>s.dispose());
   delete g.settings.purchaseTempoRules;
@@ -69,7 +95,7 @@ test('automatic remains the old ranking; manual specialists remain assigned at e
   const holy=tile(3,5);holy.owner=p.id;holy.territoryCity=home.id;holy.district={item:'holy',city:home.id,kind:'district'};
   home.districts=[{item:'holy',tile:holy.id}];home.buildings.push('shrine');
   s.command(p,{type:'setSpecialists',city:home.id,mode:'manual',assignments:{holy:1}});
-  for(const focus of ['food','production','gold','auto']){
+  for(const focus of ['food','production','gold','science','culture','faith',{production:1,faith:-1},'auto']){
     s.command(p,{type:'setCityWorkFocus',city:home.id,focus});
     assert.deepEqual(pick(g,home).worked,[]);
     assert.equal(home.specialistsAssigned.holy,1);

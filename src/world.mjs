@@ -231,8 +231,31 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
   // Copper uses an independent deterministic channel so the existing terrain,
   // other deposits and their abundance rolls do not move for the same seed.
   for(const t of tiles)if(!t.resource&&!starts.includes(t.id)&&t.hill&&!t.feature&&!isWater(t)&&t.terrain!=='mountain'&&seedNumber(seed+':copper:v1:'+t.id)/4294967296<.115)t.resource='copper';
+  // Roll before abundance thinning so resource settings cannot move wetlands.
+  for(const t of tiles){
+    if(t.terrain!=='grass'||t.hill||t.feature||t.resource||t.camp||t.ruin||starts.includes(t.id))continue;
+    const wet=t.river||neighbors(map,t).some(isWater);
+    if(seedNumber(seed+':marsh:v1:'+t.id)/4294967296<(wet?.32:.065)*WORLD_RAINFALL[rainfall].riverDensity)t.feature='marsh';
+  }
+  // Keep the resource and start streams intact. Live games defer this pass until landmarks are placed.
+  map.starts=starts;
+  if(!options.deferLandforms)populateLandforms(map);
   // Thin the combined deposits independently after all geography/start RNG is consumed.
   const retention=RESOURCE_ABUNDANCE[abundance].retention;
   for(const t of tiles)if(t.resource&&!guaranteedResources.has(t.id)&&seedNumber(seed+':resource-abundance:v1:'+t.id)/4294967296>=retention)t.resource=null;
-  map.starts=starts;return map;
+  return map;
+}
+
+// One keyed roll per plot, independent of the order in which the world was generated.
+export function populateLandforms(map){
+  const blocked=new Set(map.starts.flatMap(id=>[id,...tilesInRange(map,map.tiles[id],3).map(t=>t.id)]));
+  for(const t of map.tiles){
+    if(blocked.has(t.id)||t.feature||t.resource||t.naturalWonder||t.cityStateTerritory||t.cityState||t.camp||t.village||t.ruin||t.hill)continue;
+    const lat=Math.abs(t.row/(map.height-1)*2-1),ns=neighbors(map,t);
+    const roll=seedNumber(map.seed+':landforms:v1:'+t.id)/4294967296;
+    if(t.terrain==='coast'&&lat<.68&&roll<.115*(1-lat)&&ns.some(isWater)&&!ns.some(n=>n.terrain==='snow'))t.feature='reef';
+    else if(t.terrain==='desert'&&!t.river&&lat<.73&&roll<.135&&!ns.some(n=>isWater(n)||n.feature==='oasis'))t.feature='oasis';
+    else if(['grass','plains','tundra'].includes(t.terrain)&&!t.river&&roll<.088&&
+      ns.some(n=>n.terrain==='mountain'||n.naturalWonder&&/volcano|vesuvius|kilimanjaro|eyjafjallajokull/.test(n.naturalWonder)))t.feature='geothermal';
+  }
 }

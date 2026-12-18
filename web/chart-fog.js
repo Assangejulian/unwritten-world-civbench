@@ -1,3 +1,5 @@
+import {paintFrontier} from './chart-ink.js';
+
 // A cached cartographic veil. Only projected, discovered hexagons enter the mask.
 // The noise is anchored to world space. A sheet larger than the viewport is reused
 // while panning or playing idle units; visibility, terrain and large zoom changes rebuild it.
@@ -5,7 +7,7 @@ const hash=(x,y)=>{let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263);h=Mat
 const mix=(a,b,t)=>a+(b-a)*t;
 let fogRevisionSeq=0;
 const isWaterSurface=tile=>tile.terrain==='coast'||tile.terrain==='ocean';
-const tileFogState=t=>t.hidden?'0':t.visible===false?(isWaterSurface(t)?'3':'2'):'1';
+const tileFogState=t=>t.hidden?'0':t.visible===false?(isWaterSurface(t)?'3':'2'):isWaterSurface(t)?'4':'1';
 function sheetVisibilityMatches(cache,tiles){
  if(!cache?.sheetIds||cache.tileCount!==tiles.length)return false;
  const ids=cache.sheetIds,rev=cache.sheetRev;
@@ -47,6 +49,7 @@ function presentFog(r,c,cache,src){
  const p=frame.getContext('2d');p.setTransform(1,0,0,1,0,0);p.globalCompositeOperation='source-over';p.clearRect(0,0,frame.width,frame.height);
  if(r.chartCanvas)p.drawImage(r.chartCanvas,0,0,frame.width,frame.height);
  else{if(cache.paper.width!==frame.width||cache.paper.height!==frame.height){cache.paper.width=frame.width;cache.paper.height=frame.height;paintChartPaper(cache.paper.getContext('2d'),frame.width,frame.height);}p.drawImage(cache.paper,0,0);}
+ if(cache.illustrations)p.drawImage(cache.memory,src.x,src.y,src.w,src.h,0,0,frame.width,frame.height);
  p.globalCompositeOperation='destination-in';p.drawImage(cache.soft,src.x,src.y,src.w,src.h,0,0,frame.width,frame.height);p.globalCompositeOperation='source-over';
  c.save();c.drawImage(frame,0,0,r.width,r.height);c.restore();
 }
@@ -55,8 +58,11 @@ export function drawChartFog(r,c){
  if(!tiles.some(t=>t.hidden||t.visible===false))return;
  const viewW=Math.max(1,Math.ceil(r.width*SCALE)),viewH=Math.max(1,Math.ceil(r.height*SCALE));
  let cache=r.chartFog;
- const cacheCompatible=cache&&cache.gameId===r.game.id&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH;
- if(r.chartFogTiles!==tiles){
+ const copies=(r.visibleCopies||[0]).join(','),view=r.game.visuals?.view;
+ const cacheCompatible=cache&&cache.copies===copies&&cache.view===view&&cache.gameId===r.game.id&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH;
+ // Snapshots can patch visibility in place. A camera move can also add a
+ // wrapped copy without replacing the tiles array.
+ if(r.chartFogTiles!==tiles||cacheCompatible&&!sheetVisibilityMatches(cache,tiles)){
   r.chartFogTiles=tiles;
   if(cacheCompatible&&sheetWindow(cache,r,true)&&sheetVisibilityMatches(cache,tiles)){
    r.chartFogVisibility=cache.revision;
@@ -79,13 +85,17 @@ export function drawChartFog(r,c){
  const m=mask.getContext('2d',{willReadFrequently:true}),s=soft.getContext('2d',{willReadFrequently:true}),mc=memory.getContext('2d',{willReadFrequently:true});
  const savedWidth=r.width,savedHeight=r.height,savedOffset=r.renderOffset||0;
  r.width=savedWidth+size.padX/SCALE*2;r.height=savedHeight+size.padY/SCALE*2;
- const sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false,hasWaterMemory=false;
+ const anchors=[],sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false,hasWaterMemory=false;
  try{
   m.setTransform(SCALE,0,0,SCALE,0,0);m.clearRect(0,0,r.width,r.height);m.fillStyle='#fff';mc.setTransform(SCALE,0,0,SCALE,0,0);mc.clearRect(0,0,r.width,r.height);
   s.setTransform(SCALE,0,0,SCALE,0,0);s.clearRect(0,0,r.width,r.height);
   for(const cycle of r.visibleCopies||[0]){r.renderOffset=cycle*(r.cameraBounds?.period||0);for(const t of r.viewportTiles()){
    if(!seenIds.has(t.id)){seenIds.add(t.id);sheetIds.push(t.id);sheetRev+=tileFogState(t);}
-   if(t.hidden)continue;
+   if(t.hidden){
+    const row=t.r,offset=(row%10===0?0:2);
+    if(row%5===0&&(t.id%r.game.map.width+offset)%4===0)anchors.push([t,r.renderOffset]);
+    continue;
+   }
    if(t.visible===false)hasMemory=true;
    if(r.fillTile){
     r.fillTile(m,t.id,'#fff');
@@ -119,7 +129,10 @@ export function drawChartFog(r,c){
    }
   }
   s.putImageData(image,0,0);cache.edgePixels=edgePixels;
+  // Reuse the scratch memory canvas. Only the unknown side receives ink.
+  mc.resetTransform();mc.clearRect(0,0,size.sheetW,size.sheetH);
+  cache.illustrations=paintFrontier(r,mc,mask,anchors,SCALE,hash);
  }finally{r.width=savedWidth;r.height=savedHeight;r.renderOffset=savedOffset;}
- Object.assign(cache,{gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
+ Object.assign(cache,{copies,view,gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
  r.chartFog=cache;presentFog(r,c,cache,{x:size.padX,y:size.padY,w:viewW,h:viewH});
 }

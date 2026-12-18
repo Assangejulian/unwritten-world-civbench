@@ -494,6 +494,127 @@ function gateway(m,style,family,wall,top,roof,accent){
   }
 }
 
+// Military districts have a courtyard or a recessed hatch even at map scale.
+// Build them on the same footprint as the other district miniatures.
+export function militaryDistrict(key,near){
+  const m=new Masonry(near);
+  if(key==='barracks'){
+    const wall=0xc09e70,stone=0xe5c997,roof=0x873829;
+    m.box(0,0,-3,34,28,3.77,0x947750,.96);
+    m.box(0,0,.74,31,25,.31,0xc2a06c);
+    hall(m,-3,-6,14,7,6.6,stone,roof,beam,true);
+    for(const side of [-1,1]){
+      m.box(side*15,0,.7,1.35,25,3.4,wall);
+      m.box(side*8.85,12,.7,12.5,1.6,3.8,wall);
+      m.box(side*8.85,12,4.5,12.9,1.88,.48,stone);
+      for(const z of [-11,11]){
+        const x=side*14;
+        m.box(x,z,.7,4.6,4.6,6.8,wall,.86);
+        m.box(x,z,7.5,4.8,4.8,1.84,beam);
+        m.box(x,z,9.3,5.8,5.8,2.45,roof,.21);
+        if(near)for(const f of [-1,1])m.box(x+f*.96,z+2.41,8.09,.56,.12,.95,shadow);
+      }
+      for(const z of [-2,3.7]){
+        const x=side*10.2;
+        m.box(x,z,1,6,4.32,2.76,0xede0bd,.26);
+        if(near)m.box(x,z+1.67,1,1.52,.77,2.1,beam,.13);
+      }
+      m.box(side*3.1,12,.76,1.42,2.56,5.26,stone);
+      if(near){
+        banner(m,side*4.95,13,1.6,0x9c3024,2.76);
+        for(let i=0;i<5;i++)m.box(side*(5.9+i*1.6),12,4.94,1,1.55,.86,wall);
+        for(let i=0;i<4;i++)m.box(side*5.4,i*2.1,1,.24,.24,2.86,timber);
+        m.box(side*5.4,3.1,2.62,.4,7.44,.42,timber);
+      }
+    }
+    m.box(0,12,5.75,7.74,2.75,.94,beam);
+    m.box(0,12,6.68,8.7,3.3,1.6,roof,.45);
+    m.box(0,-12,.67,28,1,3.2,wall);
+    m.round(1,1,1,.24,12.7,beam);
+    m.round(1,1,13.7,.46,.79,brass,.12);
+    m.box(3.5,1,10.35,5,.2,3.1,0xb92e19);
+    m.box(3.5,1.12,11.66,5,.09,.27,brass);
+    if(near)for(let i=0;i<5;i++)m.box(0,3+i*1.9,1.05,3.7,1.73,.09,i%2?0xcdb385:0xe2cda4);
+  }else{
+    const ring=near?32:14,steel=0x596772,rim=0xb0b0a2;
+    m.round(0,0,-3,18,4.1,0x68735a,17,ring);
+    m.round(-1,2,1,11.5,.61,steel,11.2,ring);
+    m.round(-1,2,1.61,10.8,.31,rim,10.8,ring);
+    m.round(-1,2,1.92,8.64,.3,0x242e32,8.64,ring);
+    m.round(-1,2,2.23,7.2,.8,0x777f75,6.9,ring);
+    m.box(-1,2,3,.25,13,.11,0x242831);
+    m.box(5,-10,1,12,6.7,4.74,0x7d846e,.88);
+    m.box(5,-10,5.7,11.8,6.6,.5,rim);
+    m.box(5,-6.82,3.1,9,.29,1.33,0x1b3740);
+    m.round(7,-10,6.2,.31,7,steel);
+    m.round(7,-10,13.2,.46,.64,0xd04c32);
+    for(const x of [-13,11])m.box(x,0,1,2.1,9,2.37,rim);
+    if(near){
+      for(let i=0;i<24;i++){
+        const a=i*tau/24;
+        m.box(-1+Math.sin(a)*9.42,2+Math.cos(a)*9.42,1.93,1.49,.84,.13,i%2?0xedb340:0x35373a,1,a);
+      }
+      for(let i=0;i<4;i++)m.box(7,-10,8+i*1.04,3.74-i*.42,.18,.2,rim);
+      for(let i=-2;i<=2;i++)m.box(2*i,2,3.04,.092,10.9-Math.abs(i),.15,rim);
+      for(const x of [-13,11])for(let i=-2;i<=2;i++)m.box(x,i*1.42,3.37,1.4,.75,.11,steel);
+    }
+  }
+  return m.finish(key==='barracks'?-.37:.24);
+}
+
+// A timber quartermaster's store, canvas roof, signal pennant and cargo.
+// Reuse the map's batched architecture shader and the same mesh for the sprite.
+export function depotModel(near,damaged=false){
+  const m=new Masonry(near),roof=damaged?0x4e4842:0x276c66,edge=damaged?0x776351:0xecbb66;
+  m.round(0,0,-1.2,15,1.85,0x846548,13.7,12);
+  m.round(0,0,.64,13.3,.23,0xb59261,13,12);
+  m.box(-2,-2,1,19,12,1.4,beam);
+  m.box(-2,-2,2.4,17.7,10.6,6.8,damaged?0x755040:0x99643b);
+  m.box(-2,3.45,2.35,8,.26,6.91,shadow);
+  for(const x of [-10.8,-6,2,6.8])m.box(x,3.58,2,.52,.58,7.3,timber);
+  for(const z of [-7,-2,3])m.box(7,z,2.2,.56,.56,7,beam);
+  for(let i=0;i<3;i++)m.box(-2,4.42+i*.77,1,8.8,.84,1.32-i*.43,0xa7794c);
+  const top=damaged?2.35:5.25;
+  m.box(-2,-2,9.05,21,14,.46,edge);
+  m.strip([[8.5,9.5,5],[-12.5,9.5,5],[-12.5,9.5,-9],[8.5,9.5,-9]],
+          [[6,9.5+top,-1.6],[-10,9.5+top,-1.6],[-10,9.5+top,-2.4],[6,9.5+top,-2.4]],roof);
+  m.box(-2,-2,9.5+top,16.9,1,.36,edge);
+  if(near){
+    for(const x of [-9,-5,1,5])m.bar([x,-0.01+9.5+top,-2],[x,9.6,5.16],.095,0xe6cd95);
+    for(const x of [-10.6,-5.85,1.86,6.6]){
+      m.bar([x,8.87,4],[x+(x<0?-1:1),6.6,4],.15,beam);
+      m.box(x,3.55,2,.79,.85,.53,brass);
+    }
+    for(const side of [-1,1])for(let i=0;i<4;i++)m.box(-2+side*6.54,3.5,3+i*1.26,4.06,.14,.16,beam);
+    m.box(-2,3.95,7.74,6.5,.38,1.21,0x713922);
+    m.box(-2,4.2,8.12,4,.23,.42,edge);
+  }
+  const crate=(x,z,h)=>{
+    m.box(x,z,h,3.5,3.3,3.3,0xbb7840);
+    for(const s of [-1,1]){
+      m.box(x+s*1.36,z,h,.32,3.44,3.46,beam);
+      m.box(x,z+1.69,h+1.51+s*1.38,3.44,.18,.31,0xe5b16f);
+    }
+    if(near)m.bar([x-1.35,h+.3,z+1.8],[x+1.35,h+3,z+1.8],.18,0xe7bc85);
+  };
+  for(const [x,z,h] of [[4,6,1],[8,6,1],[6.3,6,4.46],[-9,6,1],[-4,2,2.34]])crate(x,z,h);
+  for(const [x,z] of [[10,-3],[10,1],[-9,9],[-5.4,9.15]]){
+    m.round(x,z,1,1.48,1.77,timber,1.73);m.round(x,z,2.77,1.73,1.77,0xa46a3b,1.48);
+    for(const h of [1.6,3.79])m.round(x,z,h,1.65,.27,0x454347);
+    if(near)m.round(x,z,4.55,1.34,.08,0xd09a5c);
+  }
+  const mast=damaged?7:19;
+  m.round(9,-6,.85,.39,mast,beam,.25);
+  m.round(9,-6,mast+.82,.59,.77,brass,.35);
+  if(!damaged){
+    m.box(11.15,-6,15.5,4.45,.3,3.52,0x962f20);
+    m.box(15.11,-5.39,15.33,3.76,.23,3.55,0xce4f29,1,-.32);
+    m.bar([10,16.35,-5.77],[11.24,17.94,-5.77],.31,0xffde92);
+    m.bar([11.24,17.94,-5.77],[12.5,16.35,-5.77],.31,0xffde92);
+  }else for(const z of [-5,0,5])m.bar([9,1.5,z],[12,1,z+3],.41,shadow);
+  return m.finish(-.34);
+}
+
 export function fortificationModel(style,near){
   const m=new Masonry(near);
   const [family,wall,top,roof,accent,yaw]=designs[style];

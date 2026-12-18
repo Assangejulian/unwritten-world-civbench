@@ -1,4 +1,5 @@
 // Era score / ages (时代系统). Symmetric for every civilization; deterministic (no RNG); save-compatible.
+import {countsForTrade} from './trade-destinations.mjs';
 import {AGE_BONUSES,AGE_TIERS,civilizationEra,gamePace,dedicationOptions,UNITS,BUILDINGS,WONDERS,TECHS,CIVICS,ERAS,unitTransport} from './rules.mjs';
 import {baseItem,buildingOperational} from './unique-content.mjs';
 
@@ -41,7 +42,7 @@ export function ageCityBonuses(g,p,c,definitions=selectedRules(p)){
   const count=when=>{
     if(when==='river')return Number(!!g.map.tiles[c.tile]?.river);
     if(when==='largeCity')return Number(c.population>=10);
-    if(['route','foreignRoute','domesticRoute'].includes(when))return Math.min(4,g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&(when==='route'||(o.owner===p.id)===(when==='domesticRoute')))).length);
+    if(['route','foreignRoute','domesticRoute'].includes(when))return Math.min(4,g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&countsForTrade(g,r,when)).length);
     if(when==='workedMine'||when==='workedImprovement')return Math.min(4,(c.worked||[]).filter(id=>{const t=g.map.tiles[id];return t?.owner===p.id&&!t.pillaged&&t.improvement&&(when!=='workedMine'||t.improvement==='mine');}).length);
     return Number(activeBuilding(g,c,when));
   };

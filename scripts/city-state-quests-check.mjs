@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.mjs';
-import {cityStatesView,initializeCityStates} from '../src/city-states.mjs';
+import {cityStateOwner,cityStatesView,initializeCityStates} from '../src/city-states.mjs';
 import {projectSeat,readSection} from '../src/environment/projection.mjs';
+import {stockCost} from '../src/strategic-stock.mjs';
 import {field} from './imperial-fixture.mjs';
 
 function fixture({known=true}={}){
@@ -13,6 +14,29 @@ function fixture({known=true}={}){
 }
 function issue(g,st,player,details,turns=10){
   st.quests[player.id]={...details,issuedTurn:g.turn,expiresTurn:g.turn+turns,status:'active'};
+}
+
+for(const cause of ['war','expiry','lost suzerainty']){
+  const {g,p,q,st,tile,home}=fixture();st.envoys[p.id]=3;
+  const army=E.addUnit(g,cityStateOwner(st.id),'infantry',tile(12,9).id);army.cityState=st.id;
+  E.applyAction(g,p,{type:'levyCityState',state:st.id});
+  assert.equal(army.owner,p.id);E.finishTurn(g);
+  // Place the levy in friendly territory to spend its last oil on an upgrade.
+  army.tile=home.tile;p.techs.push('computers');p.strategicStock={oil:stockCost('mechanized')};
+  E.applyAction(g,p,{type:'upgrade',unit:army.id,item:'mechanized'});
+  assert.equal(p.strategicStock.oil,0);E.finishTurn(g,{actions:false});
+  assert.equal(army.supplyShortage,true);
+  assert.equal(E.restore(E.serialize(g)).units.find(u=>u.id===army.id).supplyShortage,true);
+  if(cause==='war')E.applyAction(g,p,{type:'warCityState',state:st.id});
+  else {
+    if(cause==='expiry')g.turn=army.levied.until/20-1;
+    else st.envoys[q.id]=3;
+    E.finishTurn(g,{actions:false});
+  }
+  assert.equal(army.owner,cityStateOwner(st.id));
+  const restored=E.restore(E.serialize(g)).units.find(u=>u.id===army.id);
+  assert.equal(restored.supplyShortage,undefined);assert.equal(restored.levied,undefined);
+  console.log('PASS returned levy clears national supply shortage after '+cause);
 }
 
 {

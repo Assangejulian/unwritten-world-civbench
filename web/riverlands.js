@@ -1,6 +1,9 @@
 import * as THREE from './vendor/three/three.module.js';
-import {BUILDINGS,DIRECTIONS,NATURAL_WONDERS,cityWallTier,isWater,civilizationEra} from '/rules.mjs';
+import {districtStage,BUILDINGS,DIRECTIONS,NATURAL_WONDERS,cityWallTier,isWater,civilizationEra} from '/rules.mjs';
+import {PARK_FRAMES,parkPlacement} from './facility-expansion.js';
 import {loadMiniature} from './miniature-loader.js';
+import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
+import {militaryDistrict} from './fortification-models.js';
 import {beacon,facade,illuminate} from './miniature-light.js';
 import {INVENTORY} from './riverlands-catalog.js';
 import {Wayside} from './wayside.js';
@@ -225,7 +228,9 @@ function facing(r,t,key){
 
 function seat(r,t,key,width,shape,resource){
   const {x,y:z}=r.position(t),box=shape.boundingBox;
-  const span=t.naturalWonder?Math.max(box.max.x-box.min.x,box.max.z-box.min.z):box.max.x-box.min.x;
+  const original=shape.userData.span;
+  const w=original?.[0]??box.max.x-box.min.x,d=original?.[2]??box.max.z-box.min.z;
+  const span=t.naturalWonder?Math.max(w,d):w;
   const scale=Math.min(miniatureScaleLimit(key),width/span);
   const ground=r.heightAt(t);
   let h=ground;
@@ -270,6 +275,37 @@ export class Riverlands{
     this.clock={value:0};
     this.sites=new Map();
     this.variants=new Set();
+  }
+
+  loadRelief(){
+    if(this.reliefRequested)return;
+    this.reliefRequested=true;
+    const ticket='relief-miniatures';
+    this.pending.add(ticket);
+    new GLTFLoader().loadAsync('/assets/relief-miniatures.glb').then(({scene})=>{
+      const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.93,flatShading:true});
+      for(const mesh of scene.children){
+        const g=mesh.geometry;
+        g.userData.span=mesh.userData.span;
+        g.computeBoundingBox();g.computeBoundingSphere();
+        this.models.set('distant:shape:'+mesh.name,{geometry:g,material});
+      }
+      this.renderer.dirty=true;
+    }).catch(error=>{
+      this.failed.add(ticket);console.warn('Plot relief unavailable',error);
+    }).finally(()=>this.pending.delete(ticket));
+  }
+
+  // Share the geometry and atlas. A plain material has no blade rotation,
+  // beacon, lit windows or running machinery when the plot leaves sight.
+  memory(key){
+    const id='memory:'+key;
+    if(!this.models.has(id)){
+      const source=this.models.get(key),material=source.material.clone();
+      material.color.multiplyScalar(.84);
+      this.models.set(id,{geometry:source.geometry,material});
+    }
+    return id;
   }
 
   stage(key,name){
@@ -353,7 +389,8 @@ export class Riverlands{
       r.dirty=true;
     }).catch(error=>{
       this.failed.add(key);
-      console.warn(`Using original map art for ${key}:`,error);
+      if(!['forest','jungle','tunnel'].includes(key))this.loadRelief();
+      console.warn(`Detailed model unavailable for ${key}:`,error);
     }).finally(()=>this.pending.delete(key));
   }
 
@@ -413,11 +450,18 @@ export class Riverlands{
   }
   detail(t,unique,city){
     const r=this.renderer;
-    if(t.visible===false||t.hidden||r.zoom<MODEL_ZOOM)return;
-    if(r.zoom>=TREE_ZOOM&&['forest','jungle'].includes(t.feature)&&!this.trees.has(t.feature))this.request(t.feature);
-    if(r.zoom>=TREE_ZOOM&&r.mapFx.contact>0&&t.feature==='forest'&&t.terrain==='grass'&&!t.hill&&!this.trees.has('jungle'))this.request('jungle');
-    if(t.village||t.fort)return;
-    if(t.camp||t.tunnel&&t.terrain==='mountain'){
+    if(t.hidden)return;
+    const far=t.district?.item!=='waterpark'&&r.zoom<(t.camp?1.6:MODEL_ZOOM),memory=t.visible===false;
+    if(memory){
+      // Only the projected district stage or recorded city appearance may
+      // inform this model. Ignore other live information about the owner.
+      city=null;
+      if(t.construction&&!t.district)return;
+    }
+    if(!memory&&r.zoom>=TREE_ZOOM&&['forest','jungle'].includes(t.feature)&&!this.trees.has(t.feature))this.request(t.feature);
+    if(!memory&&r.zoom>=TREE_ZOOM&&r.mapFx.contact>0&&t.feature==='forest'&&t.terrain==='grass'&&!t.hill&&!this.trees.has('jungle'))this.request('jungle');
+    if(t.village||t.fort||t.depot)return;
+    if((t.camp&&!far)||(!t.camp&&!memory&&t.tunnel&&t.terrain==='mountain')){
       if(r.zoom<1.6)return;
       if(t.camp){
         const p=r.position(t);
@@ -431,11 +475,12 @@ export class Riverlands{
     const facility=this.structures.get(t.id),resource=r.showResources&&this.resources.get(t.id);
     let key,width,entry,stage;
     const density=t.district||t.construction?structureDensity(r.index,t):0;
-    const siteWork=t.construction&&!t.district?t.construction:null;
-    if(siteWork){
+    const siteWork=!memory&&t.construction&&!t.district?t.construction:null;
+    if(t.camp){key='outpost';width=31;}
+    else if(siteWork){
       stage=siteWork.stage==='building'?'building':'started';
       key=siteWork.item;
-      if(!catalog.has(key)){
+      if(far||!catalog.has(key)&&!['barracks','missilesilo'].includes(key)){
         key=stage==='building'?'construction':'survey';
         stage=null;
       }
@@ -455,16 +500,19 @@ export class Riverlands{
       if(!catalog.has(unique))return;
       key=unique;width=paintedStructureSize('district',key,density).width;
       if(cityBodyCondition(city))stage='damaged';
+    }else if(t.district?.item==='waterpark'){
+      const frame=t.district.stage||districtStage('waterpark',city);
+      key=PARK_FRAMES.includes(frame)?frame:'waterpark';width=parkPlacement(key,density).width;
+    }else if(['barracks','missilesilo'].includes(t.district?.item)){
+      key=t.district.item;width=density===2?35:43;
     }else if(t.district?.item==='aqueduct'){
       key='aqueduct';width=aqueductWidth(density);
     }else if(t.district?.item==='airport'){
       key='airport';width=density===2?41:48;
     }else if(facility){
-      if(facility.remembered)return;
+      if(memory&&t.cityId!=null&&!facility.remembered)return;
       entry=facility;
       if(facility.condition)stage=facility.condition===2?'ruin':'damaged';
-    }else if(t.pillaged&&t.district&&['barracks','missilesilo'].includes(t.district.item)){
-      key='construction';width=34;
     }else if(t.district||t.cityId!=null||t.improvement)return;
     else if(resource)entry=resource;
     else if(t.archaeology){key=t.archaeology==='shipwreck'?'shipwreck':'archaeology';width=26;}
@@ -472,9 +520,9 @@ export class Riverlands{
     if(!siteWork&&t.pillaged&&t.district?.kind!=='wonder'&&(t.improvement||t.district))stage='ruin';
     if(entry&&!siteWork)({key,width}=entry);
     if(key==='farm'||key==='mine'){
-      const era=civilizationEra(r.game.players[t.owner]);
+      const era=memory?0:civilizationEra(r.game.players[t.owner]);
       if(key==='mine'&&era>=4)key=era>=5?'open-pit':'steam-mine';
-      if(key==='farm'&&!stage){
+      if(key==='farm'&&!stage&&!far&&!memory){
         const neighbors=DIRECTIONS.map((_,i)=>adjoiningFarm(r.index,t,i)).filter(Boolean);
         const crop=fieldCrop(t),inner=neighbors.some(n=>n.id<t.id);
         // Scattered farmsteads in long belts; never put two interior yards
@@ -499,29 +547,45 @@ export class Riverlands{
     }
     if(!siteWork&&t.district?.item==='theater'&&(t.district.stage==='archaeological_museum'||city?.buildings?.includes('archaeological_museum'))&&
        ['amphitheater','museum','theater'].includes(key))key='archaeological_museum';
-    const model=this.models.get(key);
-    if(!model){this.request(key);return;}
-    if(entry)this.nextMasks.add(entry);
+    const special=key==='barracks'||key==='missilesilo';
+    if(special){
+      const id=far?'distant:shape:'+key:key;
+      if(!this.models.has(id))this.models.set(id,militaryDistrict(key,!far));
+    }
+    if(far&&!special)this.loadRelief();
+    let id=far?'distant:shape:'+key:key;
+    if(!this.models.has(id)&&!far){
+      this.request(key);
+      id='distant:shape:'+key;
+    }
+    const model=this.models.get(id);
+    if(!model)return;
+    const detailed=id===key;
+    if(entry&&detailed&&!memory)this.nextMasks.add(entry);
     if(t.district||siteWork||t.cityId!=null)width=miniatureWidth(key,width,density);
     if(key==='furrows')width*=.91+.085*Math.sin(t.id*42.39);
     const site=seat(r,t,key,width,model.geometry,!!entry&&entry===resource);
-    if(!siteWork&&activeFarm(t))this.streets.crops(r,t,key,site);
-    if(stage){
-      key=this.stage(key,stage);
-      this.placeFire(t,site,key);
+    if(!siteWork&&detailed&&!memory&&activeFarm(t))this.streets.crops(r,t,key,site);
+    if(stage&&detailed){
+      id=this.stage(key,stage);
+      if(!memory)this.placeFire(t,site,id);
+    }else if(stage&&!detailed){
+      site.matrix.scale(new THREE.Vector3(1,stage==='ruin'?.48:.78,1));
+      site.tint=stage==='ruin'?0x7d6b5d:0xbb9c84;
     }
-    if(site.cityRise){
+    if(memory&&detailed&&!stage)id=this.memory(key);
+    if(site.cityRise&&!memory&&detailed){
       this.cityRises.set(t.id,site.cityRise);
       this.placeAttachments(t,r.citiesById.get(t.cityId));
     }
-    if(key==='mine'&&r.structureLightingTrial){
+    if(id==='mine'&&r.structureLightingTrial){
       site.tint=({snow:0xdaf0ff,tundra:0xe1efff,desert:0xffdfae,grass:0xefffd7})[t.terrain];
     }
-    this.depths.set(t.id,site.depth);
-    if(!this.sites.has(key))this.sites.set(key,[]);
-    this.sites.get(key).push(site);
-    if(!stage&&(key==='lighthouse'||model.geometry.hasAttribute('motionTag'))&&r.inView(t,0))this.animated=true;
-    return key;
+    if(detailed&&!memory)this.depths.set(t.id,site.depth);
+    if(!this.sites.has(id))this.sites.set(id,[]);
+    this.sites.get(id).push(site);
+    if(detailed&&!memory&&!stage&&(key==='lighthouse'||model.geometry.hasAttribute('motionTag'))&&r.inView(t,0))this.animated=true;
+    return id;
   }
 
   finish(){
@@ -581,7 +645,7 @@ export class Riverlands{
       batch.placements=sites;
       sites.forEach((s,i)=>{
         batch.setMatrixAt(i,s.matrix);
-        if(key==='mine')batch.setColorAt(i,new THREE.Color(s.tint??0xffffff));
+        if(key==='mine'||key.startsWith('distant:shape:'))batch.setColorAt(i,new THREE.Color(s.tint??0xffffff));
       });
       if(batch.instanceColor)batch.instanceColor.needsUpdate=true;
       batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();changed=true;

@@ -11,7 +11,7 @@ export function structureTileKey(t) {
     visibilityAffectsMeshes?t.visible!==false:null,t.construction?.item,t.construction?.stage,t.improvement,
     t.improvement==='pasture'&&t.resource==='horses',t.improvement==='plantation'&&t.resource==='silk',
     t.camp,t.terrain,t.hill,t.road,t.roadPillaged,t.road&&hasFoundation(t),t.road&&!t.roadPillaged&&!!t.railroad,
-    t.terrain==='mountain'&&!!t.tunnel,(t.road&&!t.roadPillaged||t.tunnel)?t.riverEdges:null,t.pillaged,t.fort?.hp]);
+    t.terrain==='mountain'&&!!t.tunnel,(t.road&&!t.roadPillaged||t.tunnel)?t.riverEdges:null,t.pillaged,t.depot?.owner,t.fort?.hp]);
 }
 
 // The city's painted core does not read population. The fallback builds a

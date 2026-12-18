@@ -370,12 +370,8 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
   & #app #civ-unit-dock {
     align-items: center !important; gap: 0 !important;
     & .cud-medal {
-      width: 66px !important; height: 66px !important; flex: 0 0 66px !important; margin: 0 -28px 0 0 !important; padding: 6px !important;
-      background: radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--civ, #8a7a50) 45%, #fff4d8), color-mix(in srgb, var(--civ, #8a7a50) 75%, #160f05) 78%) !important;
-      box-shadow: 0 0 0 2px #140e05, 0 0 0 4px #f2d590, 0 0 0 6px #8a6326, 0 0 0 7px #140e05, 0 8px 16px rgba(0, 0, 0, .5) !important;
+      width: 70px !important; height: 70px !important; flex: 0 0 70px !important; margin: 0 -29px 0 0 !important;
       &::before { display: none !important; }
-      &::after { inset: -3px !important; border-radius: 50% !important; background: conic-gradient(var(--hp-color, #89c78e) var(--hp-angle, 360deg), rgba(0, 0, 0, .55) 0) !important; -webkit-mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 2.5px)) !important; mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 2.5px)) !important; opacity: .9 !important; z-index: 1 !important; }
-      & :is(.unit-art, svg, img) { width: 46px !important; height: 46px !important; }
     }
     & .cud-body {
       width: auto !important; min-width: 230px !important; max-width: 280px !important; height: auto !important; min-height: 60px !important;
@@ -390,11 +386,22 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
       & .cud-stats dt { width: auto !important; height: auto !important; color: #e2c27a !important; font-size: 12px !important; background: none !important; box-shadow: none !important; }
       & .cud-stats dd { font: 700 13.5px/1 var(--an-num) !important; color: #f3ead6 !important; }
     }
+    & .cud-body .cud-stats .cud-heart {display:block; width:12px !important; height:12px !important; stroke:none !important;}
     & .cud-actions {
-      left: 40px !important; right: auto !important; bottom: calc(100% + 4px) !important; top: auto !important; gap: 5px !important; padding: 3px 5px !important; border: 0 !important; border-radius: 19px !important;
+      /* Keep the right end clear of the task wheel, including its previous-task arrow. */
+      position: absolute !important; left: auto !important; right: 10px !important; top: auto !important; bottom: calc(100% + 9px) !important;
+      display: flex !important; justify-content: flex-end !important; flex-wrap: wrap !important;
+      width: max-content !important; max-width: min(520px, calc(100vw - var(--an-orb) - var(--an-orb-r) - 36px)) !important;
+      gap: 6px !important; padding: 4px 5px !important; border: 0 !important; border-radius: 21px !important;
       background: rgba(10, 12, 17, .9) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .5), 0 6px 14px rgba(0, 0, 0, .4) !important;
       &::before, &::after { display: none !important; }
-      & :is(.cud-act, .cud-details) { width: 30px !important; height: 30px !important; }
+      & :is(.cud-act, .cud-details) {
+        box-sizing: border-box !important; width: 33px !important; height: 33px !important; flex: 0 0 33px !important;
+        min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important;
+      }
+      & button svg { width: 19px !important; height: 19px !important; }
+      & button img.order-art { width: 29px !important; height: 29px !important; object-fit:contain; position:relative; z-index:1; }
+      & button:focus-visible { outline: 2px solid #ffe8a8; outline-offset: 2px; }
     }
   }
   /* popovers are blocks even though they are divs inside a flex yield cell */
@@ -746,8 +753,19 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
   & #app .pt-dock:not([hidden]) .pt-cycle[data-pt-cycle="-1"] { left: -8px !important; right: auto !important; }
   & #app .pt-dock:not([hidden]) .pt-cycle[data-pt-cycle="1"] { right: -8px !important; left: auto !important; }
   & #app .pt-dock:not([hidden]) .pt-quick { bottom: calc(100% + 8px) !important; right: 26px !important; }
-  & #app .pt-dock:not([hidden]):is(:hover, :focus-within) .pt-quick { opacity: .18; pointer-events: none; }
-  & #app .pt-dock:not([hidden]) .pt-quick:hover { opacity: 1 !important; pointer-events: auto !important; }
+  /* Keep stance shortcuts in their own row above the unit's action bar. */
+  & #app:has(#civ-unit-dock:not([hidden]) .cud-actions) .pt-dock:not([hidden]) {
+    & .pt-quick {
+      width: var(--an-orb) !important; max-width: none !important; right: 0 !important; bottom: calc(100% + 19px) !important;
+      display: flex !important; flex-wrap: wrap-reverse !important; justify-content: center !important;
+      row-gap: 6px !important; opacity: 1 !important; pointer-events: auto !important;
+    }
+    & .pt-quick:empty { display:none !important; }
+    & .pt-quick button { min-width: 0 !important; flex: 0 0 31px; height:31px !important; width:31px !important; }
+    & :is(.pt-battle, .pt-choices) { bottom: calc(100% + 138px) !important; }
+    & .pt-main span { bottom: calc(100% + 104px) !important; pointer-events:none !important; }
+    &:not(:has(.pt-main:is(:hover,:focus-visible))) .pt-main span { visibility:hidden !important; opacity:0 !important; }
+  }
   & #app .pt-dock:not([hidden]) :is(.pt-battle, .pt-choices) { bottom: calc(100% + 46px) !important; }
 
   /* city card: medallion + slim smoked plate, like the unit card; actions ride on its top edge */
@@ -755,7 +773,7 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
     width: auto !important; min-width: 0 !important; max-width: calc(100vw - 140px) !important; height: auto !important; max-height: none !important; padding: 0 !important; overflow: visible !important;
     background: none !important; background-image: none !important; border: 0 !important; box-shadow: none !important; clip-path: none !important;
     &::before, &::after { display: none !important; }
-    & .selection-close { top: -10px !important; right: -10px !important; width: 24px !important; height: 24px !important; padding: 0 !important; z-index: 5 !important; border-radius: 50% !important; background: radial-gradient(circle at 38% 30%, #485a78, #121826 75%) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .7) !important; color: #fff2cf !important; }
+    & .selection-close { top: -41px !important; right: -13px !important; width: 24px !important; height: 24px !important; padding: 0 !important; z-index: 5 !important; border-radius: 50% !important; background: radial-gradient(circle at 38% 30%, #485a78, #121826 75%) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .7) !important; color: #fff2cf !important; }
     & .selection-close svg { width: 11px !important; height: 11px !important; }
     & #b-dossier { padding: 0 !important; margin: 0 !important; background: none !important; box-shadow: none !important; border: 0 !important; }
   }
@@ -795,7 +813,7 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
     & em { display: block; height: 100%; background: linear-gradient(90deg, #c46a2a, #f0b061); }
     &.idle span { color: #f0c46e; }
   }
-  & #app .an-cacts { position: absolute; left: 40px; bottom: calc(100% + 4px); display: flex !important; gap: 6px !important; padding: 3px 5px !important; margin: 0 !important; border-radius: 21px; background: rgba(10, 12, 17, .9) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .5), 0 6px 14px rgba(0, 0, 0, .4) !important; border: 0 !important;
+  & #app .an-cacts { position: absolute; right: 16px; left: auto; bottom: calc(100% + 9px); display: flex !important; gap: 6px !important; padding: 3px 5px !important; margin: 0 !important; border-radius: 21px; background: rgba(10, 12, 17, .9) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .5), 0 6px 14px rgba(0, 0, 0, .4) !important; border: 0 !important;
     & .b-cact { width: 34px !important; height: 34px !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 50% !important; display: grid !important; place-items: center !important; font-size: 0 !important;
       background: radial-gradient(circle at 38% 30%, #485a78, #121826 75%) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .7) !important; transition: filter .2s, transform .15s !important; }
     & .b-cact span { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; }
@@ -1065,4 +1083,78 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) .map-fx-pop {
   & .mfx-seg button { all: unset; cursor: pointer; padding: 5px 9px; font-size: 12px; color: #d9cfb8; }
   & .mfx-seg button[aria-pressed="true"] { background: linear-gradient(#d8b46e, #a77d3c); color: #1b140b; font-weight: 700; }
   & .mfx-seg button:focus-visible { outline: 2px solid #f3d89a; outline-offset: -2px; }
+}
+
+@media(max-width:760px) {
+  html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app.player-controls {
+    & #civ-unit-dock .cud-body {
+      min-width: min(222px, calc(100vw - 145px)) !important;
+      max-width: calc(100vw - 145px) !important;
+      & .cud-stats { gap:7px !important; }
+    }
+    & #civ-unit-dock .cud-actions {
+      gap:4px !important;
+      & :is(.cud-act,.cud-details) {width:30px !important; height:30px !important; flex-basis:30px !important;}
+    }
+    & #inspector.an-city:not(.b-expanded) {max-width:calc(100vw - 108px) !important;}
+    & .an-cbody {min-width:min(235px,calc(100vw - 149px));max-width:calc(100vw - 149px);}
+    & .an-cacts {gap:5px !important;right:12px;}
+    &:has(#civ-unit-dock:not([hidden])) .minimap-wrap { bottom:225px !important; }
+    &:has(#inspector.an-city:not(.b-expanded) .an-ccard.mine) .minimap-wrap { bottom:240px !important; }
+  }
+}
+@media(max-width:575px) {
+  html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app.player-controls {
+    /* Balance long rows on a narrow phone instead of stranding the last icon. */
+    & #civ-unit-dock .cud-actions:has(> :nth-child(9)) { width:210px !important; }
+    & #civ-unit-dock .cud-actions:has(> :nth-child(9)):not(:has(> :nth-child(11))) {width:176px !important;}
+    & #civ-unit-dock .cud-actions:has(> :nth-child(13)) { width:244px !important; }
+    &:has(#civ-unit-dock:not([hidden]) .cud-actions > :nth-child(9)) .minimap-wrap { bottom:258px !important; }
+  }
+}
+@media(max-width:400px) {
+  html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app.player-controls {
+    & #civ-unit-dock .cud-actions:has(> :nth-child(7)):not(:has(> :nth-child(9))) { width:142px !important; }
+    & #civ-unit-dock .cud-actions:has(> :nth-child(13)) { width:176px !important; }
+    & #civ-unit-dock .cud-medal {width:62px !important; height:62px !important; flex-basis:62px !important;}
+    & #civ-unit-dock .cud-body {padding-left:34px !important;}
+    & .an-cmedal {width:56px;height:56px;flex-basis:56px;}
+    & .an-cbody {padding-left:34px; padding-right:8px;}
+    & .an-cacts {gap:4px !important;right:12px;}
+    &:has(#civ-unit-dock:not([hidden]) .cud-actions > :nth-child(7)) .minimap-wrap { bottom:258px !important; }
+  }
+}
+
+/* The city model and population share the old growth seal. */
+html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app {
+  & .an-cmedal {
+    isolation:isolate; background:radial-gradient(ellipse at 47% 28%,#ffde96,#4d7575 56%,#1b2a38 82%);
+    & img {
+      position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);
+      border-radius:50%;object-fit:cover;filter:drop-shadow(0 2px 2px #10151c);
+    }
+    & b {
+      position:absolute;right:-2px;bottom:-2px;z-index:2;display:grid;place-items:center;
+      min-width:22px;height:22px;padding:0 4px;border-radius:12px;background:linear-gradient(#345265,#101d2e);
+      color:#fff4d5;font:800 14px/1 Georgia,serif;letter-spacing:0;
+      box-shadow:0 0 0 1px #e2b866,0 0 0 2px #362312,0 2px 5px #080706d0;
+    }
+  }
+  & .an-ccard.mine .an-cacts .land-toggle img {width:29px !important;height:29px !important;}
+  & #civ-unit-dock .cud-actions .order-art {filter:drop-shadow(0 1px 1px #050912) saturate(1.21) brightness(1.07);}
+  @media(min-width:761px) {
+    & #inspector.an-city:not(.b-expanded) .an-ccard.mine .an-cbody {
+      display:grid;grid-template-columns:minmax(144px,1fr) minmax(210px,auto);
+      align-items:center;column-gap:14px;row-gap:4px;
+      min-width:405px;max-width:min(490px,calc(100vw - 200px));padding:9px 14px 9px 43px;min-height:68px;
+      & h2 {grid-column:1;grid-row:1;line-height:1.24 !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      & .b-owner {grid-column:1;grid-row:2;margin:0 !important;min-width:0;}
+      & .b-yrow {grid-column:2;grid-row:1;display:flex !important;justify-content:space-between;gap:7px !important;margin:0 !important;padding:0 !important;}
+      & .an-cprod {grid-column:2;grid-row:2;margin:0;padding:0;align-self:center;}
+      & .rule-city-amenity {grid-column:1;grid-row:1;justify-self:end;align-self:center;margin:0 !important;white-space:nowrap;}
+      &:has(.rule-city-amenity) h2 {max-width:calc(100% - 72px);}
+      & .b-owner .an-cgrow {white-space:nowrap;}
+      & > :not(.b-yrow,.an-cprod,.rule-city-amenity,h2,.b-owner) {grid-column:1/-1;}
+    }
+  }
 }

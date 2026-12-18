@@ -2,7 +2,7 @@ import {unitDetected} from './movement-rules.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {protectedEnvoy} from './warfare.mjs';
 import {fleetRange,fleetStrength,fleetReach,carrierFor} from './carrier-groups.mjs';
-const atWar=(g,a,b)=>a===-1||b===-1||a!==b&&g.players[a]?.relations[b]?.status==='war';
+import {ownersAtWar as atWar} from './city-states.mjs';
 
 export const maxUnitHp = type => UNITS[type]?.maxHp || 100;
 export const attackRange = (g,u) => fleetRange(g,u);

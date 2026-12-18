@@ -7,7 +7,7 @@ import {patrolDetail} from './patrol-detail.js';
 import {useFieldDetail} from './map-effects.js';
 import {CompanyLayer,companyCharge,hasCompany} from './company-models.js';
 const profiles={
-  builder:{events:['improve','chop']},settler:{events:['found']},
+  builder:{events:['improve','chop','plantForest','clearMarsh','harvestResource','removeImprovement']},settler:{events:['found']},
   warrior:{events:['fortify'],stride:8.2,height:10.5,size:1.54,reach:5.34},
   spearman:{events:['fortify'],stride:7.3,height:12.7,size:1.53,reach:9.43},
   swordsman:{events:['fortify'],stride:7.9,height:11.1,size:1.56,reach:6.72},
@@ -150,7 +150,8 @@ export class CivilianLayer{
     return false;
   }
   place(u,pose,p,action,phase,work,ghost,active,scale,projection,attack,hit,opts={ground:pose.position}){
-    if(opts.transport||hasCompany(u.type))return this.companies.place(u,pose,p,action,phase,work,ghost,active,scale,projection,attack,hit,opts);
+    if(opts.transport||hasCompany(u.type)&&(!profiles[u.type]||!this.companies.unavailable(u.type)))
+      return this.companies.place(u,pose,p,action,phase,work,ghost,active,scale,projection,attack,hit,opts);
     const r=this.r;
     const death=ghost?.kind==='death'?ghost:null;
     if(ghost&&!death&&ghost.kind!=='work')return null;

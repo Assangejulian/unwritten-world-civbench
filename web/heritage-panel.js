@@ -1,3 +1,4 @@
+import {cabinet,wireCabinet} from './cabinet.js';
 import {ruleHelp} from './rule-help.js';
 import {WONDER_STRUCTURE_ART} from './unique-structures.js';
 import {WONDERS,BUILDINGS,UNITS,RELIGIONS,TECHS,CIVICS,ERAS,productionCost} from '/rules.mjs';
@@ -9,6 +10,7 @@ const html=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt
 const categories={scientist:'大科学家',engineer:'大工程师',merchant:'大商人',general:'大将军',admiral:'海军统帅',writer:'大作家',artist:'大艺术家',musician:'大音乐家',prophet:'大先知'};
 const art=WONDER_STRUCTURE_ART;
 const asEntries=value=>Array.isArray(value)?value:Object.entries(value||{}).map(([key,spec])=>({key,...spec}));
+export function focusCabinet(){preferences.set('greatpeople',{query:'',category:'all',era:'all',page:0,selected:null,mode:'cabinet'});}
 export function focusGreatPerson(key){const person=GREAT_PEOPLE.find(p=>p.key===key);if(person)preferences.set('greatpeople',{query:person.name,category:'all',era:'all',page:0,selected:key,mode:'people'});}
 
 // Render public catalogue data and already-authorized player projections only.
@@ -20,7 +22,25 @@ export function mountHeritage(root,game,player,{kind='wonders',control=true,cata
  const categoryChoices=wonders?[['all','全部状态'],['known','已发现'],['own','本国拥有']]:[['all','全部领域'],...Object.entries(categories).filter(([key])=>records.some(item=>item.category===key))];
  root.innerHTML=`<section class="heritage-catalogue" aria-label="${title}"><header class="heritage-intro"><div><span class="eyebrow">文明遗产 · HISTORICAL ARCHIVE</span><p>${subtitle}</p></div><span class="heritage-seal" aria-hidden="true">${wonders?'迹':'贤'}</span></header><div class="heritage-filters"><label><span>检索名录</span><input type="search" data-heritage-search placeholder="输入名称" value="${html(prefs.query)}"></label><label><span>${wonders?'建造记录':'人物领域'}</span><select data-heritage-category>${categoryChoices.map(([key,name])=>`<option value="${key}"${prefs.category===key?' selected':''}>${name}</option>`).join('')}</select></label><label><span>历史时代</span><select data-heritage-era><option value="all">全部时代</option>${ERAS.map((name,index)=>`<option value="${index}"${String(index)===prefs.era?' selected':''}>${html(name)}</option>`).join('')}</select></label></div><div class="heritage-workspace"><aside class="heritage-index"><div class="heritage-index-title"><span>档案索引</span><small data-heritage-total></small></div><nav data-heritage-list aria-label="${title}条目"></nav><footer class="heritage-pagination"><button data-heritage-prev aria-label="上一页">${controlGlyph('prev')}</button><span data-heritage-page></span><button data-heritage-next aria-label="下一页">${controlGlyph('next')}</button></footer></aside><article class="heritage-record" data-heritage-record></article></div></section>`;
  const el=selector=>root.querySelector(selector),known=key=>game.wonders?.[key]||(()=>{const t=game.map.tiles.find(t=>!t.hidden&&t.visible!==false&&t.construction?.item===key);return t?{...t.construction,tile:t.id,owner:t.owner}:null;})();
- if(!wonders){const tabs=document.createElement('div');tabs.className='heritage-tabs';tabs.innerHTML='<button data-archive-people aria-pressed="true">历史人物</button><button data-archive-works aria-pressed="false">巨作收藏</button>';el('.heritage-intro>div').append(tabs);tabs.querySelector('[data-archive-people]').onclick=()=>{prefs.mode='people';tabs.querySelector('[data-archive-people]').setAttribute('aria-pressed','true');tabs.querySelector('[data-archive-works]').setAttribute('aria-pressed','false');render();};tabs.querySelector('[data-archive-works]').onclick=()=>{prefs.mode='works';tabs.querySelector('[data-archive-people]').setAttribute('aria-pressed','false');tabs.querySelector('[data-archive-works]').setAttribute('aria-pressed','true');renderWorks(0);};}
+ if(!wonders){
+  const tabs=document.createElement('div'),catalog=el('.heritage-catalogue');
+  tabs.className='heritage-tabs';
+  tabs.innerHTML='<button data-archive-people>历史人物</button><button data-archive-works>巨作收藏</button><button data-archive-cabinet>珍奇柜</button>';
+  el('.heritage-intro>div').append(tabs);
+  ['people','works','cabinet'].forEach((mode,index)=>tabs.children[index].onclick=()=>{
+   prefs.mode=mode;
+   const heading=root.closest('dialog')?.querySelector('#modal-title');
+   if(heading)heading.textContent=mode==='cabinet'?'帝国珍奇柜':mode==='works'?'巨作收藏':'伟人名录';
+   [...tabs.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+   catalog.classList.toggle('has-cabinet',mode==='cabinet');
+   el('.curio')?.remove();
+   if(mode==='cabinet'){
+    catalog.insertAdjacentHTML('beforeend',cabinet(game,player,html,control));
+    wireCabinet(el('.curio'),{player,act,prefs});
+   }else if(mode==='works')renderWorks(0);
+   else render();
+  });
+ }
  const status=item=>{if(wonders){const found=known(item.key);return found?found.stage==='started'?'开始修建':found.stage==='building'?'修建中':found.owner===player?.id?'已完成 · 本国奇观':'已完成 · 已发现奇观':'尚未开始修建';}return retired.some(p=>p.key===item.key)?'已载入史册':owned.some(p=>p.key===item.key)?'为本国效力':'历史人物';};
  let filtered=[],pageSize=innerWidth<=760?4:Math.max(3,Math.min(7,Math.floor((el('.heritage-workspace').clientHeight-80)/58)));
  function detail(item){
@@ -49,7 +69,7 @@ export function mountHeritage(root,game,player,{kind='wonders',control=true,cata
   const cards=works.slice(page*pageSize,(page+1)*pageSize).map(w=>{
    const city=game.cities.find(c=>c.id===w.city),empty=slots.filter(s=>s.active&&(s.type===w.type||s.type==='wildcard'&&w.type!=='artifact'||s.type==='religious'&&['art','relic'].includes(w.type))&&!works.some(w=>w.slot===s.id||w.transfer?.slot===s.id));
    const state=w.transfer?'运输中':w.slot===null?'暂存中 · 不产出':slots.find(s=>s.id===w.slot)?.active?'展出中':'建筑待修复';
-   return '<article class="heritage-work"><strong>'+html(w.title)+'</strong><small>'+html(labels[w.type])+' · '+html(city?.name||'城市')+' · '+state+(w.type==='artifact'&&w.era!==undefined?' · '+html(ERAS[w.era])+'／来源 '+(w.maker+1):'')+'</small><span>文化 '+(w.culture||0)+' · 信仰 '+(w.faith||0)+' · 基础旅游 '+(w.tourism||0)+'</span>'+(empty.length&&!w.transfer?'<div><select data-work-target="'+w.id+'">'+empty.map(s=>'<option value="'+html(s.id)+'">'+html(game.cities.find(c=>c.id===s.city)?.name)+' · '+html(BUILDINGS[s.host]?.name||WONDERS[s.host]?.name||'宫殿')+'</option>').join('')+'</select><button data-work-move="'+w.id+'" '+(!control?'disabled':'')+'>调配 · 20 秒</button></div>':'')+'</article>';
+   return '<article class="heritage-work"><strong>'+html(w.title)+'</strong><small>'+html(labels[w.type])+' · '+html(city?.name||'城市')+' · '+state+(w.type==='artifact'&&w.era!==undefined?' · '+html(ERAS[w.era])+'／'+(w.battlefield?html(game.players.find(p=>p.id===w.maker)?.short||'来源未明'):'来源 '+(w.maker+1)):'')+'</small><span>文化 '+(w.culture||0)+' · 信仰 '+(w.faith||0)+' · 基础旅游 '+(w.tourism||0)+'</span>'+(empty.length&&!w.transfer?'<div><select data-work-target="'+w.id+'">'+empty.map(s=>'<option value="'+html(s.id)+'">'+html(game.cities.find(c=>c.id===s.city)?.name)+' · '+html(BUILDINGS[s.host]?.name||WONDERS[s.host]?.name||'宫殿')+'</option>').join('')+'</select><button data-work-move="'+w.id+'" '+(!control?'disabled':'')+'>调配 · 20 秒</button></div>':'')+'</article>';
   });
   el('[data-heritage-record]').innerHTML='<div class="heritage-work-heading"><span class="eyebrow">文明的收藏 · GREAT WORKS</span><h4>巨作收藏 '+ruleHelp('馆藏主题','三件同类、不同作者的艺术品放在同一艺术馆才会形成主题。考古馆需要三件同时代、不同来源的文物。')+'</h4><p>'+works.length+' 件巨作 · '+slots.filter(s=>s.active).length+' 个可用槽位</p></div><div class="heritage-work-list">'+(cards.join('')||'<p>文化伟人可在有空槽的城市创作巨作。</p>')+'</div><div class="heritage-work-pagination"><button data-work-prev aria-label="上一页巨作" '+(page===0?'disabled':'')+'>'+controlGlyph('prev')+'</button><span>'+(page+1)+' / '+total+'</span><button data-work-next aria-label="下一页巨作" '+(page===total-1?'disabled':'')+'>'+controlGlyph('next')+'</button></div>';
   el('[data-work-prev]').onclick=()=>renderWorks(page-1);el('[data-work-next]').onclick=()=>renderWorks(page+1);root.querySelectorAll('[data-work-move]').forEach(button=>button.onclick=()=>act({type:'moveGreatWork',work:Number(button.dataset.workMove),slot:root.querySelector('[data-work-target="'+button.dataset.workMove+'"]').value}));
@@ -67,5 +87,5 @@ export function mountHeritage(root,game,player,{kind='wonders',control=true,cata
  el('[data-heritage-search]').oninput=event=>{prefs.query=event.target.value;prefs.page=0;render();};
  el('[data-heritage-category]').onchange=event=>{prefs.category=event.target.value;prefs.page=0;render();};
  el('[data-heritage-era]').onchange=event=>{prefs.era=event.target.value;prefs.page=0;render();};
- el('[data-heritage-prev]').onclick=()=>{prefs.page--;render();};el('[data-heritage-next]').onclick=()=>{prefs.page++;render();};render();if(prefs.mode==='works')el('[data-archive-works]')?.click();
+ el('[data-heritage-prev]').onclick=()=>{prefs.page--;render();};el('[data-heritage-next]').onclick=()=>{prefs.page++;render();};render();if(!wonders)el('[data-archive-'+(prefs.mode||'people')+']')?.click();
 }

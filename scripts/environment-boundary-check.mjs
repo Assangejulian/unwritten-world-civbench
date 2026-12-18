@@ -200,7 +200,7 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     await page.goto(`${uiHost.url}/?access=${encodeURIComponent(token)}`, {waitUntil: 'domcontentloaded', timeout: 60000});
-    await page.waitForFunction(() => document.querySelector('#map-seed')?.textContent?.includes('种子已隐藏'), null, {timeout: 60000});
+    await page.waitForFunction(() => window.__civ?.game?.settings?.seedHidden && !document.querySelector('.map-caption'), null, {timeout: 60000});
     await page.waitForFunction(() => window.__civ?.renderer?.renderedFrames > 0, null, {timeout: 120000});
     await page.evaluate(() => {window.__civ.renderer.menuOpen = true; window.__civ.renderer.reduced = true;});
     assert.equal(errors.length, 0, errors.join('\n'));

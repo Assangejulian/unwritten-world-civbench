@@ -26,9 +26,9 @@ export function sceneryClearance(renderer,tiles=renderer.game.map.tiles){
       site?38:tile.camp?33:0;
     const districtKey=frame??tile.district?.item;
     const largeDistrict=renderer.riverlands&&tile.district&&largeDistrictModel(districtKey);
-    if(!frame&&!isCity&&!landmark&&!special&&!tile.fort&&!largeDistrict&&tile.district?.item!=='barracks'&&!resourceSceneryVisible(tile)||isWater(tile))continue;
+    if(!frame&&!isCity&&!landmark&&!special&&!tile.fort&&!tile.depot&&!largeDistrict&&tile.district?.item!=='barracks'&&!resourceSceneryVisible(tile)||isWater(tile))continue;
     const p=renderer.position(tile),density=structureDensity(renderer.index,tile);
-    const placement=isCity?{width:city&&cityWallTier(city)?cityWallWidth(density):cityCoreWidth(false,density),anchorY:.82}:frame?facilityPlacement(frame,density):{width:tile.fort||tile.district?.item==='barracks'?fortificationWidth(density):30,anchorY:.82};
+    const placement=isCity?{width:city&&cityWallTier(city)?cityWallWidth(density):cityCoreWidth(false,density),anchorY:.82}:frame?facilityPlacement(frame,density):{width:tile.depot||tile.fort||tile.district?.item==='barracks'?fortificationWidth(density):30,anchorY:.82};
     const width=landmark&&!frame&&!isCity?landmark:placement.width;
     const bounds=isExpansionFacility(frame)?renderer.expansionFacilityBounds?.[EXPANSION_FACILITY_FRAMES.indexOf(frame)]:MODERNIZATION_FRAMES.includes(frame)?renderer.modernizationBounds?.[MODERNIZATION_FRAMES.indexOf(frame)]:renderer.facilityBounds?.[FACILITY_FRAMES.indexOf(frame)],height=bounds?width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left):30;
     const y=renderer.heightAt(tile),bottom=p.y*.6-y*.8+height*(1-placement.anchorY);
@@ -42,7 +42,7 @@ export function sceneryClearance(renderer,tiles=renderer.game.map.tiles){
       treeWidth=Math.max(width,painted,miniatureWidth(special,painted,density));
     }
     else if(largeDistrict)treeWidth=miniatureWidth(districtKey,width,density);
-    const roadRadius=isCity||!frame&&(landmark||largeDistrict||special&&tile.district.item!=='barracks')?0:width*.43+2;
+    const roadRadius=tile.depot?8:isCity||!frame&&(landmark||largeDistrict||special&&tile.district.item!=='barracks')?0:width*.43+2;
     const e={x:p.x,z:p.y,y,width:treeWidth,top:bottom-height,bottom,roadRadius};entries.push(e);
     insert(e);
     if(wrap&&p.x<wrap.left+cell)insert({...e,x:p.x+wrap.period});

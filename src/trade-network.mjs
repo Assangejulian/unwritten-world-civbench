@@ -1,4 +1,5 @@
 import {isWater,dist,gamePace,DIRECTIONS,canonicalTileKey} from './rules.mjs';
+import {usesStateTrade,tradeDestination,tradeContact} from './trade-destinations.mjs';
 import {neighbors} from './world.mjs';
 
 const LAND_RANGE=15,SEA_RANGE=30;
@@ -36,14 +37,16 @@ function search(starts,seen,map,canStep,max,posts=null){
 }
 
 export function tradeGeometry(g,p,from,seen,hasCartography){
- const onLand=t=>!!t&&!isWater(t)&&(t.terrain!=='mountain'||!!t.tunnel)&&!(t.owner>=0&&p.relations[t.owner]?.status==='war');
- const seaTile=t=>wet(t)&&!(t.owner>=0&&p.relations[t.owner]?.status==='war')&&(t.terrain!=='ocean'||hasCartography);
+ const hostile=new Set(usesStateTrade(g)?g.cityStates.states.filter(s=>s.met.includes(p.id)&&s.wars.includes(p.id)).map(s=>s.id):[]);
+ const open=t=>!hostile.has(t.cityStateTerritory)&&!hostile.has(t.cityState);
+ const onLand=t=>!!t&&open(t)&&!isWater(t)&&(t.terrain!=='mountain'||!!t.tunnel)&&!(t.owner>=0&&p.relations[t.owner]?.status==='war');
+ const seaTile=t=>wet(t)&&open(t)&&!(t.owner>=0&&p.relations[t.owner]?.status==='war')&&(t.terrain!=='ocean'||hasCartography);
  const portAllows=(t,next)=>!t?.district?.canalPorts||t.district.canalPorts.some(d=>{
   const [q,r]=DIRECTIONS[d]||[];return g.map.index?.[canonicalTileKey(t.q+q,t.r+r,g.map)]?.id===next?.id;
  });
  const onSea=(t,previous)=>seaTile(t)&&portAllows(t,previous)&&portAllows(previous,t);
- const postIds=new Set(p.tradingPosts||[]);
- const posts=g.cities.filter(c=>postIds.has(c.id)&&(c.owner===p.id||p.knownCities?.[c.id]?.tile===c.tile)&&seen(c.tile));
+ const posts=(p.tradingPosts||[]).map(id=>tradeDestination(g,id)).filter(c=>c&&seen(c.tile)&&
+   (c.state?tradeContact(c,p):c.owner===p.id||p.knownCities?.[c.id]?.tile===c.tile));
  const land=search([from.tile],seen,g.map,onLand,LAND_RANGE,new Set(posts.map(c=>c.tile)));
  // Prefer a through line only inside the normal range and a small detour.
  const running=t=>onLand(t)&&t.road&&t.railroad&&!t.roadPillaged;
@@ -104,11 +107,14 @@ export function railwayService(map,path,seen=id=>map.tiles[id]){
  const direct=links>=3&&links===path.length-1;
  return {links,longest,direct,gold:direct?5:longest>=3?3:links?2:0};
 }
-export function infrastructureTradeGold(g,route){
- if(!route.routing)return null;
- const canal=route.path.some(id=>{
-  const t=g.map.tiles[id];
+export function tradeCanalGold(path,seen){
+ const canal=path.some(id=>{
+  const t=seen(id);
   return !!t&&!t.pillaged&&['canal','panama_canal'].includes(t.district?.item);
  });
- return Number(canal)*2+railwayService(g.map,route.path).gold;
+ return Number(canal)*2;
+}
+export function infrastructureTradeGold(g,route){
+ if(!route.routing)return null;
+ return tradeCanalGold(route.path,id=>g.map.tiles[id])+railwayService(g.map,route.path).gold;
 }

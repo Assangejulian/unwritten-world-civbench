@@ -41,7 +41,7 @@ export function buildStage(source,key,stage,sky){
     const n=positions.length/3;
     const read=(a,k)=>mix(a.array[i*a.itemSize+k],a.array[j*a.itemSize+k],t);
     for(let k=0;k<3;k++){positions.push(read(p,k));normals.push(read(normal,k));}
-    coords.push(read(uv,0),read(uv,1));
+    if(uv)coords.push(read(uv,0),read(uv,1));else coords.push(-100,0);
     const soot=working?0:clamp(1+mix(cut[i],cut[j],t)/Math.max(2,h*.27));
     const fade=working?.94:(wreck?.83:.96)*(1-.55*soot);
     const cr=mix(color.getX(i),color.getX(j),t),cg=mix(color.getY(i),color.getY(j),t),cb=mix(color.getZ(i),color.getZ(j),t);
@@ -51,7 +51,7 @@ export function buildStage(source,key,stage,sky){
     else rim.push([positions[n*3],positions[n*3+1],positions[n*3+2]]);
     return n;
   }
-  const ids=g.index.array;
+  const ids=g.index?.array??Uint32Array.from({length:p.count},(_,i)=>i);
   for(let k=0;k<ids.length;k+=3){
     const a=ids[k],b=ids[k+1],c=ids[k+2];
     if(cut[a]<=0&&cut[b]<=0&&cut[c]<=0){indices.push(vertex(a),vertex(b),vertex(c));continue;}
@@ -302,9 +302,11 @@ export function buildStage(source,key,stage,sky){
   material.onBeforeCompile=shader=>{
     shader.uniforms.skyState=sky;
     shader.fragmentShader='uniform vec4 skyState;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      if(vMapUv.x> -90.){
-        #include <map_fragment>
-      }
+      #ifdef USE_MAP
+        if(vMapUv.x> -90.){
+          #include <map_fragment>
+        }
+      #endif
     `).replace('#include <opaque_fragment>',`
       outgoingLight+=diffuseColor.rgb*mix(vec3(1.,.92,.82),vec3(.14,.23,.51),skyState.y)
         *(.18+.34*max(0.,dot(normal,vec3(-.55,.28,.77))))*(1.-skyState.z*.29);

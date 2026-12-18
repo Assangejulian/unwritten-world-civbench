@@ -85,12 +85,29 @@ export function maintenanceDemand(g,p){
  for(const u of g.units){const key=u.owner===p.id&&u.hp>0&&maintenanceResource(u.type);if(key)totals[key]=(totals[key]||0)+1;}
  return totals;
 }
+export function supplyPolicy(g,p){
+ if(!stockRules(g)||g.settings.supplyOrder!==1)return undefined;
+ return p.supplyOrder||'auto';
+}
+export function checkSupplyOrder(g,choice){
+ if(choice!==undefined&&(!stockRules(g)||g.settings.supplyOrder!==1||!['auto','front','veterans','oldest'].includes(choice)))throw Error('补给顺序无效。');
+}
+export function orderedForSupply(g,p){
+ const own=g.units.filter(u=>u.owner===p.id&&u.hp>0),choice=supplyPolicy(g,p)||'oldest';
+ if(choice==='oldest')return own.sort((a,b)=>a.id-b.id);
+ // Only own formation membership and the ground occupied by each unit matter.
+ const deployed=new Set((p.aiState?.ops||[]).filter(o=>o.state==='march'||o.state==='siege').flatMap(o=>o.members));
+ const mode=choice==='auto'?(deployed.size?'front':'oldest'):choice;
+ const grade=u=>mode==='veterans'?(u.level||0)*10000+Math.min(9999,u.xp||0):
+   mode==='front'?(deployed.has(u.id)?2:0)+(g.map.tiles[u.tile]?.owner!==p.id?1:0):0;
+ return own.sort((a,b)=>grade(b)-grade(a)||a.id-b.id);
+}
 export function settleUnitMaintenance(g,p,emit){
  if(!stockRules(g)||!p?.alive)return;
  const held=committedStockMap(g,p),stock=p.strategicStock??={},changed=new Set();
- // Award a predictable first claim to existing formations by permanent ID.
+ // Ties and legacy games use permanent IDs.
  // A production commitment remains covered; short supply cannot deadlock it.
- for(const u of g.units.filter(u=>u.owner===p.id&&u.hp>0).sort((a,b)=>a.id-b.id)){
+ for(const u of orderedForSupply(g,p)){
   const key=maintenanceResource(u.type);
   if(!key){delete u.supplyShortage;continue;}
   if(stockOf(p,key)>(held[key]||0)){stock[key]=stockOf(p,key)-1;delete u.supplyShortage;}
@@ -129,7 +146,7 @@ export function stockPressure(g,p,supplies,cachedTotals=null,demand=maintenanceD
 
 // Compact national view for observations (native drivers budget one response against it).
 export function stockSummary(g,p,supplies,cachedTotals=null){
- if(!stockRules(g))return undefined;const totals=cachedTotals||committedStockMap(g,p),demand=maintenanceDemand(g,p),out={cap:stockCap(g,p),perCopy:STOCK_RULES.perCopy,stock:{},available:{},income:{},upkeep:{},net:{},pressure:stockPressure(g,p,supplies,totals,demand)};
+ if(!stockRules(g))return undefined;const totals=cachedTotals||committedStockMap(g,p),demand=maintenanceDemand(g,p),out={...(supplyPolicy(g,p)?{order:supplyPolicy(g,p)}:{}),cap:stockCap(g,p),perCopy:STOCK_RULES.perCopy,stock:{},available:{},income:{},upkeep:{},net:{},pressure:stockPressure(g,p,supplies,totals,demand)};
  for(const key of STRATEGIC_KEYS){out.stock[key]=stockOf(p,key);out.available[key]=availableStock(g,p,key,null,totals);out.income[key]=(supplies?.[key]||0)*STOCK_RULES.perCopy;out.upkeep[key]=demand[key]||0;out.net[key]=out.income[key]-out.upkeep[key];}
  return out;
 }
@@ -141,5 +158,5 @@ export function stockLedger(g,p,supplies,trace,csOverride=null,cachedTotals=null
   const sources=rows.filter(r=>r.key===key).map(r=>({...r,perPeriod:r.n*STOCK_RULES.perCopy}));
   items[key]={stock:summary.stock[key],income:summary.income[key],upkeep:summary.upkeep[key],net:summary.net[key],available:summary.available[key],committed:summary.stock[key]-summary.available[key],sources,users:USERS_BY_RESOURCE[key]};
  }
- return {cap:summary.cap,perCopy:STOCK_RULES.perCopy,items};
+ return {cap:summary.cap,perCopy:STOCK_RULES.perCopy,items,...(summary.order?{order:summary.order}:{})};
 }

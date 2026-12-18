@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {companies as roster,visitors} from '../web/company-catalog.js';
+import {figures} from '../web/figure-profiles.js';
 const companies={...roster,...visitors};
 import {GREAT_PERSON_MODELS} from '../web/great-person-art.js';
 assert.deepEqual(Object.keys(visitors).sort(),Object.keys(GREAT_PERSON_MODELS).sort());
@@ -14,6 +15,13 @@ const root=path.resolve(import.meta.dirname,'..');
 const out=path.resolve(root,process.env.HCX_CHECK_OUTPUT||'output/playwright/companies');
 await fs.mkdir(out,{recursive:true});
 const keys=process.argv.slice(2),all=keys.length?keys:Object.keys(companies);
+async function expectedTriangles(key,field){
+  if(!figures[key])return field?companies[key].field:companies[key].triangles;
+  const file=path.join(root,'web/assets/figures',field?'field':'gallery',key+'.glb');
+  const bytes=await fs.readFile(file);
+  const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+  return gltf.accessors[gltf.meshes[0].primitives[0].indices].count/3;
+}
 assert.deepEqual([...Object.keys(roster),...'builder settler scout missionary trader horseman galley warrior spearman swordsman'.split(' ')].sort(),Object.keys(UNITS).sort());
 const paintings=JSON.parse(await fs.readFile(path.join(root,'art-source/map-3d/companies/paintings.json'),'utf8'));
 assert.deepEqual(Object.keys(paintings).sort(),[...Object.keys(UNITS),...Object.keys(visitors)].sort());
@@ -31,10 +39,10 @@ try{
       function clipBounds(mode,t){
         motion.selectedIndex=mode;
         progress=t;playback(false);frame(performance.now());
-        const pos=active.geometry.attributes.position;
+        const skins=studioSkins(active);
         const box=new T.Box3(),v=new T.Vector3();
-        for(let i=0;i<pos.count;i++){
-          active.getVertexPosition(i,v).applyMatrix4(active.matrixWorld).project(camera);
+        for(const skin of skins)for(let i=0;i<skin.geometry.attributes.position.count;i++){
+          skin.getVertexPosition(i,v).applyMatrix4(skin.matrixWorld).project(camera);
           box.expandByPoint(v.set((1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2,0));
         }
         const seam=document.querySelector('#seam').getBoundingClientRect();
@@ -49,17 +57,17 @@ try{
         const result=[];
         for(const field of [true,false]){
           const source=await loadCompany(key,field),m=castCompany(key,source);
-          const pos=m.geometry.attributes.position;
+          const skins=studioSkins(m);
           const point=new T.Vector3(),sample=new T.Box3();
           for(const action of ['idle','move','work','attack','hurt','death',...(m.joints.radiance?['strike']:[])]){
             poseCompany(m,action,.38,1);m.updateMatrixWorld(true);m.skeleton.update();
-            for(let i=0;i<pos.count;i+=7){
-              m.getVertexPosition(i,point);
+            for(const skin of skins)for(let i=0;i<skin.geometry.attributes.position.count;i+=7){
+              skin.getVertexPosition(i,point).applyMatrix4(skin.matrixWorld);
               if(!Number.isFinite(point.length())||point.length()>38)throw Error(key+' invalid pose '+action);
               sample.expandByPoint(point);
             }
           }
-          result.push({triangles:m.geometry.index.count/3,min:sample.min.y,max:sample.max.y});
+          result.push({triangles:m.rigSource?.counts??m.geometry.index.count/3,min:sample.min.y,max:sample.max.y});
           releaseCivilian(m);
         }
         playback(false);motion.selectedIndex=1;progress=.18;scale=1.37;pitch=.17;dirty=true;frame(performance.now());
@@ -72,8 +80,8 @@ try{
     try{await page.waitForFunction(k=>window.check?.active===k,key,{timeout:15000});}
     catch(e){console.error(key,await page.locator('output').textContent(),errors.slice(0,2));throw e;}
     const {result,image}=await page.evaluate(k=>check.snapshot(k),key);
-    assert.equal(result[0].triangles,companies[key].field);
-    assert.equal(result[1].triangles,companies[key].triangles);
+    assert.equal(result[0].triangles,await expectedTriangles(key,true));
+    assert.equal(result[1].triangles,await expectedTriangles(key,false));
     records[key]=result;
     const buf=Buffer.from(image,'base64');
     await fs.writeFile(path.join(out,key+'.webp'),buf);

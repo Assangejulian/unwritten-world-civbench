@@ -1,6 +1,6 @@
 // P1 selected-force panel: Ctrl/Cmd+click own units to add/remove; ordinary click still selects map targets.
 // Shows truthful execution status from /api/execution (player perspective only) and submits /api/batch.
-const ACTION={move:'移动',attack:'攻击',cityAttack:'城市攻击',fortify:'驻防',heal:'治疗',rebase:'转场',upgrade:'升级',trainVeteran:'专长训练',buildFort:'修筑要塞',destroyFort:'拆除要塞',nuke:'核打击',found:'建城',improve:'改良',chop:'砍伐',spread:'传教',buildRoad:'修路',repair:'修复',pillage:'掠夺',destroyRoad:'拆路'};
+const ACTION={move:'移动',attack:'攻击',cityAttack:'城市攻击',fortify:'驻防',heal:'治疗',rebase:'转场',upgrade:'升级',trainVeteran:'专长训练',buildFort:'修筑要塞',destroyFort:'拆除要塞',nuke:'核打击',found:'建城',improve:'改良',chop:'砍伐',plantForest:'人工植林',clearMarsh:'清除沼泽',harvestResource:'收获',removeImprovement:'拆除改良',spread:'传教',buildRoad:'修路',buildDepot:'补给站',repair:'修复',pillage:'掠夺',destroyRoad:'拆路'};
 const COOL={general:'通用',move:'移动',attack:'攻击',fortify:'驻防',heal:'治疗支援'};
 const WAIT={nationalLimit:'等待：本国行动上限',cooldown:'等待：本单位冷却',ownReservation:'等待：本国单位已预约目的地',currentAction:'等待：当前动作完成',treatment:'等待：治疗结束',scheduling:'等待调度'};
 const REASON={malformed:'格式无效',duplicate:'重复选择',notOwnUnit:'不是本国单位',targetNotVisible:'目标不在当前视野',noVisibleDestination:'视野内无可达目的地',unitBusy:'单位正忙或冷却中',cannotMove:'该单位不能这样移动',queueFull:'本国指令队列已满',notPlanned:'未处理'};

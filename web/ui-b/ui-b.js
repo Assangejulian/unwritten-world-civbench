@@ -1,9 +1,10 @@
+import {landButton} from '../order-art.js';
 import {unitModelKey} from '../great-person-art.js';
 import {cityOwnerView} from '../city-owner-view.js';
 // Universe presentation: layout and views use the shared game command bridge.
 // Data source: the published client snapshot and shared control DOM. No additional requests.
 // Shared controls are delegated or moved into the Universe layout.
-import {UNITS,BUILDINGS,WONDERS,PROJECTS,RESOURCES} from '/rules.mjs';
+import {UNITS,BUILDINGS,WONDERS,PROJECTS,RESOURCES,cityEraStyle,civilizationEra} from '/rules.mjs';
 import {ruleHelp} from '../rule-help.js';
 import {GREAT_PEOPLE} from '/heritage-data.mjs';
 import * as V4 from '/ui-b/ui-b-v4.js';
@@ -69,7 +70,7 @@ function roster(){
     const rel=known&&me?.relations?.[p.id]?.status,att=known?p.attitudeToward:null;
     const detail=!known?'尚未建立联系':!p.alive?'已覆灭':own?'当前视角':rel==='war'?'交战中':rel==='alliance'?'盟友':att?'态度 '+(att.opinion>0?'+':'')+Math.round(att.opinion):viewer<0?'观战可见':'已相遇';
     const local=own&&(!state.session?.role||state.session.role==='seat'&&state.session.seat===p.id);
-    const who=!known||!p.alive?'':controller?.kind==='agent'?'AI':p.manual?(local?'你':'玩家'):'C++';
+    const who=!known||!p.alive?'':controller?.kind==='agent'?'AI':p.manual?(local?'你':'玩家'):'电脑';
     return `<li><button type="button" data-b-player="${p.id}" class="nation-entry" aria-pressed="${p.id===state.selectedPlayer}" ${known?'':'disabled'} style="--civ:${known?esc(p.color):'#85939b'}"><span class="nation-sigil" aria-hidden="true">${sig}</span><span class="nation-caption"><strong>${esc(name)}</strong>${badge}<small>${esc(detail)}</small></span>${who?`<span class="nation-badge">${who}</span>`:''}</button></li>`;
   }).join('');
   const list=$('b-rows'),focused=document.activeElement?.closest('#b-rows [data-b-player]')?.dataset.bPlayer;
@@ -78,6 +79,7 @@ function roster(){
 }
 
 /* ---------- dossier (unit / city): 2-4 key numbers, rest behind "⋯" ---------- */
+import {yieldArt} from '../yield-art.js';
 const CITY_YIELDS=[['food','食物'],['production','生产力'],['gold','金币'],['science','科技'],['culture','文化'],['faith','信仰']];
 function crow(k,label,pct,value,cls='',title=''){return `<div class="b-crow k-${k} ${cls}" title="${esc(title)}">${icon(k)}<span>${label}</span><b>${value}</b><i><em style="width:${clamp(pct).toFixed(1)}%"></em></i></div>`;}
 function bar(label,v,max,cls=''){const pct=clamp(max?v/max*100:0);return `<div class="b-meter ${cls}" title="${label} ${num(v)} / ${num(max)}"><span>${label}</span><i><em style="width:${pct.toFixed(1)}%"></em></i><b>${num(v)}</b></div>`;}
@@ -113,11 +115,12 @@ ${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['�
     const freedom=c.freeCity?`<div class="rule-city-amenity" data-free-city><span>${c.freeCity.progress===undefined?'独立经营':esc(g.players[c.freeCity.claimant]?.short||'归附进度')+' '+c.freeCity.progress+'%'}</span>${ruleHelp('自由城市','可被军事占领，也会在民意持续领先时和平归附。独立期间不向旧领主上缴产出。')}</div>`:'';
     const amenity=mine&&lux!==null&&Number.isFinite(y.amenities)?`<div class="rule-city-amenity"><span>宜居度 <b>${esc(num(y.amenities))}</b></span>${ruleHelp('宜居度与奢侈品',`奢侈品 +${num(lux)}${goods.length?' · '+goods.join('、'):' · 尚未分配'}。\n每种奢侈品优先分给最缺宜居度的四座城市；同类副本不叠加。`)}</div>`:'';
 
-    html=`<div class="an-ccard${mine?' mine':''}" style="--civ:${esc(o?.color||'#888')};--grow:${food.toFixed(1)}%"><div class="an-cmedal" title="人口 ${c.population??'—'}${growth?' · 增长 '+growth[0]:''}${gs?' · 食物 '+num(c.food)+' / '+num(gs.capacity):''}${y.housing!==undefined?' · 住房 '+num(y.housing):''}"><b>${c.population??'—'}</b><small>人口</small></div><div class="an-cbody"><h2>${esc(c.name)}${c.isCapital?'<span class="b-cap" title="首都">★</span>':''}</h2><p class="b-owner" style="--civ:${esc(o?.color||'#888')}" title="${esc(o?.name||'')}"><i class="b-dot"></i>${esc(o?.short||o?.name||'')}${growth?`<span class="an-cgrow ${growth[1]}" title="人口增长${gs.multiplier<1?' · 住房不足，增长速度 ×'+gs.multiplier:''}">${icon('food')}${growth[0]}${gs.multiplier<1?'<em class="b-tag">住房受限</em>':''}</span>`:''}${more}</p>
-<dl class="b-yrow">${CITY_YIELDS.map(([k,l])=>y[k]!==undefined?`<div class="y-${k}" title="${l} ${num(y[k])}">${icon(k)}<dd>${num(y[k])}</dd></div>`:'').join('')}</dl>
+    const style=cityEraStyle(c.visualEra??(c.remembered?0:civilizationEra(o)));
+    html=`<div class="an-ccard${mine?' mine':''}" style="--civ:${esc(o?.color||'#888')};--grow:${food.toFixed(1)}%"><div class="an-cmedal" title="人口 ${c.population??'—'}${growth?' · 增长 '+growth[0]:''}${gs?' · 食物 '+num(c.food)+' / '+num(gs.capacity):''}${y.housing!==undefined?' · 住房 '+num(y.housing):''}"><img src="/assets/order-models/city-${style}.webp" alt=""><b aria-label="人口 ${c.population??'—'}">${c.population??'—'}</b></div><div class="an-cbody"><h2>${esc(c.name)}${c.isCapital?'<span class="b-cap" title="首都">★</span>':''}</h2><p class="b-owner" style="--civ:${esc(o?.color||'#888')}" title="${esc(o?.name||'')}"><i class="b-dot"></i>${esc(o?.short||o?.name||'')}${growth?`<span class="an-cgrow ${growth[1]}" title="人口增长${gs.multiplier<1?' · 住房不足，增长速度 ×'+gs.multiplier:''}">${icon('food')}${growth[0]}${gs.multiplier<1?'<em class="b-tag">住房受限</em>':''}</span>`:''}${mine&&c.loyaltyStatus?.governance?.options.length?'<button class="b-tag" data-b-more title="治理新城">治理</button>':more}</p>
+<dl class="b-yrow">${CITY_YIELDS.map(([k,l])=>y[k]!==undefined?`<div class="y-${k}" title="${l} ${num(y[k])}">${yieldArt(k)}<dd>${num(y[k])}</dd></div>`:'').join('')}</dl>
 ${amenity}${freedom}
-${w&&spec?`<div class="an-cprod" title="已投入 ${num(w.progress||0)} / ${num(spec)}${ps?.rate?' · 每周期 +'+num(ps.rate):''}">${icon('production')}<span>${esc(w.name||itemName(w.item))}</span><b>${ps?.turns?ps.turns+' 周期':'—'}</b><i><em style="width:${pct.toFixed(1)}%"></em></i></div>`:mine?'<div class="an-cprod idle" title="点击齿轮选择生产项目">'+icon('production')+'<span>尚未选择生产</span><b>空闲</b><i><em style="width:0%"></em></i></div>':''}${c.hp!==undefined&&c.hp<mhp?bar('城防',c.hp,mhp,c.hp<mhp/3?'bad':'warn'):''}</div>
-${mine?`<div class="b-cacts an-cacts" role="group" aria-label="城市指令">${[['production','production','生产'],['gold','gold','金币购买'],['faith','faith','信仰购买']].map(([m,k,l])=>{const n=m==='production'?(c.options||[]).length:(c.purchases||[]).filter(x=>x.currency===m&&x.available).length;return `<button type="button" class="b-cact k-${m}${n?'':' muted'}" data-b-city-act="${m}" data-b-city="${c.id}" title="${l}${m==='production'?' · 可选 '+n+' 项':' · 当前可购买 '+n+' 项'}" aria-label="${l}">${icon(k)}<span>${l}</span></button>`;}).join('')}</div>`:''}</div>`;}}
+${w&&spec?`<div class="an-cprod" title="已投入 ${num(w.progress||0)} / ${num(spec)}${ps?.paused?' · '+esc(c.wallRepair?.reason):ps?.rate?' · 每周期 +'+num(ps.rate):''}">${icon('production')}<span>${esc(w.name||itemName(w.item))}</span><b>${ps?.paused?'停工':ps?.turns?ps.turns+' 周期':'—'}</b><i><em style="width:${pct.toFixed(1)}%"></em></i></div>`:mine?'<div class="an-cprod idle" title="点击齿轮选择生产项目">'+icon('production')+'<span>尚未选择生产</span><b>空闲</b><i><em style="width:0%"></em></i></div>':''}${c.hp!==undefined&&c.hp<mhp?bar('城防',c.hp,mhp,c.hp<mhp/3?'bad':'warn'):''}</div>
+${mine?`<div class="b-cacts an-cacts" role="group" aria-label="城市指令">${[['production','production','生产'],['gold','gold','金币购买'],['faith','faith','信仰购买']].map(([m,k,l])=>{const n=m==='production'?(c.options||[]).length:(c.purchases||[]).filter(x=>x.currency===m&&x.available).length;return `<button type="button" class="b-cact k-${m}${n?'':' muted'}" data-b-city-act="${m}" data-b-city="${c.id}" title="${l}${m==='production'?' · 可选 '+n+' 项':' · 当前可购买 '+n+' 项'}" aria-label="${l}">${icon(k)}<span>${l}</span></button>`;}).join('')}${landButton(false,c.id)}${landButton(true,c.id)}</div>`:''}</div>`;}}
   ins.classList.toggle('an-city',!!html&&sel?.type==='city');
   if(!html){box?.remove();ins.classList.remove('b-has-dossier','b-expanded','an-city');return;}
   if(!box){box=dbox=document.createElement('section');box.id='b-dossier';}

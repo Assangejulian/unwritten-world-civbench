@@ -1,14 +1,14 @@
 import {cityOwnerView} from './city-owner-view.js';
 import {cityBodyCondition,tileBodyCondition} from './facility-condition.js';
-import {EXPANSION_FACILITY_FRAMES,isExpansionFacility} from './facility-expansion.js';
+import {PARK_FRAMES,EXPANSION_FACILITY_FRAMES,isExpansionFacility} from './facility-expansion.js';
 import {WONDER_STRUCTURE_ART,uniqueDistrictKey} from './unique-structures.js';
 import * as THREE from './vendor/three/three.module.js';
 import {TECHS,DIRECTIONS,dist,isWater,civilizationEra,cityEraStyle} from '/rules.mjs';
-import {facilityFrame,facilityMeshes,MODERNIZATION_FRAMES,ensureModernization,ensureExpansionFacilityArt} from './facility-art.js';
+import {facilityFrame,facilityMeshes,submitParkSprites,MODERNIZATION_FRAMES,ensureModernization,ensureExpansionFacilityArt} from './facility-art.js';
 import {sceneryClearance} from './world-clearance.js';
 import {structureDensity} from './structure-layout.js';
 import {createRoadArt} from './road-art.js';
-import {wallRearMeshes,cityCorePlacement,missileSiloArtReady} from './siege-art.js';
+import {wallRearMeshes,cityCorePlacement} from './siege-art.js';
 const random=n=>{const a=Math.sin(n*127.1+311.7)*43758.5453;return a-Math.floor(a);};
 
 export function populateStructures(renderer){
@@ -17,7 +17,7 @@ export function populateStructures(renderer){
   ensureModernization(renderer);
   ensureExpansionFacilityArt(renderer);
   renderer.expansionFacilityFrameCounts=Object.fromEntries(EXPANSION_FACILITY_FRAMES.map(key=>[key,0]));
-  const shapes=new Map(),facilities=[],modernFacilities=[],expansionFacilities=[],clearance=sceneryClearance(renderer);
+  const shapes=new Map(),facilities=[],modernFacilities=[],expansionFacilities=[],parkFacilities=[],clearance=sceneryClearance(renderer);
   const period=game.map.wrapX?35*Math.sqrt(3)*game.map.width:0,left=75-35*Math.sqrt(3)/2;
   const add=(kind,x,y,z,sx,sy,sz,color,angle=0)=>{const key=kind+':'+Math.floor(x/960)+':'+Math.floor(z/720);if(!shapes.has(key))shapes.set(key,[]);shapes.get(key).push({x,y,z,sx,sy,sz,color,angle});};
   const roadArt=createRoadArt(renderer,clearance,period,left);
@@ -62,6 +62,7 @@ export function populateStructures(renderer){
       if(city&&!isWater(tile)&&(!game.map.roadRules||!atlasReady))connect(city.tile,tile.id);
       continue;
     }
+    if(PARK_FRAMES.includes(frame)){parkFacilities.push(art);continue;}
     if(isExpansionFacility(frame)){
       if(renderer.expansionFacilityReady)expansionFacilities.push(art);
       if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);
@@ -69,7 +70,7 @@ export function populateStructures(renderer){
     }
     if(frame&&MODERNIZATION_FRAMES.includes(frame)&&renderer.modernizationReady){modernFacilities.push(art);if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
     if(frame&&renderer.facilityReady&&!MODERNIZATION_FRAMES.includes(frame)){facilities.push(art);if(!game.map.roadRules&&city&&!isWater(tile))connect(city.tile,tile.id);continue;}
-    if(renderer.painted||['barracks','airport','aqueduct','dam'].includes(tile.district?.item))continue;
+    if(renderer.painted||['barracks','airport','aqueduct','dam','missilesilo'].includes(tile.district?.item))continue;
     if(tile.district?.kind==='wonder'&&WONDER_STRUCTURE_ART[tile.district.item])continue;
     if(tile.district){const item=tile.district.item,city=renderer.citiesById?.get(tile.district.city)??game.cities.find(c=>c.id===tile.district.city),color=game.players[tile.owner]?.color||'#8baaaa';
       if(city&&!isWater(tile))connect(city.tile,tile.id);
@@ -79,7 +80,6 @@ export function populateStructures(renderer){
       else if(item==='commercial'){for(let j=0;j<6;j++){const a=j*Math.PI/3;models.house(x+Math.cos(a)*13,y,z+Math.sin(a)*13,.8,-a,true);add('box',x+Math.cos(a)*9,y+5,z+Math.sin(a)*9,6,1,4,color,a);}models.place('cart',x,y,z,5,3.5,5);}
       else if(item==='industrial'){models.house(x,y,z,1.8,0);for(let j=0;j<3;j++){models.place('chimney',x-10+j*8,y+5,z-8,3,21+j*4,3);add('cylinder',x-12+j*10,y+6,z+12,3.5,12,3.5,'#8c9385');}add('box',x+12,y+5,z,12,10,9,'#af9f89');}
       else if(item==='harbor'){add('box',x,y+1,z,35,2,5,'#9c8865');add('box',x-8,y+1,z+10,5,2,22,'#9c8865');models.house(x+10,y,z-8,1.2,0);models.place('tower',x-14,y,z-8,6,22,6);}
-      else if(item==='missilesilo'){if(!missileSiloArtReady()){add('cylinder',x,y+1,z,15,2,15,'#657778');add('cylinder',x,y+2,z,8,1,8,'#353f43');add('box',x+12,y+4,z+6,7,8,9,'#84927f');}}
       else if(item==='spaceport'){add('cylinder',x,y+.5,z,21,1,21,'#888f86');add('cylinder',x,y+16,z,3,32,3,'#e6e1d1');add('cone',x,y+35,z,3,7,3,'#d3b995');add('box',x+8,y+14,z,3,28,3,'#7b8c84');models.house(x-13,y,z+11,1,0);}
       else if(item==='pyramids'){for(let i=0;i<7;i++){const w=30-i*3.7;add('box',x,y+i*3+1.5,z,w,3,w,'#cfb67e');}}
       else if(item==='eiffel'){add('cone',x,y+24,z,14,48,14,'#948e76');add('box',x,y+9,z,23,2,23,'#b4a88a');}
@@ -87,7 +87,6 @@ export function populateStructures(renderer){
     }
     if(['farm','plantation'].includes(tile.improvement)){for(let row=0;row<10;row++){const xx=x-21+row*4.6;add('box',xx,y+.3,z,2.8,.6,34,row%3?'#9baf4a':'#d1bb66');for(let j=0;j<9;j++)add('cone',xx,y+1.5,z-16+j*4,.5,2,.5,row%2?'#d6c873':'#819a37');}models.house(x-16,y,z-13,.5,0,true);}
     if(['mine','quarry','well'].includes(tile.improvement)){models.house(x-8,y,z,1,0,true);models.place('cart',x+8,y,z+5,5,3,5);add('box',x+5,y+10,z-5,1.7,20,1.7,'#7d725d');add('box',x+10,y+16,z-5,14,1.5,1.5,'#887252');}
-    if(tile.camp&&tile.visible===false){models.house(x,y,z,.8,0,true);models.place('cart',x+9,y,z+8,5,3,5);}
   }
   for(const route of game.routes){const a=renderer.citiesById?.get(route.from)??game.cities.find(c=>c.id===route.from),b=renderer.citiesById?.get(route.to)??game.cities.find(c=>c.id===route.to);if(!game.map.roadRules&&a&&b)connect(a.tile,b.tile);}
   models.finish(group);
@@ -109,6 +108,7 @@ export function populateStructures(renderer){
     entries.forEach((e,i)=>{object.position.set(e.x,e.y,e.z);object.scale.set(e.sx,e.sy,e.sz);object.rotation.set(0,e.angle,0);object.updateMatrix();mesh.setMatrixAt(i,object.matrix);mesh.setColorAt(i,color.set(e.color));});mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);
   }
   roadArt.finish(group);
+  renderer.parkFrameCounts={};submitParkSprites(renderer,parkFacilities);
   if(renderer.facilityReady)facilityMeshes(renderer,facilities);
   if(renderer.modernizationReady)facilityMeshes(renderer,modernFacilities,true);
   if(renderer.expansionFacilityReady)facilityMeshes(renderer,expansionFacilities,'expansion');

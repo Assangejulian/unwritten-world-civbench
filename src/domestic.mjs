@@ -145,14 +145,31 @@ export function citizenPressures(g){
  }
  return result;
 }
+export const OCCUPATION_PERIODS=8;
+export const OCCUPATION_POLICIES={
+ relief:{name:'安抚',base:35,perCitizen:5,immediate:15,loyalty:5},
+ rebuild:{name:'重建',base:50,perCitizen:6,immediate:0,loyalty:2,yieldRate:.9}
+};
+export function occupationOptions(g,c){
+ if(g.settings.occupationRules!==1||!c?.occupationPlan||c.capturePending||c.occupationPlan.policy)return [];
+ return Object.entries(OCCUPATION_POLICIES).filter(([item])=>item!=='rebuild'||c.occupation>0)
+  .map(([item,{name,base,perCitizen,immediate,loyalty,yieldRate}])=>({item,name,goldCost:base+perCitizen*c.population,immediate,loyalty,yieldRate}));
+}
 export function loyaltyStatus(g,c,y,pressure){
  const p=g.players[c.owner],garrison=g.units.some(u=>u.owner===c.owner&&u.hp>0&&u.tile===c.tile&&!UNITS[u.type].civilian&&!isWater(g.map.tiles[u.tile]));
  let population=Math.max(-20,Math.min(20,20*(pressure.own-pressure.foreign)/Math.max(1,pressure.own,pressure.foreign)));
  const effects=nationalEffects(p,timeOf(g));if(population<0&&effects.foreignPressureReduction&&(garrison||g.routes.some(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&o.owner===p.id))))population*=1-effects.foreignPressureReduction;
  const amenities=Math.max(-4,Math.min(3,y.amenities||0))*1.5;
  const uniqueGarrison=Math.max(0,...g.units.filter(u=>u.owner===c.owner&&u.hp>0&&u.tile===c.tile&&!isWater(g.map.tiles[u.tile])).map(u=>UNITS[u.type].garrisonLoyalty||0));
- const domestic=governorLoyalty(g,c)+(y.religionLoyalty||0)+uniqueGarrison+(garrison?2:0)+(hasBuilding(c,'monument')?1:0)+(c.isCapital&&c.originalOwner===c.owner?3:0)+amenities-(c.occupation>0?5:0)-(effects.cityWearinessImmunity?0:Math.min(3,(p.warWeariness||0)/20));
- return {...pressure,population:Math.round(population*10)/10,domestic:Math.round(domestic*10)/10,change:Math.round((population+domestic)*10)/10,garrison};
+ let domestic=governorLoyalty(g,c)+(y.religionLoyalty||0)+uniqueGarrison+(garrison?2:0)+(hasBuilding(c,'monument')?1:0)+(c.isCapital&&c.originalOwner===c.owner?3:0)+amenities-(c.occupation>0?5:0)-(effects.cityWearinessImmunity?0:Math.min(3,(p.warWeariness||0)/20));
+ let governance;
+ if(g.settings.occupationRules===1&&c.occupationPlan){
+  const policy=OCCUPATION_POLICIES[c.occupationPlan.policy];
+  const guard=garrison&&g.units.find(u=>u.owner===c.owner&&u.hp>0&&u.tile===c.tile&&!UNITS[u.type].civilian&&(UNITS[u.type].domain||'land')==='land'&&UNITS[u.type].strength>0);
+  governance={guard:guard?.id??null,guardBonus:6,policy:policy?.name,loyalty:policy?.loyalty||0,remaining:c.occupationPlan.remaining,options:occupationOptions(g,c)};
+  domestic+=(guard?governance.guardBonus:0)+governance.loyalty;
+ }
+ return {...pressure,population:Math.round(population*10)/10,domestic:Math.round(domestic*10)/10,change:Math.round((population+domestic)*10)/10,garrison,...(governance?{governance}:{})};
 }
 export function loyaltyView(g,c,view,state=c.loyaltyStatus){
  if(!state)return null;

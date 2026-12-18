@@ -1,3 +1,4 @@
+import {cityStateOwner,stateForOwner,countsForTrade} from './trade-destinations.mjs';
 import {FREE_CITY_OWNER,isFreeCity} from './free-city-owner.mjs';
 import {heritageEffects} from './heritage.mjs';
 import {UNITS,TECHS,RESOURCES,GOVERNMENTS,nationalEffects,dist,isWater,productionCost,improvementFor,unitHasRanged,unitTransport,CITY_STATE_ENVOY_CAP,cityStateTruceActive,cityStateEnvoyBlock} from './rules.mjs';
@@ -25,8 +26,7 @@ const NAMES=['日内瓦','桑给巴尔','库马西','哈图沙','南马都尔','
 const time=g=>g.realtime?.time??g.turn*20;
 const int=(n,max=1e9)=>Number.isInteger(n)&&n>=0&&n<=max;
 const military=p=>Object.values(p.relations).some(r=>r.status==='war');
-export const cityStateOwner=id=>-id-1;
-export const stateForOwner=(g,owner)=>owner<=-2?g.cityStates?.states.find(s=>cityStateOwner(s.id)===owner&&s.capturedBy===null):null;
+export {cityStateOwner,stateForOwner};
 export function ownersAtWar(g,a,b){
  if(a===b)return false;if(a===-1||b===-1)return true;
  if(a===FREE_CITY_OWNER||b===FREE_CITY_OWNER)return true;
@@ -105,7 +105,7 @@ export function suzerainUniqueBonus(g,p,c,supplies={}){
  if(names.has('日内瓦')&&!Object.values(p.relations||{}).some(r=>r.status==='war'))multipliers.science=(multipliers.science||0)+.12;
  if(names.has('桑给巴尔'))amenities+=2;
  if(names.has('库马西')){
-  const foreign=g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&o.owner!==p.id)).length;
+  const foreign=g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&countsForTrade(g,r,'foreignRoute')).length;
   if(foreign){flat.culture=(flat.culture||0)+foreign*2;flat.gold=(flat.gold||0)+foreign;}
  }
  if(names.has('南马都尔')&&neighbors(g.map,g.map.tiles[c.tile]).some(isWater))flat.culture=(flat.culture||0)+2;
@@ -149,7 +149,7 @@ export function cityStateActions(g,p,supplies=null){const actions=[],pressure=st
  if(war||!cityStateTruceActive(s,p.id,time(g)))actions.push({type:war?'peaceCityState':'warCityState',state:s.id,hint:{utility:-100}});}return actions;}
 export function applyCityStateAction(g,p,a,ctx){if(!['sendCityEnvoy','levyCityState','peaceCityState','warCityState','attackCityState','liberateCityState'].includes(a.type))return false;const s=g.cityStates?.states.find(s=>s.id===a.state);if(!s||!s.met.includes(p.id))throw Error('尚未发现此城邦。');if(a.type==='liberateCityState'){if(s.razed||s.capturedBy!==p.id)throw Error('只能释放本国占据且未被摧毁的城邦。');ctx.liberate(s);s.capturedBy=null;s.hp=200;s.envoys[p.id]=Math.max(3,s.envoys[p.id]||0);s.wars=[];initializeCityStates(g);return true;}if(s.capturedBy!==null)throw Error('此城邦已被占领。');const war=s.wars.includes(p.id);
  if(a.type==='sendCityEnvoy'){const blocked=cityStateEnvoyBlock(s,p.id,p.envoys);if(blocked)throw Error(blocked+'。');p.envoys--;s.envoys[p.id]=(s.envoys[p.id]||0)+1;}
- if(a.type==='warCityState'){if(war||cityStateTruceActive(s,p.id,time(g)))throw Error('已在交战或处于停战保护。');const lord=suzerain(g,s);s.wars.push(p.id);s.envoys[p.id]=0;if(s.quests)delete s.quests[p.id];for(const u of g.units.filter(v=>v.owner===p.id&&v.levied?.state===s.id)){const partner=g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id);if(partner){delete partner.linkedUnit;delete partner.activity;}delete u.linkedUnit;delete u.activity;delete u.moveOrder;delete u.stance;delete u.mutiny;delete u.levied;const home=s.territory.map(id=>g.map.tiles[id]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&(t.id===u.tile&&!g.units.some(v=>v!==u&&v.hp>0&&v.tile===t.id)||ctx.deploymentFree(g,t.id)));if(!home){g.units=g.units.filter(v=>v!==u);continue;}u.owner=cityStateOwner(s.id);u.cityState=s.id;u.tile=home.id;u.moves=0;u.acted=true;}for(const q of g.players)if(q.id!==p.id&&(q.id===lord||q.met.includes(p.id)))q.relations[p.id].grievances=Math.min(200,q.relations[p.id].grievances+(q.id===lord?35:10));if(lord!==null&&lord!==p.id&&g.players[lord]?.alive)ctx.event(g,'diplomacy',`${p.short} 向 ${g.players[lord].short} 的宗主城邦 ${s.name} 宣战！`,lord,s.tile);}
+ if(a.type==='warCityState'){if(war||cityStateTruceActive(s,p.id,time(g)))throw Error('已在交战或处于停战保护。');const lord=suzerain(g,s);s.wars.push(p.id);s.envoys[p.id]=0;if(s.quests)delete s.quests[p.id];for(const u of g.units.filter(v=>v.owner===p.id&&v.levied?.state===s.id)){const partner=g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id);if(partner){delete partner.linkedUnit;delete partner.activity;}delete u.linkedUnit;delete u.activity;delete u.moveOrder;delete u.stance;delete u.mutiny;delete u.levied;const home=s.territory.map(id=>g.map.tiles[id]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&(t.id===u.tile&&!g.units.some(v=>v!==u&&v.hp>0&&v.tile===t.id)||ctx.deploymentFree(g,t.id)));if(!home){g.units=g.units.filter(v=>v!==u);continue;}delete u.supplyShortage;delete u.supplyDebt;u.owner=cityStateOwner(s.id);u.cityState=s.id;u.tile=home.id;u.moves=0;u.acted=true;}for(const q of g.players)if(q.id!==p.id&&(q.id===lord||q.met.includes(p.id)))q.relations[p.id].grievances=Math.min(200,q.relations[p.id].grievances+(q.id===lord?35:10));if(lord!==null&&lord!==p.id&&g.players[lord]?.alive)ctx.event(g,'diplomacy',`${p.short} 向 ${g.players[lord].short} 的宗主城邦 ${s.name} 宣战！`,lord,s.tile);}
  if(a.type==='peaceCityState'){if(!war)throw Error('未与此城邦交战。');s.wars=s.wars.filter(id=>id!==p.id);s.truces??={};s.truces[p.id]=time(g)+400;}
  if(a.type==='levyCityState'){const cost=levyCost(g,p,s),army=g.units.filter(u=>u.owner===cityStateOwner(s.id)&&u.hp>0&&!UNITS[u.type].civilian);if(war||suzerain(g,s)!==p.id||(s.levyUntil||0)>time(g)||p.gold<cost||!army.length)throw Error('征用条件不满足，或城邦尚无可征用的部队。');p.gold-=cost;s.levyUntil=time(g)+600;for(const u of army){u.owner=p.id;u.levied={state:s.id,until:s.levyUntil};u.moves=0;u.acted=true;delete u.activity;}}
  if(a.type==='attackCityState'){
@@ -208,7 +208,7 @@ export function cityStatesTurn(g,ctx){
  for(const u of g.units)if(u.levied&&((u.levied.until||0)<=time(g)||suzerain(g,g.cityStates.states.find(s=>s.id===u.levied.state))!==u.owner)){
   const s=g.cityStates.states.find(s=>s.id===u.levied.state);ctx.event(g,'diplomacy','征用期满或宗主地位变化，城邦部队返乡。',u.owner,u.tile);
   const spot=s?.capturedBy===null?s.territory.map(id=>g.map.tiles[id]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&(t.id===u.tile&&!g.units.some(v=>v!==u&&v.hp>0&&v.tile===t.id)||ctx.deploymentFree(g,t.id))):null;
-  if(spot){const partner=g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id);if(partner){delete partner.linkedUnit;delete partner.activity;}delete u.linkedUnit;delete u.stance;delete u.mutiny;u.owner=cityStateOwner(s.id);u.cityState=s.id;u.tile=spot.id;u.acted=true;u.moves=0;delete u.activity;delete u.moveOrder;delete u.levied;}else u.hp=0;
+  if(spot){const partner=g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id);if(partner){delete partner.linkedUnit;delete partner.activity;}delete u.linkedUnit;delete u.stance;delete u.mutiny;delete u.supplyShortage;delete u.supplyDebt;u.owner=cityStateOwner(s.id);u.cityState=s.id;u.tile=spot.id;u.acted=true;u.moves=0;delete u.activity;delete u.moveOrder;delete u.levied;}else u.hp=0;
  }
 }
 

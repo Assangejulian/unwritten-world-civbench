@@ -52,6 +52,18 @@ for(let n=0;n<120;n++){
   scene.protect(0,26,8);scene.end(n%3===0);assert(output.elements[14]<6);
   scene.end(false);assert(output.equals(before));assert(src.equals(before));
 }
+// An occupied rural plot keeps the yard and occupants in different lanes.
+city.cityId=null;
+for(const [resource,improvement] of [[null,'farm'],['horses',null],['horses','pasture']]){
+  Object.assign(city,{resource,improvement});
+  const lane=streetOffset(r,0,0);
+  assert.equal(lane.z,19);
+  scene.protect(0,lane.z,12);scene.end(true);
+  const scale=Math.hypot(...output.elements.slice(0,3));
+  assert(scale>=.88&&scale<=1,'The farmstead must remain legible');
+  assert(output.elements[14]<0,'Move props behind the occupants');
+  scene.end(false);assert(output.equals(before));assert(src.equals(before));
+}
 r.zoom=2.8;assert(!useFieldDetail(r));r.movingCamera=true;assert(useFieldDetail(r));
 r.mapFx.detail=2;assert(!useFieldDetail(r));
 r.mapFx.detail=0;r.zoom=5.2;assert(useFieldDetail(r));

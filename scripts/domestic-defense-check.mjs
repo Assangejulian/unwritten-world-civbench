@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {FREE_CITY_OWNER} from '../src/free-city-owner.mjs';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as E from '../src/engine.mjs';
@@ -12,7 +13,7 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 
 const checks=[],metrics={},pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(){
- const g=E.createGame({players:2,size:'small',seed:'DOMESTIC-DEFENSE',barbarians:false});g.units=[];
+ const g=E.createGame({players:2,size:'small',seed:'DOMESTIC-DEFENSE',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
  const tile=(x,y)=>g.map.tiles[y*g.map.width+x];
  for(const p of g.players){p.manual=true;p.gold=2000;p.met=[1-p.id];p.techs=Object.keys(R.TECHS);p.civics=['empire','training','civilservice'];}
@@ -46,7 +47,7 @@ try{
  for(const civ of R.CIVS){
   const {g,p,q,home,tile,sim}=field();W.beginWar(g,q,p,E.event);for(const [x,y]of [[9,12],[10,11],[11,11]])E.addUnit(g,1,'warrior',tile(x,y).id);see(g);
   const f=fort(g,home,tile(11,12));const space=E.productionOptions(g,p,home).find(o=>o.item==='spaceport');assert(space);E.applyAction(g,p,{type:'produce',city:home.id,item:'spaceport',tile:space.tile});home.production.progress=20;
-  const orders=await decide(g,p,civ.file,a=>a.city===home.id&&a.type==='produce'),order=orders.find(a=>a.city===home.id);assert(order,civ.file);assert(R.UNITS[order.item]&&!R.UNITS[order.item].civilian&&(R.UNITS[order.item].domain||'land')==='land',civ.file+' must recruit a defender');assert.equal(order.fortress,f.id,civ.file+' uses accelerated fortress recruitment');E.applyAction(g,p,order);assert(home.production.progress>=10);decisions.push({driver:civ.file,item:order.item,fortress:order.fortress});sim.dispose();
+  const orders=await decide(g,p,civ.file,a=>a.city===home.id&&a.type==='produce'),order=orders.find(a=>a.city===home.id);assert(order,civ.file);assert(R.UNITS[order.item]&&!R.UNITS[order.item].civilian&&(R.UNITS[order.item].domain||'land')==='land',civ.file+' must recruit a defender');assert.equal(order.fortress,f.id,civ.file+' uses accelerated fortress recruitment');E.applyAction(g,p,order);assert.equal(home.production.progress,0);assert(Object.values(home.partialProduction).includes(20),'interrupted project retains its production');decisions.push({driver:civ.file,item:order.item,fortress:order.fortress});sim.dispose();
  }
  metrics.defenders=decisions;pass('All eight rebuilt native drivers interrupt an actual spaceport order under invasion, recruit combat defenders at a fortress and retain normal switching carryover');
  for(const civ of R.CIVS){const {g,p,sim}=field();const orders=await decide(g,p,civ.file,a=>a.type==='produce'&&a.item==='spaceport');assert.equal(orders.length,1,civ.file+' reserves one national spaceport');sim.dispose();}
@@ -75,7 +76,7 @@ try{
   see(g);assert.equal(E.snapshot(g,0).cities.find(c=>c.id===home.id).loyaltyStatus.source.name,enemy.name);
   const rememberedName=enemy.name;p.visible=p.visible.filter(id=>id!==enemy.tile);enemy.name='UNSEEN CITY RENAME';home.loyaltyStatus=loyaltyStatus(g,home,E.cityYields(g,home),citizenPressures(g).get(home.id));assert.equal(E.snapshot(g,0).cities.find(c=>c.id===home.id).loyaltyStatus.source.name,rememberedName);enemy.name=rememberedName;
   const normal=E.cityYields(g,{...home,loyalty:100});assert.equal(E.cityYields(g,home).production,Math.round(normal.production*.5*100)/100);
-  const f=fort(g,home,tile(11,12));home.loyalty=1;E.finishTurn(g,{actions:false});assert.equal(home.owner,q.id);assert.equal(f.owner,q.id);assert.equal(f.fort.owner,q.id);assert.equal(home.production,null);
+  const f=fort(g,home,tile(11,12));home.loyalty=1;E.finishTurn(g,{actions:false});assert.equal(home.owner,FREE_CITY_OWNER);assert.equal(f.owner,FREE_CITY_OWNER);assert.equal(f.fort.owner,FREE_CITY_OWNER);assert.equal(home.production,null);
   enemy.tile=tile(26,12).id;assert.equal(citizenPressures(g).get(home.id).source,null);sim.dispose();pass('Distance-weighted population pressure, garrison support, low-loyalty yields, safe labels/native privacy and complete territorial allegiance work together');
  }
  for(let tier=1;tier<=4;tier++){const city={hp:200,walls:450,buildings:[R.WALL_TIERS[tier].building]};for(const [type,spec]of Object.entries(R.UNITS))if(!spec.civilian)assert.equal(R.cityAttackDamage(type,city,40).wallDamage,spec.siege?Math.round(40*(spec.siegeTier===tier?1.75:.875)*(['catapult','trebuchet','bombard'].includes(type)?.75:1)):1);}

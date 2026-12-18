@@ -34,6 +34,7 @@ export const PER_NAMES={population:'人口',districts:'座区域',buildings:'座
  'worked:strategic':'块工作中的战略资源','worked:oil':'块工作中的石油','worked:coast':'块工作中的海域'};
 const pct=n=>(n>=0?'+':'−')+Math.round(Math.abs(n)*100)+'%',sgn=n=>(n>=0?'+':'−')+Math.abs(Math.round(n*100)/100);
 export const NATIONAL_NAMES={
+ tilePurchaseDiscount:'购地折扣',
  science:'全国科技',culture:'全国文化',gold:'全国金币',production:'全国生产力',food:'全国食物',faith:'全国信仰',tourism:'全国旅游',
  militaryProduction:'军事单位生产',navalProduction:'海军生产',cavalryProduction:'骑兵生产',builderProduction:'建造者生产',settlerProduction:'开拓者生产',
  wonderProduction:'奇观生产',districtProduction:'区域生产',projectProduction:'城市项目生产',commercialProduction:'商业中心生产',harborProduction:'港口生产',
@@ -300,6 +301,7 @@ export const POLICY_DESIGN={
  agriculture:{name:'农业',civic:'craftsmanship',type:'economic',e:{city:[{per:'worked:farm',cap:3,flat:{food:1}}]}},
  craftsmen:{name:'工匠',civic:'craftsmanship',type:'economic',e:{national:{builderProduction:.5,chopMultiplier:.25}}},
  caravans:{name:'商旅',civic:'trade',type:'economic',e:{national:{routeGold:3}},combo:{with:['embassies'],e:{city:[{per:'foreignRoutes',cap:3,flat:{science:1}}]},name:'丝路使团'}},
+ landSurveyors:{name:'土地测量员',civic:'empire',type:'economic',e:{national:{tilePurchaseDiscount:.2}}},
  colonization:{name:'殖民',civic:'empire',type:'economic',e:{national:{settlerProduction:.5},city:[{when:'small',flat:{food:1}}]}},
  revelation:{name:'神谕',civic:'mysticism',type:'economic',e:{city:[{flat:{faith:1}},{when:'b:holy',flat:{faith:2}}]}},
  natural:{name:'自然哲学',civic:'state',type:'economic',e:{national:{campusAdjacency:1}}},
@@ -379,7 +381,7 @@ export const NEW_UNITS={
 export const OPINION_RULES={
  // Local opinion = population × .15 + buildings + wonders + great works, multiplied by national opinion bonuses.
  population:.15,buildings:{monument:1,amphitheater:2,museum:2,opera:2,broadcast:5,stadium:3,mediahub:6,temple:1},wonder:1.5,greatWork:.75,
- range:[2,2,2,3,3,3,4,4,5],falloff:.22,loyaltyCap:6,amenityCap:2
+ range:[2,2,2,3,3,3,4,4,5],loyaltyCap:6,amenityCap:2 // Linear influence reaches zero at range + 1.
 };
 export const CYBER_OPS={
  sigint:{name:'信号截获',tech:'radio',periods:2,base:.75,target:'player',description:'成功后 8 周期内对目标文明情报等级 +2（战斗情报加成），并揭示其总兵力。'},

@@ -43,6 +43,9 @@
   <link rel="stylesheet" href="/ui-b/progression-tree-layout.css">
   <link rel="stylesheet" href="/rule-help.css">
   <link rel="stylesheet" href="/menu-settings.css">
+  <link rel="stylesheet" href="/field-panels.css">
+  <link rel="stylesheet" href="/court.css">
+  <link rel="stylesheet" href="/dispatch.css">
   <script type="module" src="/rule-help.js"></script>
 </head>
 <body>
@@ -55,8 +58,8 @@
     <symbol id="i-culture" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5H3Zm1 13h16M6 10v8m6-8v8m6-8v8M3 19h18"/></symbol>
     <symbol id="i-gold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H9m3-10v12"/></symbol>
     <symbol id="i-faith" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
-    <symbol id="i-food" viewBox="0 0 24 24"><path d="M12 22V3m0 14c-6 0-8-4-8-7 6 0 8 3 8 7Zm0-5c5 0 7-4 7-7-5 0-7 3-7 7Zm0 9c5 0 7-3 7-6-5 0-7 3-7 6Z"/></symbol>
-    <symbol id="i-production" viewBox="0 0 24 24"><path d="m3 19 9-9m-4-5 4-3 8 8-4 4-5-5-3-4Zm-6 17 3-3"/></symbol>
+    <symbol id="i-food" viewBox="0 0 24 24"><path d="M5 19Q2 13 6 9Q8 15 13 16Q13 11 21 9Q19 20 9 21L4 23ZM6 11Q11 0 18 2Q23 4 19 10M10 6L16 11M13 4L19 9M8 10L13 14M8 13L17 3M11 15L19 5"/></symbol>
+    <symbol id="i-production" viewBox="0 0 24 24"><path d="M10 2H14L14.6 5 17 6 19.5 4.6 22 8 20 10V14L22 16 19.5 19.4 17 18 14.6 19 14 22H10L9.4 19 7 18 4.5 19.4 2 16 4 14V10L2 8 4.5 4.6 7 6 9.4 5ZM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></symbol>
     <symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7h14M5 17h14"/></symbol>
     <symbol id="i-diplomacy" viewBox="0 0 24 24"><path d="m2 11 5-5 5 3 5-3 5 5-7 9-3-2-3 2-7-9Zm5-5 6 8 4-3m-5 7-5-5"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></symbol>
@@ -126,7 +129,6 @@
       <button id="takeover" class="quiet-button"><svg><use href="#i-flag"/></svg><span>接管所选文明</span></button>
       <button id="rankings" class="quiet-button"><svg><use href="#i-crown"/></svg><span>查看胜利进度</span></button>
     </aside>
-    <div class="map-caption"><span id="world-scale">未竟山河</span><p id="map-seed">随机世界 · FIRST-HORIZON</p></div>
     <aside id="inspector" class="inspector panel"></aside>
     <section id="force-panel" class="force-panel" aria-live="polite" hidden></section>
     <button id="left-panel-tab" class="edge-tab left" aria-controls="council" aria-expanded="true" title="隐藏 / 展开文明面板">‹</button>

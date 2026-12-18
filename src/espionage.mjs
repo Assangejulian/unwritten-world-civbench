@@ -3,10 +3,9 @@ import {governorHas} from './governors.mjs';
 import {canDelayExpedition,delayExpedition,expeditionProgress} from './space-race.mjs';
 export const SPY_MISSIONS={sources:{name:'建立线人',turns:8,chance:1},listening:{name:'监听哨',turns:8,chance:1},funds:{name:'窃取资金',turns:8,chance:.56,building:'commercial'},technology:{name:'窃取尤里卡',turns:8,chance:.35,building:'campus'},sabotage:{name:'破坏生产',turns:8,chance:.35,building:'industrial'},unrest:{name:'煽动不满',turns:8,chance:.56},governor:{name:'驱逐总督',turns:8,chance:.35},rocketry:{name:'干扰航天地面支援',turns:4,chance:.62,building:'spaceport'},counterspy:{name:'反间谍',turns:16,chance:1}};
 const time=g=>g.realtime?.time??g.turn*20;
-// Diplomacy + Ideology + Cold War + Forbidden City grant up to four per seat.
-// Existing agents survive lost access, so multiple former wonder owners can
-// each retain four agents; the save ceiling must not use current ownership.
-const MAX_SAVED_AGENTS=4*MAX_CIVILIZATIONS;
+// Three civic slots and two wonder slots (Forbidden City and Topkapi Palace)
+// can be retained by each former owner. Wu Zetian is unique across the lobby.
+const MAX_SAVED_AGENTS=5*MAX_CIVILIZATIONS+1;
 const canRecruitSpy=(g,p,own)=>
  own<spyCapacity(p,g)&&p.gold>=120&&(g.espionage?.agents||[]).filter(a=>a.status!=='dead').length<MAX_SAVED_AGENTS;
 const roll=g=>{g.espionage.rng=(Math.imul(g.espionage.rng,1664525)+1013904223)>>>0;return g.espionage.rng/4294967296;};

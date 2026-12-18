@@ -11,6 +11,10 @@
 #civ-unit-dock .cud-body{min-width:220px;max-width:330px;padding:8px 12px 8px 28px;background:linear-gradient(180deg,#1b2428f2,#0f1518f2);border:1px solid #a7834f88;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
 #civ-unit-dock header{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 #civ-unit-dock header strong{font-size:15px;color:#fbf6ea;overflow:hidden;text-overflow:ellipsis}
+#civ-unit-dock .cud-body header button.cud-supply{--line:#8cddcb;display:inline-flex;align-items:center;gap:3px;flex:none;font:600 11px/16px system-ui;letter-spacing:0;min-width:0;min-height:0;height:20px;padding:0 5px;color:var(--line);border:1px solid color-mix(in srgb,var(--line) 50%,transparent);background:#041625bc;border-radius:5px;box-shadow:none;cursor:pointer}
+#civ-unit-dock .cud-body header button.cud-supply[data-line="strained"]{--line:#ffcf76}
+#civ-unit-dock .cud-body header button.cud-supply[data-line="cut"]{--line:#ffa58f}
+#civ-unit-dock .cud-body header button.cud-supply:is(:hover,:focus-visible,[aria-pressed=true]){color:#10202d;background:var(--line);border-color:#f4dfaa}
 #civ-unit-dock header small{opacity:.65;font-size:11px}
 #civ-unit-dock .cud-health{height:5px;margin:5px 0;background:#00000066;border-radius:3px;overflow:hidden}
 #civ-unit-dock .cud-health span{display:block;height:100%;background:var(--hpc)}

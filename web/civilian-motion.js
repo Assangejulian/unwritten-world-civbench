@@ -92,8 +92,10 @@ export function civilianFigure(type,field=false){
 
 export function releaseCivilian(mesh){
   mesh.removeFromParent();
+  if(mesh.releaseRig)return mesh.releaseRig();
   mesh.skeleton.dispose();
   mesh.material.dispose();
+  if(mesh.operator)releaseCivilian(mesh.operator);
 }
 
 function segment(b,a,end,axis){

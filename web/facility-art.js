@@ -1,12 +1,12 @@
-import {EXPANSION_FACILITY_PATH,EXPANSION_FACILITY_METADATA,EXPANSION_FACILITY_FRAMES,isExpansionFacility,expansionFacilityPlacement,checkedExpansionBounds} from './facility-expansion.js';
+import {PARK_FRAMES,parkPlacement,parkBounds,PARK_SHEET,EXPANSION_FACILITY_PATH,EXPANSION_FACILITY_METADATA,EXPANSION_FACILITY_FRAMES,isExpansionFacility,expansionFacilityPlacement,checkedExpansionBounds} from './facility-expansion.js';
 import {bindFacilityCondition} from './facility-condition.js';
 import {bindPaintedSurface} from './map-surface-light.js';
 import * as THREE from './vendor/three/three.module.js';
 import {structureDensity,facilityFootprintWidth} from './structure-layout.js';
 import {districtStage} from '/rules.mjs';
 
-export const FACILITY_FRAMES=['farm','pasture','camp','plantation','mine','quarry','fishery','well','lumbermill','campus','library','university','lab','holy','shrine','temple','industrial','workshop','factory','powerplant','commercial','bank','harbor','theater'];
-export const MODERNIZATION_FRAMES=['spaceport','nuclear','market','exchange','lighthouse','shipyard','seaport','amphitheater','museum','opera','broadcast','coalplant','oilplant','powerplant','entertainment','stadium','city-ancient','city-classical','city-medieval','city-industrial','city-modern','city-information','horse-ranch','sericulture'];
+import {FACILITY_FRAMES,MODERNIZATION_FRAMES} from './facility-expansion.js';
+export {FACILITY_FRAMES,MODERNIZATION_FRAMES};
 export function ensureModernization(renderer){
   if(renderer.modernizationLoading||renderer.modernizationReady||(renderer.modernizationRetryAt&&performance.now()<renderer.modernizationRetryAt))return;
   if(!renderer.game?.cities.some(c=>!renderer.game.map.tiles[c.tile].hidden)&&!renderer.game?.map.tiles.some(t=>!t.hidden&&MODERNIZATION_FRAMES.includes(facilityFrame(t))))return;
@@ -34,7 +34,21 @@ export function ensureExpansionFacilityArt(renderer){
   });
 }
 const groundCover=new Set(['farm','pasture','camp','plantation','quarry','fishery','horse-ranch','sericulture']);
-export function facilityPlacement(frame,density=0){if(isExpansionFacility(frame))return expansionFacilityPlacement(frame,density);const width=frame?.startsWith('city-')?55:frame==='spaceport'?43:groundCover.has(frame)?38:39;return {width:groundCover.has(frame)&&frame!=='quarry'?width:facilityFootprintWidth(frame,width,density),anchorY:groundCover.has(frame)?.59:.80};}
+export function submitParkSprites(renderer,entries){
+  if(!entries.length||renderer.streetClearance)return;
+  if(renderer.parkSheet?.image)return facilityMeshes(renderer,entries,'park');
+  if(renderer.parkSheet||performance.now()<(renderer.parkRetry||0))return;
+  const tex=new THREE.TextureLoader().load(PARK_SHEET,()=>{
+    if(renderer.game)renderer.buildStructures();
+    renderer.dirty=true;
+  },undefined,()=>{
+    tex.dispose();renderer.parkSheet=null;renderer.parkRetry=performance.now()+5000;
+  });
+  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=Math.min(8,renderer.gpu.capabilities.getMaxAnisotropy());
+  renderer.parkSheet=tex;
+}
+export function facilityPlacement(frame,density=0){if(PARK_FRAMES.includes(frame))return parkPlacement(frame,density);if(isExpansionFacility(frame))return expansionFacilityPlacement(frame,density);const width=frame?.startsWith('city-')?55:frame==='spaceport'?43:groundCover.has(frame)?38:39;return {width:groundCover.has(frame)&&frame!=='quarry'?width:facilityFootprintWidth(frame,width,density),anchorY:groundCover.has(frame)?.59:.80};}
 export function billboardDepthLift(renderer,x,y,z,width,groundOffset){
   let depthLift=8;
   for(let sample=0;sample<2;sample++){const bottomZ=z+groundOffset*.6+depthLift*.8,surface=Math.max(...[-.45,0,.45].map(f=>renderer.surfaceHeight(x+width*f,bottomZ)));depthLift=Math.max(depthLift,(surface-y+groundOffset*.8+.45)/.6);}
@@ -60,7 +74,7 @@ export function facilityFrame(tile,city){
   if(tile.improvement==='plantation'&&tile.resource==='silk')return 'sericulture';
   const item=tile.district?.item||tile.improvement,stage=tile.district?.stage||districtStage(item,tile.visible===false?null:city);
   if(item==='theater'&&stage==='archaeological_museum')return 'museum';
-  return FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)||isExpansionFacility(stage)?stage:null;
+  return PARK_FRAMES.includes(stage)||FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)||isExpansionFacility(stage)?stage:null;
 }
 
 const mineLightingModes=['none','moss','sand','snow'];
@@ -100,13 +114,13 @@ const mineLighting=`
 `;
 // Shared atlas billboards sit in the 3D world and retain terrain depth and shadows.
 export function facilityMeshes(renderer,entries,atlas='base'){
-  const expansion=atlas==='expansion',modern=atlas===true||atlas==='modern';
-  const frames=expansion?EXPANSION_FACILITY_FRAMES:modern?MODERNIZATION_FRAMES:FACILITY_FRAMES;
-  const atlasBounds=expansion?renderer.expansionFacilityBounds:modern?renderer.modernizationBounds:renderer.facilityBounds;
-  const cos=Math.sqrt(1-.6*.6),texture=expansion?renderer.expansionFacilityTexture:modern?renderer.modernizationTexture:renderer.facilityTexture;
+  const park=atlas==='park',expansion=park||atlas==='expansion',modern=atlas===true||atlas==='modern';
+  const frames=park?PARK_FRAMES:expansion?EXPANSION_FACILITY_FRAMES:modern?MODERNIZATION_FRAMES:FACILITY_FRAMES;
+  const atlasBounds=park?parkBounds:expansion?renderer.expansionFacilityBounds:modern?renderer.modernizationBounds:renderer.facilityBounds;
+  const cos=Math.sqrt(1-.6*.6),texture=park?renderer.parkSheet:expansion?renderer.expansionFacilityTexture:modern?renderer.modernizationTexture:renderer.facilityTexture;
   renderer.tileStructureDepths??=new Map();
   const uv=texture.image?{x:.5/texture.image.width,y:.5/texture.image.height}:{x:0,y:0};
-  const counts=Object.fromEntries(frames.map(name=>[name,0]));if(expansion)renderer.expansionFacilityFrameCounts=counts;else if(modern)renderer.modernizationFrameCounts=counts;else renderer.facilityFrameCounts=counts;
+  const counts=Object.fromEntries(frames.map(name=>[name,0]));if(park)renderer.parkFrameCounts=counts;else if(expansion)renderer.expansionFacilityFrameCounts=counts;else if(modern)renderer.modernizationFrameCounts=counts;else renderer.facilityFrameCounts=counts;
   const buckets=new Map();
   const mineTrial=!modern&&!expansion&&renderer.structureLightingTrial===true,mineCounts={moss:0,sand:0,snow:0};
   if(!modern)renderer.facilityMineLightingCounts=mineCounts;
@@ -144,7 +158,7 @@ export function facilityMeshes(renderer,entries,atlas='base'){
       material.userData.mapSurfaceBase=(modern||expansion) ? .88 : .93;
       bindPaintedSurface(material,'surfaceUV').value=renderer.mapSurfaceLight?material.userData.mapSurfaceBase:0;
     }
-    const mesh=new THREE.Mesh(geometry,material);mesh.name=expansion?'facility-expansion-atlas':modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow&&!remembered;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
+    const mesh=new THREE.Mesh(geometry,material);mesh.name=park?'waterpark-atlas':expansion?'facility-expansion-atlas':modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow&&!remembered;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
     mesh.userData.remembered=!!remembered;mesh.userData.facilityCondition=condition;mesh.userData.mineLightingTrial=tinted;
     if(expansion)mesh.userData.facilityTiles=data.tiles;
   };

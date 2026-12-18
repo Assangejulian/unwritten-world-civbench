@@ -1,3 +1,4 @@
+import {yieldText} from './yield-art.js';
 // One delegated tooltip for rule annotations. Panels render buttons via ruleHelp()
 // and don't need to rebind listeners after polling replaces their markup.
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,7 +18,7 @@ export function mountRuleHelp(doc=document){
  tip.id=tipId;tip.className='rule-help-note';tip.setAttribute('role','tooltip');tip.hidden=true;
  const native=typeof tip.showPopover==='function';
  if(native)tip.setAttribute('popover','manual');
- let trigger=null,pinned=false,hideTimer=0,frame=0,described=null;
+ let currentText=null,trigger=null,pinned=false,hideTimer=0,frame=0,described=null;
  const pick=target=>target?.closest?.(buttonSelector);
  const clear=()=>{if(hideTimer){win.clearTimeout(hideTimer);hideTimer=0;}};
  const close=()=>{
@@ -51,7 +52,8 @@ export function mountRuleHelp(doc=document){
   close();trigger=node;described=node.getAttribute('aria-describedby');pinned=lock;
   node.setAttribute('aria-describedby',[described,tipId].filter(Boolean).join(' '));
   node.setAttribute('aria-pressed',String(lock));
-  tip.textContent=node.dataset.ruleHelp;
+  tip.innerHTML=yieldText(escape(node.dataset.ruleHelp));
+  currentText=node.dataset.ruleHelp;
   // Native dialogs make the rest of the page inert. Mount within the closest
   // open dialog when relevant; manual popover still paints over its scroll clip.
   (node.closest('dialog[open]')||doc.body).append(tip);tip.hidden=false;
@@ -82,7 +84,9 @@ export function mountRuleHelp(doc=document){
  new win.MutationObserver(()=>{
   if(!trigger)return;
   if(!trigger.isConnected||!visible(trigger.getBoundingClientRect())||!trigger.dataset.ruleHelp?.trim()){close();return;}
-  if(tip.textContent!==trigger.dataset.ruleHelp){tip.textContent=trigger.dataset.ruleHelp;requestPosition();}
+  if(currentText!==trigger.dataset.ruleHelp){
+   currentText=trigger.dataset.ruleHelp;tip.innerHTML=yieldText(escape(currentText));requestPosition();
+  }
  }).observe(doc.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-rule-help']});
 }
 

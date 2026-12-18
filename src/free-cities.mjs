@@ -3,6 +3,7 @@ import {removeTradeRoutes} from './traders.mjs';
 import {FREE_CITY_OWNER,isFreeCity} from './free-city-owner.mjs';
 import {civilizationEra,dist,gamePace,UNITS,CITY_MAX_HP,cityWallCapacity,tileYield} from './rules.mjs';
 import {tilesInRange} from './world.mjs';
+import {cityUnderSiege} from './movement-rules.mjs';
 import {transferCityTerritory} from './territory.mjs';
 
 export const FREE_CITY_RULES=Object.freeze({minimumTurns:5,allegianceLimit:100,minimumLead:1,range:2});
@@ -39,7 +40,7 @@ export function secedeCity(g,c,ctx){
   // The former ruler explicitly witnessed the political loss, even if no unit
   // remains nearby. This is remembered state, not continuing economic sight.
   old.knownCities[c.id]={id:c.id,name:c.name,owner:FREE_CITY_OWNER,tile:c.tile,isCapital:!!c.isCapital};
-  for(const t of tilesInRange(g.map,g.map.tiles[c.tile],3))if(t.territoryCity===c.id&&old.knownTiles?.[t.id])old.knownTiles[t.id]={...old.knownTiles[t.id],owner:FREE_CITY_OWNER};
+  for(const t of tilesInRange(g.map,g.map.tiles[c.tile],5))if(t.territoryCity===c.id&&old.knownTiles?.[t.id])old.knownTiles[t.id]={...old.knownTiles[t.id],owner:FREE_CITY_OWNER};
   old.planRevision=(old.planRevision||0)+1;ctx.knowledgeChanged?.(g,old);
   ctx.event(g,'conquest',c.name+' 脱离了 '+old.short+'，成为自由城市。',old.id,c.tile);
 }
@@ -86,8 +87,8 @@ export function settleFreeCities(g,pressure,ctx){
       ctx.fire(g,c,target,freeCityDefense(c));
     }
     const recent=time(g)-(c.lastAttackedAt??-1000)<40;
-    if(!recent&&!threats.length&&f.treasury>=4){
-      const hp=Math.min(CITY_MAX_HP,c.hp+8),walls=Math.min(cityWallCapacity(c),c.walls+5);
+    if(f.treasury>=4&&!cityUnderSiege(g,c)){
+      const hp=Math.min(CITY_MAX_HP,c.hp+8),walls=recent?c.walls:Math.min(cityWallCapacity(c),c.walls+5);
       if(hp!==c.hp||walls!==c.walls){f.treasury-=4;c.hp=hp;c.walls=walls;}
     }
     // A rival must hold a sustained lead in real neighboring civilian pressure.

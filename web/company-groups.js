@@ -223,6 +223,7 @@ function interview(mesh,phase,walk,work,swing,recoil,fall,reach){
     if(!left)grip.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-.421));
     reach(j,side,target,grip.normalize().premultiply(j.press.quaternion),1-.67*fall,1,left?.19:.239);
   }
+  if(!b)return; // The Rigify interview party supplies its own reporter.
   b.root.position.x+=1.047+.24*walk;b.root.position.z-=1.204+.017*walk;
   walking(b,phase+.389,walk,.972);
   b.pelvis.rotation.y-=.231*quiet;

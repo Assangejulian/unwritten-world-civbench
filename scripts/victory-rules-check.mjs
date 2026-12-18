@@ -13,15 +13,21 @@ import {field} from './imperial-fixture.mjs';
 const out='output/victories-20261019';fs.mkdirSync(out,{recursive:true});const checks=[];
 async function check(name,fn){try{await fn();checks.push(name);console.log('PASS '+name);}catch(e){fs.writeFileSync(out+'/engine-checks.json',JSON.stringify({passed:false,checks,failed:name,error:e.stack},null,2));throw e;}}
 function world(){const f=field();for(const p of f.g.players){p.civics=['code'];p.techs=[];p.research=p.civic=null;p.diplomaticFavor=p.diplomaticPoints=0;}f.g.settings.victories=[...V.VICTORY_TYPES];return f;}
-function session(f,{modern=false}={}){const {g,p}=f;if(modern)p.techs=['combustion'];g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);assert(g.congress.current);return g.congress.current;}
+function session(f,{modern=false}={}){const {g,p}=f;p.techs.push(modern?'combustion':'education');g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);assert(g.congress.current);return g.congress.current;}
 function vote(f,p,topic,choice,extra=0,target){const c=f.g.congress.current;E.applyAction(f.g,p,{type:'voteCongress',congress:c.id,topic,choice,extra,...(target===undefined?{}:{target})});}
 function close(f){f.g.turn=f.g.congress.current.closesTurn;C.congressTurn(f.g,E.event);}
 await check('Six victory options are real, validated and preserve an explicit five-type subset',()=>{
  const g=E.createGame({players:2,size:'small',barbarians:false,victories:['science','score']});assert.deepEqual(g.settings.victories,['science','score']);assert.equal(E.serialize(E.restore(E.serialize(g))),E.serialize(g));assert.throws(()=>E.createGame({victories:[]}));assert.throws(()=>E.createGame({victories:['score','score']}));assert.throws(()=>E.createGame({victories:['unknown']}));
  const all=V.VICTORY_TYPES.filter(k=>k!=='diplomacy'),custom=E.createGame({players:2,size:'small',victories:all});assert.deepEqual(E.restore(E.serialize(custom)).settings.victories,all);
 });
-await check('The legacy disk autosave migrates in memory and the migration is byte-stable on its second restore',()=>{
- const text=fs.readFileSync('saves/autosave.json','utf8'),g=E.restore(text);assert(g.settings.victories.includes('diplomacy'));assert.equal(g.settings.scoreRulesVersion,2);assert.equal(g.victoryRules.version,1);const saved=E.serialize(g);assert.equal(E.serialize(E.restore(saved)),saved);assert.equal(fs.readFileSync('saves/autosave.json','utf8'),text);
+await check('A legacy five-victory save migrates in memory and is byte-stable on its second restore',()=>{
+ const legacy=E.createGame({players:2,size:'small',barbarians:false,victories:V.VICTORY_TYPES.filter(t=>t!=='diplomacy')});
+ delete legacy.victoryRules;delete legacy.settings.scoreRulesVersion;
+ for(const p of legacy.players){delete p.diplomaticPoints;delete p.diplomaticFavor;}
+ const g=E.restore(E.serialize(legacy));
+ assert(g.settings.victories.includes('diplomacy'));assert.equal(g.settings.scoreRulesVersion,2);assert.equal(g.victoryRules.version,1);
+ assert(g.players.every(p=>p.diplomaticPoints===0&&p.diplomaticFavor===0));
+ const saved=E.serialize(g);assert.equal(E.serialize(E.restore(saved)),saved);
 });
 await check('Malformed diplomatic balances and award records are rejected',()=>{
  for(const patch of [g=>g.players[0].diplomaticFavor=-1,g=>g.players[0].diplomaticFavor=1.2,g=>g.players[0].diplomaticPoints=NaN,g=>g.victoryRules.awards.bad={player:99,delta:2,turn:1,label:'bad'}]){const {g}=world();patch(g);assert.throws(()=>E.restore(E.serialize(g)));}
@@ -40,6 +46,11 @@ await check('Government, contested suzerainty, alliance levels and occupied capi
 });
 await check('Favor settles once per completed economy round, never on an idle native observation',()=>{
  const {g,p}=world();p.government='republic';for(let i=0;i<3;i++)E.observation(g,p,{nativeRoutes:false});assert.equal(p.diplomaticFavor,0);E.finishTurn(g,{actions:false});assert.equal(p.diplomaticFavor,1);
+});
+await check('First congress waits in the Ancient era and opens on the next Medieval check',()=>{
+ const f=world(),{g}=f;g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);
+ assert.equal(g.congress.current,null);assert.equal(g.congress.nextTurn,g.turn+1);
+ const expected=g.turn+1;assert.equal(session(f).openedTurn,expected);
 });
 await check('Modern leadership is an extra agenda and participation never establishes contact',()=>{
  const f=world();for(const p of f.g.players){p.met=[];p.contacts={};}let c=session(f);assert.equal(c.agenda.length,2);close(f);f.p.techs=['combustion'];f.g.turn=f.g.congress.nextTurn;C.congressTurn(f.g,E.event);c=f.g.congress.current;assert.equal(c.agenda.length,3);assert.equal(c.agenda[2].topic,'leadership');for(const p of f.g.players)assert.deepEqual(p.met,[]);C.validateCongress(f.g);

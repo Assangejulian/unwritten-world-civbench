@@ -70,11 +70,11 @@ class VillageModel{
     this.sites=[];
   }
   inView(r){
-    return this.sites.some(p=>Math.abs(p.x-r.cam.x)*r.zoom<r.width/2+12&&
+    return this.sites.some(p=>p.lit&&Math.abs(p.x-r.cam.x)*r.zoom<r.width/2+12&&
       Math.abs((p.z-r.cam.y)*.6-p.y*.8)*r.zoom<r.height/2+40);
   }
   sync(r,sites){
-    if(sites.length===this.sites.length&&sites.every((p,i)=>p.equals(this.sites[i])))return;
+    if(sites.length===this.sites.length&&sites.every((p,i)=>p.lit===this.sites[i].lit&&p.equals(this.sites[i])))return;
     this.sites=sites;
     // Both meshes live with the static viewport paint, including wrapped copies.
     if(!this.huts||sites.length>this.huts.instanceMatrix.count){
@@ -92,8 +92,9 @@ class VillageModel{
     }
     const m=new THREE.Matrix4();
     for(const batch of [this.huts,this.hearths]){
-      batch.visible=!!sites.length;batch.count=sites.length;
-      sites.forEach((p,i)=>batch.setMatrixAt(i,m.makeTranslation(p.x,p.y,p.z)));
+      const points=batch===this.hearths?sites.filter(p=>p.lit):sites;
+      batch.visible=!!points.length;batch.count=points.length;
+      points.forEach((p,i)=>batch.setMatrixAt(i,m.makeTranslation(p.x,p.y,p.z)));
       batch.instanceMatrix.needsUpdate=true;
       batch.computeBoundingSphere();
     }
@@ -102,7 +103,7 @@ class VillageModel{
 }
 
 export function placeVillage(r,tile,sites){
-  if(r.zoom<MIN_ZOOM||tile.hidden||tile.visible===false||tile.cityState||tile.pillaged)return false;
+  if(tile.hidden||tile.cityState||tile.pillaged)return false;
   if(!r.villageRequested){
     r.villageRequested=true;
     loadVillageMesh().then(mesh=>{
@@ -119,6 +120,8 @@ export function placeVillage(r,tile,sites){
     const a=i*Math.PI/8;
     height=Math.max(height,r.surfaceHeight(x+radius*Math.cos(a),z+radius*.78*Math.sin(a)));
   }
-  sites.push(new THREE.Vector3(x+(r.renderOffset||0),height+.06,z));
+  const point=new THREE.Vector3(x+(r.renderOffset||0),height+.06,z);
+  point.lit=tile.visible!==false&&r.zoom>=MIN_ZOOM;
+  sites.push(point);
   return true;
 }

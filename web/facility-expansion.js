@@ -1,4 +1,6 @@
 // These facilities use painted alpha sprites, not the interim world meshes.
+export const FACILITY_FRAMES=['farm','pasture','camp','plantation','mine','quarry','fishery','well','lumbermill','campus','library','university','lab','holy','shrine','temple','industrial','workshop','factory','powerplant','commercial','bank','harbor','theater'];
+export const MODERNIZATION_FRAMES=['spaceport','nuclear','market','exchange','lighthouse','shipyard','seaport','amphitheater','museum','opera','broadcast','coalplant','oilplant','powerplant','entertainment','stadium','city-ancient','city-classical','city-medieval','city-industrial','city-modern','city-information','horse-ranch','sericulture'];
 export const EXPANSION_FACILITY_PATH='/assets/modernization/facility-expansion.webp';
 export const EXPANSION_FACILITY_METADATA='/assets/modernization/facility-expansion.json';
 export const EXPANSION_FACILITY_FRAMES=Object.freeze(['hydroplant','windplant','solarplant','neighborhood','nationalpark']);
@@ -48,4 +50,33 @@ export function drawExpansionFacility2D(renderer,context,tile,frame,density=0){
   context.drawImage(state.image,b.left,b.top,sw,sh,screen.x-width/2,screen.y-h*anchorY,width,h);
   context.restore();
   return true;
+}
+
+// Four separate cutouts share the same origins as the corresponding GLBs.
+export const PARK_SHEET='/assets/modernization/waterpark.webp';
+export const PARK_FRAMES=['waterpark','ferriswheel','aquarium','aquaticscenter'];
+export const parkBounds=PARK_FRAMES.map((frame,i)=>{
+  const x=i%2*384,y=Math.floor(i/2)*384;
+  return {frame,left:x,top:y,right:x+384,bottom:y+384};
+});
+export const parkPlacement=(key,density)=>({
+  width:density===2?40:density===1?45:49,
+  anchorY:[.614,.703,.679,.643][PARK_FRAMES.indexOf(key)]
+});
+const sheets=new WeakMap();
+export function drawPark2D(r,ctx,t,frame,density){
+  let image=sheets.get(r);
+  if(!image){
+    image=new Image();sheets.set(r,image);
+    image.onload=()=>{r.dirty=true;};
+    image.src=PARK_SHEET;
+  }
+  if(!image.naturalWidth)return;
+  const p=r.screen(t),b=parkBounds[PARK_FRAMES.indexOf(frame)],placement=parkPlacement(frame,density),w=r.zoom*placement.width;
+  ctx.save();
+  ctx.setTransform(r.dpr,0,0,r.dpr,0,0);
+  if(t.visible===false){ctx.globalAlpha*=.68;ctx.filter='grayscale(1)';}
+  if(t.pillaged)ctx.filter='grayscale(.92) brightness(.63)';
+  ctx.drawImage(image,b.left,b.top,384,384,p.x-w/2,p.y-w*placement.anchorY,w,w);
+  ctx.restore();
 }

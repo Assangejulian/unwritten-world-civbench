@@ -66,7 +66,7 @@ async function server(){
       if(!point){await page.keyboard.press('Home');await page.waitForTimeout(500);point=await project(chosen);}
       assert.ok(point,'a visible, explored, unobstructed hex is available');chosen.push(point);
       await page.mouse.click(point.x,point.y);await panel.locator('[data-mt-label]').waitFor();
-      await panel.locator('[data-mt-group]').selectOption(group);await panel.locator('[data-mt-type]').selectOption(type);await panel.locator('[data-mt-label]').fill(label);await panel.locator('[data-mt-act=save]').click();
+      await panel.locator('[data-mt-group="'+group+'"]').click();await panel.locator('[data-mt-label]').fill(label);await panel.locator('[data-mt-type="'+type+'"]').click();
       assert.equal(await panel.locator('[data-mt-entry="'+point.id+'"]').count(),1);return point;
     }
     const first=await place('plan','plan:city','北岸新城');
@@ -79,7 +79,7 @@ async function server(){
     await page.mouse.move(825,460);await page.mouse.wheel(0,-130);await page.waitForTimeout(280);
     const after=await page.locator('.mt-marker[data-mt-tile="'+second.id+'"]').getAttribute('style');assert.notEqual(after,before);
     await panel.locator('header').hover();if(!process.env.CIV_TACKS_SKIP_SHOTS)await page.screenshot({path:path.join(out,'map-tacks-planning.jpg'),type:'jpeg',quality:88,timeout:120000});
-    await panel.locator('[data-mt-entry="'+second.id+'"]').click();await panel.locator('[data-mt-type]').selectOption('district:holy');await panel.locator('[data-mt-label]').fill('山麓圣地');if(!process.env.CIV_TACKS_SKIP_SHOTS)await page.screenshot({path:path.join(out,'map-tacks-editor.jpg'),type:'jpeg',quality:88,timeout:120000});await panel.locator('[data-mt-label]').press('Enter');
+    await panel.locator('[data-mt-entry="'+second.id+'"]').click();await panel.locator('[data-mt-group=district]').click();await panel.locator('[data-mt-label]').fill('山麓圣地');if(!process.env.CIV_TACKS_SKIP_SHOTS)await page.screenshot({path:path.join(out,'map-tacks-editor.jpg'),type:'jpeg',quality:88,timeout:120000});await panel.locator('[data-mt-type="district:holy"]').click();
     assert.match(await panel.innerText(),/山麓圣地/);
     await panel.locator('[data-mt-act=visible]').click();assert.equal(await page.locator('#map-tacks-layer').isVisible(),false);
     await panel.locator('[data-mt-act=visible]').click();assert.equal(await page.locator('#map-tacks-layer').isVisible(),true);

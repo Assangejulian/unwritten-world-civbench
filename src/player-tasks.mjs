@@ -1,8 +1,9 @@
+import {maxUnitHp} from './air-warfare.mjs';
 import {unitDetected,movementBlocked} from './movement-rules.mjs';
 import {governorHas} from './governors.mjs';
 import {coastalWorkBlocked} from './climate.mjs';
 import * as E from './engine.mjs';
-import {UNITS,dist,isWater,unitTransport,veteranChoices,improvementFor,canChop} from './rules.mjs';
+import {UNITS,RESOURCES,IMPROVEMENTS,dist,isWater,unitTransport,veteranChoices,improvementFor,improvementName,canChop} from './rules.mjs';
 import {religionActions,religionTargets} from './religion.mjs';
 import {fieldActions} from './warfare.mjs';
 import {civilianMissionActions} from './civilian-missions.mjs';
@@ -31,21 +32,29 @@ export function playerTasks(g,view){
   }
   if(ready&&!u.moveOrder){
    if(!s.civilian)actions.push({label:'警戒待命',icon:'alert',action:{type:'alert',unit:u.id}});
+   if(!s.civilian&&u.hp<maxUnitHp(u.type)&&(s.domain!=='air'||E.operationalAirBase(g,p,u)))
+     actions.push({label:'驻防至痊愈',icon:'recover',action:{type:'recover',unit:u.id}});
    actions.push({label:'休眠待命',icon:'sleep',action:{type:'sleep',unit:u.id}});
    if(s.domain!=='air'&&u.type!=='envoy'&&!s.religious)actions.push({label:'自动探索',icon:'explore',action:{type:'explore',unit:u.id}});
    if(u.type==='settler'&&!unitTransport(u,t)&&E.canSettle(g,p,t))actions.push({label:'建造城市',icon:'capture',action:{type:'found',unit:u.id}});
    for(const op of E.unitUpgradeOptions(g,p,u).filter(o=>o.available))actions.push({label:'升级为'+UNITS[op.item].name,icon:'upgrade',action:{type:'upgrade',unit:u.id,item:op.item,expectedCost:op.goldCost}});
    for(const key of veteranChoices(u))if(E.canTrainVeteran(g,p,u,key))actions.push({label:'专长晋升',icon:'promotion',command:'trainVeteran',item:key});
-   if(u.type==='builder'&&!unitTransport(u,t)&&t.owner===view&&!coastalWorkBlocked(g,t)){const item=improvementFor(p,t);if(item)actions.push({label:'修建改良',icon:'production',action:{type:'improve',unit:u.id,item}});if(canChop(p,t)&&own.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3))actions.push({label:'清理地貌',icon:'work',command:'chop'});}
-   for(const a of fieldActions(g,p,u))if(a.type!=='repair'||!coastalWorkBlocked(g,t))actions.push({label:{buildFort:'建造堡垒',buildRoad:'铺设道路',buildRailroad:a.hint?.goldCost?'铺设铁路 · 15 金':'铺设铁路 · 1 煤',buildTunnel:'开凿穿山隧道',repair:'修复设施',pillage:'掠夺',destroyRoad:'拆除道路',destroyFort:'拆除堡垒'}[a.type]||a.type,icon:'work',action:{type:a.type,unit:u.id}});
-   const mergeMate=g.units.find(v=>E.canMergeCorps(g,p,u,v));if(mergeMate)actions.push({label:u.formation==='corps'||mergeMate.formation==='corps'?'整编为军队':'整编为军团',icon:'promotion',action:{type:'mergeCorps',unit:u.id,targetUnit:mergeMate.id}});
-   for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{excavate:'发掘文物',establishPark:'建立国家公园',concert:'举办巡演',theologicalDuel:'神学辩论',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
+   if(u.type==='builder'&&!unitTransport(u,t)&&t.owner===view&&!coastalWorkBlocked(g,t)){const item=improvementFor(p,t);if(item)actions.push({label:'建造'+improvementName(t,item),icon:'production',action:{type:'improve',unit:u.id,item}});if(canChop(p,t)&&own.some(c=>dist(t,g.map.tiles[c.tile],g.map)<=3))actions.push({label:'清理地貌',icon:'work',command:'chop'});}
+   const work=E.featureOrder(g,p,u);
+   if(work)actions.push({label:work.type==='plantForest'?'人工植林':'清除沼泽',icon:'work',command:work.type});
+   const removal=E.removalOrder(g,p,u);
+   if(removal)actions.push({label:'拆除'+IMPROVEMENTS[removal.item].name,icon:'work',command:'removeImprovement'});
+   const harvest=E.harvestOrder(g,p,u);
+   if(harvest)actions.push({label:'收获'+RESOURCES[harvest.item].name,icon:'work',command:'harvestResource'});
+   for(const a of fieldActions(g,p,u))if(a.type!=='repair'||!coastalWorkBlocked(g,t))actions.push({label:{buildFort:'建造堡垒',buildRoad:'铺设道路',buildDepot:'补给站 · 35 金',buildRailroad:a.hint?.goldCost?'铺设铁路 · 15 金':'铺设铁路 · 1 煤',buildTunnel:'开凿穿山隧道',repair:'修复设施',pillage:'掠夺',destroyRoad:'拆除道路',destroyFort:'拆除堡垒'}[a.type]||a.type,icon:'work',action:{type:a.type,unit:u.id}});
+   const mergeMate=g.units.find(v=>E.canMergeCorps(g,p,u,v));if(mergeMate)actions.push({label:'整编为'+(u.formation==='corps'||mergeMate.formation==='corps'?(s.domain==='sea'?'无敌舰队':'军队'):(s.domain==='sea'?'舰队':'军团')),icon:'promotion',action:{type:'mergeCorps',unit:u.id,targetUnit:mergeMate.id}});
+   for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{report:'采访报道',excavate:'发掘文物'+(a.provenance!==undefined?' · '+g.players[a.provenance].short:'')+(a.hint?.themeProgress===3?' ×2':''),establishPark:'建立国家公园',concert:'举办巡演',theologicalDuel:'神学辩论',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
    if(s.religious&&!s.religiousHealer&&religionTargets(g,p,u).length)actions.push({label:'传播信仰',icon:'pantheon',command:'spread'});
    if(s.medical&&E.healingTargets(g,p,u).length)actions.push({label:'治疗伤员',icon:'work',command:'heal'});
    if(s.jumpTech&&p.techs.includes(s.jumpTech)&&E.jumpTargets(g,p,u).length)actions.push({label:'动力跳跃',icon:'jump',command:'jump'});
    result.tasks.push({id:'unit:'+u.id,kind:'unit',unit:u.id,tile:u.tile,title:'单位需要命令',subtitle:s.name,moves:u.moves,actions});
   }
-  if(u.moveOrder)actions.push({label:'取消行军',icon:'unit',action:{type:'cancelRoute',unit:u.id}});if(['alert','sleep','explore'].includes(u.stance))actions.push({label:u.stance==='sleep'?'唤醒单位':u.stance==='explore'?'停止探索':'解除警戒',icon:'unit',action:{type:'wake',unit:u.id}});result.unitActions[u.id]=actions;
+  if(u.moveOrder)actions.push({label:'取消行军',icon:'unit',action:{type:'cancelRoute',unit:u.id}});if(['alert','sleep','recover','explore'].includes(u.stance))actions.push({label:u.stance==='recover'?'停止休整':u.stance==='sleep'?'唤醒单位':u.stance==='explore'?'停止探索':'解除警戒',icon:'unit',action:{type:'wake',unit:u.id}});result.unitActions[u.id]=actions;
  }
  if(!p.research)result.tasks.push({id:'research',kind:'research',title:'选择科技',modal:'tech'});
  if(!p.civic)result.tasks.push({id:'civic',kind:'civic',title:'选择市政',modal:'civic'});

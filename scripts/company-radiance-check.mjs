@@ -40,7 +40,6 @@ try{
   await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<style>body{margin:0}canvas{position:absolute;width:100%;height:100%}#mini{display:none}</style><canvas id="map"></canvas><canvas id="mini"></canvas>'}));
   if(process.env.COMPANY_OUTPUT)await page.route('**/assets/companies/**',route=>{
     const name=new URL(route.request().url()).pathname.split('/companies/')[1];
-    if(!/^(?:field\/)?[\w-]+\.glb$/.test(name))return route.abort();
     return route.fulfill({path:path.resolve(process.env.COMPANY_OUTPUT,name)});
   });
   await page.goto(url);

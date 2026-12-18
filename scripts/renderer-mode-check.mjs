@@ -1,7 +1,8 @@
 // Exercise the production UI against an isolated world. Never start the save-backed server.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {sendClientAsset} from '../art-source/map-3d/preview.mjs';
+import {readFile} from 'node:fs/promises';
+import {extname,resolve,sep} from 'node:path';
 import {addUnit,snapshot} from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
 import {field} from './imperial-fixture.mjs';
@@ -19,10 +20,11 @@ g.settings.playMode='turns';g.settings.nativeTurns=true;
 for(const actor of g.players)actor.manual=false;
 const scout=addUnit(g,p.id,'scout',tile(8,7).id);
 const simulation=new GameSimulation(g,{preserveTurnMode:true});
+const web=resolve(import.meta.dirname,'../web'),src=resolve(import.meta.dirname,'../src');
+const types={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.glb':'model/gltf-binary','.ogg':'audio/ogg','.mp3':'audio/mpeg'};
 const mutations=[];
 const server=createServer(async(req,res)=>{
   try{
-    if(req.headers.host!=='127.0.0.1:'+req.socket.localPort)return res.writeHead(403).end();
     const url=new URL(req.url,'http://127.0.0.1'),path=decodeURIComponent(url.pathname);
     const json=data=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));};
     if(path==='/health')return json({app:'hex-civilizations',features:{}});
@@ -36,15 +38,17 @@ const server=createServer(async(req,res)=>{
       if(req.method==='POST'&&path!=='/api/pause')mutations.push(path);
       return json({drivers:[],files:[]});
     }
-    if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end();
-    await sendClientAsset(res,path==='/'?'/index.html':path);
+    const rel=path==='/'?'/index.html':path,home=extname(rel)==='.mjs'?src:web,file=resolve(home,'.'+rel);
+    if(!file.startsWith(home+sep)){res.writeHead(403);res.end();return;}
+    res.setHeader('Content-Type',types[extname(file)]||'application/octet-stream');
+    res.end(await readFile(file));
   }catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await browserRuntime.load('playwright').chromium.launch({headless:true,executablePath:browserRuntime.chromiumExecutable(),
-    args:['--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1220,height:820},reducedMotion:'no-preference'});
   const errors=[],three=[],sprites=[],models=[];
   page.setDefaultTimeout(15000);

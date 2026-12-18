@@ -390,152 +390,162 @@ export const companies={
     "width": 4.282,
     "bones": 29
   },
+  "horseman": {
+    "family": "ride",
+    "style": "casque",
+    "prop": "pole",
+    "field": 25988,
+    "triangles": 147158,
+    "height": 13.269,
+    "width": 10.745,
+    "bones": 66
+  },
   "knight": {
     "family": "ride",
     "style": "visor",
     "prop": "blade",
-    "field": 28800,
-    "triangles": 230476,
-    "height": 12.275,
+    "field": 30716,
+    "triangles": 196522,
+    "height": 12.648,
     "width": 13.218,
-    "bones": 62
+    "bones": 66
   },
   "courser": {
     "family": "ride",
     "style": "sallet",
     "prop": "none",
-    "field": 24588,
-    "triangles": 198930,
-    "height": 12.139,
+    "field": 25806,
+    "triangles": 133472,
+    "height": 12.721,
     "width": 13.442,
-    "bones": 58
+    "bones": 62
   },
   "cuirassier": {
     "family": "ride",
     "style": "casque",
     "prop": "none",
-    "field": 22840,
-    "triangles": 162608,
-    "height": 12.623,
+    "field": 25132,
+    "triangles": 129886,
+    "height": 13.127,
     "width": 12.631,
-    "bones": 58
+    "bones": 62
   },
   "cavalry": {
     "family": "ride",
     "style": "cap",
     "prop": "blade",
-    "field": 22276,
-    "triangles": 181668,
-    "height": 11.781,
+    "field": 23560,
+    "triangles": 116534,
+    "height": 12.399,
     "width": 12.826,
-    "bones": 59
+    "bones": 63
   },
   "camelrider": {
     "family": "ride",
     "style": "turban",
     "prop": "blade",
-    "field": 22890,
-    "triangles": 209270,
-    "height": 12.797,
-    "width": 12.685,
-    "bones": 59
+    "field": 23818,
+    "triangles": 141916,
+    "height": 13.244,
+    "width": 12.71,
+    "bones": 63
   },
   "han_cavalry": {
     "family": "ride",
     "style": "tang",
     "prop": "pole",
-    "field": 32486,
-    "triangles": 317100,
-    "height": 13.232,
+    "field": 33572,
+    "triangles": 251750,
+    "height": 13.572,
     "width": 13.615,
-    "bones": 59
+    "bones": 63
   },
   "xuanjia_knight": {
     "family": "ride",
     "style": "tang",
     "prop": "pole",
-    "field": 34444,
-    "triangles": 406898,
-    "height": 13.262,
+    "field": 35534,
+    "triangles": 341552,
+    "height": 13.663,
     "width": 13.81,
-    "bones": 61
+    "bones": 65
   },
   "hetairoi": {
     "family": "ride",
     "style": "casque",
     "prop": "pole",
-    "field": 21664,
-    "triangles": 173428,
-    "height": 14.009,
+    "field": 24046,
+    "triangles": 139750,
+    "height": 14.549,
     "width": 10.745,
-    "bones": 62
+    "bones": 66
   },
   "mamluk_knight": {
     "family": "ride",
     "style": "turban",
     "prop": "blade",
-    "field": 32552,
-    "triangles": 330186,
-    "height": 12.793,
-    "width": 12.758,
-    "bones": 62
+    "field": 32960,
+    "triangles": 261260,
+    "height": 13.442,
+    "width": 12.848,
+    "bones": 66
   },
   "keshig": {
     "family": "ride",
     "style": "fur",
     "prop": "bow",
-    "field": 26880,
-    "triangles": 240284,
-    "height": 12.64,
+    "field": 28636,
+    "triangles": 176786,
+    "height": 12.858,
     "width": 11.84,
-    "bones": 59
+    "bones": 63
   },
   "mandekalu_cavalry": {
     "family": "ride",
     "style": "casque",
     "prop": "pole",
-    "field": 27862,
-    "triangles": 299006,
-    "height": 12.948,
+    "field": 29806,
+    "triangles": 266832,
+    "height": 13.272,
     "width": 12.452,
-    "bones": 60
+    "bones": 64
   },
   "cossack": {
     "family": "ride",
     "style": "fur",
     "prop": "pole",
-    "field": 25912,
-    "triangles": 194150,
-    "height": 12.839,
+    "field": 27330,
+    "triangles": 130692,
+    "height": 13.301,
     "width": 12.421,
-    "bones": 59
+    "bones": 63
   },
   "dharma_elephant": {
     "family": "elephant",
     "style": "turban",
     "prop": "none",
-    "field": 36644,
-    "triangles": 231630,
+    "field": 44668,
+    "triangles": 249910,
     "height": 13.382,
     "width": 14.78,
-    "bones": 61
+    "bones": 53
   },
   "maurya_war_elephant": {
     "family": "elephant",
     "style": "tiara",
     "prop": "none",
-    "field": 48286,
-    "triangles": 365412,
-    "height": 14.147,
+    "field": 58526,
+    "triangles": 401940,
+    "height": 14.192,
     "width": 15.217,
-    "bones": 101
+    "bones": 85
   },
   "heavychariot": {
     "family": "chariot",
     "style": "kettle",
     "prop": "none",
-    "field": 38750,
-    "triangles": 254632,
+    "field": 54062,
+    "triangles": 295232,
     "height": 10.833,
     "width": 14.817,
     "bones": 76
@@ -544,21 +554,21 @@ export const companies={
     "family": "chariot",
     "style": "tiara",
     "prop": "none",
-    "field": 51298,
-    "triangles": 482246,
+    "field": 68394,
+    "triangles": 518642,
     "height": 9.189,
     "width": 15.126,
-    "bones": 107
+    "bones": 101
   },
   "maryannu_chariot": {
     "family": "chariot",
     "style": "band",
     "prop": "none",
-    "field": 51110,
-    "triangles": 404016,
+    "field": 71094,
+    "triangles": 444324,
     "height": 9.985,
     "width": 16.89,
-    "bones": 107
+    "bones": 101
   },
   "frigate": {
     "family": "fleet",
@@ -834,31 +844,31 @@ export const companies={
     "family": "works",
     "style": "timber",
     "prop": "arm",
-    "field": 5276,
-    "triangles": 70884,
-    "height": 5.081,
-    "width": 11.358,
-    "bones": 6
+    "field": 6006,
+    "triangles": 66554,
+    "height": 5.121,
+    "width": 11.114,
+    "bones": 11
   },
   "trebuchet": {
     "family": "works",
     "style": "timber",
     "prop": "sling",
-    "field": 19946,
-    "triangles": 221644,
-    "height": 7.899,
-    "width": 12.924,
-    "bones": 52
+    "field": 5918,
+    "triangles": 66844,
+    "height": 7.933,
+    "width": 11.52,
+    "bones": 13
   },
   "cannon": {
     "family": "works",
     "style": "cart",
     "prop": "barrel",
-    "field": 2812,
-    "triangles": 37960,
-    "height": 4.617,
-    "width": 9.979,
-    "bones": 4
+    "field": 5730,
+    "triangles": 37874,
+    "height": 4.574,
+    "width": 10.566,
+    "bones": 10
   },
   "tank": {
     "family": "works",
@@ -874,21 +884,21 @@ export const companies={
     "family": "works",
     "style": "cart",
     "prop": "bronze",
-    "field": 2836,
-    "triangles": 35592,
-    "height": 5.031,
-    "width": 9.446,
-    "bones": 4
+    "field": 6738,
+    "triangles": 54446,
+    "height": 4.912,
+    "width": 10.199,
+    "bones": 12
   },
   "artillery": {
     "family": "works",
     "style": "cart",
     "prop": "heavy",
-    "field": 2416,
-    "triangles": 29228,
-    "height": 4.11,
-    "width": 12.149,
-    "bones": 4
+    "field": 5408,
+    "triangles": 42596,
+    "height": 4.336,
+    "width": 12.424,
+    "bones": 10
   },
   "mechanized": {
     "family": "works",
@@ -914,11 +924,11 @@ export const companies={
     "family": "works",
     "style": "truck",
     "prop": "rack",
-    "field": 9378,
-    "triangles": 177084,
+    "field": 10778,
+    "triangles": 184692,
     "height": 5.585,
     "width": 9.621,
-    "bones": 81
+    "bones": 84
   },
   "batteringram": {
     "family": "works",

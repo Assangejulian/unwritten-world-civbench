@@ -4,7 +4,8 @@ import {useFieldDetail} from './map-effects.js';
 import {hullWash,rowCrew} from './company-marine.js';
 import {flightGlow,rotorWash} from './company-rotors.js';
 import {crawler,workshop} from './company-workshop.js';
-import {rideCompany} from './company-riding.js';
+import {armRider,horseStride,rideCompany,rideThrough,ridingFront,riderContact,ridingWing,riderPass} from './company-riding.js';
+import {loadGunners,castGunners,poseGunners} from './company-gunners.js';
 import {animateGroup,soleContact,secondActor} from './company-groups.js';
 import {companyView} from './company-views.js';
 import {battlePose,greetClash} from './miniature-combat.js';
@@ -15,23 +16,72 @@ import {fieldFinish} from './company-finish.js';
 import {gaitAt} from './field-stride.js';
 import {unitModelKey} from './great-person-art.js';
 import {companies,visitors,passages} from './company-catalog.js';
+import {figures,shotPoints,strikes} from './figure-profiles.js';
+import {figureClips,poseFigure,poseLocal} from './figure-clips.js';
+import {pilotRoles,figureSchema,rigSource,castRig} from './figure-rig.js';
+import {cameraSource,pairInterview,plantInterview} from './interview-crew.js';
 
-const wardrobe={...companies,...visitors,...passages};
+const original={...companies,...visitors,...passages};
+const wardrobe={...original,...figures};
 const sources=new Map(),requests=new Map();
-const pathFor=(type,field)=>'/assets/companies/'+(field?'field/':'')+type+'.glb';
+const preview=new URLSearchParams(globalThis.location?.search).get('figures')==='r5-pilot';
+const legacyPath=(type,field)=>'/assets/companies/'+(field?'field/':'')+type+'.glb';
+const pathFor=(type,field,pilot=preview)=>figures[type]||type==='journalist_operator'?
+  (pilot&&pilotRoles.has(type)?'/__figures-r5/':'/assets/figures/')+(field?'field/':'gallery/')+type+'.glb':legacyPath(type,field);
+export function attackEvents(type){
+  if(type==='maryannu_chariot')return {releasePhase:.45};
+  if(!pilotRoles.has(type))return;
+  return (sources.get(pathFor(type,false))||sources.get(pathFor(type,true)))?.events?.attack;
+}
 const step=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
 const pi=Math.PI,tau=pi*2;
-export const hasCompany=type=>Object.hasOwn(companies,type)||Object.hasOwn(visitors,type);
+export const hasCompany=type=>type==='journalist_operator'||(Object.hasOwn(wardrobe,type)&&!Object.hasOwn(passages,type));
+export const proceduralBackup=type=>Object.hasOwn(figures,type)&&!Object.hasOwn(original,type);
 
-export function loadCompany(type,field=false){
-  if(!Object.hasOwn(wardrobe,type))throw Error('Unknown company');
-  const key=pathFor(type,field);
+async function readSource(key,baked,pilot=false){
+  const data=await new GLTFLoader().loadAsync(key);
+  if(pilot||(baked&&figureSchema(data)>=5))return rigSource(data);
+  const {scene,animations}=data;
+  const mesh=scene.children[0];
+  if(!mesh?.isSkinnedMesh||!mesh.geometry.attributes._alloy||!mesh.geometry.attributes.color)
+    throw Error('Incomplete company '+key);
+  mesh.geometry.computeBoundingBox();
+  if(baked)mesh.clips=figureClips(mesh,animations);
+  return mesh;
+}
+
+async function readCompany(type,field,key){
+  if(key.startsWith('/__figures-r5/'))return readSource(key,true,true);
+  if(type==='journalist_operator')return readSource(key,true);
+  if(!figures[type])return loadGunners(type,await readSource(key,false),field,loadCompany);
+  try{
+    const mesh=await readSource(key,true);
+    if(type==='journalist'&&!mesh.schemaVersion){
+      try{mesh.cameraSource=cameraSource(await readSource(legacyPath(type,field),false));}
+      catch(error){console.warn('[press crew]',error);}
+    }
+    return mesh;
+  }catch(error){
+    if(!original[type])throw error;
+    console.warn('[company fallback]',error);
+    return readSource(legacyPath(type,field),false);
+  }
+}
+
+export function loadCompany(type,field=false,{pilot=preview,solo=false}={}){
+  if(!Object.hasOwn(wardrobe,type)&&type!=='journalist_operator')throw Error('Unknown company');
+  const file=pathFor(type,field,pilot);
+  const interview=type==='journalist'&&!solo;
+  const key=type==='journalist'&&solo?file+'#solo':file;
   if(!requests.has(key)){
-    const request=new GLTFLoader().loadAsync(key).then(({scene})=>{
-      const mesh=scene.children[0];
-      if(!mesh?.isSkinnedMesh||!mesh.geometry.attributes._alloy||!mesh.geometry.attributes.color)
-        throw Error('Incomplete company '+type);
-      mesh.geometry.computeBoundingBox();
+    // Decoding the two skins once serves standalone portraits and every
+    // paired cast. A failed companion must not leave a half-pair cached.
+    const decoded=interview?loadCompany(type,field,{pilot,solo:true}).then(async reporter=>{
+      if(!reporter.schemaVersion)return reporter;
+      const operatorSource=await loadCompany('journalist_operator',field,{pilot});
+      return {...reporter,operatorSource};
+    }):readCompany(type,field,file);
+    const request=decoded.then(mesh=>{
       sources.set(key,mesh);
       return mesh;
     }).catch(error=>{requests.delete(key);throw error;});
@@ -42,19 +92,40 @@ export function loadCompany(type,field=false){
 
 // Only geometry and rest transforms are shared. Skeletons and playback belong to one actor.
 export function castCompany(type,source,sky=null,initialPose=true){
+  armRider(type,source);
+  if(source.schemaVersion>=5){
+    if(!pilotRoles.has(type))throw Error('Unknown figure role '+type);
+    const profile=type==='journalist_operator'?{...figures.journalist,prop:'camera'}:figures[type];
+    const actor=castRig(type,source,profile,sky);
+    if(source.operatorSource)pairInterview(actor,castCompany('journalist_operator',source.operatorSource,sky,false));
+    if(initialPose)poseCompany(actor,'idle',0);
+    return actor;
+  }
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,side:T.DoubleSide,forceSinglePass:true});
   material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky):shader=>fieldFinish(shader);
   const mesh=new T.SkinnedMesh(source.geometry,material);
   mesh.name=type;mesh.receiveShadow=true;
   mesh.cadence=Array.from(type).reduce((v,c)=>v*7%97+c.charCodeAt(0),0)%71/71*tau;
   const bones=source.skeleton.bones.map(b=>b.clone(false)),joints={};
+  const parents=new Map(source.skeleton.bones.map((b,i)=>[b,bones[i]]));
   bones.forEach((b,i)=>{
-    const parent=source.skeleton.bones.indexOf(source.skeleton.bones[i].parent);
-    (bones[parent]??mesh).add(b);joints[b.name]=b;
+    const parent=parents.get(source.skeleton.bones[i].parent);
+    (parent??mesh).add(b);joints[b.name]=b;
     b.rest=b.position.clone();
   });
   mesh.bind(new T.Skeleton(bones,source.skeleton.boneInverses.map(m=>m.clone())),new T.Matrix4());
   mesh.joints=joints;
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,5,0),24);
+  if(source.clips){
+    mesh.clips=source.clips;
+    mesh.swing=source.userData.swing;
+    const count=source.geometry.index.count/3;
+    mesh.company={...figures[type],bones:bones.length,triangles:count};
+    joints.head=joints['DEF-spine006'];
+    if(source.cameraSource)pairInterview(mesh,castCompany(type,source.cameraSource,sky,false));
+    if(initialPose)poseCompany(mesh,'idle',0);
+    return mesh;
+  }
   mesh.movingParts=bones.filter(b=>/^(paddle|wheel|rotor|fan|prop|sweep|canvas|pod)/.test(b.name));
   if(type==='autonomousinfantry')material.defines.COMPANY_ANDROID=1;
   if(type==='specops')material.defines.COMPANY_SCOUT=1;
@@ -88,8 +159,9 @@ export function castCompany(type,source,sky=null,initialPose=true){
     if(source.userData.water.submerged)material.defines.COMPANY_SUBMERGED=1;
   }
   if(joints.root_B)mesh.partner=secondActor(joints);
-  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,5,0),24);
-  mesh.company=wardrobe[type];
+  mesh.company=original[type];
+  castGunners(mesh,source,sky);
+  if(type==='maryannu_chariot'&&joints.shaft_C)mesh.events={attack:{weaponTipBone:'shaft_C',releasePhase:.45}};
   if(initialPose)poseCompany(mesh,'idle',0);
   return mesh;
 }
@@ -380,7 +452,7 @@ function pronate(j,side){
   q.premultiply(twist.invert());
 }
 
-function turnWrist(j){
+function turnWrist(j,rider=false){
   const hand=j.handR,prop=j.held;
   const rotation=hand.quaternion.clone().multiply(prop.quaternion);
   const axis=new T.Vector3(0,.876,.482).normalize().applyQuaternion(rotation);
@@ -390,12 +462,12 @@ function turnWrist(j){
   const swing=right.length();
   if(swing<.0001)return;
   right.divideScalar(swing);
-  const limit=.661;
+  const limit=rider?.608:.661;
   const amount=T.MathUtils.clamp(cosine,-limit,limit);
   const corrected=arm.clone().multiplyScalar(amount).addScaledVector(right,Math.sqrt(1-amount*amount));
   rotation.premultiply(new T.Quaternion().setFromUnitVectors(axis,corrected));
   const wrist=prop.position.clone().normalize().applyQuaternion(hand.quaternion);
-  const target=arm.addScaledVector(corrected,-.83*amount).normalize();
+  const target=arm.addScaledVector(corrected,(rider?-.89:-.83)*amount).normalize();
   hand.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(wrist,target));
   prop.quaternion.copy(hand.quaternion).invert().multiply(rotation);
 }
@@ -979,12 +1051,24 @@ const sailTrim={
   athenian_trireme:-.208,ptolemaic_flagship:-1.882,punt_expedition_ship:-.673
 };
 
-export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=null){
+export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=null,rest=0,seconds){
   const a=mesh.company,j=mesh.joints;
-  if(companyView(mesh.name)?.[2]===-1)mesh.scale.x=-Math.abs(mesh.scale.x);
-  for(const b of mesh.skeleton.bones){b.position.copy(b.rest);b.rotation.set(0,0,0);}
   // Reduced motion freezes an authored stance instead of displaying the bind pose.
   if(still){action='idle';phase=.18;weight=0;}
+  // A field escort and a gallery leader can come from different asset revisions.
+  if(action==='work_pick'&&!mesh.clips?.work_pick)action='work';
+  if(mesh.rigSource){
+    poseLocal(mesh,action,phase,weight,rest,stridePhase,still?undefined:seconds);
+    if(mesh.operator)poseLocal(mesh.operator,action,phase,weight,rest,stridePhase,still?undefined:seconds);
+    return;
+  }
+  if(mesh.clips||companyView(mesh.name)?.[2]===-1)mesh.scale.x=-Math.abs(mesh.scale.x);
+  if(mesh.clips){
+    poseFigure(mesh,action,phase,weight,rest,stridePhase);
+    if(mesh.operator)poseCompany(mesh.operator,action,phase,weight,still,stridePhase);
+    return;
+  }
+  for(const b of mesh.skeleton.bones){b.position.copy(b.rest);b.rotation.set(0,0,0);}
   const crossing=stridePhase!==null&&!still;
   const legTime=crossing?stridePhase:phase;
   const t=legTime*tau,beat=Math.sin(t),cos=Math.cos(t);
@@ -1054,15 +1138,15 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
       }
     }
   }
-  if(j.root_B){
+  if(j.root_B||j.press){
     animateGroup(mesh,phase,walk,work,swing,recoil,fall,reach,walk*t);
     if(j.dais)look(j,mesh.name,mesh.cadence,true,action,phase,work,swing,recoil,fall);
-    look(mesh.partner,j.press?'reporter':'assistant',mesh.cadence+2.091,!!j.dais,action,phase,work,swing,recoil,fall);
+    if(mesh.partner)look(mesh.partner,j.press?'reporter':'assistant',mesh.cadence+2.091,!!j.dais,action,phase,work,swing,recoil,fall);
   }
   if(a.family==='foot'&&!j.dais&&!fall){
     // The lower sole sets the common pelvis height, without cancelling swing clearance.
     root.position.y-=soleContact(mesh,j);
-    if(j.press)mesh.partner.root.position.y-=soleContact(mesh,mesh.partner);
+    if(j.press&&mesh.partner)mesh.partner.root.position.y-=soleContact(mesh,mesh.partner);
   }
   if(j.streamer)j.streamer.rotation.y=-.275+.061*beat+.104*walk*Math.sin(2*t)+.146*swing;
   if(j.plant)groundHandle(mesh,walk,work,swing,recoil,fall,beat);
@@ -1080,7 +1164,7 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
       }
     }
   }
-  if(j.foreLHoof)rideCompany(mesh,t,walk,work,swing,recoil,fall,reach);
+  if(j.foreLHoof)rideCompany(mesh,t,walk,work,swing,recoil,fall,reach,phase,turnWrist,crossing);
   else if(j.mount){
     j.mount.position.y+=walk*.154*Math.sin(2*t);
     j.bridle.rotation.x=.049*beat+walk*.145*cos+.219*work;
@@ -1091,7 +1175,7 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
       j[k+'Leg'].rotation.x=walk*(i>1?-.429:.524)*(.5+.5*Math.cos(u));
     }
   }
-  if(j.held&&(a.prop==='blade'||a.prop==='scutum'||a.prop==='oval'))turnWrist(j);
+  if(!ride&&j.held&&(a.prop==='blade'||a.prop==='scutum'||a.prop==='oval'))turnWrist(j);
   if(j.charter)pronate(j,j.charter.parent===j.handR?'R':'L');
   if(mesh.name==='naturalist'){pronate(j,'L');pronate(j,'R');}
   if(mesh.name==='archaeologist')pronate(j,'L');
@@ -1160,12 +1244,21 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
     }
     if(b.name.startsWith('pod')&&!j.station0)b.position.y+=.315*Math.sin(t+Number(b.name.slice(3)));
   }
-  if(fall&&!j.dais&&!j.body){
+  if(fall&&!j.dais&&!j.body&&!j.mount_T&&!j.trunk){
     const heavy=['chariot','works','elephant','ride'].includes(a.family);
     root.rotation.x-=fall*(ship?.29:heavy?.155:1.465);
     root.rotation.z+=fall*(ship?1.34:heavy?.223:.155);
     root.position.y+=fall*(ship?-3:air?1.52:a.family==='foot'?.93:-.33);
+    if(j.press&&!mesh.partner){
+      // Flatten the cameraman's staggered stance as he falls backwards.
+      root.rotation.z=0;j.pelvis.rotation.y*=1-fall;
+      for(const limb of [j.thighL,j.thighR,j.footL,j.footR]){
+        limb.rotation.x*=1-fall;limb.rotation.z*=1-fall;
+      }
+      root.position.y+=.04*fall-soleContact(mesh,j);
+    }
   }
+  if(j.battery)poseGunners(mesh,action,phase,walk,legTime,still?undefined:seconds);
   mesh.wash?.(still);
   mesh.flightGlow?.(t,walk,recoil,fall,still);
   mesh.oars?.();
@@ -1191,39 +1284,161 @@ function encounter(r,u,mesh,pose,event,ghost,size){
   const distance=Math.hypot(dx,dst.y-src.y);
   if(distance<.01)return;
   const target=wardrobe[event.target.type];
-  const front=mesh.joints.radiance?5.594:kind==='foot'?(a.prop==='pole'?6.42:4.08):
-    kind==='ride'?8.31:kind==='fleet'?9.1:kind==='elephant'?8.72:10.61;
+  const strike=mesh.clips&&!mesh.rigSource&&(mesh.swing?.strike||strikes[mesh.name]);
+  const front=mesh.reach>0?mesh.reach:strike?strike[2]:mesh.joints.radiance?5.594:kind==='foot'?(a.prop==='pole'?6.42:4.08):
+    kind==='ride'?ridingFront(mesh.name,true):kind==='fleet'?9.1:kind==='elephant'?8.72:10.61;
   const other=target?.family;
   const radius=other==='fleet'||event.target.type==='galley'?8.39:
-    other==='ride'||event.target.type==='horseman'?5.51:other==='works'?4.44:
-    other==='chariot'||other==='elephant'?6.91:event.target.id==null?5.81:2.61;
-  const gap=front+radius*(sizeFor[other]||1.7)/sizeFor[kind];
-  const advance=T.MathUtils.clamp(1-size*gap/distance,.126,.878);
-  const state=battlePose(r,u,pose,ghost?null:event,null,ghost,advance);
+    other==='ride'?ridingFront(event.target.type):other==='works'?4.44:
+    other==='chariot'||other==='elephant'?6.91:event.target.id==null?5.81:kind==='ride'&&other==='foot'?3.86:2.61;
+  const pass=kind==='ride'&&other==='ride'&&!ghost&&u.tile!==end.id?riderPass(mesh.name,event.target.type):null;
+  const gap=pass?pass[0]:front+radius*(sizeFor[other]||1.7)/sizeFor[kind];
+  const advance=T.MathUtils.clamp(1-size*gap/distance,.126,pass?.955:.878);
+  let cue=event;
+  const impact=mesh.events?.attack?.impactPhase;
+  if(!ghost&&impact>0&&impact<1){
+    const f=event.playhead??T.MathUtils.clamp((r.actionTime-event.started)/event.duration,0,1);
+    // Remap only the visual approach. The attack clip, journal and
+    // simulation keep their own time base.
+    cue={...event,playhead:f<impact ? .5*f/impact : .5+.5*(f-impact)/(1-impact)};
+  }
+  const state=battlePose(r,u,pose,ghost?null:cue,null,ghost,advance);
+  if(kind==='ride'&&!ghost)rideThrough(state,pose.heading,dx,dst.y-src.y,size,advance,pass);
   const height=target?.height||10;
   const rise=height*.566*(sizeFor[other]||1.64)/sizeFor[kind];
-  return {pose:state,front,rise};
+  return {pose:state,front,rise,strike};
 }
 
-// Only these rigs have a self-contained resting pose. Position, model
-// scale and heading still follow the camera and terrain on every draw.
-function mapPose(mesh,action,phase,weight,still,crossing){
+// Use the journey's signed yaw. The GLB carries the two weight shifts,
+// not a second copy of the map rotation. Work only on the presentation.
+function pivotFoot(m,turn,phase){
+  if(!m.rigSource||!turn||phase<=0||phase>=1)return;
+  const delta=(turn.headings?.[0]??turn.to)-(turn.heading??turn.from);
+  const arc=-Math.atan2(Math.sin(delta),Math.cos(delta));
+  if(!Number.isFinite(arc)||Math.abs(arc)<.03)return;
+  const j=m.joints,side=m.rigSource.pivotFoot??'R';
+  const a=j['DEF-foot'+(side==='L'?'R':'L')],b=j['DEF-foot'+side];
+  if(!a||!b)return;
+  const u=step(0,1,phase),exchange=step(.315,.69,phase);
+  const up=new T.Vector3(0,1,0),o=m.getWorldPosition(new T.Vector3());
+  const lock=(foot,angle)=>{
+    const v=foot.getWorldPosition(new T.Vector3()).sub(o);v.y=0;
+    return v.clone().applyAxisAngle(up,angle).sub(v);
+  };
+  const drift=lock(a,-arc*u).lerp(lock(b,arc*(1-u)),exchange);
+  m.position.add(drift.clampLength(0,1.1*m.scale.x));
+  // The eyes lead the shoulders. Re-evaluating poseLocal resets both joints.
+  const glance=T.MathUtils.clamp(arc,-1.4,1.4)*(step(0,.24,phase)-step(.34,.91,phase));
+  for(const [part,f] of [[j['DEF-spine003'],.085],[j.head,.157]]){
+    if(!part)continue;
+    const axis=up.clone().applyQuaternion(part.parent.getWorldQuaternion(new T.Quaternion()).invert());
+    part.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,glance*f));
+  }
+}
+
+// Give each escort its own preparation and recovery. The leader still owns
+// projectile origin and damage. Keep both event times and the clip seam exact.
+function rankPhase(wing,action,phase,id,slot,still){
+  if(action==='move'||action==='idle')return phase+.274*(slot+1);
+  if(still||!wing.rigSource||!(phase>0&&phase<1)||
+     (action!=='attack'&&action!=='work'&&action!=='work_pick'))return phase;
+  const cue=wing.events?.[action];
+  let start=0,end=1;
+  for(const t of [cue?.releasePhase,cue?.impactPhase??.5]){
+    if(t>start&&t<=phase)start=t;
+    else if(t<end&&t>phase)end=t;
+  }
+  const span=end-start,x=(phase-start)/span;
+  // Stable across camera culling, frame rate, replay seeks and detail swaps.
+  const seed=Math.imul(id|0,0x9e3779b1)>>>0;
+  const amount=.04+.02*((seed>>>(slot*8))&255)/255;
+  const sign=(slot^(seed>>>31))?-1:1;
+  const envelope=4*x*(1-x);
+  return phase+sign*Math.min(amount,span*.17)*envelope*envelope;
+}
+
+// Three normally walks every bone even when only the camera changed.
+// Reuse a complete world transform only for an identical sampled idle pose.
+// Root and parent checks cover zoom scaling, world wraps and recycled actors.
+function cacheStandingRig(actor){
+  const update=actor.updateMatrixWorld,local=new T.Matrix4(),parent=new T.Matrix4();
+  let ready=false;
+  actor.updateMatrixWorld=function(force){
+    if(this.idlePhase!=null&&this.parent){
+      this.updateMatrix();
+      if(ready&&this.reusePose&&!this.operator&&local.equals(this.matrix)&&parent.equals(this.parent.matrixWorld)){
+        this.matrixWorldNeedsUpdate=false;
+        return;
+      }
+      local.copy(this.matrix);parent.copy(this.parent.matrixWorld);ready=true;
+    }else ready=false;
+    update.call(this,force);
+  };
+}
+function mapPose(mesh,action,phase,weight,still,crossing,rest,seconds){
   const family=mesh.company.family;
-  if((family==='foot'||family==='ride')&&(still||action==='idle'&&crossing===null)){
+  mesh.reusePose=false;
+  if((family==='foot'||family==='ride'||family==='elephant'||family==='chariot'||mesh.joints.battery)&&(still||action==='idle'&&crossing===null)){
     const idle=still?.18:phase;
-    if(mesh.idlePhase===idle){
-      if(companyView(mesh.name)?.[2]===-1)mesh.scale.x=-Math.abs(mesh.scale.x);
+    if(mesh.idlePhase===idle&&mesh.playback?.started==null&&mesh.operator?.playback?.started==null&&
+       !mesh.gunners?.some(g=>g.playback?.started!=null)){
+      mesh.reusePose=true;
+      if(!mesh.rigSource&&(mesh.clips||companyView(mesh.name)?.[2]===-1))mesh.scale.x=-Math.abs(mesh.scale.x);
       return;
     }
     mesh.idlePhase=idle;
   }else mesh.idlePhase=null;
-  poseCompany(mesh,action,phase,weight,still,crossing);
+  poseCompany(mesh,action,phase,weight,still,crossing,rest,seconds);
 }
 
+// Keep bonus workers staggered on both sides of the leader. The same
+// slots persist after every improvement, so nobody jumps across the tile.
+const crewSlots=[[-9.35,-6.3],[9.5,-4.2],[-5.3,9.5],[6.2,10.4],[-3.4,-16],[7.9,-15.4],[-16,3.1],[17,4.3]];
+const sameSource=(m,source)=>m.rigSource?m.rigSource===source:m.geometry===source.geometry;
 export class CompanyLayer{
   constructor(renderer){
     this.r=renderer;this.live=new Map();this.pending=new Set();this.failed=new Set();
     this.spares=[];
+    this.fadePrograms=new Map();
+  }
+  // Link casualty variants while their opaque counterparts enter the scene.
+  // Keep a material per shader layout, never another copy of the meshes.
+  warmFade(m){
+    const {gpu,camera,scene}=this.r;
+    if(!gpu?.compile||!scene||!camera)return;
+    m.traverse(part=>{
+      if(!part.isSkinnedMesh||part.material.transparent)return;
+      const src=part.material;
+      const key=[src.type,src.customProgramCacheKey(),JSON.stringify(src.defines),src.side,
+        src.vertexColors,!!src.map,!!src.normalMap,!!src.aoMap,!!src.roughnessMap,!!src.metalnessMap,
+        part.geometry.attributes.color?.itemSize].join('|');
+      if(this.fadePrograms.has(key))return;
+      const mat=src.clone();mat.onBeforeCompile=src.onBeforeCompile;mat.transparent=true;
+      // MeshStandardMaterial.copy resets application-specific shader defines.
+      mat.defines={...src.defines};
+      const keyProgram=src.customProgramCacheKey();
+      mat.customProgramCacheKey=()=>keyProgram;
+      const sample=new T.SkinnedMesh(part.geometry,mat);
+      this.fadePrograms.set(key,mat);
+      // World lighting is linear in the contact pass. Compiling against the
+      // display buffer would create a different, unused sRGB program.
+      const previous=gpu.getRenderTarget();
+      try{
+        gpu.setRenderTarget(this.r.contactPass.target);
+        gpu.compile(sample,camera,scene);
+        // Three defers reflection until the first draw. Query only after a
+        // parallel link has finished, never block a combat frame waiting for it.
+        const program=gpu.properties?.get(mat)?.currentProgram;
+        if(program?.isReady&&program.getUniforms&&gpu.extensions.has('KHR_parallel_shader_compile')){
+          const prepare=()=>{
+            if(this.r.disposed||this.r.contextLost||this.fadePrograms.get(key)!==mat)return;
+            if(!program.isReady()){setTimeout(prepare,50);return;}
+            program.getUniforms();
+          };
+          setTimeout(prepare,50);
+        }
+      }finally{gpu.setRenderTarget(previous);}
+    });
   }
   // Keep a small strip of recently culled ranks off the scene graph.
   // They neither animate nor participate in selection until placed again.
@@ -1235,16 +1450,22 @@ export class CompanyLayer{
       if(this.spares.length<=18)return;
       m=this.spares.shift();
     }
+    if(m.releaseRig)return m.releaseRig();
     m.skeleton.dispose();m.material.dispose();
+    if(m.operator){m.operator.skeleton.dispose();m.operator.material.dispose();}
   }
   acquire(type,source,ghost){
     if(!ghost){
-      const slot=this.spares.findIndex(m=>m.geometry===source.geometry);
+      const slot=this.spares.findIndex(m=>sameSource(m,source));
       if(slot>=0)return this.spares.splice(slot,1)[0];
     }
     // The first map pose is applied immediately after placement.
     const m=castCompany(type,source,this.r.sky.state,false);
-    m.material.transparent=!!ghost;
+    cacheStandingRig(m);
+    if(!ghost)this.warmFade(m);
+    if(m.ghostOpacity){if(ghost)m.ghostOpacity(1);}
+    else m.material.transparent=!!ghost;
+    if(m.operator&&!m.rigSource)m.operator.material.transparent=!!ghost;
     return m;
   }
   begin(){for(const m of this.live.values())m.visible=false;}
@@ -1252,6 +1473,9 @@ export class CompanyLayer{
     for(const [key,m] of this.live)if(!m.visible){
       this.retire(m);this.live.delete(key);
     }
+  }
+  unavailable(type){
+    return this.failed.has(pathFor(type,true))&&this.failed.has(pathFor(type,false));
   }
   source(type,field){
     const key=pathFor(type,field);
@@ -1261,13 +1485,13 @@ export class CompanyLayer{
         ()=>{
           this.failed.add(key);
           if(!this.r.disposed&&!this.failed.has(pathFor(type,!field)))this.source(type,!field);
-          this.r.unitFrame=true;
+          this.r.unitFrame=true;this.r.dirty=true;
         }).finally(()=>this.pending.delete(key));
     }
     return sources.get(key)||sources.get(pathFor(type,!field));
   }
   place(u,pose,p,action,phase,work,ghost,active,scale,projection,attack,hurt,opts){
-    const r=this.r,type=opts.transport?'passage-'+opts.transport:unitModelKey(u),a=wardrobe[type],off=r.renderOffset||0;
+    const r=this.r,type=opts.transport?'passage-'+opts.transport:unitModelKey(u),off=r.renderOffset||0;
     const {ground,altitude=0,deck=false}=opts;
     const plot=r.tileAtWorld(ground.x,ground.y);
     if(!plot||plot.hidden||plot.visible===false)return null;
@@ -1276,7 +1500,7 @@ export class CompanyLayer{
     const field=useFieldDetail(r,m?.field);
     const source=this.source(type,field);
     if(!source)return null;
-    if(m&&m.geometry!==source.geometry){
+    if(m&&!sameSource(m,source)){
       this.retire(m);this.live.delete(key);m=null;
     }
     if(!m){
@@ -1285,7 +1509,9 @@ export class CompanyLayer{
       r.worldSprites.group.add(m);
     }
     if(work)this.working?.add(work);
-    const size=sizeFor[a.family]*(deck?.391:1)*Math.min(1.49,Math.sqrt(Math.max(1,1.29/r.zoom)));
+    const a=m.company;
+    const crew=type==='builder'||type==='settler';
+    const size=(proceduralBackup(type)?1.55:sizeFor[a.family])*(deck?.391:1)*Math.min(1.49,Math.sqrt(Math.max(1,1.29/r.zoom)));
     const event=ghost?.kind==='death'?ghost.charge:action==='attack'?attack:null;
     const contact=event?.target&&!r.reduced&&companyCharge(event.actor)&&!opts.transport
       ?encounter(r,u,m,pose,event,ghost,size):null;
@@ -1299,6 +1525,20 @@ export class CompanyLayer{
     let x=ground.x+(p.x-base.x)/r.zoom,z=ground.y+(p.y-base.y)/(.6*r.zoom);
     if(contact){
       x+=pose.position.x-ground.x;z+=pose.position.y-ground.y;
+    }
+    // Only an advancing melee winner occupies the casualty's tile.
+    // Clear a landing path in the direction of the blow before it arrives.
+    const blow=(m.rigSource||a.family==='ride')&&ghost?.kind==='death'&&ghost.received;
+    const occupied=blow&&companyCharge(blow.actor)&&r.game.units.some(v=>v.id===blow.actor.id&&v.tile===u.tile);
+    if(occupied){
+      const src=r.position(r.game.map.tiles[blow.actor.tile]),dst=r.position(r.game.map.tiles[u.tile]);
+      let dx=dst.x-src.x;
+      const period=r.cameraBounds?.period;
+      if(period&&r.game.map.wrapX)dx-=Math.round(dx/period)*period;
+      const dz=dst.y-src.y,span=Math.max(.01,Math.hypot(dx,dz));
+      const mounted=a.family==='ride';
+      const retreat=step(0,mounted?.22:.27,(r.actionTime-ghost.started)/ghost.duration)*size*(mounted?15.55:9.5);
+      x+=retreat*dx/span;z+=retreat*dz/span;
     }
     const shifted=r.tileAtWorld(x,z);
     if(!shifted||shifted.visible===false||shifted.hidden){x=ground.x;z=ground.y;}
@@ -1314,15 +1554,80 @@ export class CompanyLayer{
       }
     }
     m.rotation.y=pi*.5-heading;
-    if(ghost?.kind==='death'){action='death';phase=step(0,1,(r.actionTime-ghost.started)/ghost.duration);}
+    if(type==='builder'&&action==='work'&&work?.action==='improve'){
+      // A restored realtime activity may precede the first journal event.
+      const item=work.item??u.activity?.action?.item??plot.improvement;
+      if(item==='mine'||item==='quarry'||item==='well')action='work_pick';
+    }
+    if(type==='settler'&&action==='work'&&!r.reduced){
+      const plant=step(.04,.42,phase)-step(.78,1,phase);
+      m.rotation.y+=Math.atan2(Math.sin(.34-m.rotation.y),Math.cos(.34-m.rotation.y))*.55*plant;
+    }
+    if(ghost?.kind==='death'){
+      action='death';
+      const fall=(r.actionTime-ghost.started)/ghost.duration;
+      phase=occupied?step(0,.61,fall):step(0,1,fall);
+    }
     else if(hurt&&!attack){action='hurt';phase=step(0,1,(r.actionTime-hurt.started)/hurt.duration);}
-    if(ghost)m.material.opacity=1-step(.73,1,phase);
-    const stride=a.family==='foot'?6.93:a.family==='ride'?14.6:a.family==='elephant'?9.1:m.joints.body?titanStride:m.tracks?.stride??8;
-    const cycle=action==='move'?pose.phase/tau*61/(1.7*stride*size):phase;
+    if(ghost){
+      const opacity=1-step(.73,1,phase);
+      if(m.ghostOpacity)m.ghostOpacity(opacity);
+      else m.material.opacity=opacity;
+    }
+    if(m.operator){
+      if(!m.rigSource)m.operator.material.opacity=m.material.opacity;
+      plantInterview(m,r,x,z,surface,size);
+    }
+    let pivot;
+    if(m.clips&&action==='idle'&&pose.stage==='turn'&&!r.reduced){
+      const turn=r.unitTurns?.get(u.id)||r.unitJourneys?.get(u.id);
+      if(turn){
+        pivot=turn;
+        action='turn';
+        phase=(r.actionTime-turn.started)/Math.max(.00001,turn.turn??turn.duration);
+      }
+    }
+    const stride=a.family==='foot'?(m.rigSource?.stride??6.93):
+      a.family==='ride'||a.family==='chariot'?horseStride(m,!!contact):
+      a.family==='elephant'?9.1:m.joints.body?titanStride:m.tracks?.stride??8;
+    const rest=r.actionTime*.24+u.id*.173;
+    // Distant actors cover only a few pixels. Reuse the idle pose between
+    // samples while still placing the actor every frame during camera motion.
+    const samples=r.zoom<1?36:r.zoom<1.8?56:88;
+    const cycle=action==='move'?pose.phase/tau*61/(1.7*stride*size):
+      action==='idle'&&(m.field||r.zoom<2.1)?Math.floor(phase*samples)/samples:phase;
     const melee=m.joints.radiance&&action==='attack'&&attack?.actor.ranged===false;
     const crossing=contact&&!ghost?pose.phase*4/(pi*stride*size):null;
-    mapPose(m,melee?'strike':action,cycle,pose.weight,r.reduced,crossing);
-    if(contact&&!ghost){
+    const shot=m.clips&&!m.rigSource&&attack&&!ghost&&action==='attack'&&shotPoints[type];
+    if(shot)m.rotation.y-=shot[3]*(step(0,.26,cycle)-step(.68,1,cycle));
+    mapPose(m,melee?'strike':action,cycle,pose.weight,r.reduced,crossing,rest,r.actionTime);
+    if(pivot)pivotFoot(m,pivot,phase);
+    const events=m.events?.attack;
+    if(events&&attack&&!ghost&&action==='attack'){
+      const bone=m.joints[events.weaponTipBone];
+      let tip=bone?.localToWorld(m.launchOffset?.clone()??new T.Vector3());
+      // Once released, a projectile must not follow the recoiling tube,
+      // returning sling or bow. Keep its start in local space across camera pans.
+      if(tip&&!contact&&(m.joints.battery||m.joints.shaft_C)){
+        if(cycle<events.releasePhase)m.launched=null;
+        else if(m.launched===attack)tip=m.localToWorld(m.launchPoint.clone());
+        else {m.launched=attack;m.launchPoint=m.worldToLocal(tip.clone());}
+      }
+      if(tip){
+        const point=r.projectGround(tip.x-off,tip.z);
+        point.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
+        r.civilians.contacts.set(attack,contact?{...point,events}:{origin:point,events});
+      }else if(!contact)r.civilians.contacts.set(attack,{events});
+    }
+    if(shot){
+      const tip=m.localToWorld(new T.Vector3(-shot[0],shot[1],shot[2]));
+      const origin=r.projectGround(tip.x-off,tip.z);
+      origin.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
+      r.civilians.contacts.set(attack,{origin});
+    }
+    if(contact&&!ghost&&a.family==='ride'){
+      r.civilians.contacts.set(attack,riderContact(m,attack,cycle,r,off));
+    }else if(contact&&!ghost&&!events?.weaponTipBone){
       if(melee){
         const arm=m.joints['arm-1'];
         const reach=step(.166,.438,cycle)*(1-step(.533,.846,cycle));
@@ -1332,10 +1637,11 @@ export class CompanyLayer{
       }
       // Place the flash on the gauntlet, not on a fixed fraction of a tile.
       const tip=melee?m.joints['clutch-1'].localToWorld(new T.Vector3(0,-.863,.392)):
+        contact.strike?m.localToWorld(new T.Vector3(-contact.strike[0],contact.strike[1],contact.front)):
         m.localToWorld(new T.Vector3(0,a.family==='fleet'?2.91:5.93,contact.front));
       const point=r.projectGround(tip.x-off,tip.z);
       point.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
-      r.civilians.contacts.set(attack,point);
+      r.civilians.contacts.set(attack,events?{...point,events}:point);
     }
     if(m.joints.station0){
       for(let i=0;m.joints['station'+i];i++){
@@ -1344,36 +1650,51 @@ export class CompanyLayer{
     }
     if(m.joints.radiance)projectRadiance(r,m,!ghost&&action==='attack'?attack:null,cycle);
     // Extra ranks are visual members, sharing the leader's single logical pick and badge.
-    const count=opts.formation&&a.family==='foot'&&!m.partner?2:opts.formation&&a.family==='ride'?1:0;
+    const rankShadows=projection||crew&&r.mapFx?.lighting===1&&r.mapSurfaceLight&&r.zoom>.44&&!window.__noRelight&&!ghost&&!deck&&!opts.transport;
+    const escortsAllowed=!u.linkedUnit&&!deck&&!opts.transport;
+    // One visible worker per remaining charge, including governor and wonder bonuses.
+    const count=type==='builder'?(escortsAllowed?Math.max(0,Math.min(crewSlots.length,(u.charges??3)-1)):0):
+      crew&&escortsAllowed?2:type==='missionary'&&escortsAllowed?1:
+      opts.formation&&a.family==='foot'&&!m.partner&&!m.operator?(type==='scout'||type==='swordsman'?1:2):
+      opts.formation&&a.family==='ride'?1:0;
     const wingSource=count?(r.zoom>=2.8?source:this.source(type,true)):null;
     const escorts=(m.formation??=[]);escorts.length=0;
+    if(m.operator)escorts.push(m.operator);
     for(let i=0;i<count&&wingSource;i++){
       const f=i===0?-1:1;
       const sideView=Math.abs(Math.cos(heading))**4;
       const flank=count===1?-9:f*(10.45+sideView);
       const trail=count===1?-8.5:-5.94-(4.25+4.25*f)*sideView;
-      const wx=x+flank*Math.sin(heading)+trail*Math.cos(heading);
-      const wz=z-flank*Math.cos(heading)+trail*Math.sin(heading);
+      const ride=a.family==='ride'?ridingWing(pose,heading,size,cycle,action==='attack'&&!r.reduced):null;
+      const wx=x+(ride?ride.x:crew?crewSlots[i][0]:flank*Math.sin(heading)+trail*Math.cos(heading));
+      const wz=z+(ride?ride.z:crew?crewSlots[i][1]:-flank*Math.cos(heading)+trail*Math.sin(heading));
       const t=r.tileAtWorld(wx,wz);
       if(!t||t.hidden||t.visible===false||t.terrain==='coast'||t.terrain==='ocean')continue;
       const id=key+':wing'+i;
       let wing=this.live.get(id);
-      if(!wing||wing.geometry!==wingSource.geometry){
+      if(!wing||!sameSource(wing,wingSource)){
         if(wing)this.retire(wing);
         wing=this.acquire(type,wingSource,ghost);
+        wing.field=wingSource===sources.get(pathFor(type,true));
         this.live.set(id,wing);
         r.worldSprites.group.add(wing);
       }
-      wing.visible=true;wing.material.opacity=m.material.opacity;
+      wing.visible=true;
+      if(wing.ghostOpacity){if(ghost)wing.ghostOpacity(m.material.opacity);}
+      else wing.material.opacity=m.material.opacity;
       wing.position.set(wx+off,r.surfaceHeight(wx,wz)+(t.road&&!t.roadPillaged?.474:.093),wz);
-      wing.rotation.y=m.rotation.y+f*.128*(1-pose.weight);
+      wing.rotation.y=ride?ride.yaw:m.rotation.y+(crew?(i%2?-.32:.38):f*.128)*(1-pose.weight);
       wing.scale.setScalar(size*(i?.971:.938));
-      mapPose(wing,action,cycle+(['move','idle'].includes(action)?.274*(i+1):0),pose.weight,r.reduced,crossing);
+      const delay=.274*(i+1);
+      const timing=rankPhase(wing,action,cycle,u.id,i,r.reduced);
+      const wingStep=ride&&crossing!==null?crossing/.938+delay:crossing;
+      mapPose(wing,action,timing,pose.weight,r.reduced,wingStep,rest+delay,r.actionTime);
+      if(pivot)pivotFoot(wing,pivot,phase);
       escorts.push(wing);
-      if(projection)r.unitShadows.add('rank:'+u.id+':'+i,wx,wz,false,off,false,{kind:'walker',height:size*a.height});
+      if(rankShadows)r.unitShadows.add('rank:'+u.id+':'+i,wx,wz,!!ride,off,false,{kind:'walker',height:size*a.height});
     }
     const sea=a.family==='fleet',air=a.family==='air';
-    if(projection&&!deck)r.unitShadows.add(u.id,x,z,!!m.joints.mount,off,a.style==='tracks',
+    if(rankShadows&&!deck)r.unitShadows.add(u.id,x,z,!!m.joints.mount,off,a.style==='tracks',
       {kind:air?'air':sea?'sea':'walker',height:air?lift:sea?0:size*a.height,heading,hull:size*a.width*.5});
     const foot=r.projectGround(x,z),top=foot.y-.8*(lift*r.zoom+a.height*px)-.22*a.width*px-(count?5*r.zoom:0);
     if(!ghost&&(active||u.hp<(u.maxHp||100))){

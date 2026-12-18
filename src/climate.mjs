@@ -288,7 +288,8 @@ export function settleClimate(g, {event: emit, gridFuelByCity = null} = {}) {
         for (const key of Object.keys(sources)) sources[key] += local[key];
       }
       for (const unit of g.units.filter(unit => unit.owner === player.id && unit.hp > 0)) {
-        if (['oil', 'uranium'].includes(UNITS[unit.type]?.resource) && UNITS[unit.type].resource !== 'uranium') sources.units += .25;
+        const fuel = UNITS[unit.type]?.resource;
+        if (fuel === 'oil' || fuel === 'coal' && g.settings.unitEmissions === 1) sources.units += .25;
       }
     }
     sources.deforestation = account.pendingDeforestation || 0; account.pendingDeforestation = 0;

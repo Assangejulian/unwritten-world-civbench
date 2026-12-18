@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import * as E from '../src/engine.mjs';
 import {spyActions,spyCapacity} from '../src/espionage.mjs';
 import {MAX_CIVILIZATIONS} from '../src/rules.mjs';
+import {refreshAllEpoch} from '../src/epoch.mjs';
 import {field} from './imperial-fixture.mjs';
 
 // These seats deliberately have no leader spy bonus; this fixture tests the literal 48→49 boundary.
@@ -30,8 +31,28 @@ test('the 49th legal spy in a 16-civ world does not invalidate the turn or saved
   E.finishTurn(g);
   const loaded=E.restore(E.serialize(g));assert.equal(loaded.espionage.agents.length,49);
   assert.equal(playerSpies(loaded,loaded.players[0]).length,4);
+});
+
+test('agents survive successive losses of both capacity wonders, including the Wu Zetian bonus',()=>{
+  const g=E.createGame({players:MAX_CIVILIZATIONS,size:'huge',seed:'SPY-CAPACITY-16',barbarians:false});
+  for(const seat of g.players){
+    advancedSpies(seat);
+    E.foundCity(g,seat,g.units.find(u=>u.type==='settler'&&u.owner===seat.id));
+  }
+  const city=g.cities[0],owner=city.owner;
+  for(const key of ['forbidden','topkapi_palace'])g.wonders[key]={city:city.id,owner,tile:city.tile,birthGranted:true};
+  // Isolate ownership changes. The following test exercises an actual transfer by treaty.
+  for(const seat of g.players){
+    city.owner=seat.id;refreshAllEpoch(g);
+    const cap=5+Number(seat.leaderKey==='wu-zetian');
+    assert.equal(spyCapacity(seat,g),cap);
+    hire(g,seat,cap);assert.equal(playerSpies(g,seat).length,cap);
+    assert(!spyActions(g,seat).some(a=>a.type==='recruitSpy'));
+  }
+  city.owner=owner;refreshAllEpoch(g);
+  const loaded=E.restore(E.serialize(g));assert.equal(loaded.espionage.agents.length,5*MAX_CIVILIZATIONS+1);
   const malformed=JSON.parse(E.serialize(loaded));
-  while(malformed.espionage.agents.length<4*MAX_CIVILIZATIONS+1)malformed.espionage.agents.push({...malformed.espionage.agents[0],id:malformed.espionage.nextId++});
+  malformed.espionage.agents.push({...malformed.espionage.agents[0],id:malformed.espionage.nextId++});
   assert.throws(()=>E.restore(JSON.stringify(malformed)),/Invalid espionage/);
 });
 

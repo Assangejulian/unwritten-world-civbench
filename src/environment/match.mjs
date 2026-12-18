@@ -1,3 +1,4 @@
+import {checkSupplyOrder} from '../strategic-stock.mjs';
 import {createHash, randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createGame, restore, serialize} from '../engine.mjs';
@@ -667,6 +668,8 @@ export class MatchRuntime {
     if (!player?.alive || !Object.hasOwn(NATIONAL_POLICIES, action.doctrine) || !Object.hasOwn(NATIONAL_STRATEGIES, action.strategy)) throw new Error('国家战略或国策无效。');
     const time = this.game.realtime.time;
     if (player.doctrine !== action.doctrine && (player.doctrineReadyAt || 0) > time) throw new Error('国策调整仍在冷却。');
+    checkSupplyOrder(this.game, action.supplyOrder);
+    if (action.supplyOrder !== undefined) player.supplyOrder = action.supplyOrder;
     if (player.doctrine !== action.doctrine) player.doctrineReadyAt = time + 60;
     player.doctrine = action.doctrine;
     player.strategy = action.strategy;
@@ -687,9 +690,9 @@ export class MatchRuntime {
       } catch (failure) {
         throw new EnvironmentError('invalid_action', failure.message || '国家战略或国策无效。');
       }
-      this.commands.push({kind: 'strategy', seat: grant.seat, doctrine: body.doctrine, strategy: body.strategy});
+      this.commands.push({kind: 'strategy', seat: grant.seat, doctrine: body.doctrine, strategy: body.strategy,...(body.supplyOrder!==undefined?{supplyOrder:body.supplyOrder}:{})});
       this.#notify();
-      return {status: 'applied', turn: this.game.turn, doctrine: player.doctrine, strategy: player.strategy};
+      return {status: 'applied', turn: this.game.turn, doctrine: player.doctrine, strategy: player.strategy,...(player.supplyOrder?{supplyOrder:player.supplyOrder}:{})};
     });
   }
 
@@ -967,7 +970,7 @@ export class MatchRuntime {
       }
       if (step.kind === 'strategy') {
         const token = runtime.seatTokens.get(step.seat);
-        await runtime.strategy(token, {doctrine: step.doctrine, strategy: step.strategy});
+        await runtime.strategy(token, {doctrine: step.doctrine, strategy: step.strategy, supplyOrder: step.supplyOrder});
         continue;
       }
       if (step.kind === 'reassign') {

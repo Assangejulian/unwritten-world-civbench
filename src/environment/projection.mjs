@@ -30,12 +30,14 @@ export const HUMAN_PREVIEW_KEYS = new Set([
   'healingGain', 'free', 'slots', 'reason', 'wallMatch', 'oldWallMatch', 'unit', 'civilian', 'city', 'tourism',
   'religionOwner', 'religionParent', 'effects', 'baseLost', 'currentlyPatrolling', 'jointWar', 'unblocksImprovement',
   'targetPlayer', 'tile', 'legal', 'score', 'arrivals', 'destination', 'knownOnly', 'name', 'label', 'description',
-  'food', 'science', 'culture', 'faith', 'gold', 'yields', 'hp', 'strength', 'damage', 'cityDamage', 'wallDamage',
+  'food', 'science', 'culture', 'faith', 'gold', 'yields', 'sources', 'state', 'newPost', 'railGold', 'hp', 'strength', 'damage', 'cityDamage', 'wallDamage',
   'blocked', 'message', 'domain', 'military', 'fortressBonus', 'baseItem', 'type', 'item', 'targetUnit', 'targetCity',
-  'hazardDamage', 'category', 'player', 'enemy', 'zoc', 'terrain', 'feature', 'hill', 'defense',
+  'hazardDamage', 'supplyState', 'supplyChange', 'guardRelief', 'frontRole', 'frontGain', 'atPost', 'holdsPost',
+  'engineerPriority', 'openCityDamage', 'category', 'player', 'enemy', 'zoc', 'terrain', 'feature', 'hill', 'defense',
   'attackModifiers', 'defenseModifiers', 'expectedDamage', 'retaliation', 'ranged', 'cityDamageMultiplier',
-  'wallMultiplier', 'wallTier', 'walls', 'cityHp', 'occupationEligible', 'captureNow', 'key', 'value',
-  'stockResource', 'stockCost', 'stockUpkeep', 'stockAvailable', 'stockHeld'
+  'wallMultiplier', 'wallTier', 'walls', 'wallRepair', 'capacity', 'ready', 'underSiege', 'cityHp', 'siegeAid', 'occupationEligible', 'captureNow', 'key', 'value',
+  'site', 'museum', 'themeProgress',
+  'stockResource', 'stockCost', 'stockUpkeep', 'stockAvailable', 'stockHeld', 'immediate', 'loyalty', 'yieldRate'
 ]);
 
 const PRIVATE_PLAYER_KEYS = [
@@ -259,7 +261,7 @@ export function cleanActions(game, player, options={}) {
     const key = `${city.id}:${row.item}:${row.tile ?? ''}`;
     if (productionKeys.has(key)) continue;
     productionKeys.add(key);
-    actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), ...(row.clearResource?{clearResource:row.clearResource}:{}), hint:{cost:row.cost, turns:row.turns, ...(row.stockCost ? {stockCost: row.stockCost, stockResource: PRODUCTION[row.item]?.resource} : {})}});
+    actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), ...(row.clearResource?{clearResource:row.clearResource}:{}), hint:{cost:row.cost, turns:row.turns, ...(row.wallRepair ? {wallRepair: row.wallRepair} : {}), ...(row.stockCost ? {stockCost: row.stockCost, stockResource: PRODUCTION[row.item]?.resource} : {})}});
   }
   return strip(actions).map(action => {
     const {hint, ...command} = action;

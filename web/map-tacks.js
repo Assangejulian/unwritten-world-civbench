@@ -40,14 +40,14 @@ const control=(act,icon,title)=>'<button type="button" class="mt-tool" data-mt-a
 
 export function mountMapTacks({root,canvas,renderer,context,cancelOrder}){
   const tool=document.createElement('button'),panel=document.createElement('section'),layer=document.createElement('div');
-  tool.type='button';tool.id='toggle-map-tacks';tool.title='地图钉 · 规划与备注';tool.setAttribute('aria-label','地图钉');tool.setAttribute('aria-controls','map-tacks-panel');
+  tool.type='button';tool.id='toggle-map-tacks';tool.title='地图钉';tool.setAttribute('aria-label','地图钉');tool.setAttribute('aria-controls','map-tacks-panel');
   tool.setAttribute('aria-expanded','false');tool.innerHTML=svg(shapes.pin);
   root.querySelector('.map-tools').append(tool);
   panel.id='map-tacks-panel';panel.hidden=true;panel.setAttribute('aria-label','地图钉手册');panel.setAttribute('role','region');
   layer.id='map-tacks-layer';layer.hidden=true;layer.setAttribute('aria-label','地图上的规划标记');
   canvas.after(layer);root.append(panel);
   let scope=null,book={shown:true,pins:[]},snapshot=null,draft=null,state='closed',notice='',err=false;
-  let nodes=[],camera='',visibleSig='',lastSeen=new Map();
+  let palette='plan',nodes=[],camera='',visibleSig='',lastSeen=new Map();
   const currentGame=()=>context().game,known=t=>!!t&&!t.hidden;
   const knownPins=()=>book.pins.filter(row=>known(currentGame()?.map?.tiles[row.tile]));
   function persist(){
@@ -113,7 +113,7 @@ export function mountMapTacks({root,canvas,renderer,context,cancelOrder}){
     const tile=currentGame()?.map.tiles[tileId];if(!known(tile)){notice='请先探索这块土地。';draw();return;}
     const row=book.pins.find(p=>p.tile===tileId);
     if(!row&&book.pins.length>=MAX_TACKS){notice='这本手册已满，请先移除一个地图钉。';draw();return;}
-    draft=row?{...row}:{tile:tileId,type:'plan:city',label:''};state='edit';notice='';draw();panel.querySelector('[data-mt-label]')?.focus({preventScroll:true});
+    draft=row?{...row}:{tile:tileId,type:'plan:city',label:''};palette=cat.get(draft.type).group;state='edit';notice='';draw();
   }
   function pick(e){
     if(state==='closed')return false;
@@ -124,27 +124,27 @@ export function mountMapTacks({root,canvas,renderer,context,cancelOrder}){
       const group=pins.filter(p=>cat.get(p.type).group===g.id);
       return !group.length?'':'<section class="mt-section"><h4>'+g.name+' <small>'+group.length+'</small></h4>'+group.map(row=>{
         const t=cat.get(row.type),tile=currentGame().map.tiles[row.tile];
-        return '<button class="mt-entry" type="button" data-mt-entry="'+row.tile+'">'+badge(t)+'<span><strong>'+esc(row.label||t.name)+'</strong><small>'+esc(t.name)+' · '+tile.col+', '+tile.row+'</small></span>'+svg(shapes.quill)+'</button>';
+        return '<button class="mt-entry" type="button" data-mt-entry="'+row.tile+'" title="'+esc(t.name)+' · '+tile.col+', '+tile.row+'">'+badge(t)+'<span><strong>'+esc(row.label||t.name)+'</strong></span>'+svg(shapes.quill)+'</button>';
       }).join('')+'</section>';
     }).join('');
-    return '<div class="mt-body">'+(rows||'<p class="mt-empty">在地图上点一格，记下你的第一项计划。</p>')+'</div><button class="mt-primary" type="button" data-mt-act="add">'+svg(shapes.plus)+'添加地图钉</button>';
+    return '<div class="mt-body">'+(rows||'<p class="mt-empty">点击地图放置</p>')+'</div><button class="mt-primary" type="button" data-mt-act="add">'+svg(shapes.plus)+'添加</button>';
   }
   function editorHTML(){
-    const t=cat.get(draft.type),tile=currentGame().map.tiles[draft.tile],existing=book.pins.some(p=>p.tile===draft.tile);
-    return '<div class="mt-edit-body"><div class="mt-target">'+badge(t)+'<span><strong>'+esc(t.name)+'</strong><small>地块 '+tile.col+'，'+tile.row+'</small></span></div>'+
-      '<label class="mt-field"><span>种类</span><select data-mt-group>'+groups.map(g=>'<option value="'+g.id+'" '+(t.group===g.id?'selected':'')+'>'+g.name+'</option>').join('')+'</select></label>'+
-      '<label class="mt-field"><span>图标</span><select data-mt-type>'+byGroup.get(t.group).map(i=>'<option value="'+i.id+'" '+(i.id===t.id?'selected':'')+'>'+esc(i.name)+'</option>').join('')+'</select></label>'+
-      '<label class="mt-field mt-note"><span>备注 <small>可选</small></span><input data-mt-label maxlength="'+MAX_LABEL+'" placeholder="例如：解锁后在此开采" value="'+esc(draft.label)+'"></label></div>'+
-      '<div class="mt-actions">'+(existing?control('delete','remove','删除地图钉'):'')+'<button type="button" data-mt-act="back">取消</button><button class="mt-primary" type="button" data-mt-act="save">保存地图钉</button></div>';
+    const existing=book.pins.some(p=>p.tile===draft.tile);
+    const tabs=groups.map(g=>`<button type="button" data-mt-group="${g.id}" aria-pressed="${g.id===palette}">${g.name}</button>`).join('');
+    const icons=byGroup.get(palette).map(i=>`<button type="button" data-mt-type="${i.id}" title="${esc(i.name)}" aria-label="${esc(i.name)}" aria-pressed="${i.id===draft.type}">${i.glyph()}</button>`).join('');
+    return `<div class="mt-tabs">${tabs}</div><div class="mt-icons" style="--mt-color:${groupOf(palette).color}">${icons}</div>
+      <div class="mt-actions">${existing?control('delete','remove','删除地图钉'):''}
+      <input data-mt-label aria-label="备注" maxlength="${MAX_LABEL}" placeholder="备注（可选）" value="${esc(draft.label)}">
+      ${control('back','close','取消')}<button type="button" data-mt-act="save" aria-label="保存地图钉" title="保存地图钉">✓</button></div>`;
   }
   function draw(){
     if(state==='closed')return;
     canvas.classList.toggle('mt-placing',state!=='edit');
     const msg=notice||(err?'浏览器存储不可用，本次修改可能仅在当前页面保留。':'');
-    panel.innerHTML='<header><i class="mt-logo">'+svg(shapes.pin)+'</i><div><small>FIELD NOTES</small><h3>地图钉</h3></div><div class="mt-controls">'+control('visible',book.shown?'eye':'off',book.shown?'隐藏所有地图钉':'显示所有地图钉')+control('close','close','关闭地图钉')+'</div></header>'+
-      '<div class="mt-sub">'+(state==='edit'?'编辑标记':state==='place'?'点击已探索的地块 · 右键或 Esc 取消':'地图规划 · 仅自己可见')+'</div>'+
+    panel.innerHTML='<header><i class="mt-logo">'+svg(shapes.pin)+'</i><div><h3>地图钉</h3></div><div class="mt-controls">'+control('visible',book.shown?'eye':'off',book.shown?'隐藏所有地图钉':'显示所有地图钉')+control('close','close','关闭地图钉')+'</div></header>'+
       (msg?'<div class="mt-notice" role="status">'+esc(msg)+'</div>':'')+
-      (state==='edit'?editorHTML():state==='place'?'<p class="mt-empty">选择一个地块，再选图标和备注。</p><button type="button" data-mt-act="back">返回手册</button>':listHTML());positionPanel();
+      (state==='edit'?editorHTML():state==='place'?'<p class="mt-empty">点击地图放置</p><button type="button" data-mt-act="back">取消</button>':listHTML());positionPanel();
   }
   function act(action){
     if(action==='close'){close(true);return;}
@@ -160,14 +160,13 @@ export function mountMapTacks({root,canvas,renderer,context,cancelOrder}){
     if(action==='delete'&&draft){book.pins=book.pins.filter(p=>p.tile!==draft.tile);persist();rebuild();state='list';draft=null;notice='';draw();}
   }
   panel.addEventListener('input',e=>{if(e.target.matches('[data-mt-label]')&&draft)draft.label=e.target.value;});
-  panel.addEventListener('change',e=>{
-    if(!draft)return;
-    if(e.target.matches('[data-mt-group]')){draft.type=byGroup.get(e.target.value)[0].id;draw();panel.querySelector('[data-mt-type]').focus();}
-    else if(e.target.matches('[data-mt-type]')&&cat.has(e.target.value)){draft.type=e.target.value;draw();panel.querySelector('[data-mt-type]').focus();}
-  });
   panel.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.hasAttribute('data-mt-act'))act(b.dataset.mtAct);
+    if(draft&&byGroup.has(b.dataset.mtGroup)){
+      palette=b.dataset.mtGroup;draw();panel.querySelector('[data-mt-group][aria-pressed=true]')?.focus({preventScroll:true});
+    }else if(draft&&cat.has(b.dataset.mtType)){
+      draft.type=b.dataset.mtType;act('save');
+    }else if(b.hasAttribute('data-mt-act'))act(b.dataset.mtAct);
     else if(b.hasAttribute('data-mt-entry')){const id=Number(b.dataset.mtEntry);renderer.focus(id);edit(id);}
   });
   tool.onclick=()=>state==='closed'?open():close(true);

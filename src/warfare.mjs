@@ -15,7 +15,7 @@ import {proposalAcceptance} from './ai.mjs';
 import {neighbors} from './world.mjs';
 import {geopoliticalContext,geopoliticalPressure,technologyEra,strategicBalance} from './geopolitics.mjs';
 import {committedMilitaryUpkeep} from './military-economy.mjs';
-import {stockRules,stockPressure} from './strategic-stock.mjs';
+import {availableStock,stockRules,stockPressure} from './strategic-stock.mjs';
 import {PEACE_RULES,normalizeTerms,initializePeaceRecords,campaignFor,startCampaign,envoyBudget,lendableSupply,recommendedTerms,recommendedAidTerms,validateTerms,peaceAssessment,fulfillTerms,expirePacts,negotiationOptions,effectiveSupplies,jointWarPassage} from './peace-terms.mjs';
 
 export const WAR_RULES={minimumWarSeconds:160,trucePeriods:20,truceSeconds:400,allianceBreakSeconds:80,envoyCooldown:PEACE_RULES.envoyCooldown,envoyLimit:PEACE_RULES.envoyLimit,proposalSeconds:80,agendaSeconds:60};
@@ -280,19 +280,65 @@ export function fortConstructionSeconds(g,p,u){const tile=g.map.tiles[u.tile],ci
 export function canBuildFort(g,p,u,t){if(u.type!=='builder'&&!UNITS[u.type]?.engineer||u.charges<=0||!p.techs.includes('masonry')||t.owner!==p.id||isWater(t)||t.terrain==='mountain'||t.cityId!==null||t.district||t.improvement||t.fort||t.naturalWonder)return false;const status=fortressStatus(g,p);return status.used<status.limit&&p.gold>=status.goldCost;}
 export function fortressZone(g,t,owner){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const row=t.row+dy,col=g.map.wrapX?(t.col+dx+g.map.width)%g.map.width:t.col+dx;if(row<0||row>=g.map.height||col<0||col>=g.map.width)continue;const f=g.map.tiles[row*g.map.width+col];if(f?.fort?.owner===owner&&f.fort.hp>0)return true;}return false;}
 export function roadMultiplier(g,p,u,from,to){if(from.road&&to.road&&from.railroad&&to.railroad&&!from.roadPillaged&&!to.roadPillaged)return .25;if(!from.road||!to.road||from.roadPillaged||to.roadPillaged)return 1;return fortressZone(g,to,p?.id??u.owner)?.35:.6;}
+export const DEPOT_COST=35;
+export function depotSite(t,owner){
+  return !!t&&!t.hidden&&(t.owner===owner||t.owner==null)&&!isWater(t)&&t.terrain!=='mountain'&&
+    t.cityId==null&&!t.cityState&&!t.cityStateTerritory&&!t.district&&!t.fort&&!t.camp&&!t.village&&
+    !t.naturalWonder&&!t.improvement&&!t.depot&&!t.roadPillaged&&canBuildTransportOn(t);
+}
+// A field depot is a roadside structure. Permanent development replaces it.
+// When a border crosses it, the new territorial owner inherits the road and store.
+export function reconcileDepot(g,t){
+  if(t.cityId!=null||t.district||t.fort||t.improvement||t.camp||t.village||t.cityState||t.cityStateTerritory||
+     isWater(t)||t.terrain==='mountain'||t.naturalWonder||!t.road||t.owner!=null&&t.owner<0||
+     t.owner==null&&!g.players[t.depot.owner]?.alive)delete t.depot;
+  else if(t.owner!=null&&t.depot.owner!==t.owner)t.depot={owner:t.owner};
+}
+export function validateDepots(g){
+  if(g.settings.fieldLogistics!==undefined&&(g.settings.fieldLogistics!==1||g.settings.supplyLines!==1))throw Error('Invalid field logistics rules.');
+  const check=t=>{
+    if(t.depot===undefined)return;
+    const owner=t.depot?.owner;
+    if(g.settings.fieldLogistics!==1||!Number.isInteger(owner)||!g.players[owner]||Object.keys(t.depot).length!==1||
+       t.owner!=null&&t.owner!==owner||!t.road||isWater(t)||t.terrain==='mountain'||t.cityId!=null||t.naturalWonder||
+       t.fort||t.district||t.improvement||t.cityState||t.cityStateTerritory||t.camp||t.village)throw Error('Invalid field depot.');
+  };
+  for(const t of g.map.tiles)check(t);
+  for(const p of g.players)for(const t of Object.values(p.knownTiles||{}))if(t)check(t);
+}
 export function fieldActions(g,p,u){if(UNITS[u.type].domain==='air'||!canBuildTransportOn(g.map.tiles[u.tile]))return [];const t=g.map.tiles[u.tile],actions=[];if((u.type==='builder'||UNITS[u.type]?.engineer)&&u.charges>0&&t.owner===p.id){if(t.pillaged||t.roadPillaged||t.fort&&t.fort.hp<160)actions.push({type:'repair',unit:u.id,hint:{utility:230}});if(canBuildFort(g,p,u,t))actions.push({type:'buildFort',unit:u.id,hint:{...fortressStatus(g,p),seconds:fortConstructionSeconds(g,p,u),resource:!!t.resource,frontier:neighbors(g.map,t).some(n=>n.owner>=0&&n.owner!==p.id&&p.relations[n.owner]?.status!=='alliance'),danger:Object.values(p.relations).some(r=>r.status==='war')}});if(!isWater(t)&&!t.road)actions.push({type:'buildRoad',unit:u.id,hint:{utility:80}});}
-  if(UNITS[u.type]?.engineer&&!isWater(t)&&(t.owner===p.id||t.owner===null)){
-    if(p.techs.includes('steam')&&!t.railroad&&t.terrain!=='mountain'&&(stockRules(g)?(p.strategicStock?.coal||0)>=1:p.gold>=15))actions.push({type:'buildRailroad',unit:u.id,hint:{utility:95,...(stockRules(g)?{strategicResource:'coal',amount:1}:{goldCost:15})}});
+  const engineer=UNITS[u.type]?.engineer&&u.charges>0;
+  if(g.settings.fieldLogistics===1&&engineer&&!isWater(t)&&t.terrain!=='mountain'){
+    if(p.gold>=DEPOT_COST&&depotSite(t,p.id))actions.push({type:'buildDepot',unit:u.id,hint:{utility:115,goldCost:DEPOT_COST}});
+    if(t.owner==null&&!t.cityState&&!t.cityStateTerritory&&(!t.depot||t.depot.owner===p.id)){
+      if(!t.road)actions.push({type:'buildRoad',unit:u.id,hint:{utility:80}});
+      if(t.roadPillaged&&t.road)actions.push({type:'repair',unit:u.id,hint:{utility:230}});
+    }
+  }
+  if(g.settings.fieldLogistics===1&&t.depot&&t.owner==null&&!UNITS[u.type].civilian&&UNITS[u.type].strength>0&&
+    !t.roadPillaged&&ownersAtWar(g,p.id,t.depot.owner))actions.push({type:'destroyRoad',unit:u.id,hint:{utility:175}});
+  if(UNITS[u.type]?.engineer&&!isWater(t)&&(t.owner===p.id||t.owner===null)&&(!t.depot||t.depot.owner===p.id)){
+    if(p.techs.includes('steam')&&!t.railroad&&t.terrain!=='mountain'&&(stockRules(g)?availableStock(g,p,'coal')>=1:p.gold>=15))actions.push({type:'buildRailroad',unit:u.id,hint:{utility:95,...(stockRules(g)?{strategicResource:'coal',amount:1}:{goldCost:15})}});
     if(u.charges>0&&p.techs.includes('steel')&&p.gold>=35&&neighbors(g.map,t).some(n=>n.terrain==='mountain'&&canBuildTransportOn(n)&&!n.tunnel&&(n.owner===p.id||n.owner===null)))actions.push({type:'buildTunnel',unit:u.id,hint:{utility:85,goldCost:35}});
   }
   if(!UNITS[u.type].civilian&&UNITS[u.type].strength>0&&(!isWater(t)||UNITS[u.type].domain==='sea')&&t.owner>=0&&t.owner!==p.id&&war(g,p.id,t.owner)){if(t.district?.kind!=='wonder'&&(t.improvement||t.district)&&!t.pillaged)actions.push({type:'pillage',unit:u.id,hint:{utility:145,resource:!!(t.resource&&resourceRevealed(t.resource,p))}});if(t.road&&!t.roadPillaged)actions.push({type:'destroyRoad',unit:u.id,hint:{utility:130}});if(t.fort?.hp>0)actions.push({type:'destroyFort',unit:u.id,hint:{utility:160}});}return actions;
 }
 export function applyFieldAction(g,p,u,type,emit){const t=g.map.tiles[u.tile];if(!fieldActions(g,p,u).some(a=>a.type===type))throw new Error('此地块不满足建造、掠夺或修复条件。');
   if(type==='buildFort'){const s=fortressStatus(g,p);p.gold-=s.goldCost;t.fort={owner:p.id,hp:160,style:p.leaderKey};delete t.fortRuin;u.charges--;}
-  if(type==='buildRoad'){t.road=true;t.roadPillaged=false;u.charges--;}
+  const crew=g.settings.fieldLogistics===1&&UNITS[u.type]?.engineer;
+  if(type==='buildDepot'){p.gold-=DEPOT_COST;t.depot={owner:p.id};t.road=true;t.roadPillaged=false;u.charges--;}
+  if(type==='buildRoad'){t.road=true;t.roadPillaged=false;if(!crew)u.charges--;}
   if(type==='buildRailroad'){if(stockRules(g))p.strategicStock.coal=Math.max(0,(p.strategicStock?.coal||0)-1);else p.gold-=15;t.road=true;t.railroad=true;t.roadPillaged=false;}
   if(type==='buildTunnel'){const m=neighbors(g.map,t).find(n=>n.terrain==='mountain'&&canBuildTransportOn(n)&&!n.tunnel&&(n.owner===p.id||n.owner===null));if(!m)throw Error('周围没有可开凿隧道的山脉。');p.gold-=35;m.tunnel=true;m.road=true;u.charges--;}
-  if(type==='repair'){t.pillaged=false;t.roadPillaged=false;if(t.fort)t.fort.hp=160;u.charges--;}
+  if(type==='repair'){
+    // Builders restore roads and improvements with movement alone. Keep structural repairs separate.
+    const structural=t.fort?.hp<160||(t.pillaged&&!t.improvement);
+    const roadOnly=crew&&t.roadPillaged&&(t.owner==null||!t.pillaged&&!structural);
+    if(!roadOnly&&(u.type!=='builder'||structural))u.charges--;
+    if(t.owner===p.id)t.pillaged=false;
+    t.roadPillaged=false;
+    if(t.fort&&t.owner===p.id)t.fort.hp=160;
+  }
   let lootNote='';
   if(type==='pillage'){
     t.pillaged=true;
@@ -310,7 +356,7 @@ export function applyFieldAction(g,p,u,type,emit){const t=g.map.tiles[u.tile];if
   }
   if(type==='destroyRoad')t.roadPillaged=true;
   if(type==='destroyFort'){const owner=t.fort.owner;t.fort.hp=0;g.players[owner].fortsDestroyed=Math.min(40,(g.players[owner].fortsDestroyed||0)+1);t.fortRuin={owner,style:t.fort.style};delete t.fort;p.gold+=25;}
-  if(type==='pillage'&&(UNITS[u.type].class==='cavalry'&&heritageAura(g,u).cavalryPillageFreeMove||u.veteranTraits?.includes('depredation'))){u.moves=Math.max(0,u.moves-1);u.acted=u.moves<=0;}else {u.moves=0;u.acted=true;}if(u.charges===0&&(u.type==='builder'||u.type==='militaryengineer'))g.units=g.units.filter(x=>x.id!==u.id);emit(g,'build',`${p.short} 完成${{buildFort:'堡垒建造',buildRoad:'道路铺设',buildRailroad:'铁路铺设',buildTunnel:'穿山隧道开凿',repair:'设施修复',pillage:'物资掠夺',destroyRoad:'道路破坏',destroyFort:'堡垒摧毁'}[type]}${lootNote}。`,p.id,t.id);
+  if(type==='pillage'&&(UNITS[u.type].class==='cavalry'&&heritageAura(g,u).cavalryPillageFreeMove||u.veteranTraits?.includes('depredation'))){u.moves=Math.max(0,u.moves-1);u.acted=u.moves<=0;}else {u.moves=0;u.acted=true;}if(u.charges===0&&(u.type==='builder'||u.type==='militaryengineer'))g.units=g.units.filter(x=>x.id!==u.id);emit(g,'build',`${p.short} 完成${{buildFort:'堡垒建造',buildRoad:'道路铺设',buildDepot:'前线补给站',buildRailroad:'铁路铺设',buildTunnel:'穿山隧道开凿',repair:'设施修复',pillage:'物资掠夺',destroyRoad:'道路破坏',destroyFort:'堡垒摧毁'}[type]}${lootNote}。`,p.id,t.id);
 }
 export function maintainFortresses(g,amount=1){let changed=false;for(const u of g.units){if(u.hp>=100||u.activity||UNITS[u.type].civilian||UNITS[u.type].domain==='air'||isWater(g.map.tiles[u.tile])||!fortressZone(g,g.map.tiles[u.tile],u.owner))continue;u.hp=Math.min(100,u.hp+amount);changed=true;}return changed;}
 export function connectRoad(g,start,end,owner){if(!canBuildTransportOn(g.map.tiles[start])||!canBuildTransportOn(g.map.tiles[end]))return;const previous=new Map([[start,null]]),queue=[start],unit={owner,tile:start};for(let head=0;head<queue.length&&head<700;head++){const id=queue[head];if(id===end)break;for(const t of neighbors(g.map,g.map.tiles[id]))if(!previous.has(t.id)&&!isWater(t)&&t.terrain!=='mountain'&&canBuildTransportOn(t)&&canEnterTerritory(g,unit,t)){previous.set(t.id,id);queue.push(t.id);}}if(!previous.has(end))return;for(let id=end;id!==null;id=previous.get(id))g.map.tiles[id].road=true;}

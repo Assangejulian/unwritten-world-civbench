@@ -115,6 +115,29 @@ try{
  assert.deepEqual(errors,[]);
  await writeFile(join(out,'fog-metrics.json'),JSON.stringify(fog,null,2));
  pass('A padded fog sheet is reused for small pans and mild zoom, then rebuilt for a large move, a zoom step, or a new visibility array');
+ const chart=await page.evaluate(async()=>{
+  const {drawChartFog}=await import('/chart-fog.js');
+  const tiles=Array.from({length:20*20},(_,id)=>{
+   const col=id%20,row=Math.floor(id/20),hidden=Math.hypot(col-10,row-10)>2.5;
+   const cell={id,col,row,q:col-Math.floor(row/2),r:row,visible:!hidden,hidden};
+   if(hidden)Object.defineProperty(cell,'terrain',{get(){throw Error('Hidden terrain was read by the illustration pass');}});
+   else cell.terrain='coast';
+   return cell;
+  });
+  const r={game:{id:'margin',visuals:{view:0},map:{tiles,width:20,height:20}},width:840,height:560,zoom:1,cam:{x:600,y:315},
+   viewportTiles:()=>tiles,position:t=>({x:t.col*60,y:t.row*31.5}),
+   fillTile(c,id){const p=this.position(tiles[id]);c.fillStyle='#fff';c.fillRect(p.x-this.cam.x+this.width/2-30,p.y-this.cam.y+this.height/2-16,60,32);}};
+  const ctx=document.createElement('canvas').getContext('2d');
+  drawChartFog(r,ctx);
+  const before=r.chartFog.builds,ink=r.chartFog.illustrations;
+  tiles[210].visible=false;
+  drawChartFog(r,ctx);
+  const patched=r.chartFog.builds;
+  r.game.visuals.view=1;drawChartFog(r,ctx);
+  return {before,patched,ink,seat:r.chartFog.builds};
+ });
+ assert(chart.ink>0);assert.equal(chart.patched,chart.before+1);assert.equal(chart.seat,chart.patched+1);
+ pass('Chart illustrations use discovered terrain only and track in-place sight changes and player switches');
  const water=await page.evaluate(async()=>{
   const {drawChartFog}=await import('/chart-fog.js');
   const tiles=[

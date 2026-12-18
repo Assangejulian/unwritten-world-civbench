@@ -1,6 +1,6 @@
 import {unitHasRanged} from './rules.mjs';
-import {civilianMissionActions} from './civilian-missions.mjs';
-import {buildable} from './engine.mjs';
+import {civilianMissionActions,matchingMission} from './civilian-missions.mjs';
+import {buildable,validateRemoval,validateFeatureOrder} from './engine.mjs';
 import {plunderOptions,plunderTrade} from './trade-security.mjs';
 import {barbarianPlayer,isCampGuard} from './encounters.mjs';
 import {religionAIOrders} from './religion.mjs';
@@ -18,7 +18,7 @@ import {UNIT_MOTIONS} from '../web/visuals.js';
 import {unitCooldown,ACTION_LIMITS,fortConstructionSeconds,maintainFortresses,protectedEnvoy} from './warfare.mjs';
 
 export const ECONOMY_PERIOD=20,STEP=.05;
-export const timed=new Set(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report','nuke','move','rebase','attack','cityAttack','found','improve','chop','fortify','upgrade','spread','buildFort','buildRoad','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
+export const timed=new Set(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report','nuke','move','rebase','attack','cityAttack','found','improve','chop','plantForest','clearMarsh','harvestResource','removeImprovement','fortify','upgrade','spread','buildFort','buildRoad','buildDepot','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
 const entityKey=a=>a.type==='cyberOp'?'cyber:'+a.op+':'+a.player+':'+(a.city??''):a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.type==='assignGovernor'&&a.governor!==undefined?'gov'+a.governor:a.city!==undefined?(a.type==='cityAttack'?'ca'+a.city:a.type==='nuke'?'cn'+a.city:a.type==='trade'?'ct'+a.city:['keepCity','razeCity'].includes(a.type)?'cd'+a.city:['produce','purchase','recruitFaith'].includes(a.type)?'c'+a.city:'c:'+a.type+':'+a.city):['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
 const cooldown=a=>['move','attack','cityAttack','fortify'].includes(a.type)?.4:2;
 const NATIVE_UNIT_QUEUE_LIMIT=112;
@@ -153,10 +153,12 @@ export class RealtimeSimulation{
       return true;
     }
     // Admission validates without consuming resources; impact validates again.
+    if(a.type==='removeImprovement')validateRemoval(g,p,u,a);
+    if(a.type==='plantForest'||a.type==='clearMarsh')validateFeatureOrder(g,p,u,a);
     if(a.type==='attack'&&!attackTargets(g,p,u).some(t=>a.targetUnit!==undefined?t.targetUnit===a.targetUnit:t.targetCity===a.targetCity))throw new Error('目标不在射程内或尚未宣战。');
     if(a.type==='attack'&&UNITS[u.type].domain==='air'){const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);if(!flightAllowed(g,p,u,g.map.tiles[target.tile]))throw new Error('飞行路线经过未开放的中立领空。');}
     if(a.type==='cityAttack'&&!canCityAttackUnit(g,p,c,g.units.find(target=>target.id===a.targetUnit)))throw new Error('城市无法攻击。');
-    if(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>v.type===a.type&&(v.targetUnit===undefined||v.targetUnit===a.targetUnit)&&(v.city===undefined||v.city===a.city)&&(v.targetCity===undefined||v.targetCity===a.targetCity)))throw Error('平民任务条件已变化。');
+    if(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>matchingMission(v,a)))throw Error('平民任务条件已变化。');
     if(a.type==='heal'&&!healingTargets(g,p,u).some(t=>t.targetUnit===a.targetUnit))throw Error('伤员无法接受治疗。');
     if(a.type==='trainVeteran'&&!canTrainVeteran(g,p,u,a.item))throw new Error('训练需要可用专长名额、空闲部队及本国领土。');
     if(a.type==='upgrade'){const op=unitUpgradeOptions(g,p,u).find(o=>o.item===a.item);if(!op?.available)throw Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(a.expectedCost!==undefined&&a.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');a={...a,expectedCost:op.goldCost};}

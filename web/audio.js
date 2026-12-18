@@ -195,7 +195,12 @@ export class GameAudio {
     // Leaving the title: a soft air swell as the plate dissolves into the map (band-passed noise falling in pitch).
     const veil=(at,peak)=>voice(at,1.1,(out,nodes,sources)=>{const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();n.loop=true;f.type='bandpass';f.Q.value=.7;f.frequency.setValueAtTime(2600,at);f.frequency.exponentialRampToValueAtTime(260,at+1);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(peak,at+.28);g.gain.exponentialRampToValueAtTime(.0001,at+1.05);n.connect(f);f.connect(g);g.connect(out);nodes.push(n,f,g);sources.push(n);});
     let admitted=0;const count=ok=>{if(ok)admitted++;};
-    if(kind==='confirm'){count(tap(1240,now,.035));count(cornet([523.25,783.99],now+.03,.018,.14));}
+    if(kind==='bead'){count(tap(610,now,.065));count(tap(410,now+.065,.04));}
+    else if(kind==='courier'){count(drum(now,.09));count(page(now+.15,.045));}
+    else if(kind==='woodcut')count(chime([990,1485],now,.032));
+    else if(kind==='press'){count(shutter(now,.05));count(page(now+.14,.06));count(tap(510,now+.26,.055));}
+    else if(kind==='signal'){count(veil(now,.032));count(tap(1200,now+.2,.035));}
+    else if(kind==='confirm'){count(tap(1240,now,.035));count(cornet([523.25,783.99],now+.03,.018,.14));}
     else if(kind==='decline'||kind==='error'){count(cornet([233.08,277.18],now,.02,.18));count(drum(now,.07));}
     else if(kind==='select')count(tap(1480,now,.04));
     else if(kind==='turn'){count(drum(now,.12));count(drum(now+.16,.08));count(cornet([392,587.33],now+.3,.02,.42));}

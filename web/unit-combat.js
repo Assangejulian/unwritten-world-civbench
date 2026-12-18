@@ -3,7 +3,14 @@ const TAU=Math.PI*2,clamp=v=>Math.max(0,Math.min(1,v));
 const point=(a,b,f,arc)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-Math.sin(f*Math.PI)*arc});
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v);};
 export function meleeApproach(f){return f<.38?smooth(f/.38):f<.64?1:1-smooth((f-.64)/.36);}
-export function attackTiming(type,family){const release=['tank','battleship'].includes(type)?.125:.375,flight=family==='bullet'?.18:family==='arrow'?.27:family==='siege'?.40:.32;return {release,flight,impact:['melee','cavalry','naval'].includes(family)?.50:release+flight};}
+export function attackTiming(type,family,events){
+  const release=events?.releasePhase??(['tank','battleship'].includes(type) ? .125 : .375);
+  const duration=family==='bullet' ? .18 : family==='arrow' ? .27 : family==='siege' ? .40 : .32;
+  const close=['melee','cavalry','naval'].includes(family);
+  const impact=events?.impactPhase??(close ? .50 : release+duration);
+  const flight=!close&&events?.impactPhase!=null&&impact>release?impact-release:duration;
+  return {release,flight,impact};
+}
 const projectileModel=type=>UNIT_ANIMATION_HINTS[type]?.projectileModel||({qin_crossbow:'crossbow',sea_dog:'frigate',warakaq:'slinger'}[type]||type);
 export function projectileKind(type,family){type=projectileModel(type);return family==='torpedo'?'torpedo':family==='bomb'?'bomb':family==='missile'?'missile':['cannon','bombard','frigate'].includes(type)?'cannonball':type==='catapult'||type==='slinger'||family==='siege'?'stone':type==='crossbow'?'bolt':family==='arrow'?'arrow':family==='bullet'?'bullet':family==='shell'?'shell':null;}
 function muzzle(c,p,angle,age,scale,vfx){
@@ -55,7 +62,57 @@ function volley(c,{from,to,px},f,vfx,water){
   c.restore();
 }
 
-export function drawAttack(c,{a,b,f,family,type,scale=1,water=false,vfx=null,painted=false,contact=null}){
+// Trail samples are relative to the attacker's ground anchor. Reproject
+// them with the current camera so a pan cannot drag a streak across the map.
+const mountedTrails=new WeakMap();
+function mountedEdge(c,contact,event,a,zoom,scale,f,age){
+  if(!event||!contact.tip||!contact.grip||age<-.23||age>.19)return;
+  const tip=contact.tip,grip=contact.grip,slash=contact.kind==='slash';
+  const dx=tip.x-grip.x,dy=tip.y-grip.y,len=Math.hypot(dx,dy);
+  if(len<3)return;
+  const power=Math.sin(Math.PI*Math.max(0,Math.min(1,(age+.23)/.42)));
+  c.save();c.lineCap='round';c.lineJoin='round';
+  const alpha=c.globalAlpha*power;
+  if(slash){
+    let history=mountedTrails.get(event);
+    if(!history||history.at(-1)?.f>f){
+      history=[];mountedTrails.set(event,history);
+    }
+    const px=(tip.x-a.x)/zoom,py=(tip.y-a.y)/zoom;
+    if(history.at(-1)?.f!==f)history.push({f,px,py,dx:dx/zoom,dy:dy/zoom});
+    while(history.length>12||f-history[0].f>.108)history.shift();
+    const edge=(s,k)=>[a.x+(s.px-k*s.dx)*zoom,a.y+(s.py-k*s.dy)*zoom];
+    for(let i=1;i<history.length;i++){
+      const u=history[i-1],v=history[i],s=1-(f-u.f)/.108,t=1-(f-v.f)/.108;
+      c.globalAlpha=alpha*.33*t*t;
+      c.fillStyle='#fff0bd';c.beginPath();
+      c.moveTo(...edge(u,0));c.lineTo(...edge(v,0));c.lineTo(...edge(v,t*.39));c.lineTo(...edge(u,s*.39));c.closePath();c.fill();
+      c.globalAlpha=alpha*.79*t;c.lineWidth=Math.max(.7,scale*.72*t);
+      c.strokeStyle='#fffbe5';c.beginPath();c.moveTo(...edge(u,0));c.lineTo(...edge(v,0));c.stroke();
+    }
+  }
+  const line=(k,w,color,intensity)=>{
+    c.globalAlpha=alpha*intensity;c.strokeStyle=color;c.lineWidth=w;
+    c.beginPath();c.moveTo(tip.x-k*dx,tip.y-k*dy);c.lineTo(tip.x,tip.y);c.stroke();
+  };
+  const k=slash?.52:Math.min(.23,scale*11/len);
+  line(k,2.6*scale,'#ffe5a6',.23);line(k,.73*scale,'#fffcde',.92);
+  if(age>=0&&age<.135){
+    const t=age/.135;
+    c.translate(contact.x,contact.y);
+    c.globalAlpha=alpha*(1-t);c.lineWidth=.74*scale;c.strokeStyle='#fff1bf';
+    c.beginPath();
+    for(let i=0;i<6;i++){
+      const angle=i*2.4+(slash?.38:1.22),d=(3+12*t)*(1+i%3*.22)*scale;
+      const x=d*Math.cos(angle),y=d*Math.sin(angle);
+      c.moveTo(x*(.3+.68*t),y*(.3+.68*t));c.lineTo(x,y);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+export function drawAttack(c,{a,b,f,family,type,scale=1,water=false,vfx=null,painted=false,contact=null,event=null,zoom=1}){
   type=projectileModel(type);
   if(family==='torpedo'){
     const {release,flight}=attackTiming(type,family),age=f-release,angle=Math.atan2(b.y-a.y,b.x-a.x);
@@ -63,19 +120,22 @@ export function drawAttack(c,{a,b,f,family,type,scale=1,water=false,vfx=null,pai
     impact(c,b,age-flight,scale,true,true,vfx);return;
   }
   if(family==='bomb'){const age=f-.375,flight=.32;if(age>=0&&age<flight){const drop=age/flight,p=type==='drone'?point(a,b,drop,12*scale):{x:b.x,y:b.y-(1-drop)*55*scale},angle=type==='drone'?Math.atan2(b.y-a.y,b.x-a.x):Math.PI/2;vfx?.draw(c,'bomb',p,17*scale,drop,angle);}impact(c,b,age-flight,scale,water,true,vfx);return;}
+  if(contact?.origin)a=contact.origin;
   const direction=Math.atan2(b.y-a.y,b.x-a.x),arrow=family==='arrow',bullet=family==='bullet',shell=family==='shell'||family==='missile',siege=family==='siege';
   if(!arrow&&!bullet&&!shell&&!siege){
     if(contact?.volley)volley(c,contact.volley,f,vfx,water);
     // The weapon stays on its sprite; a short painted edge follows the contact swing.
-    const p=contact??point(a,b,.78,0);
-    if(family!=='naval'&&f>=.43&&f<=.60){c.save();c.globalAlpha*=Math.sin((f-.43)/.17*Math.PI);vfx?.draw(c,'slash',p,22*scale,0,direction);c.restore();}
-    impact(c,p,f-.50,scale,water,false,vfx);return;
+    const p=Number.isFinite(contact?.x)?contact:point(a,b,.78,0);
+    const age=f-(contact?.events?.impactPhase??.50);
+    if(contact?.kind==='slash'||contact?.kind==='thrust')mountedEdge(c,contact,event,a,zoom,scale,f,age);
+    else if(family!=='naval'&&age>=-.07&&age<=.10){c.save();c.globalAlpha*=Math.sin((age+.07)/.17*Math.PI);vfx?.draw(c,'slash',p,22*scale,0,direction);c.restore();}
+    impact(c,p,age,scale,water,false,vfx);return;
   }
   const naval=['frigate','destroyer','battleship'].includes(type),count=naval||type==='hwacha'?3:UNIT_ANIMATION_HINTS[type]?.burst||1;
   const projectile=projectileKind(type,family),solid=['cannonball','stone'].includes(projectile);
   for(let i=0;i<count;i++){
-    const timing=attackTiming(type,family),release=timing.release+i*.07,flight=timing.flight,age=f-release,shot=clamp(age/flight),arc=siege?45*scale:arrow?18*scale:shell?25*scale:0;
-    const origin={x:a.x+Math.cos(direction)*(painted?0:8)*scale,y:a.y+i*3*scale};
+    const timing=attackTiming(type,family,contact?.events),release=timing.release+i*.07,flight=timing.flight,age=f-release,shot=clamp(age/flight),arc=siege?45*scale:arrow?18*scale:shell?25*scale:0;
+    const origin={x:a.x+Math.cos(direction)*(painted||contact?.origin?0:8)*scale,y:a.y+i*3*scale};
     if((shell||bullet)&&!painted)muzzle(c,origin,direction,age,scale,vfx);
     if(age>=0&&age<flight){
       const p=point(origin,b,shot,arc),previous=point(origin,b,Math.max(0,shot-.035),arc),angle=Math.atan2(p.y-previous.y,p.x-previous.x);

@@ -2,6 +2,7 @@
 // government legacies, leader signatures, wonder legends, Great Person legacies, timed buffs), evaluates
 // conditions and scalers, applies bounded triggered rewards and runs the per-period bookkeeping
 // (legacies, era moments, data-driven eurekas/inspirations, public opinion and cyber operations).
+import {tradeDestination,countsForTrade} from './trade-destinations.mjs';
 import {TECHS,CIVICS,POLICIES,GOVERNMENTS,UNITS,BUILDINGS,RESOURCES,POWER_PLANTS,civilizationEra,dist,nationalEffects,epochPlayerSpecs,militaryPolicyMultiplier,resourceRevealed} from './rules.mjs';
 import {GOVERNMENT_DESIGN} from './epoch-data.mjs';
 import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE,GP_EPOCH_LEGACIES} from './epoch-content.mjs';
@@ -65,10 +66,10 @@ function suzerainCount(g,p){
 function nation(g,p){
  const entry=scope&&scope.g===g?scope:null;
  const sig=(p.met||[]).length+'|'+p.techs.length+'|'+p.civics.length+'|'+p.policies.join()+'|'+p.government+'|'+Object.values(p.relations||{}).map(r=>r.status[0]).join('')+'|'+(p.religion??'');let n=entry?.map.get(p.id);if(n&&n.sig===sig)return n;
- const rel=Object.entries(p.relations||{}),own=g.cities.filter(c=>c.owner===p.id),byId=new Map(g.cities.map(c=>[c.id,c]));
+ const rel=Object.entries(p.relations||{}),own=g.cities.filter(c=>c.owner===p.id);
  const wars=rel.filter(([,r])=>r.status==='war').length,now=time(g);
  const friendly=rel.filter(([id,r])=>r.status==='alliance'||Math.min(r.friendUntil||0,g.players[id]?.relations?.[p.id]?.friendUntil||0)>now).length;
- const foreignRoutes=g.routes.filter(r=>r.owner===p.id&&byId.get(r.to)&&byId.get(r.to).owner!==p.id).length;
+ const foreignRoutes=g.routes.filter(r=>r.owner===p.id&&countsForTrade(g,r,'foreignRoute')).length;
  const lux=new Set();for(const t of g.map.tiles)if(t.owner===p.id&&t.improvement&&!t.pillaged&&RESOURCES[t.resource]?.category==='luxury')lux.add(t.resource);
  const capital=own.find(c=>c.id===p.capital)||own[0];
  n={war:wars>0,wars,friends:friendly,allies:rel.filter(([,r])=>r.status==='alliance').length,met:(p.met||[]).length,foreignRoutes,cities:own.length,
@@ -115,7 +116,7 @@ function scalar(x,per){
  switch(per){
   case 'population':return c.population;case 'districts':return c.districts.filter(d=>!g.map.tiles[d.tile].pillaged).length;case 'buildings':return c.buildings.length;
   case 'wonders':return Object.values(g.wonders||{}).filter(v=>v.city===c.id).length;case 'greatWorks':return (g.heritage?.works||[]).filter(v=>v.city===c.id&&v.slot!=null&&!v.transfer).length;
-  case 'routes':case 'domesticRoutes':case 'foreignRoutes':return g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&(per==='routes'||(o.owner===p.id)===(per==='domesticRoutes')))).length;
+  case 'routes':case 'domesticRoutes':case 'foreignRoutes':return g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&countsForTrade(g,r,per)).length;
   case 'adjMountains':return neighbors(g.map,t).filter(v=>v.terrain==='mountain').length;
   case 'specialists':return Object.values(c.specialistsAssigned||{}).reduce((a,b)=>a+(b||0),0);
   case 'opinion':return Math.floor(cityOpinion(g,c).local);
@@ -230,7 +231,7 @@ export function epochEvent(g,p,event,payload={},ctx={}){
  return fired;
 }
 export function recordTradeRoute(g,p,route){
- const other=g.cities.find(c=>c.id===route.to),foreign=!!other&&other.owner!==p.id,s=epochState(p),newPartner=foreign&&!s.partners.includes(other.owner);
+ const other=tradeDestination(g,route.to),foreign=!!other&&other.owner!==p.id,s=epochState(p),newPartner=foreign&&!s.partners.includes(other.owner);
  if(newPartner)s.partners=[...s.partners,other.owner].slice(-32);
  return {city:g.cities.find(c=>c.id===route.from),foreign,newPartner,route};
 }
@@ -326,5 +327,5 @@ export const EPOCH_VOCABULARY={
  eventWhen:['firstOfEra','foreign','domestic','newPartner','cavalry','naval','siege','land','melee','barbarian','war','peace','big','allLoyal','noAlliance'],
  rewards:['science','culture','gold','faith','tourism','production','target','gp','heal','healScope','xp','loyalty','scope','eureka','inspiration','envoys','eraScore','builderCharges','cityPerm','counter','buff','scale'],
  boosts:['building','improvement','resource','seeResource','unit','cities','coastalCities','population','cityPop','met','routes','foreignRoutes','wonders','districts','greatPeople','greatWorks','yield','gold','tiles','campusMountain','friends','allies','suzerain','compute','cyber','opinion','spaceStage','nukes','wars','flag'],
- national:['science','culture','gold','production','food','faith','tourism','tourismBoost','militaryProduction','navalProduction','cavalryProduction','builderProduction','settlerProduction','wonderProduction','districtProduction','projectProduction','commercialProduction','harborProduction','earlyMilitaryProduction','wallProduction','airProduction','spaceProduction','xpMultiplier','upgradeDiscount','chopMultiplier','upkeepDiscount','opinion','opinionResistance','opinionRange','gpRate','flankingMultiplier','patronDiscount','builderCharges','missionaryCharges','housing','tradeCapacity','combat','navalCombat','landMove','cavalryMove','navalMove','intelligenceBonus','congressVotes','routeGold','killGold','killScience','killCulture','captureRelief','cyberPower','cyberDefense','cyberCapacity','compute','spyCapacity','envoysPerPeriod','campusAdjacency','barbarianCombat','gpScientist','gpEngineer','gpMerchant','gpWriter','gpArtist','gpMusician','gpGeneral','gpAdmiral','gpProphet','emissionCut','homeHeal','nukeLoyalty']
+ national:['science','culture','gold','production','food','faith','tourism','tourismBoost','militaryProduction','navalProduction','cavalryProduction','builderProduction','settlerProduction','wonderProduction','districtProduction','projectProduction','commercialProduction','harborProduction','earlyMilitaryProduction','wallProduction','airProduction','spaceProduction','xpMultiplier','upgradeDiscount','tilePurchaseDiscount','chopMultiplier','upkeepDiscount','opinion','opinionResistance','opinionRange','gpRate','flankingMultiplier','patronDiscount','builderCharges','missionaryCharges','housing','tradeCapacity','combat','navalCombat','landMove','cavalryMove','navalMove','intelligenceBonus','congressVotes','routeGold','killGold','killScience','killCulture','captureRelief','cyberPower','cyberDefense','cyberCapacity','compute','spyCapacity','envoysPerPeriod','campusAdjacency','barbarianCombat','gpScientist','gpEngineer','gpMerchant','gpWriter','gpArtist','gpMusician','gpGeneral','gpAdmiral','gpProphet','emissionCut','homeHeal','nukeLoyalty']
 };

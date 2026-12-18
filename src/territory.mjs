@@ -31,6 +31,7 @@ export function transferCityTerritory(g,city,newOwner){
   delete city.workFocus;delete city.workLocks;
   delete city.loyaltyStatus;
   delete city.capturePending;
+  delete city.occupationPlan;
   if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;}delete city.activity;city.attacked=false;
   for(const t of g.map.tiles)if(t.territoryCity===city.id||t.cityId===city.id||t.district?.city===city.id){t.owner=newOwner;t.territoryCity=city.id;if(t.fort)t.fort.owner=newOwner;}
   const wonderOwners=new Set();

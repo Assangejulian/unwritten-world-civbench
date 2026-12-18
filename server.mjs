@@ -1,3 +1,4 @@
+import {checkSupplyOrder} from './src/strategic-stock.mjs';
 import {normalizeAiAlgorithm} from './src/ai.mjs';
 import {playerTasks} from './src/player-tasks.mjs';
 import {unitRoute,settlementLens} from './src/player-planning.mjs';
@@ -216,8 +217,10 @@ const server=http.createServer(async(req,res)=>{
       }
       if(route==='/api/strategy'){
         const p=game.players[Number(data.player)];if(!p?.alive||!Object.hasOwn(NATIONAL_POLICIES,data.doctrine)||!Object.hasOwn(NATIONAL_STRATEGIES,data.strategy))throw new Error('国家战略或国策无效。');
+        checkSupplyOrder(game,data.supplyOrder);
         const time=game.realtime.time;if(p.doctrine!==data.doctrine&&(p.doctrineReadyAt||0)>time)throw new Error('国策调整仍在冷却。');
         if(p.doctrine!==data.doctrine)p.doctrineReadyAt=time+60;
+        if(data.supplyOrder!==undefined)p.supplyOrder=data.supplyOrder;
         p.doctrine=data.doctrine;p.strategy=data.strategy;p.planRevision=(p.planRevision||0)+1;
         if(!p.manual)game.realtime.queues[p.id]=[];changed();json(res,200,{ok:true});return;
       }
@@ -254,7 +257,7 @@ const server=http.createServer(async(req,res)=>{
     const staticPath=route==='/'?'web/index.html':['/heritage-data.mjs','/age-data.mjs','/governor-data.mjs','/rules.mjs','/river-network.mjs','/nations.mjs','/congress.mjs','/victory-rules.mjs','/leader-rework.mjs','/unique-content.mjs','/leader-badge.mjs','/epoch-data.mjs','/epoch-content.mjs','/research-estimate.mjs'].includes(route)?'src'+route:`web${decodedRoute}`;
     const file=path.resolve(ROOT,staticPath);if(!file.startsWith(path.join(ROOT,'web')+path.sep)&&!['heritage-data.mjs','age-data.mjs','governor-data.mjs','rules.mjs','river-network.mjs','nations.mjs','congress.mjs','victory-rules.mjs','leader-rework.mjs','unique-content.mjs','leader-badge.mjs','epoch-data.mjs','epoch-content.mjs','research-estimate.mjs'].some(name=>file===path.join(ROOT,'src',name))){json(res,404,{error:'Not found'});return;}
     const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.ogg':'audio/ogg','.mp3':'audio/mpeg','.png':'image/png','.ico':'image/x-icon','.ttf':'font/ttf','.woff2':'font/woff2'}[path.extname(file)]||'application/octet-stream';
-    const headers={'Content-Type':mime,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'"};
+    const headers={'Content-Type':mime,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'self'"};
     if(mime.startsWith('audio/')){
       const info=await stat(file);if(!info.isFile()){json(res,404,{error:'Not found'});return;}
       headers['Accept-Ranges']='bytes';

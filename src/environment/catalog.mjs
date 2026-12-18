@@ -7,6 +7,7 @@ export const PLAYER_ACTIONS = [
   {type: 'route', fields: ['unit', 'tile', 'continueRoute'], group: 'movement', test: 'T11'},
   {type: 'cancelRoute', fields: ['unit'], group: 'movement', test: 'T11'},
   {type: 'alert', fields: ['unit'], group: 'movement', test: 'T09'},
+  {type: 'recover', fields: ['unit'], group: 'movement', test: 'T09'},
   {type: 'sleep', fields: ['unit'], group: 'movement', test: 'T09'},
   {type: 'explore', fields: ['unit'], group: 'movement', test: 'T09'},
   {type: 'wake', fields: ['unit'], group: 'movement', test: 'T09'},
@@ -27,17 +28,22 @@ export const PLAYER_ACTIONS = [
   {type: 'nuke', fields: ['unit', 'city', 'tile'], group: 'combat', test: 'T09'},
   {type: 'found', fields: ['unit'], group: 'civilian', test: 'T11'},
   {type: 'improve', fields: ['unit', 'item'], group: 'civilian', test: 'T09'},
+  {type: 'removeImprovement', fields: ['unit', 'tile', 'city', 'item', 'pillaged', 'turn'], group: 'civilian', test: 'T09'},
+  {type: 'harvestResource', fields: ['unit', 'tile', 'city', 'item', 'amount'], group: 'civilian', test: 'T09'},
   {type: 'chop', fields: ['unit'], group: 'civilian', test: 'T09'},
+  {type: 'plantForest', fields: ['unit', 'tile', 'city', 'turn'], group: 'civilian', test: 'T09'},
+  {type: 'clearMarsh', fields: ['unit', 'tile', 'city', 'amount', 'turn'], group: 'civilian', test: 'T09'},
   {type: 'repair', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'pillage', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'plunderTrade', fields: ['unit', 'route'], group: 'civilian', test: 'T12'},
   {type: 'buildFort', fields: ['unit'], group: 'civilian', test: 'T09'},
+  {type: 'buildDepot', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'buildRoad', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'buildRailroad', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'buildTunnel', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'destroyRoad', fields: ['unit'], group: 'civilian', test: 'T09'},
   {type: 'destroyFort', fields: ['unit'], group: 'civilian', test: 'T09'},
-  {type: 'excavate', fields: ['unit'], group: 'civilian', test: 'T12'},
+  {type: 'excavate', fields: ['unit','provenance'], group: 'civilian', test: 'T12'},
   {type: 'establishPark', fields: ['unit', 'city'], group: 'civilian', test: 'T12'},
   {type: 'concert', fields: ['unit'], group: 'civilian', test: 'T12'},
   {type: 'report', fields: ['unit', 'targetCity'], group: 'civilian', test: 'T12'},
@@ -51,6 +57,7 @@ export const PLAYER_ACTIONS = [
   {type: 'setCityWorkFocus', fields: ['city', 'focus'], group: 'city', test: 'T12'},
   {type: 'setCityWorkTile', fields: ['city', 'tile', 'mode'], group: 'city', test: 'T12'},
   {type: 'keepCity', fields: ['city'], group: 'city', test: 'T10'},
+  {type: 'governCity', fields: ['city','item','expectedCost'], group: 'city', test: 'T10'},
   {type: 'liberateCity', fields: ['city'], group: 'city', test: 'T10'},
   {type: 'razeCity', fields: ['city'], group: 'city', test: 'T10'},
   {type: 'research', fields: ['item'], group: 'research', test: 'T09'},
@@ -111,7 +118,7 @@ export const PLAYER_ACTIONS = [
   {type: 'cyberOp', fields: ['op', 'player', 'city'], group: 'world', test: 'T12'},
   {type: 'voteCongress', fields: ['congress', 'topic', 'choice', 'extra', 'target'], group: 'congress', test: 'T12'},
   {type: 'ageBonus', fields: ['items'], group: 'congress', test: 'T12'},
-  {type: 'setStrategy', fields: ['doctrine', 'strategy'], group: 'diplomacy', test: 'T12'}
+  {type: 'setStrategy', fields: ['doctrine', 'strategy', 'supplyOrder'], group: 'diplomacy', test: 'T12'}
 ];
 
 const ACTION_BY_TYPE = new Map(PLAYER_ACTIONS.map(action => [action.type, action]));
@@ -126,11 +133,11 @@ export const NOT_IN_GAME = [
 
 // Hint fields produced for the built-in AI. Human-visible costs and previews stay.
 export const STRATEGY_HINT_KEYS = new Set([
-  'strategicValue', 'urgentValue', 'knownEra', 'eraStrength', 'utility', 'unitPreference', 'warPlan', 'peaceIntent', 'opinion', 'wonderUtility', 'economicFoodNeed', 'economicWorkerTarget',
+  'strategicValue', 'urgentValue', 'knownEra', 'eraStrength', 'utility', 'unitPreference', 'warPlan', 'peaceIntent', 'opinion', 'wonderUtility', 'nationalLimit', 'workSlot', 'economicFoodNeed', 'economicWorkerTarget',
   'economicDistance', 'resourceWorkerTarget', 'resourceDistance', 'emergency', 'captureNeeded',
   'captureTargets', 'recruitment', 'militaryTarget', 'reserveTarget', 'preparation', 'regionalRisk',
   'preparationSwitch', 'surplusMilitary', 'aidPriority', 'needAid', 'helperEstimate', 'warWeariness',
-  'specialtyDistance', 'specialtyProgress', 'siegeCity', 'fleetProgress', 'fleetDistance', 'airTargets',
+  'specialtyDistance', 'specialtyProgress', 'assaultSupport', 'holdSiege', 'closeSiege', 'siegeGain', 'siegeCity', 'fleetProgress', 'fleetDistance', 'airTargets',
   'airProgress', 'greatPersonProgress', 'goal', 'defenseUrgency', 'captureCivilian', 'carrierAwaitingAircraft',
   'specialty', 'homeDefense', 'strategy', 'temperature', 'defenseDuty', 'placementLoss', 'siteRisk'
 ]);

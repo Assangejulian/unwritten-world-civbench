@@ -55,8 +55,8 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   pass('Fog never veils visible land while the camera eases between far tiles',{frames:frames.length,moving:frames.filter(f=>f.moving).length});
   // 2. Research path from the tech tree.
   await page.evaluate(()=>window.__hexUi.openModal('tech'));await page.waitForSelector('#b4-codex:not([hidden]) .b5-node');
-  await page.locator('.b5-node[data-b4-item="currency"]').click();const plan=page.locator('.b5-btn.plan');await plan.waitFor();
-  assert.match(await plan.innerText(),/规划研究路线 · 共 \d+ 项/);await plan.click();
+  const plan=page.locator('.b5-node[data-b4-item="currency"] .b5-node-pick');
+  assert.match(await plan.getAttribute('aria-label'),/规划研究路线/);await plan.click();
   await page.waitForFunction(()=>window.__civ.game.players[0].researchQueue?.at(-1)==='currency',null,{timeout:15000});
   await page.waitForSelector('.b5-node .b5-plan');const queued=await page.evaluate(()=>window.__civ.game.players[0].researchQueue.length);
   assert.equal(await page.locator('.b5-node .b5-plan').count(),queued);
@@ -66,7 +66,7 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   // 3. Production queue through the city workshop.
   const city=g.cities.find(c=>c.owner===0).id;E.applyAction(g,p,{type:'produce',city,item:'warrior'});revision++;
   await page.evaluate(id=>window.__hexUi.openWorkshop(id,'production'),city);await page.waitForSelector('.cw-row');
-  await page.locator('.cw-row:not(.current):not(.blocked):not([data-cw-row$=":place"])').first().click();await page.locator('.cw-enqueue').click();
+  await page.locator('[data-cw-queue]:enabled').first().click();
   await page.waitForFunction(()=>window.__civ.game.cities.find(c=>c.owner===0).productionQueue?.items.length===1,null,{timeout:15000});await page.waitForSelector('.cw-queue li');
   await page.screenshot({path:path.join(out,'workshop-queue.png')});
   await page.locator('[data-cw-dequeue="0"]').click();await page.waitForFunction(()=>!window.__civ.game.cities.find(c=>c.owner===0).productionQueue,null,{timeout:15000});
@@ -74,7 +74,7 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   // 4a. Civ6 production column: groups, one row per district, every row has an icon.
   p.techs.push('pottery','writing','mining','astrology','currency');p.civics.push('mysticism');revision++;await page.evaluate(()=>window.__civ.refresh(true));await page.waitForTimeout(400);
   await page.evaluate(id=>window.__hexUi.openWorkshop(id,'production'),city);await page.waitForSelector('.cw-group-head');
-  const column=await page.evaluate(()=>{const m=document.getElementById('modal').getBoundingClientRect(),rows=[...document.querySelectorAll('.cw-row')];return {width:Math.round(m.width),left:Math.round(m.left),right:Math.round(m.right),bg:getComputedStyle(document.getElementById('modal')).backgroundImage,groups:document.querySelectorAll('.cw-group-head').length,rows:rows.length,iconless:rows.filter(r=>!r.querySelector('.cw-ic svg')).length,campus:document.querySelectorAll('.cw-row[data-cw-row^="campus:"]').length,list:document.querySelector('.cw-list').clientHeight};});
+  const column=await page.evaluate(()=>{const m=document.getElementById('modal').getBoundingClientRect(),rows=[...document.querySelectorAll('.cw-row')];return {width:Math.round(m.width),left:Math.round(m.left),right:Math.round(m.right),bg:getComputedStyle(document.getElementById('modal')).backgroundImage,groups:document.querySelectorAll('.cw-group-head').length,rows:rows.length,iconless:rows.filter(r=>!r.querySelector('.cw-ic :is(svg,img,.cw-mini)')).length,campus:document.querySelectorAll('.cw-row[data-cw-row^="campus:"]').length,list:document.querySelector('.cw-list').clientHeight};});
   assert(column.width<=400&&column.right>1240&&column.left>840,'right-side production column '+JSON.stringify(column));assert.match(column.bg,/gradient/);assert.equal(column.iconless,0);assert.equal(column.campus,1);assert(column.list>150);
   await page.screenshot({path:path.join(out,'workshop-column.png')});
   pass('The production column is narrow, dark and grouped, with one row per district and an icon on every row',column);

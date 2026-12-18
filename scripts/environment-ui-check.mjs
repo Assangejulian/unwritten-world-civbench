@@ -59,7 +59,7 @@ async function openSeat(token, {style = 'B', viewport = {width: 1440, height: 90
     calls.push({url: request.url(), method: request.method(), authorization: request.headers().authorization || '', body: request.postData()});
   });
   await page.goto(`${host.url}/?access=${encodeURIComponent(token)}`, {waitUntil: 'domcontentloaded', timeout: 60000});
-  await page.waitForFunction(() => document.querySelector('#map-seed')?.textContent?.includes('种子已隐藏'), null, {timeout: 60000});
+  await page.waitForFunction(() => window.__civ?.game?.settings?.seedHidden && !document.querySelector('.map-caption'), null, {timeout: 60000});
   await page.waitForFunction(() => window.__civ?.renderer?.renderedFrames > 0, null, {timeout: 120000});
   // Keep the rendered map still while two seat pages exercise shared commands and controls.
   await page.evaluate(() => {window.__civ.renderer.menuOpen = true; window.__civ.renderer.reduced = true;});
@@ -72,7 +72,8 @@ try {
   assert.equal(new URL(seat.page.url()).searchParams.has('access'), false);
   assert.equal(await seat.page.locator('#start-menu').isHidden(), true);
   assert.equal(await seat.page.locator('#app').evaluate(node => node.classList.contains('menu-open')), false);
-  assert.equal(await seat.page.locator('#map-seed').innerText(), '随机世界 · 种子已隐藏');
+  assert.equal(await seat.page.locator('.map-caption').count(), 0);
+  assert.equal(await seat.page.evaluate(()=>window.__civ.game.seed??null),null);
   assert.equal(await seat.page.locator('#perspective').isDisabled(), true);
   assert.equal(await seat.page.locator('#perspective').inputValue(), '0');
   const roster = await seat.page.locator('#players').innerHTML();

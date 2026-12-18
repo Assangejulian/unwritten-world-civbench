@@ -37,7 +37,7 @@ export function adjoiningFarm(index,t,i){
 }
 
 function solidStructure(tile){
-  return !!tile&&!tile.hidden&&(tile.cityId!=null||!!tile.district||!!tile.construction&&tile.visible!==false||!!tile.fort||!!tile.camp||EXTRACTIVE.has(tile.improvement));
+  return !!tile&&!tile.hidden&&(tile.cityId!=null||!!tile.district||!!tile.construction&&tile.visible!==false||!!tile.depot||!!tile.fort||!!tile.camp||EXTRACTIVE.has(tile.improvement));
 }
 
 export function structureDensity(index,tile){

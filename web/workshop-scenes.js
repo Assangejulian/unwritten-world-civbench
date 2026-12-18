@@ -45,6 +45,7 @@ function quantity(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
   return fmt.format(value);
 }
+import {yieldArt} from './yield-art.js';
 export function workshopScene(mode, context = {}) {
   const key = mode === 'gold' || mode === 'faith' ? mode : 'production';
   const { title,label,scene } = plates[key];
@@ -52,6 +53,6 @@ export function workshopScene(mode, context = {}) {
   // Text is authored or formatted from a finite number; never inject player/city strings into markup.
   return '<div class="ws-scene" role="group" aria-label="'+title+'">'+
     '<div class="ws-caption"><strong class="ws-name">'+title+'</strong>'+
-    '<span class="ws-stat"><span class="ws-stat-label">'+label+'</span><b class="ws-amount">'+quantity(value)+'</b></span></div>'+
+    '<span class="ws-stat">'+yieldArt(key)+'<span class="ws-stat-label">'+label+'</span><b class="ws-amount">'+quantity(value)+'</b></span></div>'+
     '<svg class="ws-plate" aria-hidden="true" focusable="false" viewBox="0 0 220 76" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">'+scene+'</svg></div>';
 }

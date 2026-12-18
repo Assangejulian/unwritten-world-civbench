@@ -17,7 +17,11 @@ const checks=[],evidence=[],pass=name=>{checks.push(name);console.log('PASS '+na
 function fixture(){const f=field();f.p.techs=Object.keys(R.TECHS);f.home.population=8;f.g.settings.climateEnabled=true;f.g.settings.naturalWondersEnabled=true;delete f.g.naturalWonders;N.initializeNaturalWonders(f.g);return f;}
 function initialize(f){delete f.g.climate;C.initializeClimate(f.g);E.refreshVisibility(f.g);return f;}
 function districtField(){const f=fixture(),{g,p,home,tile}=f;prepareSite(g,'zhangjiajie',tile(4,2));N.placeNaturalWonder(g,'zhangjiajie',tile(4,2).id);for(const t of tilesInRange(g.map,g.map.tiles[home.tile],2))if(t.cityId==null&&!t.naturalWonder)Object.assign(t,{owner:0,territoryCity:home.id});initialize(f);const ops=E.productionOptions(g,p,home).filter(a=>a.item==='campus'&&neighbors(g.map,g.map.tiles[a.tile]).some(n=>n.naturalWonder));assert(ops.length>=2);const rich=g.map.tiles[ops[0].tile],safe=g.map.tiles[ops[1].tile];rich.feature='forest';safe.feature=null;E.refreshVisibility(g);return {...f,rich,safe};}
-function powerField(){const f=fixture();f.home.buildings.push('industrial','workshop','factory','campus','library');return initialize(f);}
+function powerField(){
+  const f=fixture();
+  // A functioning coal mine keeps the fossil option legally available alongside wind.
+  Object.assign(f.tile(4,3),{owner:f.p.id,territoryCity:f.home.id,resource:'coal',improvement:'mine'});
+  f.home.buildings.push('industrial','workshop','factory','campus','library');return initialize(f);}
 function workerField(){const f=fixture(),{g,p,home,tile}=f,plot=tile(4,3),center=tile(5,3);Object.assign(plot,{terrain:'desert',hill:true,owner:0,territoryCity:home.id,improvement:'mine',pillaged:true});center.terrain='desert';initialize(f);const worker=E.addUnit(g,0,'builder',plot.id);worker.hp=12;E.refreshVisibility(g);C.startDisaster(g,'duststorm',center.id,{severity:2});return {...f,worker,plot};}
 
 {
@@ -93,6 +97,7 @@ try{for(const civ of R.CIVS){assert.equal((await driverInfo(civ.file)).status,'r
     const f=workerField();f.g.climate.disasters=[];f.worker.hp=100;E.refreshVisibility(f.g);await decide(f,'repair safely after weather passes',a=>a.unit===f.worker.id&&(a.type==='repair'||a.type==='move'&&a.tile===f.home.tile),a=>a.type==='repair');assert.equal(f.plot.pillaged,false);
   }
 }}finally{pool.dispose();}
-pass('All eight compiled civilizations apply seven real legal-choice scenarios, with before-binary decisions retained for comparison');
-const changed=evidence.filter(e=>JSON.stringify(e.baseline)!==JSON.stringify(e.updated)).length;
-fs.writeFileSync(out+'/checks.json',JSON.stringify({passed:true,checks,actualCalls:evidence.length,baselineCalls:baselines.length?evidence.length:0,changedDecisions:changed,evidence,paidGameplayCalls:0,productionSaveWrites:false},null,2));console.log(JSON.stringify({passed:true,groups:checks.length,actualCalls:evidence.length,changedDecisions:changed}));
+pass('All eight compiled civilizations apply seven real legal-choice scenarios');
+const compared=evidence.filter(e=>e.baseline!==null);
+const changed=compared.length?compared.filter(e=>JSON.stringify(e.baseline)!==JSON.stringify(e.updated)).length:null;
+fs.writeFileSync(out+'/checks.json',JSON.stringify({passed:true,checks,actualCalls:evidence.length,baselineCalls:compared.length,changedDecisions:changed,evidence,paidGameplayCalls:0,productionSaveWrites:false},null,2));console.log(JSON.stringify({passed:true,groups:checks.length,actualCalls:evidence.length,changedDecisions:changed}));

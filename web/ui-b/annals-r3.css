@@ -76,7 +76,7 @@ html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3
     & .ws-rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 18px; margin: 22px 0 0; padding: 14px 16px; border-radius: 10px; list-style: none; background: rgba(255, 255, 255, .02); box-shadow: inset 0 0 0 1px var(--ws-line); }
     & .ws-rules li { display: flex; align-items: center; gap: 10px; font-size: 12.5px; line-height: 1.45; color: var(--ws-text-3) !important; }
     & .ws-rules li .r2-ic { width: 16px; height: 16px; color: var(--ws-gold) !important; }
-    & .ws-mark {
+    & .ws-mark:not(.court-niche) {
       position: relative; display: flex !important; flex-direction: column; align-items: center; gap: 10px; width: 56px; height: 196px; margin: 12px 0 16px !important; padding: 12px 0 34px !important; border: 0 !important; border-radius: 0 !important; cursor: pointer; color: #f3dfa5 !important;
       background:
         linear-gradient(90deg, rgba(0, 0, 0, .42), rgba(0, 0, 0, 0) 24%, rgba(255, 255, 255, .07) 50%, rgba(0, 0, 0, 0) 76%, rgba(0, 0, 0, .42)),
@@ -87,7 +87,7 @@ html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3
       &:hover { filter: brightness(1.12); }
       &:focus-visible { outline: 2px solid var(--ws-gold); outline-offset: -4px; }
     }
-    & .ws-mark.on { transform: translateY(12px); filter: brightness(1.18) saturate(1.1); }
+    & .ws-mark:not(.court-niche).on { transform: translateY(12px); filter: brightness(1.18) saturate(1.1); }
     & .ws-mark.lost { filter: grayscale(.85) brightness(.7); }
     & .ws-mark-emb { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-style: normal; color: #f6e2a6 !important;
       background: radial-gradient(circle at 40% 32%, rgba(255, 255, 255, .2), rgba(0, 0, 0, .38) 70%); box-shadow: inset 0 0 0 1px rgba(240, 214, 150, .6), 0 2px 4px rgba(0, 0, 0, .4);
@@ -472,8 +472,8 @@ html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3
   html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3-f) #modal[data-page="worldsystems"] #modal-body {
     & [data-tab="states"] .ws-strip { column-gap: 12px; row-gap: 6px; }
     & .ws-marks { --row: 183px; }
-    & .ws-mark { height: 160px; gap: 6px; margin: 11px 0 12px !important; padding: 8px 0 27px !important; }
-    & .ws-mark.on { transform: translateY(8px); }
+    & .ws-mark:not(.court-niche) { height: 160px; gap: 6px; margin: 11px 0 12px !important; padding: 8px 0 27px !important; }
+    & .ws-mark:not(.court-niche).on { transform: translateY(8px); }
     & .ws-mark-emb { width: 29px; height: 29px; }
     & .ws-mark-name { font-size: 13px; }
     & .ws-mark-name.long { font-size: 12px; letter-spacing: .045em; }

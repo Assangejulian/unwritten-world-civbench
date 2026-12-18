@@ -78,6 +78,7 @@ assert(renderer.surfaceHeight(vent.x+10,vent.y)>floor+4,'a vent needs a raised r
 assert.equal(renderer.surfaceHeight(vent.x,vent.y),floor);
 const meshes=groundMeshes();
 assert.equal(meshes.length,4,'fixture spans four ground chunks');
+
 assert(meshes.every(m=>m.geometry.getAttribute('surfaceDetail').itemSize===4),'terrain meshes must carry wetness and coldness');
 // A shared edge can be watertight and still draw a dark comb if the
 // high-resolution side shades intermediate vertices independently.

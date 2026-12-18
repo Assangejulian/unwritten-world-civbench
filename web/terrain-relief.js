@@ -8,12 +8,12 @@ const water=t=>t.terrain==='coast'||t.terrain==='ocean';
 const high=t=>!t.hidden&&!water(t)&&!t.naturalWonder&&(t.hill||t.terrain==='mountain');
 const jitter=t=>hash((t.variant??0)*37+t.id*11.1);
 
-// Render a fen, not a new rules terrain. Both the pool and its sedges use
-// this classification, and only known water can feed an alluvial hollow.
+// Explicit map features take precedence, including a drained plot (null).
+// Terrain previews without a feature field retain their procedural ponds.
 export function wetlandSite(t,neighbors){
   if(t.hidden||t.hill||!['grass','plains'].includes(t.terrain)||t.naturalWonder||t.feature&&t.feature!=='marsh'||
     hasFoundation(t)||t.district||t.road||t.fort||t.resource||t.village)return false;
-  if(t.feature==='marsh')return true;
+  if(t.feature!==undefined)return t.feature==='marsh';
   const shores=neighbors.filter(n=>n&&!n.hidden&&water(n)).length;
   const river=t.riverEdges?.length||0;
   if(river&&shores)return true;
@@ -30,7 +30,7 @@ export const monumentSite=t=>!t.hidden&&(t.district??(t.visible!==false&&t.const
 // without improvements, and landmarks that model their own relief alone.
 export function hasFoundation(t){
   return !t.hidden&&!water(t)&&t.terrain!=='mountain'&&!t.naturalWonder&&
-    !!(t.ruin||t.archaeology||t.cityId!=null||t.cityState||t.improvement||t.camp||t.visible!==false&&t.construction||
+    !!(t.ruin||t.depot||t.archaeology||t.cityId!=null||t.cityState||t.improvement||t.camp||t.visible!==false&&t.construction||
       t.district&&!['canal','aqueduct','dam','harbor'].includes(t.district.item));
 }
 

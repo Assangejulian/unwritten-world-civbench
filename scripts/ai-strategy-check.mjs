@@ -1,6 +1,6 @@
 import {courtTurn} from '../src/court.mjs';
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as E from '../src/engine.mjs';
 import {initializeClimate} from '../src/climate.mjs';
@@ -139,4 +139,6 @@ await check('Native SDK uses explicit turn mode with a clock and retains realtim
  }
 });
 const files=['src/ai.mjs','src/engine.mjs','src/strategy.mjs','src/peace-terms.mjs','src/warfare.mjs','sdk/civ.hpp'];const sources=Object.fromEntries(await Promise.all(files.map(async file=>[file,createHash('sha256').update(await readFile(new URL('../'+file,import.meta.url))).digest('hex')])));
-await writeFile(new URL('../'+(process.env.AI_CHECK_OUTPUT||'output/unified-ai-20261021')+'/strategy-checks.json',import.meta.url),JSON.stringify({completed:true,passed:checks.every(c=>c.passed),checks,evidence,sources,liveSaveWritten:false,formalRuntimeIntegrated:true},null,2)+'\n');console.log(JSON.stringify({checks:checks.length,passed:checks.filter(c=>c.passed).length,failed:checks.filter(c=>!c.passed)}));process.exitCode=checks.some(c=>!c.passed)?1:0;
+const reportFile=new URL('../'+(process.env.AI_CHECK_OUTPUT||'output/unified-ai-20261021')+'/strategy-checks.json',import.meta.url);
+await mkdir(new URL('.',reportFile),{recursive:true});
+await writeFile(reportFile,JSON.stringify({completed:true,passed:checks.every(c=>c.passed),checks,evidence,sources,liveSaveWritten:false,formalRuntimeIntegrated:true},null,2)+'\n');console.log(JSON.stringify({checks:checks.length,passed:checks.filter(c=>c.passed).length,failed:checks.filter(c=>!c.passed)}));process.exitCode=checks.some(c=>!c.passed)?1:0;

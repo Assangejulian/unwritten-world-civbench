@@ -3,6 +3,7 @@ import {field} from './imperial-fixture.mjs';
 import {addUnit,foundCity,applyAction,refreshVisibility,cityYields,restore,serialize,legalActions} from '../src/engine.mjs';
 import {railwayService,tradeGeometry,infrastructureTradeGold} from '../src/trade-network.mjs';
 import {fieldActions,roadMultiplier} from '../src/warfare.mjs';
+import {stockCost} from '../src/strategic-stock.mjs';
 
 const {g,p,tile,home}=field();
 g.settings.strategicStock=1;p.strategicStock={coal:8};p.techs.push('trade');
@@ -15,6 +16,15 @@ const act=(id,type)=>{
   applyAction(g,p,{type,unit:engineer.id});
 };
 assert(!canBuild());p.techs.push('steam');assert(canBuild());
+// A delayed rail order must recheck a shipyard's claim before consuming coal.
+const held=stockCost('ironclad'),previous=home.production;
+p.strategicStock.coal=held;assert(canBuild());
+home.production={item:'ironclad',progress:0};
+assert(!canBuild());
+assert.throws(()=>act(path[0],'buildRailroad'));
+assert.equal(p.strategicStock.coal,held);
+p.strategicStock.coal++;assert(canBuild());
+home.production=previous;
 p.strategicStock.coal=0;assert(!canBuild());p.strategicStock.coal=8;
 const startingCharges=engineer.charges;
 for(const [i,id] of path.entries()){

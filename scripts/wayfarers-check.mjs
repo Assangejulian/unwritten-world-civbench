@@ -9,6 +9,7 @@ import {civilianFigure,animateCivilian,releaseCivilian,trainStride} from '../web
 import {Vector3} from '../web/vendor/three/three.module.js';
 import {field} from './imperial-fixture.mjs';
 import runtime from './browser-runtime.cjs';
+import {missingFigureSkins} from './procedural-fixture.mjs';
 
 const root=path.resolve(import.meta.dirname,'..'),out=path.resolve(root,process.env.HCX_CHECK_OUTPUT||'output/playwright/wayfarers');
 await mkdir(out,{recursive:true});
@@ -183,6 +184,7 @@ try{
   browser=await runtime.load('playwright').chromium.launch({executablePath:runtime.chromiumExecutable(),
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+  await missingFigureSkins(page);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(-240));});
   await page.route(url,r=>r.fulfill({contentType:'text/html',body:`<style>body{margin:0}canvas{position:absolute;width:100%;height:100%}#mini{display:none}</style><canvas id="map"></canvas><canvas id="mini"></canvas>`}));
@@ -199,7 +201,7 @@ try{
     window.rigs=()=>[...r.civilians.figures.values()].filter(m=>m.visible);
     window.hits=()=>r.unitHits.filter(h=>h.kind==='sprite');
     window.rig=name=>rigs().find(m=>m.name===name);
-    draw(1);await r.civilians.pending;
+    draw(1);await window.awaitProceduralFallback(r,()=>draw(1));
   };
   await page.evaluate(init,before);
   await page.waitForFunction(()=>r.modelsReady&&r.textureReady&&r.biomeReady&&r.civilians.art&&!r.riverlands.pending.size);

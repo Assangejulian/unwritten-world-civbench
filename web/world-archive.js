@@ -1,7 +1,8 @@
-// 诸国档案 (world archive): city-states as silk bookmarks hanging from a book's head band, envoy (spy) case files,
+// World archive: tribute gallery, envoy (spy) case files,
 // cyber status board, opinion tug bars, tourism postcards and specialist steppers. Presentation only: every
 // button still submits the same authoritative actions (sendCityEnvoy, levyCityState, war/peace/liberateCityState,
 // recruitSpy, spyMission, recallSpy, cyberOp, setSpecialists) through the caller's `act`.
+import {objet,offerings} from './court-art.js';
 import {TECHS,cityStateEnvoyBlock,cityStateTruceActive} from '/rules.mjs';
 import {uiIcon} from './national-agendas.js';
 import {ruleHelp} from './rule-help.js';
@@ -40,11 +41,19 @@ function knots(n) {
 }
 function bookmark(g, p, s) {
   const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = s.suzerain === p.id, lost = s.razed || s.capturedBy !== null;
-  const seal = war ? `<em class="ws-seal war" title="交战中">${uiIcon('swords')}</em>` : lord ? `<em class="ws-seal lord" title="本国为宗主">${uiIcon('crown')}</em>` : s.suzerain !== null && s.suzerain !== undefined ? `<em class="ws-seal other" title="宗主：${esc(g.players[s.suzerain]?.name || '')}" style="--lord:${tint(g.players[s.suzerain]?.color)}">${uiIcon('crown')}</em>` : '';
-  const quest = s.quest && !lost, done = quest && s.quest.status === 'completed';
-  const questSeal = quest ? `<i class="ws-mark-commission${done ? ' done' : ''}" aria-hidden="true">${uiIcon(done ? 'peace' : 'policy')}</i>` : '';
-  return `<button type="button" class="ws-mark${s.id === picked ? ' on' : ''}${war ? ' war' : ''}${lord ? ' mine' : ''}${lost ? ' lost' : ''}" data-cs-pick="${s.id}" style="--cst:${tint(type.color)}" aria-pressed="${s.id === picked}" aria-controls="bookmark-commission bookmark-dossier" aria-label="${esc(s.name)} · ${esc(type.name || '')}城邦 · 我方使节 ${n}${quest ? done ? ' · 委托已完成' : ' · 有委托' : ''}" title="${esc(s.name)}">
-<i class="ws-mark-emb">${uiIcon(CS_ICON[s.type] || 'citystate')}</i><b class="ws-mark-name${[...s.name].length > 3 ? ' long' : ''}">${esc(s.name)}</b><span class="ws-mark-knots" aria-label="我方使节 ${n}">${knots(n)}</span>${seal}${questSeal}</button>`;
+  const groups=Object.entries(s.envoys||{}).filter(([,v])=>v>0).sort(([a,i],[b,j])=>(+b===p.id)-(+a===p.id)||j-i);
+  const delegation=groups.slice(0,4).map(([id,count])=>{
+    const o=g.players[id], me=+id===p.id, title=(me?'我方':o?.short||o?.name||'未知文明')+' · '+count+' 名使节';
+    return `<span class="court-party${me?' ours':''}" title="${esc(title)}" style="--silk:${tint(o?.color)}">${'<i></i>'.repeat(Math.min(3,count))}<b>${count}</b></span>`;
+  }).join('');
+  const gift=lord&&!lost&&!war, quest=!lost&&s.quest;
+  return `<button type="button" class="ws-mark court-niche${s.id===picked?' on':''}${lost?' lost':''}${gift?' mine':''}" data-cs-pick="${s.id}" style="--cst:${tint(type.color)}" aria-pressed="${s.id===picked}" aria-controls="bookmark-commission bookmark-dossier" aria-label="${esc(s.name)} · ${esc(type.name)}城邦 · 我方使节 ${n}${gift?' · 宗主贡品 '+offerings[s.type]:''}">
+    <span class="court-vault"><i class="court-star">✦</i><i class="court-drape">${uiIcon(CS_ICON[s.type]||'citystate')}</i>
+      <span class="court-offer" title="${gift?'宗主贡品 · '+offerings[s.type]:esc(s.name)}">${gift?objet(s.type):'<img alt="" src="/assets/scenery/citystate-v1.webp">'}</span>
+      <i class="court-plinth"></i><span class="court-steps">${delegation}${groups.length>4?'+'+(groups.length-4):''}</span>
+    </span>
+    <span class="court-name">${esc(s.name)}</span><span class="court-type">${esc(type.name)} · ${lost?'失陷':war?'交战':gift?'我方宗主':'我方 '+n}</span>
+    ${quest?`<i class="ws-mark-commission${quest.status==='completed'?' done':''}" title="${quest.status==='completed'?'委托已完成':'委托'}">${quest.status==='completed'?'✓':'◆'}</i>`:''}</button>`;
 }
 function questSlip(g, s) {
   const q = s?.quest;
@@ -57,7 +66,7 @@ function questSlip(g, s) {
 function stateCard(g, p, s, {control, res}) {
   const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = g.players[s.suzerain], mine = s.capturedBy === p.id, t = time(g);
   const y = YIELD[type.yield] || '产出', d = DISTRICT[type.district] || '对应区域';
-  const ladder = [[1, `首都 +2 ${y}`], [3, `每座有${d}的城市 +2 ${y}`], [6, `有${d}的城市再 +2 ${y}`]].map(([k, text]) => `<li class="${n >= k ? 'hit' : ''}"><b>${k}</b><span>${text}</span></li>`).join('') + `<li class="${s.suzerain === p.id ? 'hit' : ''}"><b>${uiIcon('crown')}</b><span>宗主：首都 +3 ${y}${s.suzerainBonus ? ` · <b>${esc(s.suzerainBonus.title)}</b>：${esc(s.suzerainBonus.description)}` : ''}</span></li>`;
+  const ladder = [[1, `首都 +2 ${y}`], [3, `每座有${d}的城市 +2 ${y}`], [6, `有${d}的城市再 +2 ${y}`]].map(([k, text]) => `<li class="${n >= k ? 'hit' : ''}"><b>${k}</b><span>${text}</span></li>`).join('') + `<li class="${s.suzerain === p.id ? 'hit' : ''}"><b>${uiIcon('crown')}</b><span>宗主：首都 +3 ${y}${s.suzerainBonus ? ` · <strong>${esc(s.suzerainBonus.title)}</strong>：${esc(s.suzerainBonus.description)}` : ''}</span></li>`;
   const rivals = Object.entries(s.envoys || {}).map(([id, k]) => [g.players[id], k]).filter(([o, k]) => o && k > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const btn = (a, icon, label, disabled, tip) => action(a, uiIcon(icon) + `<span>${label}</span>`, disabled, `title="${esc(tip || label)}" aria-label="${esc(label)}"`);
   const envoyBlock = cityStateEnvoyBlock(s, p.id, res?.envoys), truce = !war && cityStateTruceActive(s, p.id, t);
@@ -79,7 +88,7 @@ function statesPage(g, p, ctx) {
   const head = `<header class="ws-strip"><span class="ws-res">${uiIcon('envoy')}<b>${res?.envoys ?? '—'}</b><small>可用使节</small></span><span class="ws-inf" title="影响力每满 30 点获得 1 名使节"><small>影响力</small><i class="ws-bar"><em style="width:${Math.min(100, inf / 30 * 100)}%"></em></i><b>${inf}<small> / 30</small></b></span><span class="ws-count">已结识 <b>${states.length}</b> 个城邦</span>${ruleHelp('城邦规则',CITY_STATE_HELP)}</header>`;
   if (!states.length) return head + '<p class="ws-empty">尚未发现城邦</p>';
   const pick = states.find(s => s.id === picked);
-  return head + `<div class="ws-cs"><div class="ws-shelf" role="group" aria-label="城邦书签"><div class="ws-marks">${states.map(s => bookmark(g, p, s)).join('')}</div><div id="bookmark-commission" class="ws-commission-slot">${questSlip(g,pick)}</div></div><div id="bookmark-dossier" class="ws-cs-slot">${stateCard(g, p, pick, {...ctx, res})}</div></div>`;
+  return head + `<div class="ws-cs"><div class="ws-shelf" role="group" aria-label="城邦书签"><div class="court-track"><button type="button" data-arc="-1" aria-label="上一座城邦">‹</button><div class="court-gallery">${states.map(s => bookmark(g, p, s)).join('')}</div><button type="button" data-arc="1" aria-label="下一座城邦">›</button></div><div id="bookmark-commission" class="ws-commission-slot">${questSlip(g,pick)}</div></div><div id="bookmark-dossier" class="ws-cs-slot">${stateCard(g, p, pick, {...ctx, res})}</div></div>`;
 }
 
 /* ------------------------------------------------ envoys (spies) ------------------------------------------------ */
@@ -181,7 +190,16 @@ export function mountWorldSystems(root, g, p, ctx) {
     scope.querySelectorAll('[data-world-focus]').forEach(b => b.onclick = () => {const t = b.dataset.worldFocus; if (t !== '') focus(+t);});
     bind(scope, p, ctx);
   };
-  // Pulling a bookmark only swaps the card beside the shelf; the page itself is not rebuilt.
+  const gallery=root.querySelector('.court-gallery');
+  if(gallery){
+    const items=[...gallery.children], align=b=>{if(b)gallery.scrollLeft=b.offsetLeft-(gallery.clientWidth-b.offsetWidth)/2;};
+    align(gallery.querySelector('.on'));
+    root.querySelectorAll('[data-arc]').forEach(btn=>btn.onclick=()=>{
+      const i=items.findIndex(b=>b.classList.contains('on'));
+      items[(i+Number(btn.dataset.arc)+items.length)%items.length]?.click();
+    });
+    items.forEach(b=>b.addEventListener('click',()=>align(b)));
+  }
   root.querySelectorAll('[data-cs-pick]').forEach(b => b.onclick = () => {
     const id = +b.dataset.csPick; if (id === picked) return; picked = id;
     root.querySelectorAll('[data-cs-pick]').forEach(x => {const on = +x.dataset.csPick === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on));});

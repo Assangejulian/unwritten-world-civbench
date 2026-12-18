@@ -33,9 +33,16 @@ export function settlementLens(g,p){
   const score=E.settlementValue(world,p,t,world.known);
   sites.push({tile:t.id,tier:'legal',legal:true,score,reason:''});
  }
- const scores=sites.filter(s=>s.legal===true).map(s=>s.score).sort((a,b)=>b-a);
- // Exact ties share their tier. Scores are the existing engine estimates, not new yields.
- if(scores.length){const cutoff=scores[Math.ceil(scores.length/4)-1];for(const s of sites)if(s.legal===true&&s.score>=cutoff)s.tier='recommended';}
+ // A lone confirmed tile is often just the settler's feet. Never present it as a comparison.
+ const ranked=sites.filter(s=>s.legal===true).sort((a,b)=>b.score-a.score||a.tile-b.tile);
+ const picks=[];
+ if(ranked.length>1)for(const s of ranked.slice(0,Math.ceil(ranked.length/4))){
+  const t=world.map.tiles[s.tile];
+  if(picks.every(other=>dist(t,other,world.map)>=4)){
+   s.tier='recommended';picks.push(t);
+   if(picks.length===3)break;
+  }
+ }
  return sites;
 }
 class Queue{
@@ -44,7 +51,7 @@ class Queue{
  pop(){const a=this.nodes,first=a[0],last=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let j=i*2+1;if(j+1<a.length&&a[j+1].rank<a[j].rank)j++;if(a[j].rank>=last.rank)break;a[i]=a[j];i=j;}a[i]=last;}return first;}
 }
 export function unitRoute(g,p,u,destination){
- if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||(u.type==='envoy'&&u.envoy?.state!=='travelling')||!Number.isInteger(destination)||!p.explored.includes(destination))return null;
+ if(!u||u.owner!==p.id||u.hp<=0||u.type==='trader'||UNITS[u.type].domain==='air'||(u.type==='envoy'&&u.envoy?.state!=='travelling')||!Number.isInteger(destination)||!p.explored.includes(destination))return null;
  const route=routeSearch(g,p,u,tile=>tile===destination);return route&&{...route,destination,...(marchHostileNear(g,p,u)?{nearbyHostile:true}:{})};
 }
 // Shared remembered-geography search: the first (cheapest) tile accepted by goal(tile, world).
@@ -68,7 +75,7 @@ function routeSearch(g,p,u,goal){
 // Civ6 automated exploration: the cheapest reachable remembered tile that borders unexplored ground and is free of
 // visible units. Only explored geography and visible occupancy are read.
 export function explorationRoute(g,p,u){
- if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||u.type==='envoy')return null;
+ if(!u||u.owner!==p.id||u.hp<=0||UNITS[u.type].domain==='air'||u.type==='envoy'||u.type==='trader')return null;
  const explored=new Set(p.explored),frontier=id=>neighbors(g.map,g.map.tiles[id]).some(n=>!explored.has(n.id));
  return routeSearch(g,p,u,(tile,w)=>frontier(tile)&&!w.units.some(v=>v.tile===tile&&v.hp>0&&v.id!==u.id)&&w.map.tiles[tile].cityId==null);
 }

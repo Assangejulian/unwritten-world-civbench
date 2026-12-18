@@ -64,9 +64,30 @@ export function zocField(g,u){
 export function stopInZoc(g,u){if(zocSources(g,u,g.map.tiles[u.tile],{known:false}).length){u.zocUntil=g.realtime?.nextEconomy??(g.turn+1)*20;return true;}return false;}
 export function hostileSeaCost(g,u,to){return isWater(to)&&to.owner!=null&&hostile(g,u.owner,to.owner)&&!effects(g,u).ignoreEnemyTerritoryWaterPenalty?1:0;}
 export function cityUnderSiege(g,c){
- const ring=neighbors(g.map,g.map.tiles[c.tile]).filter(t=>t.terrain!=='mountain');
+ const ring=neighbors(g.map,g.map.tiles[c.tile]).filter(t=>t.terrain!=='mountain'||t.tunnel);
  // A city checks physical control of its exits; unit movement immunities do not lift a siege.
  return ring.length>0&&ring.every(t=>g.units.some(u=>u.hp>0&&hostile(g,c.owner,u.owner)&&u.tile===t.id&&!UNITS[u.type].civilian&&UNITS[u.type].domain!=='air')||zocSources(g,{owner:c.owner,type:isWater(t)?'galley':'warrior',tile:t.id},t,{known:false,respectImmunity:false}).length);
+}
+// Project only friendly units on a fully observed ring. Never consult hidden rival positions.
+export function siegeProjection(g,p,u,city){
+ const center=g.map.tiles[city.tile],ring=neighbors(g.map,center);
+ if(ring.some(t=>!visibleSet(p).has(t.id)))return null;
+ const exits=ring.filter(t=>t.terrain!=='mountain'||t.tunnel);
+ if(!exits.length)return null;
+ const covers=(v,from,t)=>{
+  const spec=UNITS[v.type];
+  if(spec.civilian||spec.domain==='air')return false;
+  if(from.id===t.id)return true;
+  return !spec.submarine&&!unitTransport(v,from)&&(spec.domain==='sea'||!unitHasRanged(p,v.type)&&!spec.siege)&&
+   isWater(from)===isWater(t)&&dist(from,t,g.map)===1&&!riverBlocks(g,from,t);
+ };
+ const allies=g.units.filter(v=>v.owner===p.id&&v.hp>0&&v.id!==u.id&&dist(g.map.tiles[v.tile],center,g.map)<=2);
+ const missing=exits.filter(t=>!allies.some(v=>covers(v,g.map.tiles[v.tile],t)));
+ const count=from=>missing.filter(t=>covers(u,from,t)).length,now=count(g.map.tiles[u.tile]);
+ return dest=>{
+  const next=count(dest);
+  return next===now?{}:{siegeGain:next-now,closeSiege:next===missing.length};
+ };
 }
 export function retreatDestination(g,u,source){
  if(!source||UNITS[u.type]?.domain!=='sea'||u.activity||UNITS[u.type]?.airCapacity)return null;

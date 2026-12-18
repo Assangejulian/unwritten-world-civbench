@@ -7,7 +7,7 @@ export function marchArrivalText(arrival){
 }
 export function marchHint(route){
  if(route.nearbyHostile)return '附近有已发现的敌军，按当前敌情不能自动续走 · 可手动逐格移动';
- return (marchArrivalText(route.turns)||'预计路线')+(route.cost!==undefined?' · 消耗 '+Number(route.cost.toFixed(1))+' 移动力':'')+' · 实线 本回合 / 虚线 后续 · 数字：预计剩余回合 · 右键下令 · Esc 关闭预览';
+ return (marchArrivalText(route.turns)||'预计路线')+(route.cost!==undefined?' · 消耗 '+Number(route.cost.toFixed(1))+' 移动力':'');
 }
 function futureStop(route,i){
  const arrival=route.arrivals?.[i],remaining=remainingMarchTurns(arrival),end=i===route.path.length-1;
@@ -19,13 +19,17 @@ export function markMarchStop(before,after,owner,tile){
  const top=before.events?.[0]?.id??0;
  return (after.events||[]).find(e=>e.id>top&&e.player===owner&&e.marchStopped&&(tile===undefined||e.tile===tile))||null;
 }
-// Keep terrain, props, and fog visible. A fine two-tone keyline works on leaves, snow and water without glow.
-export function paintMoveCell(ctx,tile,trace,zoom){
+// A quiet wash inside the range. Only the reachable perimeter catches light.
+export function paintMoveCell(ctx,tile,trace,zoom,perimeter){
  if(!tile||tile.hidden)return;
- const water=tile.terrain==='coast'||tile.terrain==='ocean'||tile.terrain==='lake',z=Math.max(.7,Math.min(1,zoom));
- ctx.save();trace();ctx.fillStyle=water?'rgba(190,208,203,.10)':'rgba(194,193,153,.09)';ctx.fill();
- ctx.lineJoin='round';ctx.lineWidth=2.15*z;ctx.strokeStyle='rgba(35,46,42,.52)';ctx.stroke();
- ctx.lineWidth=.9*z;ctx.strokeStyle=water?'rgba(210,223,218,.75)':'rgba(211,214,177,.76)';ctx.stroke();ctx.restore();
+ const width=Math.max(.8,Math.min(1.65,zoom));
+ ctx.save();trace();ctx.clip();ctx.lineJoin='round';
+ ctx.fillStyle='rgba(116,214,245,.067)';ctx.fill();
+ if(perimeter)perimeter();
+ for(const [w,ink] of [[14,'rgba(56,182,231,.075)'],[7,'rgba(44,175,243,.20)'],[3,'rgba(158,240,255,.83)']]){
+   ctx.lineWidth=w*width;ctx.strokeStyle=ink;ctx.stroke();
+ }
+ ctx.restore();
 }
 // Each segment is local across a wrapped seam. 3D paints its usual visible chart copies; the single 2D chart
 // additionally paints a seam-crossing segment at both edges instead of drawing a line through the whole world.

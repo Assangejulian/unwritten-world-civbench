@@ -883,3 +883,54 @@ html[data-ui="b"]:not(#r6a):not(#r6b):not(#r6c):not(#r6d):not(#r6e):not(#r6f):no
     & #modal[data-page="update"] .upd-source-grid { grid-template-columns: 1fr; }
   }
 }
+
+#app #modal .r2-agenda #supply-order {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  padding: 1px 10px;
+  font-size: 13px;
+  color: #f1d699 !important;
+  -webkit-text-fill-color: #f1d699 !important;
+  background-color: #1e2b38;
+  border: 1px solid #796043;
+  border-radius: 4px;
+}
+#app #modal .r2-agenda #supply-order option {
+  color: #f1d699;
+  background-color: #1e2b38;
+}
+
+html[data-ui="b"]:not(#r21a):not(#r21b):not(#r21c):not(#r21d):not(#r21e):not(#r21f):not(#r21g):not(#r21h):not(#r21i) #app #modal[data-page="unitMission"] {
+  width: min(425px, 94vw) !important;
+  margin: auto !important;
+  height: fit-content !important;
+  min-height: 0 !important;
+  max-height: min(86vh, 560px) !important;
+  & .modal-shell, & #modal-body {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  & #modal-body {
+    display: grid;
+    gap: 8px;
+    overflow-y: auto;
+    padding: 14px;
+  }
+  & .field-mission {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 12px;
+    color: #ffe2a6 !important;
+    -webkit-text-fill-color: #ffe2a6 !important;
+    border: 1px solid #a98951 !important;
+    background: linear-gradient(#304a5a, #152837) !important;
+    border-radius: 6px;
+  }
+  & .field-mission:hover {
+    border-color: #ffdc85;
+    filter: brightness(1.2);
+  }
+}

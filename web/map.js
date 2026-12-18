@@ -1,5 +1,5 @@
 import {cityOwnerView} from './city-owner-view.js';
-import {drawExpansionFacility2D,isExpansionFacility} from './facility-expansion.js';
+import {drawExpansionFacility2D,isExpansionFacility,PARK_FRAMES,drawPark2D} from './facility-expansion.js';
 import {conditionFilter,cityBodyCondition,tileBodyCondition} from './facility-condition.js';
 import {activeFarm,structureDensity} from './structure-layout.js';
 import {paintMarch,paintMoveCell} from './march-presentation.js';
@@ -25,7 +25,7 @@ import {TERRAINS,RESOURCES,UNITS,CIVS,dist,isWater,DIRECTIONS,waterDepths,SHALLO
 export const R=35,SQ=Math.sqrt(3),SY=.6,DEFAULT_ZOOM=1.98;
 // Ground ink keeps the terrain readable. Shape/pattern also separates the tiers.
 const PLANNING_INK={
- recommended:{fill:'rgba(10,115,67,.68)',line:'#53cc85',width:2.8,dash:[]},
+ recommended:{fill:'rgba(37,132,104,.10)',line:'#ffda80',width:2.2,dash:[7,4]},
  legal:{fill:'rgba(186,232,155,.50)',line:'#d9f7bc',width:1.8,dash:[]},
  unscored:{fill:'rgba(244,241,225,.30)',line:'#f4f1e5',width:1.5,dash:[2,4]},
  blocked:{fill:'rgba(181,55,49,.46)',line:'#ffa393',width:1.7,dash:[5,3]},
@@ -33,7 +33,7 @@ const PLANNING_INK={
 };
 // Integer corner lattice: neighbouring cells (including across a world copy) share exact vertices.
 const PLANNING_CORNERS=[[1,-1],[1,1],[0,2],[-1,1],[-1,-1],[0,-2]];
-const PLANNING_EDGE_PRIORITY=['unscored','legal','place','recommended','blocked'];
+const PLANNING_EDGE_PRIORITY=['unscored','legal','route','place','recommended','blocked','chosen'];
 const PLANNING_DIVIDER={dash:[3.5,4],ink:'rgba(28,43,36,.51)',quiet:'rgba(42,50,42,.30)'};
 const colors={ocean:'#143550',coast:'#4faeaa',grass:'#839c70',plains:'#aca079',desert:'#cbb187',tundra:'#8e9c93',snow:'#cbd6cf',mountain:'#8b9989'};
 function polygon(ctx,x,y,r=R){ctx.beginPath();for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180;(i?ctx.lineTo:ctx.moveTo).call(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r);}ctx.closePath();}
@@ -51,6 +51,21 @@ function tree(ctx,x,y,size,jungle=false){
   ctx.fillStyle='#756844';ctx.fillRect(x-.7,y-size*.2,1.4,size*.4);
   if(jungle){ctx.fillStyle='#426647';ctx.beginPath();ctx.ellipse(x,y-size*.68,size*.63,size*.62,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#688152';ctx.beginPath();ctx.ellipse(x-size*.18,y-size*.82,size*.47,size*.35,-.3,0,Math.PI*2);ctx.fill();}
   else{for(let j=0;j<3;j++){const s=size*(.65-j*.13),top=y-size*(1.05+j*.14);ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x-s,top+size*.65);ctx.lineTo(x+s,top+size*.65);ctx.closePath();ctx.fillStyle=j===2?'#65815b':j===1?'#496b51':'#365744';ctx.fill();}}
+}
+import {paintLandform} from './landforms.js';
+function marsh(c,x,y){
+  c.save();c.translate(x,y);
+  for(const [dx,dy,w] of [[-7,-5,12],[7,5,13],[-11,10,7]]){
+    c.beginPath();c.ellipse(dx,dy,w,4,-.12,0,Math.PI*2);
+    c.fillStyle='#58897c';c.fill();c.strokeStyle='#a2b778';c.lineWidth=2;c.stroke();
+    line(c,[[dx-4,dy+1],[dx+4,dy]],'#cee2bd',1);
+    for(const i of [-1,1]){
+      const a=dx+w*.5+i*2,b=dy-2;
+      line(c,[[a-3,b-5],[a,b],[a+1,b-9]],'#465b31',1.4);
+      line(c,[[a+1,b-10],[a+1,b-7]],'#956438',2);
+    }
+  }
+  c.restore();
 }
 function house(ctx,x,y,scale,color='#d5c5a0',roof='#727d70'){
   const w=7*scale,h=9*scale;ctx.fillStyle='#173b344d';ctx.fillRect(x-w+3,y+1,w*2,3);
@@ -129,11 +144,7 @@ function badgeArt(type,color,active,ready,secondary){
 }
 export function drawUnitBadge(c,type,x,y,color,{scale=1,active=false,ready=true,secondary=null}={}){
   // Selected art paints the notched ring/chevrons out to r~23.6 (art units); hit bounds follow the painted extent (normal: ready dot reaches r~21.5).
-  const radius=(active?24:21.6)*scale;
-  c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-  c.drawImage(badgeArt(type,color,active,ready,secondary),x-24*scale,y-24*scale,48*scale,48*scale);
-  c.restore();
-  return {x:x-radius,y:y-radius,width:radius*2,height:radius*2};
+  const radius=(active?24:21.6)*scale;c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(badgeArt(type,color,active,ready,secondary),x-24*scale,y-24*scale,48*scale,48*scale);c.restore();return {x:x-radius,y:y-radius,width:radius*2,height:radius*2};
 }
 export const unitGlyph=type=>unitBadgeSvg(type,'unit-art');
 
@@ -361,7 +372,7 @@ export class MapRenderer{
         if(t.riverEdges)for(const dir of t.riverEdges){const a=(-30-dir*60)*Math.PI/180,b=(30-dir*60)*Math.PI/180;const pa=[x+Math.cos(a)*R,y+Math.sin(a)*R],pb=[x+Math.cos(b)*R,y+Math.sin(b)*R];line(c,[pa,pb],'#526f6666',4);line(c,[pa,pb],'#9bb7ac',2.3);}
       }
     }
-    for(const t of g.map.tiles){if(t.hidden)continue;const {x,y}=this.position(t);if(t.terrain==='mountain'){mountain(c,x-8,y+4,31,t.variant);mountain(c,x+12,y+12,23,t.variant+1);}if(t.feature)for(let i=0;i<5;i++){const tx=x-17+hash(t.variant+i*11)*34,ty=y-7+hash(t.variant+i*9)*22;tree(c,tx,ty,10+hash(t.variant+i+7)*5,t.feature==='jungle');}}
+    for(const t of g.map.tiles){if(t.hidden)continue;const {x,y}=this.position(t);if(t.terrain==='mountain'){mountain(c,x-8,y+4,31,t.variant);mountain(c,x+12,y+12,23,t.variant+1);}if(t.feature==='marsh')marsh(c,x,y);else if(['oasis','reef','geothermal'].includes(t.feature))paintLandform(c,t,x,y);else if(t.feature)for(let i=0;i<5;i++){const tx=x-17+hash(t.variant+i*11)*34,ty=y-7+hash(t.variant+i*9)*22;tree(c,tx,ty,10+hash(t.variant+i+7)*5,t.feature==='jungle');}}
   }
   render(){
     if(!this.game)return;
@@ -381,7 +392,7 @@ export class MapRenderer{
     const worldPaint=[],visible=this.viewportTiles();
     for(const t of visible){const {x,y}=this.position(t);
       if(t.hidden){polygon(c,x,y,R-.5);c.strokeStyle='#76928c12';c.lineWidth=.6;c.stroke();continue;}
-      if(this.showGrid){polygon(c,x,y,R);c.lineWidth=.74/this.zoom;c.strokeStyle='#f9efd255';c.stroke();}
+      if(this.showGrid){polygon(c,x,y,R);c.lineWidth=.74/this.zoom;c.strokeStyle='#c8d4b12a';c.stroke();}
       if(t.owner!==null&&t.owner!==undefined&&this.showBorders){const color=cityOwnerView(this.game,t.owner)?.color||'#d6b67c';polygon(c,x,y,R);c.fillStyle=color+'14';c.fill();}
       worldPaint.push({depth:y,id:t.id,paint:()=>{
       if(t.improvement){c.save();if(t.pillaged)c.filter=conditionFilter(2);this.drawImprovement(c,t,x,y);c.restore();}
@@ -408,13 +419,13 @@ export class MapRenderer{
     worldPaint.sort((a,b)=>a.depth-b.depth||a.id-b.id);for(const item of worldPaint)item.paint();
     for(const city of this.game.cities)if(this.inView(this.game.map.tiles[city.tile]))this.drawCity(c,city,'labels');
     const highlight=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof highlight==='number'&&this.game.map.tiles[highlight]){const {x,y}=this.position(this.game.map.tiles[highlight]);polygon(c,x,y,R*.98);c.lineWidth=2/this.zoom;c.strokeStyle='#f8de99';c.stroke();}
-    if(this.hovered!==null&&this.game.map.tiles[this.hovered]){const {x,y}=this.position(this.game.map.tiles[this.hovered]);polygon(c,x,y,R*.93);c.fillStyle='#fff4cf24';c.fill();c.lineWidth=1/this.zoom;c.strokeStyle='#ead9a785';c.stroke();}
+    if(this.hovered!==null&&this.game.map.tiles[this.hovered]&&!this.game.map.tiles[this.hovered].hidden){const {x,y}=this.position(this.game.map.tiles[this.hovered]);polygon(c,x,y,R*.93);c.fillStyle='#fff4cf24';c.fill();c.lineWidth=1/this.zoom;c.strokeStyle='#ead9a785';c.stroke();}
     for(const id of this.orderPreview?.nuclear||[]){const t=this.game.map.tiles[id];if(t){const {x,y}=this.position(t);polygon(c,x,y,R*.94);c.fillStyle='#df764950';c.fill();c.strokeStyle='#ffd0a2';c.lineWidth=1.5/this.zoom;c.stroke();}}
     if(!this.placementLabels?.length)for(const order of this.orders){const tile=this.game.map.tiles[order.tile];if(!tile||order.type==='move')continue;const {x,y}=this.position(tile);polygon(c,x,y,R*.85);c.fillStyle=['attack','attackCityState','cityAttack'].includes(order.type)?'#d76e5845':'#accaa540';c.fill();c.strokeStyle=['attack','attackCityState','cityAttack'].includes(order.type)?'#f49676':'#dbeab6';c.lineWidth=1.5/this.zoom;c.stroke();}
     c.restore();
     drawChartFog(this,c);
     const vignette=c.createRadialGradient(this.width*.5,this.height*.48,this.height*.25,this.width*.5,this.height*.48,this.width*.7);vignette.addColorStop(0,'#6c573000');vignette.addColorStop(1,'#6c573022');c.fillStyle=vignette;c.fillRect(0,0,this.width,this.height);
-    for(const o of this.orders)if(o.type==='move')this.drawMarchCell(c,this.game.map.tiles[o.tile]);
+    this.drawMarchRange(c);
     this.drawPlanning(c,visible);this.drawMarchPath(c,true);this.drawMovementReplay?.(c);this.drawRememberedCities(c);this.drawUnitLabels(c);this.drawCompass(c);this.drawMinimap();
   }
   drawImprovement(c,t,x,y){
@@ -428,6 +439,7 @@ export class MapRenderer{
     if(t.district.item==='dam')return; // river-edge art is painted in depth order
     c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);const uniqueDrawn=drawWorldWonder(this,c,t)||drawUniqueDistrictStructure(this,c,t);c.restore();if(uniqueDrawn)return;
     const frame=t.district.stage||districtStage(t.district.item,this.game.cities.find(city=>city.id===t.district.city));
+    if(PARK_FRAMES.includes(frame))return drawPark2D(this,c,t,frame,structureDensity(this.index,t));
     if(isExpansionFacility(frame)){
       c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawExpansionFacility2D(this,c,t,frame,structureDensity(this.index,t));c.restore();return;
     }
@@ -504,9 +516,31 @@ export class MapRenderer{
   drawRememberedCities(c){
     for(const city of this.game.rememberedCities||[]){const t=this.game.map.tiles[city.tile];if(!t||!this.inView(t))continue;const block=drawRememberedCityMarker(c,city,cityOwnerView(this.game,city.owner),this.screen(t),this.zoom);if(block)this.labelBlocks.push(block);}
   }
-  drawMarchCell(c,tile){
-    if(!tile||tile.hidden||!this.inView(tile))return;
-    const p=this.position(tile);paintMoveCell(c,tile,()=>{c.beginPath();for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180,x=p.x+Math.cos(a)*R*.94,z=p.y+Math.sin(a)*R*.94,v=this.projectBorderVertex([x,(this.surfaceHeight?.(x,z)||0)+.8,z]);(i?c.lineTo:c.moveTo).call(c,v.x,v.y);}c.closePath();},this.zoom);
+  drawMarchRange(c){
+    if(!this.orders.length)return;
+    const tiles=this.game.map.tiles,range=new Set();
+    for(const o of this.orders)if(o.type==='move'&&tiles[o.tile]&&!tiles[o.tile].hidden)range.add(o.tile);
+    if(!range.size)return;
+    const origin=this.selected?.type==='unit'&&this.game.units.find(u=>u.id===this.selected.id)?.tile;
+    if(Number.isInteger(origin))range.add(origin);
+    for(const id of range){
+      const t=tiles[id];if(!t||t.hidden||!this.inView(t))continue;
+      const p=this.position(t);
+      const points=PLANNING_CORNERS.map(([dx,dz])=>{
+        const x=p.x+dx*R*SQ/2,z=p.y+dz*R/2;
+        return this.projectBorderVertex([x,(this.surfaceHeight?.(x,z)||0)+.8,z]);
+      });
+      paintMoveCell(c,t,()=>{
+        c.beginPath();points.forEach((v,i)=>i?c.lineTo(v.x,v.y):c.moveTo(v.x,v.y));c.closePath();
+      },this.zoom,()=>{
+        c.beginPath();
+        for(let i=0;i<6;i++){
+          const [dq,dr]=DIRECTIONS[(6-i)%6];
+          if(range.has(this.index.get(`${t.q+dq},${t.r+dr}`)?.id))continue;
+          const a=points[i],b=points[(i+1)%6];c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
+        }
+      });
+    }
   }
   drawMarchPath(c,singleChart=false){
     if(this.placementLabels?.length)return;
@@ -515,7 +549,18 @@ export class MapRenderer{
   }
   fillTile(c,id,color){const t=this.game.map.tiles[id],p=this.screen(t);c.save();c.translate(p.x,p.y);c.scale(this.zoom,this.zoom*SY);polygon(c,0,0,R);c.fillStyle=color;c.fill();c.restore();}
   drawPlanningBands(c,copies,{behind=false}={}){
-    const placement=this.placementLabels?.length?new Map(this.placementLabels.map(l=>[l.tile,l.blocked?'blocked':'place'])):null;
+    const land=this.placementLabels?.[0]?.buyTile;
+    const ink=land
+      ?{active:{fill:'rgba(103,226,183,.2)',line:'#91decb',width:1.5,dash:[]},
+        place:{fill:'rgba(255,202,62,.14)',line:'#ffd573',width:1.45,dash:[]},
+        route:{fill:'rgba(255,207,99,.055)',line:'#ebcb8a',width:1.12,dash:[5,5]},
+        chosen:{fill:'rgba(255,209,77,.30)',line:'#fff1a6',width:2.65,dash:[]},
+        blocked:{fill:'rgba(50,41,30,.10)',line:'#ada080',width:.95,dash:[3,6]}}
+      :PLANNING_INK;
+    const hover=land&&this.placementLabels.find(l=>l.tile===this.hovered&&!l.unaffordable);
+    const tierFor=l=>l.growthOnly?null:l.blocked||l.unaffordable?'blocked':
+      land&&(l.bridge||l.chosen||hover?.via===l.tile||hover?.tile===l.tile)?'chosen':l.working?'active':l.worker==='swap'||land&&l.via!==undefined?'route':'place';
+    const placement=this.placementLabels?.length?new Map(this.placementLabels.map(l=>[l.tile,tierFor(l)])):null;
     if(!placement&&!this.settlementLens?.size)return;
     const map=this.game.map,bands=new Map(),vertices=new Map(),edges=new Map(),dividers=[],quietDividers=[],savedOffset=this.renderOffset;
     try{
@@ -524,7 +569,7 @@ export class MapRenderer{
         for(const t of tiles){
           if(!t||t.hidden||t.visible===false)continue;
           const tier=placement?placement.get(t.id):this.settlementLens.get(t.id)?.tier;
-          if(!PLANNING_INK[tier]||!this.inView(t))continue;
+          if((!placement&&tier!=='recommended')||!ink[tier]||!this.inView(t))continue;
           const x0=2*t.q+t.r,z0=3*t.r,worldShift=2*cycle*(map.width||0);
           const points=PLANNING_CORNERS.map(([dx,dz])=>{
             const key=(x0+dx+worldShift)+':'+(z0+dz);let v=vertices.get(key);
@@ -541,9 +586,9 @@ export class MapRenderer{
             const a=points[i],b=points[(i+1)%6],key=a.key<b.key?a.key+'/'+b.key:b.key+'/'+a.key,other=edges.get(key);
             if(!other){edges.set(key,{a,b,tier,water,height});continue;}
             // Ordinary hills blend. Keep shorelines and elevation breaks above a regular hill.
-            if(other.tier===tier&&other.water===water&&Math.abs(other.height-height)<R*.6){
+            if(other.tier===tier&&(land||other.water===water&&Math.abs(other.height-height)<R*.6)){
               edges.delete(key);
-              (tier==='unscored'?quietDividers:dividers).push(other);
+              if(tier!=='chosen')(tier==='unscored'?quietDividers:dividers).push(other);
             }
             else if(PLANNING_EDGE_PRIORITY.indexOf(tier)>PLANNING_EDGE_PRIORITY.indexOf(other.tier))other.tier=tier;
           }
@@ -557,12 +602,12 @@ export class MapRenderer{
       for(const [tier,hexes] of bands){
         c.beginPath();for(const points of hexes){c.moveTo(points[0].x,points[0].y);for(let i=1;i<6;i++)c.lineTo(points[i].x,points[i].y);c.closePath();}
         // One non-zero fill gives neighbouring plots uninterrupted colour even under the dashed divider.
-        c.fillStyle=PLANNING_INK[tier].fill;c.fill();
+        c.fillStyle=ink[tier].fill;c.fill();
       }
     };
     const outline=()=>{
       for(const [tier,segments] of outlines){
-        const style=PLANNING_INK[tier],w=Math.max(.8,Math.min(1.35,this.zoom))*style.width;
+        const style=ink[tier],w=Math.max(.8,Math.min(1.35,this.zoom))*style.width;
         c.beginPath();for(const {a,b} of segments){c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);}
         c.setLineDash(style.dash);
         const line=()=>{c.lineWidth=w;c.strokeStyle=style.line;c.stroke();};
@@ -576,7 +621,7 @@ export class MapRenderer{
       for(const [segments,ink] of [[dividers,PLANNING_DIVIDER.ink],[quietDividers,PLANNING_DIVIDER.quiet]]){
         if(!segments.length)continue;
         c.beginPath();for(const {a,b} of segments){c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);}
-        c.strokeStyle=ink;c.stroke();
+        c.strokeStyle=land?'rgba(250,217,138,.30)':ink;c.stroke();
       }
     };
     c.save();c.lineJoin='round';c.lineCap='round';

@@ -244,6 +244,10 @@ export const INVENTORY=[
   {"id":"281","key":"quay","name":"港湾栈道","group":"风物"},
   {"id":"282","key":"cottage","name":"乡间驿站","group":"风物"},
   {"id":"283","key":"timber-span","name":"木桩桥","group":"风物"},
-  {"id":"284","key":"rail-span","name":"桁架桥","group":"风物"}
+  {"id":"284","key":"rail-span","name":"桁架桥","group":"风物"},
+  {"id":"285","key":"waterpark","name":"水上乐园","group":"普通区域"},
+  {"id":"286","key":"ferriswheel","name":"摩天轮","group":"通用建筑"},
+  {"id":"287","key":"aquarium","name":"水族馆","group":"通用建筑"},
+  {"id":"288","key":"aquaticscenter","name":"水上运动中心","group":"通用建筑"}
 ];
 export const RIVERLANDS=INVENTORY.filter(e=>e.group!=='风物');

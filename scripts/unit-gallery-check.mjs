@@ -23,6 +23,7 @@ try{
   page.on('console',m=>{if(m.type()==='error'&&/WebGL|shader|TypeError/.test(m.text()))errors.push(m.text().slice(0,240));});
   const body=(await fs.readFile(path.join(root,'web/index.html'),'utf8')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('class="menu-open"','class=""');
   await page.route(url,r=>r.fulfill({contentType:'text/html',body}));
+  await page.route('**/*.css',r=>r.fulfill({contentType:'text/css',path:path.join(root,'web',new URL(r.request().url()).pathname)}));
   await page.goto(url,{waitUntil:'domcontentloaded'});
   const {g,p,tile}=field();
   p.techs.push('steam');g.settings.strategicStock=1;p.strategicStock={coal:3};
@@ -92,6 +93,7 @@ try{
   assert.equal(await strike.textContent(),'重拳');
   assert(await strike.isVisible());
   await page.setViewportSize({width:320,height:640});
+  assert.equal(await panel.locator('[data-authored]:visible').count(),0);
   await strike.click();
   assert.equal(await strike.getAttribute('aria-pressed'),'true');
   const contact=await panel.screenshot({path:path.join(dir,'strike.png')});
@@ -105,6 +107,21 @@ try{
     return r.left>=box.left&&r.right<=box.right;
   }));
   await panel.locator('select').selectOption('visitor_artist');await ready();
+  const actions=['idle','move','turn','work','attack','hurt','death'];
+  assert.deepEqual(await panel.locator('[data-clip]:visible').evaluateAll(bs=>bs.map(b=>b.dataset.clip)),actions);
+  assert(await panel.locator('.ug-track').evaluate(row=>{
+    const box=row.closest('dialog').getBoundingClientRect();
+    return [...row.querySelectorAll('button:not([hidden])')].every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.width>=28&&b.scrollWidth<=b.clientWidth+1&&r.left>=box.left&&r.right<=box.right;
+    });
+  }));
+  for(const action of actions){
+    await panel.locator('[data-clip='+action+']').click();
+    assert.equal(await panel.locator('[data-clip][aria-pressed=true]').getAttribute('data-clip'),action);
+  }
+  await panel.locator('[data-clip=idle]').click();
+  await panel.screenshot({path:path.join(dir,'narrow-figure.jpg')});
   assert(await strike.isHidden());
   assert.equal(await use.textContent(),'行动');
   assert.equal(await panel.locator('[data-clip=idle]').getAttribute('aria-pressed'),'true');

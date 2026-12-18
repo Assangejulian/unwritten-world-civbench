@@ -76,7 +76,17 @@ export function militaryAssessment(g,p,other,strength){
     const connected=sea=>{const reached=new Set(bases.map(t=>t.id)),queue=[...bases];for(let i=0;i<queue.length;i++)for(const nt of neighbors(g.map,queue[i])){const t=knownTiles[nt.id];if(t&&t.terrain!=='mountain'&&(!isWater(t)||(sea&&hasSailing&&(t.terrain!=='ocean'||hasCelestial)))&&!reached.has(t.id)){reached.add(t.id);queue.push(t);}}return reached;};
     reach={key:routeKey,reached:connected(false),seaReached:connected(true)};routes.set(p.id,reach);
   }
-  let seaTarget=false;for(const c of knownCities)for(const from of bases){const t=p.knownTiles?.[c.tile];if(!t)continue;const d=dist(from,t,g.map);if(d<nearest){nearest=d;landTarget=reach.reached.has(t.id);seaTarget=reach.seaReached.has(t.id);}}
+  // A nearby but isolated city must not mask a farther reachable target.
+  let seaTarget=false,closestKnown=Infinity,closestReachable=Infinity;
+  for(const c of knownCities){
+    const t=p.knownTiles?.[c.tile];
+    if(!t||!bases.length)continue;
+    const d=Math.min(...bases.map(from=>dist(from,t,g.map)));
+    closestKnown=Math.min(closestKnown,d);
+    if(reach.reached.has(t.id)){landTarget=true;closestReachable=Math.min(closestReachable,d);}
+    if(reach.seaReached.has(t.id)){seaTarget=true;closestReachable=Math.min(closestReachable,d);}
+  }
+  nearest=Math.min(nearest,Number.isFinite(closestReachable)?closestReachable:closestKnown);
   const local=ours.filter(u=>knownCities.some(c=>dist(g.map.tiles[u.tile],g.map.tiles[c.tile],g.map)<=12));
   const ourPower=ours.reduce((s,u)=>s+strength(u)*(u.hp/100),0),observedPower=spotted.reduce((s,u)=>s+strength(u)*(u.hp/100),0);
   // Missing enemy units are uncertain, not zero. No hidden strength is read.

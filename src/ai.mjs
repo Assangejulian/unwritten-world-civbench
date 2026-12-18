@@ -3,8 +3,9 @@
 // Inputs are limited to legitimate knowledge: own state, relations, knownCities memory, cityAppearances, visible
 // units/cities, public score/era, the public victory aggregate of MET civilizations (main-project contract), and
 // gradually acquired intelligence in p.intel (rules in acquireIntel). No unlearned current hidden state is read.
-import {UNITS,dist,isWater,occupationUnit,siegeMatchesWall,cityWallTier,WALL_TIERS,unitTransport} from './rules.mjs';
+import {UNITS,dist,isWater,occupationUnit,siegeMatchesWall,cityWallTier,WALL_TIERS,unitTransport,siegeAidFits,siegeSupportEligible} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
+import {occupationPosts,theaterObjective} from './campaign.mjs';
 import {goalAvailable,victoryEnabled} from './victory-rules.mjs';
 
 export const AI_ALGORITHM = 'unified';
@@ -190,91 +191,232 @@ export function updateStrategy(g,p,ctx){
 }
 
 // ---------- operations (<=2 campaigns, bounded, with home reserve) ----------
-// Reserve: every own city keeps its nearest healthy land defender (within 4), and at least 35% of the healthy land
+// Reserve: every own city keeps a healthy land defender if available within 4, and at least 35% of the healthy land
 // army stays home. Each operation takes at most maxMembers. Rally routing radius matches gather counting radius.
 export const OPS={max:2,maxMembers:12,minMembers:3,reserveShare:.35,cityGuardRadius:4,gatherShare:.6,rallyRange:2,gatherRadius:3,maxGatherPeriods:3};
 const landArmy=(g,p)=>g.units.filter(u=>u.owner===p.id&&u.hp>40&&!UNITS[u.type].civilian&&(UNITS[u.type].domain||'land')==='land'&&!UNITS[u.type].airOnly&&u.type!=='scout');
-export function homeReserve(g,p,army){
+export function homeReserve(g,p,army,posts=occupationPosts(g,p)){
   const tileOf=u=>g.map.tiles[u.tile],keep=new Set();
   // Only healthy fighting land units actually standing on land can guard: no units at sea, embarked or carried.
   army=army.filter(u=>u.owner===p.id&&u.hp>40&&!UNITS[u.type]?.civilian&&(UNITS[u.type]?.domain||'land')==='land'&&!UNITS[u.type]?.airOnly&&tileOf(u)&&!isWater(tileOf(u))&&!unitTransport(u,tileOf(u)));
-  for(const c of g.cities.filter(c=>c.owner===p.id)){const ct=g.map.tiles[c.tile];const best=army.filter(u=>!keep.has(u.id)&&dist(tileOf(u),ct,g.map)<=OPS.cityGuardRadius).sort((a,b)=>dist(tileOf(a),ct,g.map)-dist(tileOf(b),ct,g.map)||a.id-b.id)[0];if(best)keep.add(best.id);}
+  const marching=new Set((p.aiState?.ops||[]).flatMap(op=>op.members));
+  const covered=new Set();
+  for(const u of army)if(posts.has(u.id)){
+    keep.add(u.id);
+    if(posts.get(u.id).role==='guard')covered.add(posts.get(u.id).city.id);
+  }
+  for(const c of g.cities.filter(c=>c.owner===p.id)){
+    if(covered.has(c.id))continue;
+    const ct=tileOf(c),cost=u=>dist(tileOf(u),ct,g.map)+(marching.has(u.id)?OPS.cityGuardRadius:0)+(UNITS[u.type].siege?2:0);
+    const best=army.filter(u=>!keep.has(u.id)&&dist(tileOf(u),ct,g.map)<=OPS.cityGuardRadius).sort((a,b)=>cost(a)-cost(b)||a.id-b.id)[0];
+    if(best)keep.add(best.id);
+  }
   const share=Math.ceil(army.length*OPS.reserveShare);
-  for(const u of [...army].sort((a,b)=>a.id-b.id)){if(keep.size>=share)break;keep.add(u.id);}
+  // Keep the city posts above. Fill the remaining reserve from unassigned troops
+  // before recalling a marching column or tying down its only artillery.
+  const field=army.filter(u=>!keep.has(u.id));
+  const protect=new Set(field.filter(u=>occupationUnit(u.type)).sort((a,b)=>UNITS[b.type].strength-UNITS[a.type].strength).slice(0,Math.min(4,Math.ceil((army.length-share)/3))));
+  const priority=u=>Number(marching.has(u.id))*4+(UNITS[u.type].siege?3:protect.has(u)?2:UNITS[u.type].ranged?1:0)+fieldPower(u)/250;
+  for(const u of [...army].sort((a,b)=>priority(a)-priority(b)||a.id-b.id)){if(keep.size>=share)break;keep.add(u.id);}
   return keep;
 }
+const fieldPower=u=>Math.max(UNITS[u.type].strength||0,UNITS[u.type].ranged||0)*u.hp/(UNITS[u.type].maxHp||100);
 // Estimates use only own troops, visible detected enemies and remembered city appearance.
-export function operationReadiness(g,p,op){
-  const members=op.members.map(id=>g.units.find(u=>u.id===id&&u.owner===p.id&&u.hp>0)).filter(Boolean),visible=new Set(p.visible||[]);
+function observedDefenses(g,p,op,visible){
   const live=visible.has(op.tile)?g.cities.find(c=>c.id===op.city&&c.owner===op.enemy):null,appearance=p.cityAppearances?.[op.city];
   const wallLevel=live?Math.max(0,WALL_TIERS.indexOf(cityWallTier(live))):appearance?.wallLevel||0;
-  const breached=!!live&&live.hp<=0&&live.walls<=0,wall=wallLevel>0&&(live?live.walls>0:appearance?.wallIntegrity!==0);
-  const power=u=>Math.max(UNITS[u.type].strength||0,UNITS[u.type].ranged||0)*u.hp/(UNITS[u.type].maxHp||100);
+  return {wallLevel,walls:live?live.walls:wallLevel&&appearance?.wallIntegrity!==0?1:0,breached:!!live&&live.hp<=0&&live.walls<=0};
+}
+export function operationReadiness(g,p,op){
+  const members=op.members.map(id=>g.units.find(u=>u.id===id&&u.owner===p.id&&u.hp>0)).filter(Boolean),visible=new Set(p.visible||[]);
+  const {wallLevel,walls,breached}=observedDefenses(g,p,op,visible),wall=wallLevel>0&&walls>0;
+  const power=fieldPower;
   const strength=members.reduce((n,u)=>n+power(u),0),capture=members.some(u=>occupationUnit(u.type)&&!unitTransport(u,g.map.tiles[u.tile]));
   const defenders=g.units.filter(u=>u.owner===op.enemy&&u.hp>0&&visible.has(u.tile)&&unitDetected(g,u,p.id)&&!UNITS[u.type].civilian&&dist(g.map.tiles[u.tile],g.map.tiles[op.tile],g.map)<=4);
   const opposition=Math.max(20+wallLevel*12,defenders.reduce((n,u)=>n+power(u),0));
   const breaker=members.some(u=>siegeMatchesWall(u.type,{wallLevel},p));
   // Overwhelming equipment can replace a dedicated siege unit; ordinary ranged fire cannot.
-  const wallReady=!wall||breaker||strength>=opposition*2.5;
+  const support=wall&&members.some(u=>siegeSupportEligible(u.type)&&!unitTransport(u,g.map.tiles[u.tile])&&
+    g.units.some(v=>v.owner===p.id&&v.hp>0&&(op.id==null||v.id===op.support)&&UNITS[v.type].support&&siegeAidFits(UNITS[v.type].support,{wallLevel,walls:1})&&
+      !unitTransport(v,g.map.tiles[v.tile])&&dist(g.map.tiles[u.tile],g.map.tiles[v.tile],g.map)<=2));
+  const wallReady=!wall||breaker||support||strength>=opposition*2.5;
   return {members:members.length,strength,capture,wallReady,breached,opposition,ready:capture&&(breached||members.length>=OPS.minMembers&&wallReady&&strength>=opposition*.8)};
 }
 export function updateOperations(g,p,ctx){
   const st=p.aiState??={},own=g.cities.filter(c=>c.owner===p.id),tileOf=u=>g.map.tiles[u.tile];
-  st.operationCooldowns??={};st.fallbackUnits??={};
+  st.operationCooldowns??={};st.fallbackUnits??={};st.theaters??={};
+  for(const [enemy,order] of Object.entries(st.theaters))if(!g.players[enemy]?.alive||p.relations[enemy]?.status!=='war'||
+    p.knownCities?.[order.city]?.owner!==+enemy)delete st.theaters[enemy];
   for(const [city,until]of Object.entries(st.operationCooldowns))if(until<=g.turn||!p.knownCities?.[city])delete st.operationCooldowns[city];
   for(const [id,entry]of Object.entries(st.fallbackUnits))if(entry.until<=g.turn||!g.units.some(u=>u.id===+id&&u.owner===p.id&&u.hp>0)||!own.some(c=>c.tile===entry.rally))delete st.fallbackUnits[id];
+  const withdraw=(op,id,reason)=>{
+    if(id!=null&&Object.keys(st.fallbackUnits).length<128&&g.units.some(u=>u.id===id&&u.owner===p.id&&u.hp>0))st.fallbackUnits[id]={state:'retreat',rally:op.rally,until:g.turn+4,reason};
+  };
   const retreat=(op,reason)=>{
     st.operationCooldowns[op.city]=g.turn+4;
-    for(const id of op.members)if(Object.keys(st.fallbackUnits).length<128&&g.units.some(u=>u.id===id&&u.owner===p.id&&u.hp>0))st.fallbackUnits[id]={state:'retreat',rally:op.rally,until:g.turn+4,reason};
+    const order=st.theaters[op.enemy];
+    if(order){order.failures++;order.regroupUntil=g.turn+4;order.reason=reason;}
+    for(const id of [...op.members,op.support])withdraw(op,id,reason);
   };
-  st.ops=(st.ops||[]).filter(op=>p.relations[op.enemy]?.status==='war'&&p.knownCities?.[op.city]?.owner===op.enemy&&own.some(c=>c.tile===op.rally));
-  const army=landArmy(g,p),ids=new Set(army.map(u=>u.id)),reserve=homeReserve(g,p,army);
-  const retained=[];
+  st.ops=(st.ops||[]).filter(op=>own.length&&p.relations[op.enemy]?.status==='war'&&p.knownCities?.[op.city]?.owner===op.enemy);
+  const army=landArmy(g,p),byId=new Map(army.map(u=>[u.id,u])),reserve=homeReserve(g,p,army),visible=new Set(p.visible||[]);
+  const retained=[],footholds=new Set();
   for(const op of st.ops){
-    const original=[...op.members];op.members=op.members.filter(id=>ids.has(id)&&!reserve.has(id)).slice(0,OPS.maxMembers);
+    // Shift logistics forward after a friendly capture. Losing the original
+    // rally also changes the base, without dissolving a viable field army.
+    const distanceTo=c=>dist(tileOf(c),tileOf(op),g.map);
+    const nearest=own.reduce((best,c)=>distanceTo(c)<distanceTo(best)?c:best);
+    const current=own.find(c=>c.tile===op.rally);
+    if(!current||distanceTo(nearest)+2<=distanceTo(current)){
+      op.rally=nearest.tile;
+      if(op.state==='gather'){delete op.gatherDeadline;delete op.gatherGap;op.since=g.turn;}
+    }
+    const order=st.theaters[op.enemy]??={city:op.city,failures:0};
+    order.rally=op.rally;
+    const original=[...op.members];
+    for(const id of original){
+      const unit=g.units.find(u=>u.id===id&&u.owner===p.id);
+      if(unit&&unit.hp>0&&unit.hp<.5*(UNITS[unit.type].maxHp||100))withdraw(op,id,'wounded');
+    }
+    op.members=op.members.filter(id=>byId.has(id)&&!reserve.has(id)&&!st.fallbackUnits[id]).slice(0,OPS.maxMembers);
     const ready=operationReadiness(g,p,op);
-    if(op.state!=='gather'&&(!ready.capture||ready.strength<(op.initialStrength||ready.strength)*.5||ready.strength<ready.opposition*.6||g.turn-(op.marchedAt||op.since)>20)){
-      op.members=original;retreat(op,'losses_or_unviable_target');continue;
+    if(op.state!=='gather'){
+      const target=g.map.tiles[op.tile],age=g.turn-(op.marchedAt??op.since);
+      // Measure the approach of a group, not a lone scout. Extend a long march
+      // only while troops close or a visible defense pool reaches a new low.
+      const distances=op.members.map(id=>dist(tileOf(byId.get(id)),target,g.map)).sort((a,b)=>a-b);
+      const gap=distances[Math.min(2,distances.length-1)];
+      const city=visible.has(op.tile)&&g.cities.find(c=>c.id===op.city&&c.owner===op.enemy);
+      if(gap<(op.bestGap??Infinity)){op.bestGap=gap;op.advancedAt=g.turn;}
+      // Once a coherent force has begun breaking a visible defense, evaluate the
+      // troops on the spot. Wounded units returning home need not end a winning siege.
+      if(city&&distances.length>=3&&gap<=3&&ready.capture){
+        const close=op.members.map(id=>byId.get(id)).filter(u=>dist(tileOf(u),target,g.map)<=3);
+        const gaining=city.hp+city.walls<(op.bestDefense??0)||g.turn-(op.lastHitAt??-Infinity)<=2;
+        if(city.hp+city.walls<(op.bestDefense??0))op.lastHitAt=g.turn;
+        if((ready.breached||gaining)&&close.some(u=>occupationUnit(u.type)&&!unitTransport(u,tileOf(u)))&&
+          close.reduce((sum,u)=>sum+fieldPower(u),0)>=ready.opposition*1.25)footholds.add(op);
+      }
+      if(city&&city.hp+city.walls<(op.bestDefense??Infinity)){op.bestDefense=city.hp+city.walls;op.advancedAt=g.turn;}
+      const stalled=age>20&&(g.turn-(op.advancedAt??op.since)>6||age>48);
+      // A routed column cannot be kept alive by repeatedly counting distant recruits.
+      if(!ready.capture||!footholds.has(op)&&ready.strength<(op.initialStrength||ready.strength)*.4||ready.strength<ready.opposition*.5||stalled){
+        op.members=original;retreat(op,stalled?'stalled':'losses_or_unviable_target');continue;
+      }
     }
     retained.push(op);
   }
   st.ops=retained;
   const wars=Object.entries(p.relations).filter(([,r])=>r.status==='war').map(([id])=>+id).filter(id=>g.players[id]?.alive).sort((a,b)=>(p.attitudes?.[b]?.warValue||0)-(p.attitudes?.[a]?.warValue||0)||a-b);
-  const caps=new Set(Object.values(p.knownCities||{}).filter(c=>c.isCapital).map(c=>c.id));
+  const field=army.filter(u=>!reserve.has(u.id)&&!st.fallbackUnits[u.id]),available=field.length;
   for(const enemy of wars){
     if(st.ops.length>=OPS.max||!own.length)break;if(st.ops.some(op=>op.enemy===enemy))continue;
+    const order=st.theaters[enemy];
+    if(order?.regroupUntil>g.turn||!available)continue;
+    // A second theater must be able to field an independent column. Preserve
+    // the first one's core and leave space to replace its wounded.
+    if(st.ops.length&&(available<9||available-st.ops[0].members.length<OPS.minMembers))continue;
     const targets=Object.values(p.knownCities||{}).filter(c=>c.owner===enemy&&!st.operationCooldowns[c.id]);if(!targets.length)continue;
-    const pick=targets.map(c=>{const near=own.reduce((b,m)=>{const d=dist(tileOf(m),g.map.tiles[c.tile],g.map);return !b||d<b.d?{m,d}:b;},null);return {c,near,score:near.d-(caps.has(c.id)?2:0)+(p.cityAppearances?.[c.id]?.wallLevel||0)*1.5};}).sort((a,b)=>a.score-b.score||a.c.id-b.c.id)[0];
-    st.ops.push({id:(st.opSeq=(st.opSeq||0)+1),enemy,city:pick.c.id,tile:pick.c.tile,rally:pick.near.m.tile,state:'gather',since:g.turn,members:[]});
+    const {c,base}=theaterObjective(g,p,targets,own,field,order,visible);
+    st.theaters[enemy]={city:c.id,rally:base.tile,failures:order?.city===c.id?order.failures:0};
+    st.ops.push({id:(st.opSeq=(st.opSeq||0)+1),enemy,city:c.id,tile:c.tile,rally:base.tile,state:'gather',since:g.turn,members:[]});
   }
-  const used=new Set(st.ops.flatMap(op=>op.members)),available=army.filter(u=>!reserve.has(u.id)&&!st.fallbackUnits[u.id]).length;
+  const used=new Set(st.ops.flatMap(op=>op.members));
+  const attached=new Set();
+  const equipment=g.units.filter(u=>u.owner===p.id&&u.hp>0&&['ram','tower'].includes(UNITS[u.type].support)&&!unitTransport(u,tileOf(u))&&!st.fallbackUnits[u.id]);
   for(const op of st.ops){
-    const want=Math.min(OPS.maxMembers,Math.max(OPS.minMembers,Math.ceil(available/Math.max(1,st.ops.length)))),rally=g.map.tiles[op.rally];
-    // Replace losses while gathering, not by feeding isolated replacements into a broken assault.
-    if(op.state==='gather'){
-      const free=army.filter(u=>!used.has(u.id)&&!reserve.has(u.id)&&!st.fallbackUnits[u.id]&&!u.embarked&&u.transport==null&&!isWater(tileOf(u))).sort((a,b)=>dist(tileOf(a),rally,g.map)-dist(tileOf(b),rally,g.map)||a.id-b.id);
-      while(op.members.length<want&&free.length){const u=free.shift();op.members.push(u.id);used.add(u.id);}
+    const primary=Math.min(OPS.maxMembers,Math.ceil(available*.65));
+    const quota=st.ops.length===1?available:op===st.ops[0]?primary:available-primary;
+    const want=Math.min(OPS.maxMembers,Math.max(op.members.length,OPS.minMembers,quota)),rally=g.map.tiles[op.rally];
+    const walls=observedDefenses(g,p,op,visible),units=op.members.map(id=>byId.get(id));
+    const foot=u=>siegeSupportEligible(u.type),capture=u=>occupationUnit(u.type),battery=u=>siegeMatchesWall(u.type,walls,p);
+    const ranged=u=>UNITS[u.type].ranged&&!UNITS[u.type].siege;
+    const forming=op.state==='gather',target=g.map.tiles[op.tile];
+    const needGuns=walls.walls&&want>=4&&units.filter(u=>UNITS[u.type].siege).length<(want>=6?2:1);
+    if(units.length<want||needGuns){
+      // Join the body of a moving column. A faraway recruit cannot shore up the firing line.
+      const ordered=[...units].sort((a,b)=>dist(tileOf(a),target,g.map)-dist(tileOf(b),target,g.map));
+      const anchor=forming?rally:tileOf(ordered[Math.floor(ordered.length/2)]);
+      const travel=u=>dist(tileOf(u),anchor,g.map)/Math.max(1,UNITS[u.type].moves||2);
+      const cost=u=>travel(u)*11+dist(tileOf(u),target,g.map)-fieldPower(u)*.3;
+      // A recovered gun already in the siege ring can deliver fire without a long march.
+      const minHealth=u=>forming?.55:UNITS[u.type].siege&&dist(tileOf(u),target,g.map)<=3?.5:.65;
+      const free=army.filter(u=>!used.has(u.id)&&!reserve.has(u.id)&&!st.fallbackUnits[u.id]&&!unitTransport(u,tileOf(u))&&!isWater(tileOf(u))&&
+        u.hp>=minHealth(u)*(UNITS[u.type].maxHp||100)&&travel(u)<=(forming?10:5)).sort((a,b)=>cost(a)-cost(b)||a.id-b.id);
+      // A newly produced gun can replace a surplus skirmisher even at the roster
+      // cap. Keep the infantry screen, the last ranged escort and any active siege.
+      if(needGuns&&units.length===want&&free.some(u=>UNITS[u.type].siege&&travel(u)<=5)){
+        const screen=units.filter(capture).length,escorts=units.filter(ranged).length;
+        const spare=units.filter(u=>!UNITS[u.type].siege&&u.linkedUnit==null&&
+          (!capture(u)||screen>Math.max(2,Math.ceil(want/3)))&&(!ranged(u)||escorts>1)&&
+          (forming||dist(tileOf(u),target,g.map)>3)).sort((a,b)=>cost(b)-cost(a)||a.id-b.id)[0];
+        if(spare){
+          units.splice(units.indexOf(spare),1);op.members.splice(op.members.indexOf(spare.id),1);
+          withdraw(op,spare.id,'rotation');
+          const i=free.findIndex(u=>UNITS[u.type].siege&&travel(u)<=5);
+          const [gun]=free.splice(i,1);units.push(gun);op.members.push(gun.id);used.add(gun.id);
+        }
+      }
+      // Reserve complementary roles before filling spare slots by distance.
+      const enlist=role=>{
+        if(units.length>=want)return;
+        const i=free.findIndex(role);if(i<0)return;
+        const [u]=free.splice(i,1);units.push(u);op.members.push(u.id);used.add(u.id);
+      };
+      if(!units.some(foot)&&(!units.some(capture)||walls.wallLevel<=2))enlist(foot);
+      if(!units.some(capture))enlist(capture);
+      if(walls.walls&&!units.some(battery))enlist(battery);
+      if(want>=4&&units.filter(capture).length<2)enlist(u=>UNITS[u.type].antiCavalry);
+      if(want>=4&&units.filter(capture).length<2)enlist(capture);
+      if(!units.some(ranged))enlist(ranged);
+      if(!units.some(u=>UNITS[u.type].siege))enlist(u=>UNITS[u.type].siege);
+      for(let i=units.filter(capture).length;i<Math.ceil(want/3);i++)enlist(capture);
+      if(walls.walls&&want>=6&&units.filter(u=>UNITS[u.type].siege).length<2)enlist(u=>UNITS[u.type].siege);
+      while(units.length<want&&free.length)enlist(()=>true);
     }
+    // The attached ram or tower is never counted as a fighter or shared by two columns.
+    const infantry=units.filter(foot);
+    const gap=v=>Math.min(...infantry.map(u=>dist(tileOf(u),tileOf(v),g.map)));
+    const support=infantry.length&&equipment.filter(v=>!attached.has(v.id)&&siegeAidFits(UNITS[v.type].support,walls)&&
+      (v.linkedUnit==null||infantry.some(u=>u.id===v.linkedUnit))).sort((a,b)=>Number(b.id===op.support)-Number(a.id===op.support)||gap(a)-gap(b)||a.id-b.id)[0];
+    if(support){op.support=support.id;attached.add(support.id);}else delete op.support;
     const ready=operationReadiness(g,p,op);op.readiness=ready;
     if(op.state==='gather'){
-      const units=op.members.map(id=>g.units.find(u=>u.id===id)),near=units.filter(u=>dist(tileOf(u),rally,g.map)<=OPS.gatherRadius).length;
-      op.gatherDeadline??=g.turn+Math.max(3,Math.min(10,Math.ceil(Math.max(0,...units.map(u=>dist(tileOf(u),rally,g.map)/Math.max(1,UNITS[u.type].moves||2))))+2));
-      if(ready.ready&&(ready.breached||near>=Math.ceil(op.members.length*OPS.gatherShare))){op.state='march';op.marchedAt=g.turn;op.initialStrength=ready.strength;}
+      // A crowded staging city can fill the inner rings with its own guards.
+      const radius=OPS.gatherRadius+(units.length>=6&&g.turn>=op.since+OPS.maxGatherPeriods?2:0);
+      const near=units.filter(u=>dist(tileOf(u),rally,g.map)<=radius);
+      const assembled=near.some(capture)&&near.length>=Math.ceil(units.length*OPS.gatherShare);
+      const waiting=units.length>=4&&(units.some(u=>UNITS[u.type].ranged)&&!near.some(u=>UNITS[u.type].ranged)||
+        walls.walls&&units.some(battery)&&!near.some(battery)||support&&gap(support)>2);
+      op.gatherDeadline??=g.turn+Math.max(3,Math.min(12,Math.ceil(Math.max(0,...units.map(u=>dist(tileOf(u),rally,g.map)/Math.max(1,UNITS[u.type].moves||2))))+(units.length>=6?4:2)));
+      const forward=units.filter(u=>dist(tileOf(u),target,g.map)<=3);
+      const deployed=forward.length>=3&&forward.some(capture)&&forward.reduce((sum,u)=>sum+fieldPower(u),0)>=ready.opposition;
+      // Give an approaching majority one bounded extension. An isolated scout
+      // or an idle unready force cannot renew the deadline.
+      const gatherGap=units.map(u=>dist(tileOf(u),rally,g.map)).sort((a,b)=>a-b)[Math.ceil(units.length*OPS.gatherShare)-1];
+      if(!op.extended&&ready.ready&&g.turn>=op.gatherDeadline&&gatherGap<op.gatherGap&&!assembled){
+        op.gatherDeadline=g.turn+4;op.extended=true;
+      }
+      if(gatherGap!==undefined)op.gatherGap??=gatherGap;
+      if(ready.ready&&(ready.breached||deployed||assembled&&(!waiting||g.turn>=op.gatherDeadline))){op.state='march';op.marchedAt=g.turn;op.initialStrength=ready.strength;}
       else if(g.turn>=op.gatherDeadline){retreat(op,'gather_timeout');op.cancelled=true;}
-    }else if(op.members.some(id=>dist(tileOf(g.units.find(u=>u.id===id)),g.map.tiles[op.tile],g.map)<=3))op.state='siege';
+    }else if(!footholds.has(op)&&ready.strength<op.initialStrength*.5||ready.strength<ready.opposition*.6){
+      retreat(op,'losses_or_unviable_target');op.cancelled=true;
+    }else if(units.some(u=>dist(tileOf(u),target,g.map)<=3))op.state='siege';
   }
   st.ops=st.ops.filter(op=>!op.cancelled);
 }
 // Failed operations return to home coverage; manual seats never receive native assignments.
-export function reserveFor(g,p){
-  if(p.manual)return null;const army=landArmy(g,p),keep=homeReserve(g,p,army);
+export function reserveFor(g,p,posts=occupationPosts(g,p)){
+  if(p.manual)return null;const army=landArmy(g,p),keep=homeReserve(g,p,army,posts);
+  for(const id of posts.keys())keep.add(id);
   if(Object.values(p.relations).some(r=>r.status==='war')&&!p.aiState?.ops?.length)for(const u of army)keep.add(u.id);
   return keep;
 }
 export function operationFor(g,p,unitId){
   if(p.manual)return null;
   const fallback=p.aiState?.fallbackUnits?.[unitId];if(fallback&&fallback.until>g.turn)return fallback;
-  for(const op of p.aiState?.ops||[])if(op.members.includes(unitId))return op;return null;
+  for(const op of p.aiState?.ops||[])if(op.members.includes(unitId)||op.support===unitId)return op;return null;
 }
 
 // ---------- hints for drivers (read by the SDK only when present) ----------

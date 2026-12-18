@@ -6,17 +6,17 @@ export class PlayerPlanning{
   const active=u?.type==='settler'&&view>=0&&game.players[view]?.manual&&session.mode==='turns',key=active?[game.id,session.world,view,u.id,u.tile,game.turn,session.revision].join(':'):'';
   if(key===this.key)return;this.key=key;const request=this.lensRequest=(this.lensRequest||0)+1;
   const invalidate=()=>{renderer.planningLensRevision=(renderer.planningLensRevision||0)+1;if(renderer.markCameraDirty)renderer.markCameraDirty();else renderer.dirty=true;};
-  renderer.settlementLens=null;invalidate();this.ctx.legend(!!active);
+  renderer.settlementLens=null;invalidate();this.ctx.legend(false);
   if(!key)return;this.ctx.api('unit-plan?view='+view+'&unit='+u.id).then(data=>{
    if(this.key!==key||this.lensRequest!==request||data.game!==game.id||data.world!==session.world||data.unit!==u.id||data.revision!==session.revision)return;
-   renderer.settlementLens=new Map(data.sites.map(s=>[s.tile,s]));invalidate();
+   renderer.settlementLens=new Map(data.sites.map(s=>[s.tile,s]));this.ctx.legend(data.sites.some(s=>s.tier==='recommended'));invalidate();
   }).catch(()=>{});
  }
  siteText(tile){
   const s=tile&&!tile.hidden&&tile.visible!==false&&this.ctx.state().renderer.settlementLens?.get(tile.id);
-  if(!s)return '';if(s.tier==='unscored')return '白色 · 未评估：'+s.reason+'；不代表可建';
-  if(s.tier==='blocked')return '红色 · 不可建城：'+s.reason;
-  return (s.tier==='recommended'?'深绿 · 推荐选址（已评估地点中收益靠前）':'浅绿 · 可建城')+' · 已知选址评分 '+s.score;
+  if(!s)return '';if(s.tier==='unscored')return '尚未评估 · '+s.reason;
+  if(s.tier==='blocked')return '不可建城 · '+s.reason;
+  return (s.tier==='recommended'?'推荐城址':'可建城')+' · 评分 '+s.score;
  }
  // Accepted orders outlive the pointer preview. Only request the selected owner's current known route.
  syncMarch(){

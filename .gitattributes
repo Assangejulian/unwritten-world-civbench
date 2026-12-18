@@ -35,6 +35,7 @@
 # README media must render without Git LFS bandwidth.
 docs/media/*.gif -filter -diff -merge -text
 docs/media/miniatures.jpg -filter -diff -merge -text
+docs/media/court-*.jpg -filter -diff -merge -text
 docs/media/zulu-fort.jpg -filter -diff -merge -text
 
 # Small, self-contained addition to the map's painted sprites.

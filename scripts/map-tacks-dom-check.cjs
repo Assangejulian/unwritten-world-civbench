@@ -22,7 +22,7 @@ ui.sync();canvas.onpointerup=e=>ui.pick(e);window.ready=true;</script>`;
   const entries=()=>page.locator('[data-mt-entry]').count(),label=page.locator('[data-mt-label]');
   try{
     await open('?game=worldA&view=0');await page.locator('[data-mt-act=add]').click();await page.mouse.click(30,30);
-    await page.locator('[data-mt-group]').selectOption('district');await page.locator('[data-mt-type]').selectOption('district:campus');await label.fill('河岸学院');await page.locator('[data-mt-act=save]').click();
+    await page.locator('[data-mt-group=district]').click();await label.fill('河岸学院');await page.locator('[data-mt-type="district:campus"]').click();
     assert.equal(await entries(),1);await open('',true);assert.equal(await entries(),1);
     await page.locator('[data-mt-entry]').click();assert.equal(await label.inputValue(),'河岸学院');await label.fill('二期学院');await label.press('Enter');
     await page.locator('[data-mt-act=visible]').click();await open('',true);assert.equal(await page.locator('[aria-label="显示所有地图钉"]').count(),1);

@@ -12,7 +12,7 @@ const state={turn:80,players:[player],cityStates:{types:{science:{color:'#8db9db
  make(3,'康提','religion')
 ]}};
 const head=fs.readFileSync(path.join(root,'web/index.html'),'utf8'),svg=head.match(/<svg class="sprite"[\s\S]+?<\/defs><\/svg>/)?.[0]||'';
-const markup=`<!DOCTYPE html><html lang="zh-CN" data-ui="b"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui-b/annals-r3.css"><link rel="stylesheet" href="/rule-help.css">
+const markup=`<!DOCTYPE html><html lang="zh-CN" data-ui="b"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui-b/annals-r3.css"><link rel="stylesheet" href="/rule-help.css"><link rel="stylesheet" href="/court.css">
 <style>body{background:#16181d}svg.sprite{position:absolute;width:0;height:0}dialog{height:min(480px,98vh);background:#10151c;color:#ecd8a6}#modal-body{padding:0 12px}html{--r2-display:serif;--r2-num:serif}</style>${svg}<dialog id="modal" data-page="worldsystems"><div id="modal-body"></div></dialog>
 <script type="module">import {mountWorldSystems} from '/world-archive.js';const game=${JSON.stringify(state)}, p=game.players[0];
  const panel=document.querySelector('#modal-body');window.actions=[];window.game=game;
@@ -59,6 +59,6 @@ const markup=`<!DOCTYPE html><html lang="zh-CN" data-ui="b"><meta name="viewport
    assert.deepEqual(errors,[]);
    await page.close();
   }
-  console.log('PASS silk bookmarks: selected slip, seals, touch/hover, no duplicate, envoy cap, truce and original orders');
+  console.log('PASS tribute gallery: selected slip, seals, touch/hover, no duplicate, and original envoy action');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

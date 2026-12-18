@@ -866,16 +866,16 @@ export function waterways(segments,heightAt,waterTexture,{mouthAt=()=>false,cont
     const sections=samples.map((p,i)=>{
       const d=lengths[i],back=distance-d,previous=samples[Math.max(0,i-1)],next=samples[Math.min(samples.length-1,i+1)];
       const dx=next.x-previous.x,dz=next.z-previous.z,length=Math.hypot(dx,dz)||1;
-      const mouth=Math.max(startWet?1-ease(0,21,d):0,endWet?1-ease(0,21,back):0);
+      const mouth=Math.max(startWet?1-ease(0,30,d):0,endWet?1-ease(0,30,back):0);
       const tip=Math.min(startTip?ease(0,15,d):1,endTip?ease(0,15,back):1);
       const confluence=Math.max(feed(start)*(1-ease(0,42,d)),feed(end)*(1-ease(0,42,back)));
       const a=samples[Math.max(0,i-4)],b=samples[Math.min(samples.length-1,i+4)];
       const turn=clamp(((p.x-a.x)*(b.z-p.z)-(p.z-a.z)*(b.x-p.x))/58,-1,1);
       const basin=Math.min(1,Math.sqrt(((volume.get(start)||0)+d/35)/17));
       const width=3.79+2.43*basin+.69*Math.sin(p.x*.047+p.z*.028)+.42*Math.sin(p.z*.095-p.x*.011);
-      const halfWidth=Math.min(8.1,(width+.64*Math.abs(turn)+mouth*2.8+confluence*1.16)*(.16+.84*tip));
+      const halfWidth=Math.min(10.6,(width+.64*Math.abs(turn)+mouth*5.6+confluence*1.16)*(.16+.84*tip));
       const join=Math.max(feed(start)*(1-ease(4,13,d)),feed(end)*(1-ease(4,13,back)));
-      return {x:p.x,z:p.z,nx:-dz/length*halfWidth,nz:dx/length*halfWidth,d,mouth,turn,join,terminal:(.10+.90*tip)*(1-.82*mouth)};
+      return {x:p.x,z:p.z,nx:-dz/length*halfWidth,nz:dx/length*halfWidth,d,mouth,turn,join,terminal:(.10+.90*tip)*(1-mouth)};
     });
     for(let i=1;i<sections.length;i++){
       const p=sections[i-1],q=sections[i];contact?.add(p,q);
@@ -937,7 +937,10 @@ export function waterways(segments,heightAt,waterTexture,{mouthAt=()=>false,cont
       }
       float outline=mix(1.-smoothstep(.71,1.,edge),1.-smoothstep(.47,1.,vRiver.x),pool);
       // Leave a translucent tongue of fresh water across the wet sand.
-      float opacity=mix(vStyle.y,sqrt(vStyle.y),vStyle.x*bed);
+      float fan=clamp(vStyle.x,0.,1.);
+      float plume=1.-smoothstep(.04,.99,fan+.22*edge*fan+.07*bankWave*fan);
+      float opacity=mix(vStyle.y,plume,fan)*mix(1.-smoothstep(.02,.55,fan),1.,bed);
+      water=mix(water,vec3(.055,.185,.235),smoothstep(.12,.96,fan)*.86);
       vec3 color=mix(bank,water,bed)*mix(vec3(1.),vec3(.84,.63,.54),skyState.x);
       color*=mix(vec3(1.),vec3(.21,.33,.57),skyState.y)*(1.-.21*skyState.z);
       gl_FragColor=vec4(color,outline*mix(.62+bar*.35,1.,bed)*opacity);

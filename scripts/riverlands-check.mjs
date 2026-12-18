@@ -65,16 +65,16 @@ let browser;
 try{
   const url=String((await once(server.stdout,'data'))[0]).trim(),errors=[];
   browser=await runtime.load('playwright').chromium.launch({executablePath:runtime.chromiumExecutable(),
-    args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    args:process.env.HCX_CHECK_GPU==='1'?['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1260,height:784},reducedMotion:'reduce'});
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{
     if((m.type()==='error'&&!m.text().includes('net::ERR_FAILED'))||m.text().includes('GL_INVALID_'))errors.push(m.text().slice(0,600));
   });
-  page.on('request',req=>{if(!req.url().startsWith(url)||req.url().includes('/api/'))errors.push(req.url());});
+  page.on('request',req=>{if(!(req.url().startsWith(url)||req.url().startsWith('blob:'+url+'/'))||req.url().includes('/api/'))errors.push(req.url());});
   const shot=name=>page.screenshot({path:path.join(out,name+'.png')});
   await page.route(url,route=>route.fulfill({contentType:'text/html',headers:{
-    'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+    'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'self'"
   },body:`<!doctype html><style>body{margin:0}canvas{position:absolute;inset:0;width:100%;height:100%}#mini{display:none}</style>
     <canvas id="map"></canvas><canvas id="mini"></canvas>`}));
   await page.goto(url);
@@ -95,9 +95,12 @@ try{
         r.setState(next);draw();
       };
       window.onPlot=id=>[...l.sites].filter(([,sites])=>sites.some(s=>s.id===id)).map(([k])=>k);
+      window.atDistance=id=>onPlot(id).length===1&&onPlot(id)[0].startsWith('distant:');
       window.masked=id=>{
         const e=l.structures.get(id)||l.resources.get(id);
-        return !!e?.geometry.index&&e.geometry.index.array.subarray(e.start,e.end).every(n=>n===e.start);
+        // Native 3D registers a plot without creating an atlas quad.
+        if(!e?.geometry)return !!e&&l.masks.has(e);
+        return !!e.geometry.index&&e.geometry.index.array.subarray(e.start,e.end).every(n=>n===e.start);
       };
       focusPlot();
     },{world:valley,center:base.id});
@@ -120,14 +123,47 @@ try{
   const blocked='**/{037-mine,010-forest}.glb';
   await page.route(blocked,route=>route.abort());
   await setup();await settle();
-  assert(await page.evaluate(id=>l.failed.has('mine')&&!masked(id)&&!onPlot(id).length&&l.structures.has(id),mine));
+  assert(await page.evaluate(id=>l.failed.has('mine')&&!masked(id)&&onPlot(id).join()==='distant:shape:mine'&&l.structures.has(id),mine));
+  // Even an offline client missing both files should keep the plot legible.
+  assert(await page.evaluate(id=>{
+    l.models.delete('distant:shape:mine');r.dirty=true;draw();
+    return onPlot(id).join()==='distant:ore';
+  },mine));
   assert(await page.evaluate(()=>{
     const visible=r.terrainGroup.children.filter(m=>m.visible&&m.count>0);
     return l.failed.has('forest')&&!l.trees.has('forest')&&visible.some(m=>m.geometry.userData.canopy==='forest')&&
       visible.some(m=>m.userData.stems?.includes('forest'));
   }));
-  console.log('PASS failed GLBs keep the painted mine and simple trees with trunks');
+  console.log('PASS failed GLBs keep the fallback mine and simple trees with trunks');
   await page.unroute(blocked);await page.reload();await setup();await settle();
+  // A camp remembered outside current sight still has a model. Unknown
+  // ground must not retain its silhouette after a projection change.
+  const savedFarm=await page.evaluate(id=>structuredClone(r.game.map.tiles[id]),farm);
+  await page.evaluate(id=>change(id,{improvement:null,resource:null,camp:true,visible:false}),farm);
+  await settle();
+  await page.evaluate(id=>focusPlot(id,1.1),farm);
+  await settle();
+  const relief=await page.evaluate(id=>{
+    const miniatures=[...l.models].filter(([key])=>key.startsWith('distant:shape:'));
+    const invalid=miniatures.filter(([,m])=>!(m.geometry.boundingSphere.radius>0&&Number.isFinite(m.geometry.boundingSphere.radius)&&m.geometry.attributes.position.count>=3&&m.geometry.attributes.color));
+    const keys=onPlot(id);
+    focusPlot(id,2.6);
+    return {count:miniatures.length,invalid:invalid.map(([k])=>k),keys};
+  },farm);
+  assert(relief.count>=216);assert.deepEqual(relief.invalid,[]);assert.deepEqual(relief.keys,['distant:shape:outpost']);
+  console.log('PASS decoded',relief.count,'miniatures and routed remembered outpost at distance');
+  const campState=await page.evaluate(({id,saved})=>{
+    const count=()=>l.wayside.sites.get('outpost')?.filter(s=>s.id===id).length||0;
+    const remembered=count()===1&&!onPlot(id).length;
+    focusPlot(id,1.1);draw();
+    change(id,{hidden:true});
+    const hidden=count()===0&&!onPlot(id).length;
+    change(id,{hidden:false,visible:true,camp:false,...saved});focusPlot(id,2.6);
+    return {remembered,hidden};
+  },{id:farm,saved:savedFarm});
+  assert.deepEqual(campState,{remembered:true,hidden:true});
+  await settle();
+  console.log('PASS remembered outpost and unknown tile suppression');
   const sample=await page.evaluate(({farm,mine})=>{
     const pt=r.screen(r.game.map.tiles[farm]),batch=l.batches.get('farm'),fields=l.batches.get('furrows');
     return {farm:onPlot(farm),mine:onPlot(mine),masked:masked(farm)&&masked(mine),
@@ -189,12 +225,14 @@ try{
     r.reduced=true;r.unitFrame=true;draw();
     const frozen=l.clock.value===0;
     focusPlot(center,.91);
-    const far=!masked(id)&&!l.sites.size&&[...l.batches.values()].every(m=>!m.visible);
+    const far=!masked(id)&&atDistance(id)&&[...l.batches.entries()].every(([key,m])=>!m.visible||key.startsWith('distant:'));
     return {memory,hidden,damage,repair,ranch,pasture,far,animation,frozen};
   },{id:farm,center:base.id});
-  assert.deepEqual(states,{memory:[[],false],hidden:[[],false],damage:[['ruin:farm'],true],repair:[['farm'],true],
+  assert.deepEqual(states,{memory:[['memory:farm'],false],hidden:[[],false],damage:[['ruin:farm'],true],repair:[['farm'],true],
     ranch:[['horse-ranch'],true],pasture:[['pasture'],true],far:true,animation:true,frozen:true});
   console.log('PASS memory, hidden, damage, repair, resource variants, far, shared clock and static reuse');
+  await settle();
+  assert.equal(await page.evaluate(id=>onPlot(id).join(),farm),'distant:shape:farm');
   const edges=await page.evaluate(({id,next})=>{
     const fieldMask=id=>{
       for(const m of r.terrainGroup.children){
@@ -263,6 +301,25 @@ try{
   console.log('Exhibition',atlas);
   await shot('exhibition');
   assert.deepEqual(atlas.missing,[]);assert.deepEqual(atlas.overlap,[]);assert.deepEqual(atlas.failed,[]);
+  const districts=await page.evaluate(id=>{
+    const original=r.game,report={};
+    for(const item of ['barracks','missilesilo']){
+      const district={item,kind:'district',city:r.game.cities[0].id};
+      change(id,{district,visible:true,pillaged:false});
+      const intact=onPlot(id).join(),height=l.models.get(item).geometry.boundingBox.max.y;
+      change(id,{pillaged:true});
+      const broken=onPlot(id).join(),low=l.models.get('ruin:'+item).geometry.boundingBox.max.y;
+      change(id,{pillaged:false,visible:false});
+      const remembered=onPlot(id).join();
+      change(id,{hidden:true});
+      report[item]={intact,broken,remembered,hidden:!onPlot(id).length,shorter:low<height};
+      r.setState(original);draw();
+    }
+    return report;
+  },slots.campus);
+  for(const [name,state] of Object.entries(districts))assert.deepEqual(state,{
+    intact:name,broken:'ruin:'+name,remembered:'memory:'+name,hidden:true,shorter:true
+  });
   const lighting=await page.evaluate(({lighthouse:id,well})=>{
     const tower=l.batches.get('lighthouse'),beam=tower.getObjectByName('lantern-beam');
     const lit=()=>tower.visible&&tower.count>0&&tower.count===beam.count;
@@ -279,7 +336,7 @@ try{
     const stable=r.staticFrames===frames;
     r.reduced=true;r.unitFrame=true;draw();
     const stopped=lit()&&!beam.material.uniforms.clock.value;
-    change(id,{visible:false});const memory=!lit()&&!masked(id);
+    change(id,{visible:false});const memory=!lit()&&!masked(id)&&onPlot(id).join()==='memory:lighthouse'&&!l.batches.get('memory:lighthouse').beacon;
     change(id,{hidden:true});const hidden=!lit();
     change(id,{visible:true,hidden:false,pillaged:true});const damage=!lit()&&onPlot(id).join()==='ruin:lighthouse'&&masked(id);
     change(id,{pillaged:false});const repaired=lit();
@@ -294,7 +351,7 @@ try{
   const special=await page.evaluate(({mountain,gate,quarters})=>{
     const fallback=()=>r.worldSprites.entries.has(`static:0:natural:${mountain}`);
     change(mountain,{visible:false});
-    const memory=fallback()&&!onPlot(mountain).length;
+    const memory=!fallback()&&onPlot(mountain).join()==='memory:mount_fuji';
     change(mountain,{hidden:true});
     const hidden=!fallback()&&!onPlot(mountain).length;
     change(mountain,{hidden:false,visible:true});
@@ -314,7 +371,7 @@ try{
       !r.worldSprites.entries.get(`static:0:tile:${quarters}`)?.mesh.visible;
     change(quarters,{district});
     focusPlot(mountain,.98);
-    const far=fallback()&&!l.attachments.size&&!l.sites.size;
+    const far=!fallback()&&!l.attachments.size&&onPlot(mountain).join()==='distant:shape:mount_fuji';
     return {memory,hidden,restored,damage,canonical,far};
   },{mountain:slots.mount_fuji,gate:slots.tenshu_keep,quarters:slots.ikanda});
   for(const [what,ok] of Object.entries(special))assert(ok,'Natural wonder/gate lifecycle: '+what);
@@ -379,9 +436,9 @@ try{
     const scaffold=foundation&&onPlot(id).join()==='building:eiffel'&&!painted()&&
       l.models.get('building:eiffel').geometry.boundingBox.max.y>l.models.get('started:eiffel').geometry.boundingBox.max.y;
     change(id,{visible:false});
-    const hiddenWork=!onPlot(id).length&&!r.worldSprites.entries.get(`static:0:tile:${id}`)?.mesh.visible;
+    const hiddenWork=atDistance(id)&&!r.worldSprites.entries.get(`static:0:tile:${id}`)?.mesh.visible;
     change(id,{district,construction:null,visible:false});
-    const memory=!onPlot(id).length&&painted();
+    const memory=onPlot(id).join()==='memory:eiffel'&&!painted();
     change(id,{hidden:true});
     const hidden=!onPlot(id).length&&!painted();
     change(id,{visible:true,hidden:false});
@@ -397,7 +454,7 @@ try{
     const wreck=onPlot(campus).join()==='ruin:campus'&&masked(campus)&&ruin.material.depthWrite&&
       ruin.geometry.boundingBox.max.y<l.models.get('campus').geometry.boundingBox.max.y;
     change(campus,{visible:false});
-    const rememberedRuin=!onPlot(campus).length&&!masked(campus);
+    const rememberedRuin=onPlot(campus).join()==='ruin:campus'&&!masked(campus);
     change(campus,{visible:true,pillaged:false});
     const repaired=onPlot(campus).join()==='campus'&&masked(campus)&&!l.batches.get('ruin:campus').visible;
     const damageTown=hp=>{
@@ -433,6 +490,8 @@ try{
   const checks=await page.evaluate(({slots,center,empty,zoom})=>{
     const plots=r.game.map.tiles,library=plots[slots.library].district;
     const capacity=()=>[...l.batches.values()].reduce((a,b)=>a+b.instanceMatrix.count,0);
+    // Each newly encountered miniature gets a reusable batch on first view.
+    focusPlot(center,.93);focusPlot(center,zoom);
     const start=capacity();
     for(let i=0;i<3;i++){focusPlot(center,.93);focusPlot(center,zoom);}
     const bounded=start===capacity();
@@ -462,7 +521,7 @@ try{
     const fogClear=cropRows(0).length===0;
     return {upgraded,cleared,remembered,resourceOff,resourceOn,bounded,copies,sameRows,memoryClear,fogClear};
   },{slots,center,empty,zoom:exhibitionZoom});
-  assert.deepEqual(checks,{upgraded:['university'],cleared:[],remembered:[],resourceOff:true,resourceOn:true,bounded:true,copies:1,
+  assert.deepEqual(checks,{upgraded:['university'],cleared:[],remembered:['memory:wheat'],resourceOff:true,resourceOn:true,bounded:true,copies:1,
     sameRows:true,memoryClear:true,fogClear:true});
   console.log('PASS all',RIVERLANDS.length,'routed, upgrade, removal, resource switch, bounded zoom and seam');
   const woods=await page.evaluate(({slots,empty})=>{
@@ -497,8 +556,7 @@ try{
   assert.deepEqual(woods.away,[]);assert.deepEqual(woods.hidden,[]);
   for(const k of ['copy','home','memory'])assert.deepEqual(woods[k],woods.initial,k);
   console.log('PASS woodland transforms and pigments after pan, wrap, memory and hiding');
-  // Use the exhibition's loaded models but real public work orders, including
-  // the two districts that have only generic survey and building-site art.
+  // Exercise real public work orders for both authored and procedural landmarks.
   const works=Object.entries(PRODUCTION).filter(([,s])=>s.kind==='wonder'||s.kind==='district')
     .map(([item,{kind}],i)=>({item,kind,id:(18+Math.floor(i/12))*world.map.width+31+i%12}));
   const heights=new Map();
@@ -515,14 +573,14 @@ try{
     const result=await page.evaluate(({works,stage})=>{
       const sizes=[];
       for(const {id,item} of works){
-        const generic=['barracks','missilesilo'].includes(item);
-        const expected=generic?(stage==='started'?'survey':'construction'):stage+':'+item;
+        const untextured=['barracks','missilesilo'].includes(item);
+        const expected=stage+':'+item;
         const keys=onPlot(id),batch=l.batches.get(expected);
         if(keys.join()!==expected||!batch?.visible||r.worldSprites.entries.get(`static:0:tile:${id}`)?.mesh.visible)
           throw Error(`${expected} not displayed alone: ${keys}`);
         const {geometry:g}=batch;
         if(!g.index.count||!g.boundingBox.max.toArray().every(Number.isFinite))throw Error('Invalid '+expected);
-        if(!generic){
+        if(!untextured){
           // Measure the silhouette, not the pigment: a tower jib sits well
           // above the working floor. No old site should have that overhang.
           const {position,uv}=g.attributes;

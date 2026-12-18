@@ -1,3 +1,5 @@
+import {unitModelKey} from './great-person-art.js';
+import {orderArt} from './order-art.js';
 import {ruleHelp} from './rule-help.js';
 import {flightText,scienceClock,spaceRacePanel,raceSignalName} from '/space-race.js';
 // Civ-style HUD additions: selected-unit command dock and World Rankings drawer.
@@ -15,6 +17,8 @@ const ICONS={
  attack:'M2 2l5 1 13 14-3 3L3 7zm20 0-5 1-5 5 3 3 6-4zM2 19l3 3 7-7-3-3zM2 16l6 6 2-2-6-6zm12-12 6 6 2-2-6-6z',
  attackCityState:'M2 22V7h3V3h3v4h3V3h3v4h3v15h-5v-6H7v6zm16-20 6 6h-4v7h-3V8h-4z',
  improve:'M14 3 9 8l2 2-8 8 3 3 8-8 2 2 5-5z',
+ removeImprovement:'M3 20h18v2H3zM4 6l3-3 5 5 5-5 3 3-5 5 5 5-3 3-5-5-5 5-3-3 5-5z',
+ harvestResource:'M3 5Q12 0 18 6T15 18L19 21 21 19 16 14Q9 18 3 12Q12 16 15 9Q16 4 3 5Z',
  chop:'M13 3c4 0 7 3 7 7l-5-1-9 12-3-2 9-12z',
  spread:'M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM11 1h2v4h-2zm0 18h2v4h-2zM1 11h4v2H1zm18 0h4v2h-4z',
  buildFort:'M3 21V9h3V6h3v3h2V6h2v3h2V6h3v3h3v12h-7v-5h-4v5z',
@@ -72,11 +76,13 @@ export function updateUnitDock(u,options={}){
   d.actionKey=actionKey;d.legalActions=null;
   loadActions().then(obs=>{if(d.actionKey!==actionKey||d.currentUnit!==u.id||d.hidden)return;d.legalActions=obs.legalActions.filter(a=>a.unit===u.id);updateUnitDock(u,options);}).catch(()=>{if(d.actionKey===actionKey){d.actionKey=null;d.legalActions=null;}});
  }
- const allowed=b=>{if(b.disabled)return false;if(!loadActions)return true;const list=d.legalActions;if(!list)return false;
+ const mission=d.legalActions?.find(a=>['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type))?.type;
+ const allowed=b=>{if(b.disabled)return b.hasAttribute('data-horse-site');if(!loadActions)return true;const list=d.legalActions;if(!list)return false;
   const action=b.dataset.unitAction||b.dataset.engineerAction||(b.dataset.unitUpgrade?'upgrade':null);
   if(b.id==='cancel-unit-order')return true;
   if(b.hasAttribute('data-open-great-person'))return true;
-  if(b.hasAttribute('data-civilian-mission'))return list.some(a=>['excavate','establishPark','concert','religiousHeal'].includes(a.type));
+  if(b.hasAttribute('data-civilian-mission'))return !!mission;
+  if(b.hasAttribute('data-trader-order'))return list.some(a=>a.type==='trade'||a.type==='relocateTrader');
   return list.some(a=>(a.type===action||action==='attack'&&a.type==='attackCityState')&&(!b.dataset.unitUpgrade||a.item===b.dataset.unitUpgrade));
  };
  const inspector=document.getElementById('inspector'),maxHp=u.maxHp||spec.maxHp||100,hp=Math.round(u.hp),pct=Math.max(0,Math.min(100,hp/maxHp*100));
@@ -84,10 +90,25 @@ export function updateUnitDock(u,options={}){
  const keyOf=b=>b.dataset.unitAction?'a:'+b.dataset.unitAction:b.dataset.engineerAction?'e:'+b.dataset.engineerAction:b.dataset.unitUpgrade?'u:'+b.dataset.unitUpgrade:b.hasAttribute('data-civilian-mission')?'m':b.hasAttribute('data-open-great-person')?'g':'c',iconOf=b=>b.dataset.unitAction||b.dataset.engineerAction||(b.dataset.unitUpgrade?'upgrade':b.hasAttribute('data-civilian-mission')?'mission':b.hasAttribute('data-open-great-person')?'greatPerson':'cancel');
  const seen=new Set(),buttons=sources.filter(allowed).filter(b=>b.dataset.unitAction!=='attackCityState'||!sources.some(s=>s.dataset.unitAction==='attack')).filter(b=>{const k=keyOf(b);if(seen.has(k))return false;seen.add(k);return true;});
  const stats=[['hp',`${hp}/${maxHp}`,'生命值'],['mv',`${Math.max(0,Math.round((u.moves??0)*10)/10)}/${allowance??'—'}`,'移动力 / 单次上限'],spec.strength?['st',spec.strength,'近战强度']:null,spec.ranged&&u.ranged!==false?['rg',spec.ranged,'远程强度']:null,spec.defense?['df',spec.defense,'防御']:null].filter(Boolean);
- const html=`<div class="cud-medal" title="${esc(name)}">${glyph}</div><div class="cud-body"><header><strong>${esc(name)}</strong><small title="单位 #${u.id}">${u.level?'★ '+u.level:''}</small></header><div class="cud-health" title="生命值 ${hp} / ${maxHp}"><span style="width:${pct}%;--hpc:${pct>60?'#5f9c6a':pct>30?'#c9a24a':'#b7412e'}"></span></div><dl class="cud-stats">${stats.map(([k,v,t])=>`<div class="cud-${k}" title="${t}"><dt>${{hp:'♥',mv:'➜',st:'⚔',rg:'➶',df:'⛨'}[k]}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="cud-actions" role="toolbar" aria-label="单位指令">${buttons.map(b=>{const key=iconOf(b),label=(b.textContent||'').replace(/^[^\p{L}\p{N}]+/u,'').trim();return `<button type="button" class="cud-act cud-${key}" data-cud-key="${esc(keyOf(b))}" title="${esc(label)}" aria-label="${esc(label)}" ${b.disabled?'disabled':''}>${icon(key)}</button>`;}).join('')||`<span class="cud-readonly" title="${control?'当前没有可用指令':'只读视角 · 不能下达指令'}">${icon('eye')}</span>`}<button type="button" class="cud-details" data-cud-details title="单位详情" aria-label="单位详情">${svg('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 10h2v7h-2zm0-5h2v2h-2z')}</button></div></div>`;
- d.style.setProperty('--civ',ownerColor||'#a7834f');d.style.setProperty('--hp-angle',(pct*3.6)+'deg');d.style.setProperty('--hp-color',pct>60?'#89c78e':pct>30?'#d9b061':'#df7562');
+ const model=unitModelKey(u);
+ const bust=/^[a-z_]+$/.test(model)?`<img class="cud-bust" src="/assets/unit-busts/${model}.webp" alt="">`:glyph;
+ const site=d.legalActions?.find(a=>a.type==='improve')?.item;
+ const artwork=(key,b)=>{
+  const kind=key==='mission'?mission:key==='improve'?(b.hasAttribute('data-horse-site')?'horse-ranch':site==='plantation'&&b.hasAttribute('data-silk-site')?'sericulture':site):key;
+  return orderArt(kind)||icon(key);
+ };
+ const line=u.supply;
+ const status=line&&({linked:'补给通畅',strained:'补给吃紧',cut:'断供'})[line.state];
+ const note=line&&[status,options.hubName,line.via!=null?'途经前线补给站':'',line.cost!=null?'运距 '+line.cost:'补给线中断',line.penalty?'战斗力 '+line.penalty:'', spec.engineer?'军工兵可沿途修路或建立补给站。补给站须在城市运距 24 内，可缩短最多 12 运距。':'驻防每回合额外恢复 5 点。运距超过 12 吃紧，恢复 3 点。超过 24 或中断时恢复 1 点。连续断供两回合战斗力 −2，三回合 −4，补给恢复后结算解除。'].filter(Boolean).join(' · ');
+ const supply=line?`<button type="button" class="cud-supply" data-line="${line.state}" aria-pressed="${!!options.supplyVisible?.()}" title="${esc(note)}" aria-label="补给线 · ${status}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.6 8 1.5l6.2 3.1v6.8L8 14.5l-6.2-3.1zM2 4.6l6 3.1 6-3.1M8 7.7v6.4M5 3l6 3v3"/></svg>${status}</button>`:'';
+ const html=`<div class="cud-medal" title="${esc(name)} · 生命值 ${hp}/${maxHp}">${bust}</div><div class="cud-body"><header><strong>${esc(name)}</strong>${supply}<small title="单位 #${u.id}">${u.level?'★ '+u.level:''}</small></header><div class="cud-health" title="生命值 ${hp} / ${maxHp}"><span style="width:${pct}%;--hpc:${pct>60?'#5f9c6a':pct>30?'#c9a24a':'#b7412e'}"></span></div><dl class="cud-stats">${stats.map(([k,v,t])=>`<div class="cud-${k}" title="${t}"><dt>${{hp:'<svg class="cud-heart" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="#e88e71" d="M8 14.6C6.8 13.1 1 9.4 1 5.5 1 1.1 6 .6 8 4c2-3.4 7-2.9 7 1.5 0 3.9-5.8 7.6-7 9.1Z"/><path d="M3 5Q4 2 6 4" fill="none" stroke="#ffdfad"/></svg>',mv:'➜',st:'⚔',rg:'➶',df:'⛨'}[k]}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="cud-actions" role="toolbar" aria-label="单位指令">${buttons.map(b=>{const key=iconOf(b),label=(b.textContent||'').replace(/^[^\p{L}\p{N}]+/u,'').trim();return `<button type="button" class="cud-act cud-${key}" data-cud-key="${esc(keyOf(b))}" title="${esc(label)}" aria-label="${esc(label)}" ${b.disabled?'disabled':''}>${artwork(key,b)}</button>`;}).join('')||`<span class="cud-readonly" title="${control?'当前没有可用指令':'只读视角 · 不能下达指令'}">${icon('eye')}</span>`}<button type="button" class="cud-details" data-cud-details title="单位详情" aria-label="单位详情">${svg('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 10h2v7h-2zm0-5h2v2h-2z')}</button></div></div>`;
+ d.style.setProperty('--civ',ownerColor||'#a7834f');d.style.setProperty('--hp-angle',(pct*3.6)+'deg');d.style.setProperty('--hp-color',pct>60?'#48e3be':pct>30?'#ff9138':'#ff5042');
  // Keyed, diffed update: unchanged heartbeat renders keep DOM, focus and hover intact.
- if(d.dataset.sig!==html){d.dataset.sig=html;d.innerHTML=html;d.querySelectorAll('[data-cud-key]').forEach(btn=>btn.onclick=()=>{const k=btn.dataset.cudKey,src=[...(document.getElementById('inspector')?.querySelectorAll('[data-unit-action],[data-unit-upgrade],[data-engineer-action],[data-civilian-mission],[data-open-great-person],#cancel-unit-order')||[])].find(b=>keyOf(b)===k);if(src&&!src.disabled)src.click();});}
+ if(d.dataset.sig!==html){d.dataset.sig=html;d.innerHTML=html;
+ const portrait=d.querySelector('.cud-bust');
+ if(portrait)portrait.onerror=()=>{portrait.parentElement.innerHTML=glyph;};
+ d.querySelectorAll('[data-cud-key]').forEach(btn=>btn.onclick=()=>{const k=btn.dataset.cudKey,src=[...(document.getElementById('inspector')?.querySelectorAll('[data-unit-action],[data-unit-upgrade],[data-engineer-action],[data-civilian-mission],[data-open-great-person],#cancel-unit-order')||[])].find(b=>keyOf(b)===k);if(src&&!src.disabled)src.click();});}
+ const toggle=d.querySelector('.cud-supply');if(toggle)toggle.onclick=options.onSupply;
  const detail=d.querySelector('[data-cud-details]');if(detail)detail.onclick=()=>document.getElementById('app')?.classList.toggle('unit-details-open');
  d.hidden=false;requestAnimationFrame(positionUnitDock);
 }

@@ -40,6 +40,10 @@ dialog#unit-gallery {
 #unit-gallery select option { background:#152120; }
 #unit-gallery button[data-close] { font:30px/1 Georgia,serif; padding-inline:9px; }
 #unit-gallery button[data-play] { padding:0; width:38px; }
+#unit-gallery .ug-track [hidden] { display:none!important; }
+#unit-gallery .ug-track[hidden] { display:none; }
+#unit-gallery .ug-authored { width:min(95%,610px); gap:clamp(1px,.45vw,6px); box-sizing:border-box; }
+#unit-gallery .ug-authored button { padding-inline:0; flex:1; min-width:0; font-size:clamp(12px,3.6vw,15px); letter-spacing:0; }
 #unit-gallery :is(button,select):hover { color:#fff4d6; background-color:#e6d09223; }
 #unit-gallery button[aria-pressed=true] { background:#e6c07c; color:#0d2330; }
 #unit-gallery :focus-visible { outline:2px solid #ffda81; outline-offset:-2px; }

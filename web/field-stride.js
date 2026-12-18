@@ -1,4 +1,4 @@
-// Walk cycle adapted from CMU Graphics Lab motion capture trial 35_01. See docs/LICENSING.md#walk-cycle.
+// Derived from CMU Graphics Lab Motion Capture Database, 35_01. See art-source/map-3d/companies/README.md.
 const gait=[
   [-0.3877,0.5016,-0.0135,0.0929,0.2739,-0.2203,-0.0874,0.0919,0.0591],
   [-0.3714,0.2932,0.0002,0.1553,0.2218,-0.2233,-0.1001,0.1139,0.0537],

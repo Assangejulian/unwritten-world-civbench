@@ -122,3 +122,28 @@ html:not(#hm-a):not(#hm-b) #modal::before{top:5px!important}html:not(#hm-a):not(
 /* r3.1 polish (frontend only, no colour/layout change): dark-brass scrollbars + consistent engraved focus rings */
 html:not(#hm-a):not(#hm-b) :is(#civ-rankings,#b4-codex,#modal,#b4-tracker,.minimap-wrap) *{scrollbar-width:thin;scrollbar-color:rgba(150,120,74,.55) rgba(10,9,7,.35)}
 html:not(#hm-a):not(#hm-b) :is(#civ-rankings,#b4-codex,#modal,#b4-tracker,.map-tools,#b4-age-dock,#civ-unit-dock) :is(button,select,input,[tabindex]):focus-visible{outline:1px solid rgba(214,182,120,.75);outline-offset:2px}
+
+/* A narrow enamel health scale around an inset, pre-rendered gallery portrait. */
+html:not(#hm-a):not(#hm-b) #app #civ-unit-dock .cud-medal:has(.cud-bust) {
+  isolation: isolate; padding: 0 !important; border: 0 !important;
+  background: conic-gradient(from -45deg,#97662b,#fff2ad 12%,#ae763a 24%,#583615 34%,#e3bc6f 48%,#704a22 67%,#ffe5a1 85%,#97662b) !important;
+  box-shadow: 0 0 0 1px #160e06, 0 0 0 2px #bea068, 0 0 0 3px #382711, 0 4px 10px #05070bd9 !important;
+  &::after {
+    content: ""; position:absolute; inset:2px !important; border-radius:50%; z-index:0 !important;
+    background: repeating-conic-gradient(from -1deg, #241709b8 0 2deg, transparent 2.5deg 30deg),
+      conic-gradient(from -60deg, #fffae265,transparent 18%,#120f1d4a 37%,transparent 55%,#fffae23d 76%,transparent),
+      conic-gradient(var(--hp-color) var(--hp-angle),#31221c 0) !important;
+    box-shadow: inset 0 0 0 1px #23160b, inset 0 1px 3px #0f0a07;
+    opacity:1 !important; mask:none !important; pointer-events:none;
+  }
+  & img.cud-bust {
+    position:absolute; display:block; z-index:1; inset:6px; box-sizing:border-box;
+    width:calc(100% - 12px) !important; height:calc(100% - 12px) !important;
+    border-radius:50%; object-fit:cover; outline:1px solid #d7af6b; border:1px solid #281a0f;
+    background: radial-gradient(circle at 45% 29%,#ffdc9f99,transparent 62%),
+      repeating-conic-gradient(from 20deg at 49% 54%,#fff4cd0c 0deg 1deg,transparent 1.5deg 9deg),
+      radial-gradient(ellipse at 54% 30%,#927a54,color-mix(in srgb,var(--civ) 35%,#283e4b) 72%,#111b25);
+    filter:contrast(1.08) saturate(1.12) !important;
+  }
+}
+#app .order-art, #modal .order-art { pointer-events:none; filter: drop-shadow(0 1px 1px #120901); }

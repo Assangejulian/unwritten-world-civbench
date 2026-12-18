@@ -175,10 +175,10 @@ try{
   await page.evaluate(()=>document.getElementById('city-workshop-launcher').click());
   await page.locator('.cw').waitFor();assert.equal(await page.locator('#modal').getAttribute('data-rn-panel'),'cities');
   assert.equal(await page.locator('.cw-heading h2').evaluate(el=>getComputedStyle(el).color),'rgb(251, 246, 234)');
-  await page.locator('.cw-search').fill('建造者');await page.locator('.cw-row').first().click();await page.locator('.cw-submit').click();
+  await page.locator('.cw-search').fill('建造者');await page.locator('.cw-row').first().click();
   await page.waitForFunction(()=>window.__civ.game.cities.some(city=>city.owner===0&&city.production?.item==='builder'));
   const city=runtime.game.cities.find(city=>city.owner===0),queue=JSON.stringify(city.production),gold=runtime.game.players[0].gold,count=runtime.game.units.length;
-  await page.locator('[data-cw-mode="gold"]').click();await page.locator('.cw-row[data-cw-row="builder:"]').click();await page.locator('.cw-submit').click();
+  await page.locator('[data-cw-mode="gold"]').click();await page.locator('.cw-row[data-cw-row="builder:"]').click();
   await page.waitForFunction(count=>window.__civ.game.units.length>count,count);
   // Civ6-rule worlds re-price a builder order after another builder is bought; item and progress stay unchanged.
   assert(runtime.game.players[0].gold<gold);{const was=JSON.parse(queue);assert.equal(JSON.stringify({...city.production,cost:0}),JSON.stringify({...was,cost:0}));assert(runtime.game.settings.civ6Rules?city.production.cost>was.cost:city.production.cost===was.cost);}

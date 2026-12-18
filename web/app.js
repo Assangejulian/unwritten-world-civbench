@@ -11,6 +11,7 @@ import {mountModelApiSetup} from './model-api-setup.js';
 import {VICTORY_NAMES} from '/victory-rules.mjs';
 import {mountMatchHistory,mountMatchHistoryButton,showResultShortcut} from './match-history.js';
 import {estimateResearch} from '/research-estimate.mjs';
+import {landButton} from './order-art.js';
 import {updateUnitDock,openRankings,refreshRankings,mountRankingsButton} from './civ-hud.js';
 import {markMarchStop,marchArrivalText} from './march-presentation.js';
 import {PlayerPlanning} from './player-planning.js';
@@ -25,14 +26,16 @@ import {mountCourt,mountGovernors} from './imperial-council.js';
 import {mountWorldSystems} from './world-archive.js';
 import {mountReligionCouncil} from './religion-council.js';
 import {GREAT_PEOPLE} from '/heritage-data.mjs';
-import {mountHeritage,focusGreatPerson} from './heritage-panel.js';
+import {createDesk,abacus,wireBeads} from './dispatch.js';
+import {restoreWreck} from './cabinet.js';
+import {mountHeritage,focusGreatPerson,focusCabinet} from './heritage-panel.js';
 import {hasBuilding} from '/unique-content.mjs';
 import {traditionIndex,WORLD_RAINFALL,RESOURCE_ABUNDANCE} from '/rules.mjs';
 import {religionMarkup,cityReligionMarkup} from './religion-panel.js';
 import {mountCongress} from './congress-panel.js';
 import {movementStepLimit,unitUpkeep,cityDamageMultiplier,MAX_CIVILIZATIONS,civilizationTemplate,selectLeaderKeys,purchaseCost,cityDefense,WALL_TIERS,districtStatus,civilizationEra,improvementName,AGE_BONUSES,AGE_TIERS} from '/rules.mjs';
-import {CIVS,MAP_SIZES,ERAS,TECHS,CIVICS,UNITS,BUILDINGS,WONDERS,PROJECTS,PRODUCTION,TERRAINS,RESOURCES,IMPROVEMENTS,POLICIES,GOVERNMENTS,RELIGIONS,NATURAL_WONDERS,YIELD_LABELS,YIELD_KEYS,isWater,dist,GAME_SPEEDS,gamePace,productionCost,calendarYear,improvementFor,canChop,chopTechnology,cityGrowth,NATIONAL_POLICIES,NATIONAL_STRATEGIES,LEADERS,DEFAULT_LEADER_KEYS,leaderFor} from '/rules.mjs';
-import {UNIT_SYMBOLS,unitGlyph} from './map.js';
+import {CIVS,MAP_SIZES,ERAS,TECHS,CIVICS,UNITS,BUILDINGS,WONDERS,PROJECTS,PRODUCTION,TERRAINS,RESOURCES,IMPROVEMENTS,POLICIES,GOVERNMENTS,RELIGIONS,NATURAL_WONDERS,YIELD_LABELS,YIELD_KEYS,isWater,dist,GAME_SPEEDS,productionCost,calendarYear,improvementFor,canChop,harvestSpec,canRemoveImprovement,chopTechnology,featureWork,cityGrowth,NATIONAL_POLICIES,NATIONAL_STRATEGIES,LEADERS,DEFAULT_LEADER_KEYS,leaderFor} from '/rules.mjs';
+import {UNIT_SYMBOLS,unitGlyph,R,SQ,DEFAULT_ZOOM} from './map.js';
 import {cityBannerGrowth} from './city-label.js';
 import {actionReceipt,markCommandPending} from './action-feedback.js';
 import {formatLeaderIdentity,leaderBadgeHtml} from '/leader-badge.mjs';
@@ -52,6 +55,8 @@ import {tileYieldPerspective} from './tile-yields.js';
 import {createClimatePanel} from './climate-panel.js';
 import {createSpectatorReplay} from './spectator-replay.js';
 import {mountUpdaterPanel} from './updater-panel.js';
+import {yieldAmounts,yieldArt} from './yield-art.js';
+import {marketCrest,missionPortrait,missionMark} from './field-panels.js';
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(String(c||''))?c:'#b78b3a',icon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`,fmt=n=>Number(n||0).toLocaleString('zh-CN',{maximumFractionDigits:1});
 let diplomacySecond=-1,courtTarget=null,imperialStamp='',imperialView=null,modelApiSeat=null;
 let game=null,session=null,selectedPlayer=0,selection=null,view=-1,drivers=[],activeModal=null,orderMode=null,polling=false,actionBusy=false,shownWinner=null,started=false,modalTab='relations',toastTimer,orderRequest=0,menuShown=false,setupLobbyTimer=null,setupStarting=false,envMatchUnsaved=false,activeSetupDispose=null,activeUpdaterDispose=null;
@@ -82,16 +87,36 @@ function setGameView(next){
   return viewGeneration;
 }
 const audio=new GameAudio();
+const desk=createDesk($('app'),{audio,renderer,locate:tile=>{cancelOrder();renderer.focus(tile);},
+ canInterrupt:()=>!activeModal&&!menuShown&&!orderMode&&!actionBusy&&!game?.winner&&!document.documentElement.classList.contains('b4-codex-open'),
+ openTrade:async({home,unit,route,index})=>{
+  if(!canControl(selectedPlayer)&&!route)return toast('当前文明由 AI 管理');
+  if(!home&&!unit&&game.settings?.traderRules)return toast('商路尚有空位，需要一名待命商人');
+  await tradeDialog(home||null,unit||null,{route,index});
+ }});
 const climatePanel=createClimatePanel({getSnapshot:()=>game,focusTile:tile=>{cancelOrder();renderer.focus(tile);},artBase:'/assets/climate/',canAct:()=>canControl(view),sendRelief:action=>act(action,view)});
 const taskRoot=document.createElement('section');$('app').append(taskRoot);
 const taskDock=new PlayerTaskDock(taskRoot,{state:()=>({game,session,view,selection,menuShown}),api,act:a=>act(a,view),command:unitCommand,promote:u=>{selectTaskUnit(u.id);setPanel('right',true);$('inspector').classList.add('b-expanded');$('inspector').querySelector('.veteran-training')?.scrollIntoView({block:'nearest'});},focusTask:t=>{if(t.city)selectTaskCity(t.city);else if(t.unit)selectTaskUnit(t.unit);},selectUnit:selectTaskUnit,selectCity:selectTaskCity,workshop:openCityWorkshop,modal:n=>{selectedPlayer=view;openModal(n);},defenseWarning:()=>toast('敌军正在城市周围；城墙完好且射击就绪时可发动城防攻击，请调兵或安排防务生产。'),cityAttack:id=>cityAttackMode(game.cities.find(c=>c.id===id)),endTurn:()=>mutate('end-turn',turnEnvelope({player:view,view})),focusBattle});
-const planningLegend=document.createElement('div');planningLegend.id='settlement-legend';planningLegend.hidden=true;planningLegend.innerHTML='<b>建城选址</b><span data-site-tier="recommended">深绿 推荐</span><span data-site-tier="legal">浅绿 可建</span><span data-site-tier="unscored">白色 未评估</span><span data-site-tier="blocked">红色 不可建</span>';planningLegend.title='白色只表示当前未评估，不代表可建城。推荐格也必须由开拓者抵达后使用建城命令。';$('app').append(planningLegend);
+const planningLegend=document.createElement('div');planningLegend.id='settlement-legend';planningLegend.hidden=true;planningLegend.innerHTML='<span data-site-tier="recommended">推荐城址</span>';$('app').append(planningLegend);
 const planner=new PlayerPlanning({state:()=>({game,session,view,selection,renderer}),api,hint:text=>{$('order-hint').textContent=text;},legend:active=>{planningLegend.hidden=!active;}});
 let battleTimer=null,battleQueue=[];
 function selectTaskUnit(id){const u=game.units.find(u=>u.id===id);if(!u)return;cancelOrder();selectTile(game.map.tiles[u.tile],null,u);renderer.focus(u.tile);}
 function selectTaskCity(id){const c=game.cities.find(c=>c.id===id);if(!c)return;cancelOrder();selection={type:'city',id:c.id,tile:c.tile};selectedPlayer=c.owner;renderer.focus(c.tile);renderAll();}
 function focusBattle(alert){if(!alert||menuShown||view<0||!game.players[view]?.manual)return;renderer.focus(alert.tile);toast((UNITS[alert.name]?.name||alert.name||'己方单位')+(alert.captured?' 已被俘虏':alert.dead?' 已阵亡':' 遭到攻击')+(alert.damage?' · 损失 '+Math.round(alert.damage)+' 生命':''),true);}
-function followBattles(previous,current){if(view<0||!current.players[view]?.manual||menuShown)return;if(previous?.id!==current.id||previous?.visuals?.epoch!==current.visuals?.epoch||previous?.visuals?.view!==current.visuals?.view){clearTimeout(battleTimer);battleQueue=[];return;}const alerts=incomingBattles(previous,current,view);if(!alerts.length)return;taskDock.notify(alerts);battleQueue.push(...alerts);battleQueue=battleQueue.slice(-12);if(battleTimer)return;const next=()=>{const a=battleQueue.shift();if(a)focusBattle(a);battleTimer=battleQueue.length?setTimeout(next,1100):null;};next();}
+function followBattles(previous,current){
+  if(view<0||!current.players[view]?.manual||menuShown||previous?.id!==current.id||previous?.visuals?.epoch!==current.visuals?.epoch||previous?.visuals?.view!==current.visuals?.view||previous.turn>current.turn){
+    clearTimeout(battleTimer);battleTimer=null;battleQueue=[];return;
+  }
+  const alerts=incomingBattles(previous,current,view);if(!alerts.length)return;
+  taskDock.notify(alerts);battleQueue.push(...alerts);battleQueue=battleQueue.slice(-12);
+  if(battleTimer)return;
+  const next=()=>{
+    while(battleQueue.length&&(battleQueue[0].turn>game.turn||game.turn-battleQueue[0].turn>=3))battleQueue.shift();
+    const a=battleQueue.shift();if(a)focusBattle(a);
+    battleTimer=battleQueue.length?setTimeout(next,1100):null;
+  };
+  next();
+}
 
 const forcePanel=new ForcePanel($('force-panel'),{api:(...a)=>api(...a),toast:(...a)=>toast(...a),refresh:()=>refresh(true),context:()=>({game,session,selectedPlayer,view,selection,canControl})});
 const audience=new PeaceNegotiation({onSend:(from,to,terms,enemy)=>act({type:'sendEnvoy',player:to,terms,...(enemy!==undefined?{enemy}:{})},from,{rethrow:true}),onAnswer:(player,proposal,type)=>act({type,proposal},player,{rethrow:true}),onPause:()=>mutate('pause'),onControl:async player=>{if(!await mutate('control',{player,manual:true}))throw Error('接管失败。');focusPlayer(player);}});
@@ -112,7 +137,7 @@ function renderPanels(){
   for(const [side,id]of [['left','council'],['right','inspector']]){const panel=$(id),tab=$(side+'-panel-tab'),open=panels[side];panel.classList.toggle('panel-hidden',!open);panel.setAttribute('aria-hidden',String(!open));panel.inert=!open;tab.innerHTML=side==='left'?(open?controlGlyph('prev'):'文明'+controlGlyph('next')):(open?controlGlyph('next'):controlGlyph('prev')+'详情');tab.setAttribute('aria-expanded',String(open));tab.setAttribute('aria-label',(open?'隐藏':'展开')+(side==='left'?'文明面板':'详情面板'));}
   $('app').classList.toggle('panels-hidden',!panels.left&&!panels.right);$('app').classList.toggle('left-hidden',!panels.left);$('app').classList.toggle('right-hidden',!panels.right);$('council-toggle').setAttribute('aria-expanded',String(panels.left));$('toggle-panels').setAttribute('aria-pressed',String(!panels.left&&!panels.right));$('toggle-panels').setAttribute('aria-label',panels.left||panels.right?'隐藏两侧面板':'展开两侧面板');
 }
-function addInspectorClose(){const head=$('inspector');if(!head)return;head.querySelector('.climate-tile-notice')?.remove();head.querySelector('.natural-wonder-notice')?.remove();const climateTile=game?.map?.tiles[selection?.tile];if(climateTile&&!climateTile.hidden)head.querySelector('.inspector-body')?.insertAdjacentHTML('afterbegin',tileNaturalMarkup(climateTile)+tileClimateMarkup(climateTile));const close=document.createElement('button');close.className='selection-close inspector-close';close.setAttribute('aria-label','收起详情面板');close.title='收起详情面板';close.innerHTML=icon('close');close.onclick=()=>setPanel('right',false);head.append(close);}
+function addInspectorClose(){const head=$('inspector');if(!head)return;head.querySelector('[data-battlefield]')?.remove();head.querySelector('.climate-tile-notice')?.remove();head.querySelector('.natural-wonder-notice')?.remove();const climateTile=game?.map?.tiles[selection?.tile];if(climateTile&&!climateTile.hidden)head.querySelector('.inspector-body')?.insertAdjacentHTML('afterbegin',battlefieldMarkup(climateTile)+tileNaturalMarkup(climateTile)+tileClimateMarkup(climateTile));const close=document.createElement('button');close.className='selection-close inspector-close';close.setAttribute('aria-label','收起详情面板');close.title='收起详情面板';close.innerHTML=icon('close');close.onclick=()=>setPanel('right',false);head.append(close);}
 async function api(route,data){const headers={};const lobbyRoute=route==='lobby'||route.startsWith('lobby/')||route.startsWith('update/')||['compile','import-driver','set-driver'].includes(route);const access=sessionStorage.getItem(lobbyRoute?'hex-civ-host':'hex-civ-access');if(access)headers.Authorization='Bearer '+access;if(data!==undefined)headers['Content-Type']='application/json';const response=await fetch('/api/'+route,{headers,...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw new Error(result.error||'操作失败。');if(route==='lobby/save-local'&&session?.match_id&&session.match_id===result.match_id)envMatchUnsaved=result.unsaved!==false;return result;}
 function isolatedSaveMessage({turn,file,unsaved}){return `已保存第 ${turn} 回合：${file}${unsaved?'（仍有未保存的新进度）':''}`;}
 function toast(message,error=false){clearTimeout(toastTimer);const el=$('toast');el.hidden=false;el.textContent=message;el.style.borderColor=error?'#cf8570':'#b9a16d';el.dataset.tone=error?'alert':'edict';el.setAttribute('aria-live',error?'assertive':'polite');if(el.showPopover){el.setAttribute('popover','manual');if(!el.matches(':popover-open'))el.showPopover();}if(error)void audio.feedback('error');toastTimer=setTimeout(()=>{if(el.hidePopover&&el.matches(':popover-open'))el.hidePopover();el.hidden=true;},error?7000:3500);}
@@ -153,6 +178,7 @@ async function refresh(force=false){
       if(resumeSpectator&&!response.delta&&visibilityGeneration===spectatorVisibilityGeneration&&!document.hidden&&!menuShown)renderer.setLiveSpectatorSuspended(false);
       climatePanel.update(game);followBattles(oldGame,game);if(selection?.type==='city'&&!game.cities.some(c=>c.id===selection.id)){const memory=(game.rememberedCities||[]).find(c=>c.id===selection.id);selection=memory?{type:'rememberedCity',id:memory.id,tile:memory.tile}:null;}if(selection?.type==='unit'){const unit=game.units.find(u=>u.id===selection.id);selection=unit?{type:'unit',id:unit.id,tile:unit.tile}:null;}if(!oldGame||oldGame.id!==game.id||force){renderAll();if(force&&['greatpeople','wonders'].includes(activeModal))renderModal();}else renderUpdatedPanels(oldGame,wasBusy);}else if(wasBusy!==session.busy)renderAll();refreshMemoryHover();
   if(selection?.type==='unit'){const unit=game.units.find(u=>u.id===selection.id);if(unit&&[unit.cooldownUntil,unit.moveUntil,unit.attackUntil,unit.supportUntil,['trainVeteran','heal','upgrade'].includes(unit.activity?.action.type)?unit.activity.ends:0].some(end=>end>oldClock&&Math.ceil(Math.max(0,end-oldClock))!==Math.ceil(Math.max(0,end-(session.time||0)))))renderInspector();}
+    if(changed)desk.sync(game,currentPlayer(),view,oldGame,!menuShown&&view>=0);
     if(changed&&!menuShown){const stopped=markMarchStop(oldGame,game,view);if(stopped)toast(stopped.text,true);}
     if(oldGame&&oldGame.id===game.id&&game.congress?.current&&oldGame.congress?.current?.id!==game.congress.current.id&&!menuShown)toast('国际大会召开，点击顶部「大会」查看议题和投票。');
     if((changed||!oldGame)&&activeModal==='congress'&&oldGame&&JSON.stringify(oldGame.congress)!==JSON.stringify(game.congress))renderCongress();
@@ -166,11 +192,11 @@ function act(action,player=selectedPlayer,options={}){
   const key=player+':'+JSON.stringify(action);if(pendingCommands.has(key))return pendingCommands.get(key);
   const request=performAction(action,player,options);pendingCommands.set(key,request);void request.finally(()=>pendingCommands.delete(key)).catch(()=>{});return request;
 }
-async function performAction(action,player,{rethrow=false}={}){
+async function performAction(action,player,{rethrow=false,keepOrder=false}={}){
   if(!canControl(player)){toast('观察者无法下达国家命令。',true);if(rethrow)throw Error('Observer actions are disabled.');return;}
   const trigger=commandTrigger;commandTrigger=null;const finishFeedback=markCommandPending(trigger?.at>performance.now()-1500?trigger.button:null);let succeeded=false;
   while(actionBusy)await mutationDone;actionBusy=true;let finishMutation;mutationDone=new Promise(resolve=>finishMutation=resolve);
-  try{const before=game,response=await api('action',turnEnvelope({player,action,view}));cancelOrder();await refresh(true);if(['audience','governors','worldsystems'].includes(activeModal))renderImperial();if(activeModal==='religion'||activeModal==='tech'||activeModal==='civic'||activeModal==='congress'||activeModal==='diplomacy'||activeModal==='leaders'||activeModal==='greatpeople'||activeModal==='wonders')renderModal();const receipt=actionReceipt(action,before,game,player,!response.immediate?(session.running?'running':'paused'):false);toast(receipt.message);void audio.feedback(receipt.tone);succeeded=true;return response;}catch(e){toast(e.message,true);if(rethrow)throw e;}finally{finishFeedback(succeeded);actionBusy=false;finishMutation();}}
+  try{const before=game,response=await api('action',turnEnvelope({player,action,view}));if(!keepOrder)cancelOrder();await refresh(true);if(['audience','governors','worldsystems'].includes(activeModal))renderImperial();if(activeModal==='religion'||activeModal==='tech'||activeModal==='civic'||activeModal==='congress'||activeModal==='diplomacy'||activeModal==='leaders'||activeModal==='greatpeople'||activeModal==='wonders')renderModal();const receipt=actionReceipt(action,before,game,player,!response.immediate?(session.running?'running':'paused'):false);if(!keepOrder||!response.immediate||!['setCityWorkTile','setCityWorkFocus'].includes(action.type))toast(receipt.message);void audio.feedback(receipt.tone);succeeded=true;return response;}catch(e){toast(e.message,true);if(rethrow)throw e;}finally{finishFeedback(succeeded);actionBusy=false;finishMutation();}}
 async function mutate(route,data={}){while(actionBusy)await mutationDone;actionBusy=true;let finishMutation;mutationDone=new Promise(resolve=>finishMutation=resolve);renderTransport();schedulePoll(70);try{const result=await api(route,data);await refresh(true);return result;}catch(e){toast(e.message,true);}finally{actionBusy=false;finishMutation();renderTransport();schedulePoll(0);}}
 async function pauseAutonomousTurns(){
   const world=session.world;
@@ -185,8 +211,8 @@ async function pauseAutonomousTurns(){
 // Publish the current client snapshot for the Universe presentation.
 // Shared command bridge: all presentation actions use existing legal entry points.
 window.__hexUi={act:(action,player)=>act(action,player),mutate:(r,d)=>mutate(r,d),api:(r,d)=>api(r,d),openModal:(n,opts)=>openModal(n,opts),openLeader:id=>openLeader(id),closeModal:()=>closeModal(),showStartMenu:()=>showStartMenu(),focusTile:t=>renderer.focus(t),selectTile:(t,unitId)=>{const tile=typeof t==='number'?game?.map.tiles[t]:t;if(!tile)return;const unit=Number.isInteger(unitId)?game.units.find(u=>u.id===unitId&&u.tile===tile.id):null;selectTile(tile,null,unit||undefined);},toast:(m,e)=>toast(m,e),openOffer:id=>openAudience(id),canControl:o=>canControl(o),openWorkshop:(id,mode)=>openCityWorkshop(id,['production','gold','faith'].includes(mode)?mode:'production'),modal:()=>activeModal};
-function emitRendered(){syncVictoryThreat(game.visuals?.view===view?game.victoryThreat:null);planner.sync();planner.syncMarch();taskDock.sync();syncWorkshopLauncher();if(activeModal==='cityWorkshop')renderCityWorkshop();window.__hexUiState={game,view,selectedPlayer,selection,session};window.dispatchEvent(new CustomEvent('hex:rendered',{detail:window.__hexUiState}));}
-function renderAll(){mapTacks.sync();renderer.setYieldPlayer(view>=0?game.players[view]:currentPlayer(),view);renderHeader();renderPlayers();renderInspector();renderResearch();renderEvents();$('map-seed').textContent=`${{random:'随机世界',continents:'随机大陆',pangaea:'盘古大陆',islands:'随机群岛'}[game.map.type]||'随机世界'} · ${seedLabel()}`;renderer.selected=selection;renderer.dirty=true;emitRendered();}
+function emitRendered(){syncVictoryThreat(game.visuals?.view===view?game.victoryThreat:null);planner.sync();planner.syncMarch();taskDock.sync();syncWorkshopLauncher();if(activeModal==='cityWorkshop')renderCityWorkshop();window.__hexUiState={game,view,selectedPlayer,selection,session};window.dispatchEvent(new CustomEvent('hex:rendered',{detail:window.__hexUiState}));if(orderMode?.land)syncLandPurchase();}
+function renderAll(){mapTacks.sync();renderer.setYieldPlayer(view>=0?game.players[view]:currentPlayer(),view);renderHeader();renderPlayers();renderInspector();renderResearch();renderEvents();renderer.selected=selection;renderer.dirty=true;emitRendered();}
 function renderUpdatedPanels(previous,wasBusy){
   renderer.setYieldPlayer(view>=0?game.players[view]:currentPlayer(),view);
   if(orderMode?.unit){const u=game.units.find(u=>u.id===orderMode.unit);if(!u||u.acted||u.tile!==orderMode.from)cancelOrder();}
@@ -215,27 +241,33 @@ function renderHeader(){
   const suppliesOpen=document.querySelector('.empire-supplies')?.open;
   const conference=document.querySelector('[data-modal=congress]');if(conference){conference.querySelector('span').textContent=game.congress?.current?'大会 •':'大会';conference.title=game.congress?.current?'国际大会正在投票':'国际大会与有效决议';}
 
-  $('world-scale').textContent=worldScaleLabel();
   const p=currentPlayer(),era=Math.max(0,...(p.techs||[]).map(k=>TECHS[k]?.era||0),...(p.civics||[]).map(k=>CIVICS[k]?.era||0));$('era').textContent=ERAS[era];$('turn').textContent=String(game.turn).padStart(3,'0');const year=calendarYear(game);$('year').textContent=year<0?`公元前 ${Math.abs(year)} 年`:`公元 ${year} 年`;
   $('empire-yields').setAttribute('aria-label',p.name+' · 全文明总产出');
-  $('empire-yields').innerHTML=['science','culture','gold','faith'].map(k=>`<div class="empire-yield" title="${esc(p.name)} · ${YIELD_LABELS[k]}${k==='gold'&&p.finance?' · 军饷 '+fmt(p.finance.salary)+' ＋ 维护 '+fmt(p.finance.maintenance)+' · 欠饷 '+fmt(p.finance.arrears):''}">${icon(k)}<strong>${p.yields?`${k==='gold'?fmt(p.gold):k==='faith'?fmt(p.faith):'+'+fmt(p.yields[k])}`:'—'}</strong><small>${!p.yields?'情报未知':k==='gold'||k==='faith'?`每周期 ${signed(p.yields[k])}`:`${YIELD_LABELS[k]} / 周期`}</small></div>`).join('')+`<details class="empire-supplies"><summary>${esc(p.short)} · 资源与军费 ${p.resources?'▾':'情报未知'}<small>${Object.entries(RESOURCES).filter(([,r])=>r.category==='strategic').map(([key,r])=>r.icon+' '+(p.strategicStock?.items?.[key]?fmt(p.strategicStock.items[key].stock):p.resources?fmt(p.resources[key]||0):'—')).join(' · ')}</small></summary><div class="resource-popover">${financeMarkup(p)}${p.yields?'<div>食物 +'+fmt(p.yields.food)+' · 生产 +'+fmt(p.yields.production)+' / 周期</div>':''}<div class="strategic-supplies">${Object.entries(RESOURCES).filter(([,r])=>r.category==='strategic').map(([key,r])=>'<span>'+r.icon+' '+r.name+' <b>'+(p.strategicStock?.items?.[key]?fmt(p.strategicStock.items[key].stock):p.resources?fmt(p.resources[key]||0):'—')+'</b></span>').join('')}</div><p>${p.strategicStock?'战略储备：每处有效供应每周期累积，训练、购买、升级消耗储备。':'有效供应：已改良且未被掠夺的资源，加上外交进口，扣除出口承诺。非每周期累积库存。'}</p>${p.resources?'<div>奢侈资源：'+Object.entries(p.resources).filter(([key])=>RESOURCES[key]?.category==='luxury').map(([key,n])=>RESOURCES[key].name+' '+n).join(' · ')+'</div>':''}</div></details>`;
+  $('empire-yields').innerHTML=['science','culture','gold','faith'].map(k=>`<div class="empire-yield" title="${esc(p.name)} · ${YIELD_LABELS[k]}${k==='gold'&&p.finance?' · 军饷 '+fmt(p.finance.salary)+' ＋ 维护 '+fmt(p.finance.maintenance)+' · 欠饷 '+fmt(p.finance.arrears):''}">${yieldArt(k)}<strong>${p.yields?`${k==='gold'?fmt(p.gold):k==='faith'?fmt(p.faith):'+'+fmt(p.yields[k])}`:'—'}</strong><small>${!p.yields?'情报未知':k==='gold'||k==='faith'?`每周期 ${signed(p.yields[k])}`:`${YIELD_LABELS[k]} / 周期`}</small></div>`).join('')+`<details class="empire-supplies"><summary>${esc(p.short)} · 资源与军费 ${p.resources?'▾':'情报未知'}<small>${Object.entries(RESOURCES).filter(([,r])=>r.category==='strategic').map(([key,r])=>r.icon+' '+(p.strategicStock?.items?.[key]?fmt(p.strategicStock.items[key].stock):p.resources?fmt(p.resources[key]||0):'—')).join(' · ')}</small></summary><div class="resource-popover">${financeMarkup(p)}${p.yields?'<div>食物 +'+fmt(p.yields.food)+' · 生产 +'+fmt(p.yields.production)+' / 周期</div>':''}<div class="strategic-supplies">${Object.entries(RESOURCES).filter(([,r])=>r.category==='strategic').map(([key,r])=>'<span>'+r.icon+' '+r.name+' <b>'+(p.strategicStock?.items?.[key]?fmt(p.strategicStock.items[key].stock):p.resources?fmt(p.resources[key]||0):'—')+'</b></span>').join('')}</div><p>${p.strategicStock?'战略储备：每处有效供应每周期累积，训练、购买、升级消耗储备。':'有效供应：已改良且未被掠夺的资源，加上外交进口，扣除出口承诺。非每周期累积库存。'}</p>${p.resources?'<div>奢侈资源：'+Object.entries(p.resources).filter(([key])=>RESOURCES[key]?.category==='luxury').map(([key,n])=>RESOURCES[key].name+' '+n).join(' · ')+'</div>':''}</div></details>`;
   if(suppliesOpen)document.querySelector('.empire-supplies').open=true;
 }
 function rosterCityLabel(p){
   if(!p.alive)return '已覆灭';
   if(view>=0&&p.id!==view&&!game.players[view].met?.includes(p.id))return '尚未相遇';
   const cities=[...game.cities,...(game.rememberedCities||[])].filter(c=>c.owner===p.id).length;
-  return 'C++ · '+(view>=0&&p.id!==view?'已知 ':'')+cities+' 座城市';
+  return (view>=0&&p.id!==view?'已知 ':'')+cities+' 座城市';
 }
 function renderPlayers(){
-  const sorted=[...game.players].sort((a,b)=>(b.score||0)-(a.score||0)||a.id-b.id);$('civilization-count').textContent=`${game.players.filter(p=>p.alive).length} 个文明`;
+  const sorted=game.players.filter(identityKnown).sort((a,b)=>(b.score||0)-(a.score||0)||a.id-b.id);$('civilization-count').textContent=`${game.players.filter(p=>p.alive).length} 个文明`;
   $('players').innerHTML=sorted.map(p=>`<button class="player-row ${p.id===selectedPlayer?'active':''} ${p.alive?'':'eliminated'}" style="--civ:${safeColor(p.color)}" data-player="${p.id}" title="${esc(identityKnown(p)?p.description:p.name)}"><span class="player-sigil">${identityKnown(p)?portrait(leaderFor(p),true)||`<span>${esc(p.symbol)}</span>`:`<span>${esc(p.symbol)}</span>`}</span><span><strong>${esc(p.name)}</strong>${leaderMarkup(p)}<small><i class="driver-indicator ${p.driver?.status==='error'?'error':''}"></i>${p.manual&&(view<0||p.id===view)?'由你指挥':rosterCityLabel(p)}</small></span><span class="score">${p.score??'—'}<small>分数</small></span></button>`).join('');
   $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>focusPlayer(Number(b.dataset.player)));
-  const old=$('perspective').value;$('perspective').innerHTML='<option value="-1">全知观战</option>'+game.players.map(p=>`<option value="${p.id}">${esc(p.short)}视野</option>`).join('');$('perspective').value=String(view);$('perspective').disabled=session?.role==='seat';
-  $('takeover').querySelector('span').textContent=currentPlayer().manual?'交还 C++ 控制':'接管所选文明';$('takeover').disabled=!currentPlayer().alive||session.busy||!!session.role;
+  const old=$('perspective').value;$('perspective').innerHTML='<option value="-1">全知观战</option>'+game.players.map(p=>`<option value="${p.id}">${identityKnown(p)?esc(p.short):'未相遇文明 '+(p.id+1)}视野</option>`).join('');$('perspective').value=String(view);$('perspective').disabled=session?.role==='seat';
+  $('takeover').querySelector('span').textContent=currentPlayer().manual?'交还电脑':'接管所选文明';$('takeover').disabled=!currentPlayer().alive||session.busy||!!session.role;
 }
-function focusPlayer(id){selectedPlayer=id;syncAudio();cancelOrder();const city=game.cities.find(c=>c.owner===id&&c.isCapital)||game.cities.find(c=>c.owner===id),unit=game.units.find(u=>u.owner===id),memory=(game.rememberedCities||[]).find(c=>c.owner===id&&c.isCapital)||(game.rememberedCities||[]).find(c=>c.owner===id);if(city){selection={type:'city',id:city.id,tile:city.tile};renderer.focus(city.tile);}else if(memory){selection={type:'rememberedCity',id:memory.id,tile:memory.tile};renderer.focus(memory.tile);}else if(unit){selection={type:'unit',id:unit.id,tile:unit.tile};renderer.focus(unit.tile);}else selection=null;renderAll();}
+function focusPlayer(id){selectedPlayer=id;desk.sync(game,currentPlayer(),view,null,false);syncAudio();cancelOrder();const city=game.cities.find(c=>c.owner===id&&c.isCapital)||game.cities.find(c=>c.owner===id),unit=game.units.find(u=>u.owner===id),memory=(game.rememberedCities||[]).find(c=>c.owner===id&&c.isCapital)||(game.rememberedCities||[]).find(c=>c.owner===id);if(city){selection={type:'city',id:city.id,tile:city.tile};renderer.focus(city.tile);}else if(memory){selection={type:'rememberedCity',id:memory.id,tile:memory.tile};renderer.focus(memory.tile);}else if(unit){selection={type:'unit',id:unit.id,tile:unit.tile};renderer.focus(unit.tile);}else selection=null;renderAll();}
 function selectTile(tile,event,hitUnit){
+  if(orderMode?.land){
+    if(!event)cancelOrder();
+    else {
+      if((event.button===0||event.pointerType==='touch')&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey)void purchaseLand(tile);
+      return;
+    }
+  }
   if(event&&mapTacks.pick(event))return;
   // A normal left click selects; left-clicking empty ground when something is selected deselects.
   const isLeftClick=event?.button===0&&event.pointerType!=='touch';
@@ -256,9 +288,24 @@ function selectTile(tile,event,hitUnit){
   const owner=hitUnit?.owner??city?.owner??remembered?.owner??units[0]?.owner??tile.owner;if(owner>=0&&!forcePanel.ids.size&&(view<0||owner===view)&&(!currentPlayer().manual||!session.running||view<0))selectedPlayer=owner;
   modelObserver.close(false);setPanel('right',true);renderAll();if(event&&selection?.type==='unit'){void audio.feedback('select');const u=game.units.find(v=>v.id===selection.id&&v.owner===view);if(isLeftClick&&u&&UNITS[u.type].domain!=='air'&&session.mode==='turns'&&canControl(view))void unitCommand(u,'move');}
 }
-function unitStateLabel(u){if(u.stance==='sleep')return '休眠待命 · 跳过回合待办';if(u.stance==='explore')return '自动探索 · 每回合走向未探索区域';if(u.stance==='alert')return '警戒待命 · 发现附近敌军时唤醒';if(u.moveOrder){const t=game.map.tiles[u.moveOrder.destination];return '连续行军 · 目的地 '+(t&&!t.hidden?t.q+', '+t.r:'已知地块')+' · 己方回合自动续走';}if(u.activity?.action.type==='upgrade')return `装备整备 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(u.receivingTreatment)return '接受治疗中 · 请停留';if(u.activity?.action.type==='heal')return `施术中 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].medical)return `医疗支援 · ${(u.supportUntil||0)>(session.time||0)?'治疗冷却 '+Math.ceil(u.supportUntil-session.time)+' 秒':'治疗就绪'}`;if(u.activity?.action.type==='trainVeteran')return `${VETERAN_TRAITS[u.activity.action.item]?.name||'专长训练'} · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].domain==='air')return u.activity?.action.type==='rebase'?'飞往新机场':u.airPatrolCity!==undefined?'城市上空巡逻':UNITS[u.type].consumable?'一次性攻击 · 投弹后自爆':'机场驻扎 · 空中任务';if(u.type==='envoy')return u.envoy?.protected?'金光保护 · 前往首都':'保护结束 · 谈判来使';return u.transport==='cargo'?'重型运输船':u.transport==='wood'?'小木船运输':UNITS[u.type].domain==='sea'?'海军舰艇':'陆地行军';}
+function unitStateLabel(u){if(u.stance==='recover')return '驻防至痊愈';if(u.stance==='sleep')return '休眠待命 · 跳过回合待办';if(u.stance==='explore')return '自动探索 · 每回合走向未探索区域';if(u.stance==='alert')return '警戒待命 · 发现附近敌军时唤醒';if(u.moveOrder){const t=game.map.tiles[u.moveOrder.destination];return '连续行军 · 目的地 '+(t&&!t.hidden?t.q+', '+t.r:'已知地块')+' · 己方回合自动续走';}if(u.activity?.action.type==='upgrade')return `装备整备 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(u.receivingTreatment)return '接受治疗中 · 请停留';if(u.activity?.action.type==='heal')return `施术中 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].medical)return `医疗支援 · ${(u.supportUntil||0)>(session.time||0)?'治疗冷却 '+Math.ceil(u.supportUntil-session.time)+' 秒':'治疗就绪'}`;if(u.activity?.action.type==='trainVeteran')return `${VETERAN_TRAITS[u.activity.action.item]?.name||'专长训练'} · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].domain==='air')return u.activity?.action.type==='rebase'?'飞往新机场':u.airPatrolCity!==undefined?'城市上空巡逻':UNITS[u.type].consumable?'一次性攻击 · 投弹后自爆':'机场驻扎 · 空中任务';if(u.type==='envoy')return u.envoy?.protected?'金光保护 · 前往首都':'保护结束 · 谈判来使';return u.transport==='cargo'?'重型运输船':u.transport==='wood'?'小木船运输':UNITS[u.type].domain==='sea'?'海军舰艇':'陆地行军';}
 function districtTitle(tile){const d=tile.district;if(!d)return '';const c=game.cities.find(c=>c.id===d.city),status=districtStatus(d.item,c,d),base=PRODUCTION[d.item]?.name||d.item;return base+(status.chain.length?' · 第 '+status.level+' 级'+(status.name!==base?'：'+status.name:''):'');}
 function cityDistrictMarkup(c){const tiles=game.map.tiles.filter(t=>!t.hidden&&t.district?.city===c.id&&BUILDINGS[t.district.item]?.kind==='district');return tiles.length?'<h3>区域等级</h3><div class="building-tags district-levels">'+tiles.map(t=>{const status=districtStatus(t.district.item,c,t.district);return '<span title="'+esc(status.chain.join(' → '))+'">'+esc(districtTitle(t))+(t.pillaged?' · 被掠夺':'')+'</span>';}).join('')+'</div>':'';}
+function battlefieldMarkup(tile,help=''){
+  const b=tile?.battlefield;if(tile?.hidden||!b)return '';
+  const place=game.map.tiles[b.impact],origin=place&&!place.hidden&&place.id!==tile.id?' ('+place.q+', '+place.r+')':'';
+  const sides=b.participants.map(id=>game.players.find(p=>p.id===id)?.short).filter(Boolean);
+  const kind={battle:'古战场',capital:'首都攻防',shipwreck:'海战沉船',nuclear:'核爆遗留物'}[b.kind];
+  const tag=help?'h3':'p';
+  return '<'+tag+(help?'':' class="inspector-note"')+' data-battlefield>'+esc(kind+origin+' · 第 '+b.turn+' 回合 · '+ERAS[b.era])+' '+help+'<br>'+esc(sides.join(' / ')||'来源未明')+'</'+tag+'>';
+}
+function excavationLabel(a){
+  const h=a.hint,verb=h?.site==='shipwreck'?'打捞':'发掘';
+  const source=game.players.find(p=>p.id===a.provenance)?.short;
+  const museum=game.cities.find(c=>c.id===h?.museum)?.name;
+  const theme=h?.themeProgress===3?' · 达成主题 ×2':h?.themeProgress===2?' · 主题 2/3':'';
+  return esc(verb+(source?' · '+source:'文物')+(museum?' → '+museum:'')+theme);
+}
 function tileNaturalMarkup(tile){
   if(tile.hidden)return '';
   const spec=NATURAL_WONDERS[tile.naturalWonder];
@@ -277,12 +324,22 @@ function tileClimateMarkup(tile){
   if(city?.tile===tile.id&&city.emissions>0)bits.push('排放 '+fmt(city.emissions)+' / 回合');
   return bits.length?'<p class="climate-tile-notice">'+bits.map(esc).join(' · ')+'</p>':'';
 }
-function tileTitle(tile){const landmark=!tile.hidden&&NATURAL_WONDERS[tile.naturalWonder];if(landmark)return landmark.name;const city=game.cities.find(c=>c.tile===tile.id),remembered=(game.rememberedCities||[]).find(c=>c.tile===tile.id),building=city?.name||remembered?.name||districtTitle(tile)||(tile.fort?'堡垒':tile.fortRuin?'堡垒遗址':improvementName(tile));const terrain=TERRAINS[renderer.terrainType(tile)]?.name||'未知地块',feature=tile.feature==='forest'?'森林':tile.feature==='jungle'?'雨林':tile.hill?'丘陵（'+terrain+'）':tile.river?'河流 · '+terrain:terrain;return (building||feature)+(tile.pillaged?' · 被掠夺':'');}
+const featureName=t=>t.feature==='forest'?(t.plantedForest?'人工林':'森林'):t.feature==='jungle'?'雨林':({marsh:'沼泽',reef:'珊瑚礁',geothermal:'地热裂缝',oasis:'绿洲'})[t.feature]||'';
+function featureWorkButton(owner,tile,inactive){
+  const type=featureWork(owner,tile);
+  if(!type||!game.cities.some(c=>c.id===tile.territoryCity&&c.owner===owner.id&&!c.capturePending&&dist(tile,game.map.tiles[c.tile],game.map)<=3))return '';
+  return `<button class="wide" data-unit-action="${type}" ${inactive?'disabled':''}>${type==='plantForest'?'人工植林':'清除沼泽'}</button>`;
+}
+function tileTitle(tile){const landmark=!tile.hidden&&NATURAL_WONDERS[tile.naturalWonder];if(landmark)return landmark.name;const city=game.cities.find(c=>c.tile===tile.id),remembered=(game.rememberedCities||[]).find(c=>c.tile===tile.id),building=city?.name||remembered?.name||districtTitle(tile)||(tile.depot?'前线补给站':tile.fort?'堡垒':tile.fortRuin?'堡垒遗址':improvementName(tile));const terrain=TERRAINS[renderer.terrainType(tile)]?.name||'未知地块',feature=featureName(tile)||(tile.hill?'丘陵（'+terrain+'）':tile.river?'河流 · '+terrain:terrain);return (building||feature)+(tile.pillaged?' · 被掠夺':'');}
 function combatPreviewText(h){
   if(!h||h.strength===undefined)return '';
-  const labels={unique:'特色能力',formation:'军团/军队',promotion:'兵种晋升',foreignMinistry:'外交部征军',carrierGroup:'航母战斗群',training:'训练',experience:'老兵',wounded:'受伤',supplyShortage:'补给不足',embarked:'海运',assault:'进攻专长',bastion:'防守专长',terrainTraining:'地形专长',leader:'领袖',national:'议题',civilization:'文明',government:'政体',homeland:'本土防卫',homePolicy:'国土政策',nationalism:'民族主义',advances:'科技与市政',antiCavalry:'反骑兵',siegeVsUnit:'攻城对部队',antiSubmarine:'反潜',antiNaval:'对舰',fort:'堡垒',hill:'丘陵',woods:'树林',fortified:'驻防',river:'渡河',flanking:'夹击',support:'友军支援',intelligence:'情报优势',discipline:'纪律',population:'人口',cityAdvances:'城防发展',walls:'城墙',dedication:'时代献礼'};
+  const labels={unique:'特色能力',epoch:'时代加成',formation:'合编',combinedLimit:'叠加递减',infantryCounter:'步兵克反骑',promotion:'兵种晋升',foreignMinistry:'外交部征军',carrierGroup:'航母战斗群',training:'训练',experience:'老兵',wounded:'受伤',supplyShortage:'战略资源短缺',fieldSupply:'野战断供',embarked:'海运',assault:'进攻专长',bastion:'防守专长',terrainTraining:'地形专长',leader:'领袖',national:'议题',civilization:'文明',government:'政体',homeland:'本土防卫',homePolicy:'国土政策',nationalism:'民族主义',advances:'科技与市政',antiCavalry:'反骑兵',siegeVsUnit:'攻城对部队',antiSubmarine:'反潜',antiNaval:'对舰',fort:'堡垒',hill:'丘陵',woods:'树林',marsh:'沼泽',fortified:'驻防',river:'渡河',flanking:'夹击',support:'友军支援',intelligence:'情报优势',discipline:'纪律',population:'人口',cityAdvances:'城防发展',cityScreen:'驻军与纵深防御',walls:'城墙',dedication:'时代献礼'};
   const modifiers=items=>(items||[]).map(m=>`${labels[m.key]||m.key} ${m.value>0?'+':''}${fmt(m.value)}`).join('、')||'无额外修正';
-  return `战斗力 ${fmt(h.strength)} 对 ${fmt(h.defense)}\n我方：${modifiers(h.attackModifiers)}\n敌方：${modifiers(h.defenseModifiers)}\n预计伤害约 ${fmt(h.expectedDamage)} · 反击约 ${fmt(h.retaliation)}${h.cityDamageMultiplier<1?' · 攻城伤害 '+fmt(h.cityDamageMultiplier*100)+'%':''}${h.interception?' · 拦截伤害约 '+fmt(h.interception):''}\n依据当前可见情报估算`;
+  const aid=h.siegeAid==='tower'?'攻城塔绕墙 · ':h.siegeAid==='ram'?'攻城锤破墙 · ':'';
+  const damage=h.cityHp!==undefined&&h.wallDamage!==undefined?
+    `${aid}${h.walls>0?'城墙 '+(h.wallDamage?'−':'')+fmt(h.wallDamage)+' · ':''}城内 ${h.cityDamage?'−':''}${fmt(h.cityDamage)}${h.occupationEligible&&h.cityDamage>=h.cityHp?' · 存活可占领':''}`:
+    `预计伤害约 ${fmt(h.expectedDamage)}`;
+  return `战斗力 ${fmt(h.strength)} 对 ${fmt(h.defense)}\n我方：${modifiers(h.attackModifiers)}\n敌方：${modifiers(h.defenseModifiers)}\n${damage} · 反击约 ${fmt(h.retaliation)}${h.cityDamageMultiplier<1?' · 攻城伤害 '+fmt(h.cityDamageMultiplier*100)+'%':''}${h.interception?' · 拦截伤害约 '+fmt(h.interception):''}\n依据当前可见情报估算`;
 }
 // P2 remembered-city hover: re-evaluated in place on refresh (period/record changes), cleared on perspective/world change.
 let memoryHover=null;
@@ -294,9 +351,10 @@ function refreshMemoryHover(){if(!memoryHover)return;const el=$('hover');if(el.h
 const HOVER_DWELL=400;let hoverDwell=0,hoverKey='',hoverAt=null;
 function hoverTile(tile,event,unit){
   if(orderMode){clearTimeout(hoverDwell);hoverDwell=0;hoverKey='';
+    if(orderMode.land?.citizens)return;
     const choice=orderMode.actions.find(a=>a.tile===tile?.id&&(!unit||a.targetUnit===undefined||a.targetUnit===unit.id)),nextPreview=choice?.type==='nuke'?{nuclear:choice.hint?.footprint}:choice?.type==='move'&&choice.hint?.path?choice.hint:null,previewKey=p=>p?.nuclear?`n:${p.nuclear.join(',')}`:p?.path?`m:${p.path.join(',')}|${p.arrivals?.join(',')||''}`:'';if(previewKey(renderer.orderPreview)!==previewKey(nextPreview)){renderer.orderPreview=nextPreview;renderer.markCameraDirty?renderer.markCameraDirty():(renderer.dirty=true);}
     const detail=choice?.type==='attack'?combatPreviewText(choice.hint):choice?.type==='swap'?'与相邻己方单位互换位置 · 各消耗 1 移动力':choice?.type==='nuke'?`核打击 5×5 · 己方 ${choice.hint.friendlyCities} 城／${choice.hint.friendlyUnits} 部队／${choice.hint.friendlyFacilities||0} 设施 · 敌方 ${choice.hint.enemyCities} 城／${choice.hint.enemyUnits} 部队 · 已见拦截 ${choice.hint.interception}`:choice?.type==='heal'?`恢复 ${choice.hint?.healing} 生命 · 施术 2 秒`:choice?.type==='rebase'?`机场 / 航母转场约 ${fmt(choice.hint?.seconds)} 游戏秒`:choice?.type==='move'?`行动消耗 ${fmt(choice.hint?.cost)}${choice.hint?.seconds!==undefined?' · 行军约 '+fmt(choice.hint.seconds)+' 游戏秒':' · 路径受迷雾保护'}`:choice?.type==='produce'?`地块 ${choice.tile}${choice.hint.yieldKey?' · 相邻加成 +'+choice.hint.adjacency+' '+YIELD_LABELS[choice.hint.yieldKey]:''} · 覆盖 ${choice.hint.covered||'空地'} · 失去食物 ${choice.hint.foodLost} / 生产 ${choice.hint.productionLost}${choice.hint.shelved?' · 已存进度 '+fmt(choice.hint.shelved):''}`:orderMode.placement?.blocked?.has(tile?.id)?`地块 ${tile.id} 不可建：${orderMode.placement.blocked.get(tile.id)}`:'';
-    $('order-hint').classList.toggle('combat-preview',choice?.type==='attack'||choice?.type==='attackCityState');$('order-hint').textContent=detail?detail+(orderMode.placement?(choice?' · 左键'+(orderMode.placement.queue?'加入队列':'开工')+' · 右键 / Esc 返回':' · 红格不能下单 · 右键 / Esc 返回'):session.mode==='turns'?' · 右键下令 · 左键 / Esc 取消':' · 点击下令 · Esc 取消'):orderMode.prompt;if(orderMode.label==='move'&&planner.siteText(tile))$('order-hint').textContent+=' · '+planner.siteText(tile);if(choice&&choice.type!=='move')planner.cancelPreview();else planner.preview(tile,orderMode);memoryHover=null;$('hover').hidden=true;return;
+    $('order-hint').classList.toggle('combat-preview',choice?.type==='attack'||choice?.type==='attackCityState');$('order-hint').textContent=detail?detail+(orderMode.placement?'':session.mode==='turns'?' · 右键下令 · 左键 / Esc 取消':' · 点击下令 · Esc 取消'):orderMode.prompt;if(orderMode.label==='move'&&planner.siteText(tile))$('order-hint').textContent+=' · '+planner.siteText(tile);if(choice&&choice.type!=='move')planner.cancelPreview();else planner.preview(tile,orderMode);memoryHover=null;$('hover').hidden=true;return;
   }
   const known=tile&&event&&(!tile.hidden||!unit&&(game.rememberedCities||[]).some(c=>c.tile===tile.id)),key=known?[tile.id,unit?.id??'',renderer.hitCityLabel?.(event.clientX,event.clientY,'growth')?.id??''].join(':'):'';
   const at=event?{clientX:event.clientX,clientY:event.clientY}:null,still=!!at&&hoverAt?.clientX===at.clientX&&hoverAt?.clientY===at.clientY;hoverAt=at;
@@ -316,9 +374,9 @@ function tileReadout(tile,event,unit){
   const city=game.cities.find(c=>c.tile===tile.id),r=RESOURCES[tile.resource],units=unit?[unit]:game.units.filter(u=>u.tile===tile.id);
   const growth=city&&cityBannerGrowth(city);
   if(growth&&renderer.hitCityLabel(event.clientX,event.clientY,'growth')?.id===tile.id){$('hover').innerHTML=growthReadout(city,growth);$('hover').hidden=false;$('hover').style.left=Math.min(innerWidth-245,event.clientX+18)+'px';$('hover').style.top=Math.max(8,Math.min(innerHeight-$('hover').offsetHeight-12,event.clientY+16))+'px';return;}
-  const bodyMarkup=unit?`<strong>${unitGlyph(unit.type)}${UNITS[unit.type].name} · ${UNIT_SYMBOLS[unit.type].role}</strong><span>${unitStateLabel(unit)}${unit.embarked?' · 登陆后恢复作战':''}</span><br><span>${esc(game.cityStates?.states.find(s=>-s.id-1===unit.owner)?.name||game.players[unit.owner]?.name||'蛮族')} · 单位 #${unit.id}</span><br><span>生命 ${Math.round(unit.hp)} / 100 · ${unit.activity?'执行命令中':unit.acted?(session.mode==='turns'?'本回合已行动':'冷却中'):'可行动'}</span><br><span>左键或右键选中 · 右键地块下令</span>`:`<strong>${esc(tileTitle(tile))}</strong><span>${tile.hill?'丘陵 · ':''}${tile.feature==='forest'?'森林 · ':tile.feature==='jungle'?'雨林 · ':''}${tile.river?'河流 · ':''}${r?r.name+' · ':''}${tile.improvement?improvementName(tile):''}</span><br><span>${tile.owner!==null&&tile.owner!==undefined?esc(game.players[tile.owner]?.name||'')+' · ':''}坐标 ${tile.q}, ${tile.r}</span>${!city&&!tile.district?'<br><span>'+YIELD_KEYS.filter(k=>renderer.tileYields(tile)[k]).map(k=>YIELD_LABELS[k]+' '+fmt(renderer.tileYields(tile)[k])).join(' · ')+'</span>':''}${tile.village?'<br><span>部落村庄 · 首次进入可获得随机奖励</span>':''}${tile.camp?'<br><span>蛮族营寨 · 驻军守卫，间隔派出增援；清除驻军即可摧毁</span>':''}${tile.ruin?'<br><span>古代遗迹 · 单位进入后可获得探索奖励</span>':''}${tile.visible===false?'<br><span>上次探索记录，当前不在视野内</span>':''}${units.length?'<br><span>驻守：'+units.map(u=>UNITS[u.type].name).join('、')+'</span>':''}`;
+  const bodyMarkup=unit?`<strong>${unitGlyph(unit.type)}${UNITS[unit.type].name} · ${UNIT_SYMBOLS[unit.type].role}</strong><span>${unitStateLabel(unit)}${unit.embarked?' · 登陆后恢复作战':''}</span><br><span>${esc(game.cityStates?.states.find(s=>-s.id-1===unit.owner)?.name||game.players[unit.owner]?.name||'蛮族')} · 单位 #${unit.id}</span><br><span>生命 ${Math.round(unit.hp)} / 100 · ${unit.activity?'执行命令中':unit.acted?(session.mode==='turns'?'本回合已行动':'冷却中'):'可行动'}</span><br><span>左键或右键选中 · 右键地块下令</span>`:`<strong>${esc(tileTitle(tile))}</strong><span>${tile.hill?'丘陵 · ':''}${featureName(tile)?featureName(tile)+' · ':''}${tile.river?'河流 · ':''}${r?r.name+' · ':''}${tile.improvement?improvementName(tile):''}</span><br><span>${tile.owner!==null&&tile.owner!==undefined?esc(game.players[tile.owner]?.name||'')+' · ':''}坐标 ${tile.q}, ${tile.r}</span>${!city&&!tile.district?'<br><span>'+YIELD_KEYS.filter(k=>renderer.tileYields(tile)[k]).map(k=>YIELD_LABELS[k]+' '+fmt(renderer.tileYields(tile)[k])).join(' · ')+'</span>':''}${tile.village?'<br><span>部落村庄 · 首次进入可获得随机奖励</span>':''}${tile.camp?'<br><span>蛮族营寨 · 驻军守卫，间隔派出增援；清除驻军即可摧毁</span>':''}${tile.ruin?'<br><span>古代遗迹 · 单位进入后可获得探索奖励</span>':''}${tile.visible===false?'<br><span>上次探索记录，当前不在视野内</span>':''}${units.length?'<br><span>驻守：'+units.map(u=>UNITS[u.type].name).join('、')+'</span>':''}`;
   const build=tile.construction,constructionLine=build?'<br><span data-construction-readout>施工中 · '+esc(PRODUCTION[build.item]?.name||'项目')+' · '+(build.stage==='started'?'地基':'搭建中')+'</span>':'';
-  const site=planner.siteText(tile);$('hover').innerHTML=bodyMarkup+constructionLine+(site?'<br><span data-settlement-readout>'+esc(site)+'</span>':'')+tileNaturalMarkup(tile)+tileClimateMarkup(tile);for(const line of $('hover').querySelectorAll(':scope>span'))if(!line.children.length)line.textContent=line.textContent.replace(/\s*·\s*$/,'');$('hover').hidden=false;$('hover').style.left=Math.min(innerWidth-245,event.clientX+18)+'px';$('hover').style.top=Math.max(8,Math.min(innerHeight-$('hover').offsetHeight-12,event.clientY+16))+'px';
+  const site=planner.siteText(tile);$('hover').innerHTML=bodyMarkup+constructionLine+(site?'<br><span data-settlement-readout>'+esc(site)+'</span>':'')+battlefieldMarkup(tile)+tileNaturalMarkup(tile)+tileClimateMarkup(tile);for(const line of $('hover').querySelectorAll(':scope>span'))if(!line.children.length)line.textContent=line.textContent.replace(/\s*·\s*$/,'');$('hover').hidden=false;$('hover').style.left=Math.min(innerWidth-245,event.clientX+18)+'px';$('hover').style.top=Math.max(8,Math.min(innerHeight-$('hover').offsetHeight-12,event.clientY+16))+'px';
 }
 // Population medallion tooltip: the exact ETA first, then the food stock, net food and housing that drive it.
 function growthReadout(city,growth){
@@ -345,14 +403,27 @@ function cityDevelopment(c,y){
   if(c.loyalty<40)alerts.push('忠诚度偏低，存在城市叛离风险。');
   return `<section class="city-development"><div class="progress-heading"><span>人口增长</span><small>${fmt(c.food)} / ${fmt(growth.capacity)}</small></div><div class="progress-track"><span style="width:${Math.max(0,Math.min(100,c.food/growth.capacity*100))}%"></span></div><p class="inspector-note">净食物 ${fmt(y.netFood)} / 周期${growth.turns?' · '+economyEstimate(growth.turns)+'后增长':''}<br>${Array.isArray(c.worked)?c.worked.length+' 块土地由居民工作，地图以小圆点标出':'居民工作地块信息待刷新'}；区域相邻加成计入城市产出。</p>${alerts.length?'<p class="city-alert">'+alerts.join('<br>')+'</p>':''}</section>`;
 }
-function yieldGrid(y){return `<div class="yield-grid">${YIELD_KEYS.map(k=>`<div title="${YIELD_LABELS[k]}">${icon(k)}<b>${fmt(y[k])}</b><small>${YIELD_LABELS[k]}</small></div>`).join('')}</div>`;}
+function yieldGrid(y){return `<div class="yield-grid">${YIELD_KEYS.map(k=>`<div title="${YIELD_LABELS[k]}">${yieldArt(k)||icon(k)}<b>${fmt(y[k])}</b></div>`).join('')}</div>`;}
 function productionIcon(item){if(['atomicbomb','missilesilo'].includes(item))return `<span class="unit-art" role="img" aria-label="${PRODUCTION[item].name}" style="background-image:url(/assets/air-warfare/${item}-icon.webp);background-size:contain;background-position:center"></span>`;return (UNITS[item]?unitGlyph(item):null)||(WONDERS[item]?'♜':BUILDINGS[item]?.kind==='district'?'⬡':PROJECTS[item]?'✦':'▥');}
 function loyaltyMarkup(c){
- const l=c.loyaltyStatus;if(!l)return '';
+  const l=c.loyaltyStatus;if(!l)return '';
+  const gov=l.governance,rate=(l.change>0?'+':'')+l.change;
+  const pressure='人口压力 '+l.population+' · 国内因素 '+l.domestic+(l.source?'<br>主要外部压力城市：'+esc(l.source.name):'');
+  if(!gov){
  const sign=n=>(n>0?'+':'')+fmt(n),sources=l.bonuses;
  const add=sources?[['奇观',sources.natural],['时代',sources.epoch],['伟人',sources.heritage]].filter(([,n])=>n).map(([title,n])=>title+' '+sign(n)):[];
  if(sources?.floor>0)add.push('锁定下限 '+fmt(sources.floor));
  return '<p class="inspector-note">忠诚度 '+Math.round(c.loyalty)+' · 下周期预计 '+sign(l.change)+'<br>人口压力 '+sign(l.population)+' · 国内因素 '+sign(l.domestic)+(add.length?' · '+add.join(' · '):'')+(l.source?'<br>主要外部压力城市：'+esc(l.source.name):'')+'</p>';
+  }
+  const guard=gov.guard==null?'缺驻军，陆军入城 +':'驻军 +';
+  const production=c.occupation>0?' · 占领减产 '+(c.occupationPlan.policy==='rebuild'?'10':'45')+'%（'+c.occupation+' 周期）':'';
+  const policy=gov.policy?' · '+esc(gov.policy)+' +'+gov.loyalty:'';
+  const buttons=canControl(c.owner)&&gov.options.length?'<div class="action-grid">'+gov.options.map(o=>{
+    const poor=game.players[c.owner].gold<o.goldCost;
+    const effect=o.immediate?'忠诚立即 +'+o.immediate:'减产降至 '+Math.round((1-o.yieldRate)*100)+'%';
+    return '<button data-govern="'+o.item+'" data-cost="'+o.goldCost+'"'+(poor?' disabled title="金币不足"':'')+'>'+esc(o.name)+' · '+o.goldCost+' 金<br>'+effect+'<br>忠诚 +'+o.loyalty+' / 周期</button>';
+  }).join('')+'</div>':'';
+  return '<p class="inspector-note" data-occupation style="display:block;max-height:none;-webkit-line-clamp:unset">忠诚 '+rate+' / 周期'+production+'<br>治理余 '+gov.remaining+' 周期 · '+guard+gov.guardBonus+policy+(buttons&&gov.options.length>1?' · 可择一':'')+'<br>'+pressure+'</p>'+buttons;
 }
 function fortressSelector(c){const forts=c.fortressRecruitment||[];return forts.length?'<label class="field"><span>陆军征兵位置（共用城市队列）</span><select id="fortress-deployment"><option value="">城市部署</option>'+forts.map(f=>'<option value="'+f.tile+'" '+(c.production?.fortress===f.tile?'selected':'')+'>堡垒 '+game.map.tiles[f.tile].q+', '+game.map.tiles[f.tile].r+' · 加速 +'+f.bonus+'%</option>').join('')+'</select></label>':'';}
 function fortressProductionMarkup(city,tile,fort){
@@ -378,20 +449,23 @@ function renderInspector(){
       addInspectorClose();return;
     }
     const options=c.options||[],groups=[['基础设施',options.filter(o=>BUILDINGS[o.item]?.kind==='building')],['区域规划',options.filter(o=>BUILDINGS[o.item]?.kind==='district')],['单位训练',options.filter(o=>UNITS[o.item])],['奇观与项目',options.filter(o=>WONDERS[o.item]||PROJECTS[o.item])]];
-    $('inspector').innerHTML=`<div class="inspector-head"><span class="eyebrow">${c.isCapital?'CAPITAL CITY':'CITY OF '+esc(owner.short.toUpperCase())}</span><h2>${esc(c.name)}</h2><p style="color:${safeColor(owner.color)}">${esc(owner.name)} · ${c.isCapital?'原始首都':'城市'} · ${ERAS[c.visualEra??civilizationEra(owner)]}</p></div><div class="inspector-body">${owner.id===p.id?mobileFinanceMarkup(owner):''}${c.isCapital&&privateCity?'<div class="action-grid"><button id="city-national-policy" class="wide">查看本文明国家议题</button></div>':''}<div class="stat-pairs"><div class="stat-pair">人口<b>${c.population}</b></div><div class="stat-pair">住房<b>${y.housing??'—'}</b></div><div class="stat-pair">宜居度<b>${y.amenities??'—'}</b></div><div class="stat-pair">忠诚度<b>${Math.round(c.loyalty)}%</b></div><div class="stat-pair">城市血量<b>${Math.round(c.hp)} / 200</b></div>${cityDefense(c).hasWalls?`<div class="stat-pair" style="grid-column:1/-1">${cityDefense(c).tier?.name||'城墙'}血量<b>${Math.round(c.walls)} / ${cityDefense(c).maxWalls}</b></div>`:''}</div>${loyaltyMarkup(c)}${c.yields?yieldGrid(y):''}<div class="progress-heading"><span>${work?'正在生产 · '+esc(spec.name):privateCity?'当前空闲':'生产情报受迷雾保护'}</span><small>${work?`${Math.floor(work.progress)} / ${spec.cost}`:privateCity?'空闲':'—'}</small></div><div class="progress-track"><span style="width:${progress}%"></span></div><p class="inspector-note">${work?`${work.fortress!==undefined?'堡垒征兵 · ':''}${work.funded?'金币资助 · ':''}每周期生产 +${fmt(c.productionStatus?.rate||y.production)} · ${economyEstimate(c.productionStatus?.turns??Math.max(1,Math.ceil((spec.cost-work.progress)/Math.max(.01,y.production))))}完成（${c.productionStatus?.turns??'—'} 周期）`:privateCity?'等待下一项城市生产计划。':'本国视野无法查看外国城市的生产和产出。'}${!control&&privateCity?'<br>接管此文明后可修改生产。':''}</p>${privateCity?cityDevelopment(c,y):''}${cityReligionMarkup(game,c)}${cityDistrictMarkup(c)}${c.buildings.length?'<h3>已建成</h3><div class="building-tags">'+c.buildings.map(k=>`<span>${esc(PRODUCTION[k]?.name||k)}</span>`).join('')+'</div>':''}${game.units.some(u=>u.tile===c.tile)?'<h3>驻守部队</h3><div class="action-grid">'+game.units.filter(u=>u.tile===c.tile).map(u=>`<button data-select-unit="${u.id}">${unitGlyph(u.type)} ${UNITS[u.type].name}</button>`).join('')+'</div>':''}${control?`<h3>城市生产</h3>${fortressSelector(c)}<div class="production-list">${groups.map(([name,list])=>{const unique=list.filter((v,i,a)=>a.findIndex(o=>o.item===v.item)===i);return unique.length?`<h3>${name}</h3>${unique.map(o=>`<button class="production-option" data-produce="${o.item}" data-tile="${o.tile??''}" title="${esc(PRODUCTION[o.item].description||'训练 '+PRODUCTION[o.item].name)}"><span class="item-icon">${productionIcon(o.item)}</span><span>${esc(PRODUCTION[o.item].name)}</span><small>${o.adjacency?'相邻 +'+o.adjacency+' · ':''}${o.turns} 周期${UNITS[o.item]&&unitUpkeep(o.item,owner).total>0?' · 军费 '+fmt(unitUpkeep(o.item,owner).total)+'/周期':''}</small></button>`).join('')}`:'';}).join('')}</div><div class="action-grid"><button id="trade-action">${game.settings?.traderRules?'商路':'建立贸易'}</button><button id="city-fire">城墙攻击</button></div>`:''}</div>`;
+    $('inspector').innerHTML=`<div class="inspector-head"><span class="eyebrow">${c.isCapital?'CAPITAL CITY':'CITY OF '+esc(owner.short.toUpperCase())}</span><h2>${esc(c.name)}</h2><p style="color:${safeColor(owner.color)}">${esc(owner.name)} · ${c.isCapital?'原始首都':'城市'} · ${ERAS[c.visualEra??civilizationEra(owner)]}</p></div><div class="inspector-body">${owner.id===p.id?mobileFinanceMarkup(owner):''}${c.isCapital&&privateCity?'<div class="action-grid"><button id="city-national-policy" class="wide">查看本文明国家议题</button></div>':''}<div class="stat-pairs"><div class="stat-pair">人口<b>${c.population}</b></div><div class="stat-pair">住房<b>${y.housing??'—'}</b></div><div class="stat-pair">宜居度<b>${y.amenities??'—'}</b></div><div class="stat-pair">忠诚度<b>${Math.round(c.loyalty)}%</b></div><div class="stat-pair">${c.underSiege?'围城中 · 停止恢复':'城市血量'}<b>${Math.round(c.hp)} / 200</b></div>${cityDefense(c).hasWalls?`<div class="stat-pair" style="grid-column:1/-1">${cityDefense(c).tier?.name||'城墙'}血量${c.wallRepair?' · '+(c.wallRepair.ready?'可修复':esc(c.wallRepair.reason)):''}<b>${Math.round(c.walls)} / ${cityDefense(c).maxWalls}</b></div>`:''}</div>${loyaltyMarkup(c)}${c.yields?yieldGrid(y):''}<div class="progress-heading"><span>${work?'正在生产 · '+esc(spec.name):privateCity?'当前空闲':'生产情报受迷雾保护'}</span><small>${work?`${Math.floor(work.progress)} / ${spec.cost}`:privateCity?'空闲':'—'}</small></div><div class="progress-track"><span style="width:${progress}%"></span></div><p class="inspector-note">${c.productionStatus?.paused?'停工 · '+esc(c.wallRepair?.reason||'城墙已完好'):work?`${work.fortress!==undefined?'堡垒征兵 · ':''}${work.funded?'金币资助 · ':''}每周期生产 +${fmt(c.productionStatus?.rate||y.production)} · ${economyEstimate(c.productionStatus?.turns??Math.max(1,Math.ceil((spec.cost-work.progress)/Math.max(.01,y.production))))}完成（${c.productionStatus?.turns??'—'} 周期）`:privateCity?'等待下一项城市生产计划。':'本国视野无法查看外国城市的生产和产出。'}${!control&&privateCity?'<br>接管此文明后可修改生产。':''}</p>${privateCity?cityDevelopment(c,y):''}${cityReligionMarkup(game,c)}${cityDistrictMarkup(c)}${c.buildings.length?'<h3>已建成</h3><div class="building-tags">'+c.buildings.map(k=>`<span>${esc(PRODUCTION[k]?.name||k)}</span>`).join('')+'</div>':''}${game.units.some(u=>u.tile===c.tile)?'<h3>驻守部队</h3><div class="action-grid">'+game.units.filter(u=>u.tile===c.tile).map(u=>`<button data-select-unit="${u.id}">${unitGlyph(u.type)} ${UNITS[u.type].name}</button>`).join('')+'</div>':''}${control?`<h3>城市生产</h3>${fortressSelector(c)}<div class="production-list">${groups.map(([name,list])=>{const unique=list.filter((v,i,a)=>a.findIndex(o=>o.item===v.item)===i);return unique.length?`<h3>${name}</h3>${unique.map(o=>`<button class="production-option" data-produce="${o.item}" data-tile="${o.tile??''}" title="${esc(PRODUCTION[o.item].description||'训练 '+PRODUCTION[o.item].name)}"><span class="item-icon">${productionIcon(o.item)}</span><span>${esc(PRODUCTION[o.item].name)}</span><small>${o.adjacency?'相邻 +'+o.adjacency+' · ':''}${o.turns} 周期${UNITS[o.item]&&unitUpkeep(o.item,owner).total>0?' · 军费 '+fmt(unitUpkeep(o.item,owner).total)+'/周期':''}</small></button>`).join('')}`:'';}).join('')}</div><div class="action-grid"><button id="trade-action">${game.settings?.traderRules?'商路':'建立贸易'}</button><button id="city-fire">城墙攻击</button></div>`:''}</div>`;
     if(control&&c.buildings.includes('missilesilo')){const button=document.createElement('button');button.id='city-nuke';button.className='quiet-button';button.innerHTML=productionIcon('atomicbomb')+' 核弹发射 · 库存 '+(owner.nuclearStockpile||0);button.disabled=!(owner.nuclearStockpile>0);button.onclick=()=>cityNukeMode(c);$('inspector').querySelector('.inspector-body').append(button);}
     if($('city-national-policy'))$('city-national-policy').onclick=()=>{selectedPlayer=c.owner;openModal('leaders');};
+    $('inspector').querySelectorAll('[data-govern]').forEach(b=>b.onclick=()=>act({type:'governCity',city:c.id,item:b.dataset.govern,expectedCost:Number(b.dataset.cost)},c.owner));
     $('inspector').querySelectorAll('[data-produce]').forEach(b=>{if(work?.item===b.dataset.produce&&(work.tile??null)===(b.dataset.tile?Number(b.dataset.tile):null)){b.disabled=true;b.classList.add('current-production');b.setAttribute('aria-pressed','true');b.title='当前生产项目';}});
     $('inspector').querySelectorAll('[data-produce]').forEach(b=>b.onclick=()=>{const item=b.dataset.produce,target=b.dataset.tile;if(BUILDINGS[item]?.kind==='district'||WONDERS[item])beginCityPlacement(c,item);else {const fort=$('fortress-deployment')?.value,spec=UNITS[item];act({type:'produce',city:c.id,item,...(target?{tile:Number(target)}:{}),...(fort&&spec&&!spec.civilian&&(spec.domain||'land')==='land'?{fortress:Number(fort)}:{})});}});
     $('inspector').querySelectorAll('[data-select-unit]').forEach(b=>b.onclick=()=>{const u=game.units.find(x=>x.id===Number(b.dataset.selectUnit));selection={type:'unit',id:u.id,tile:u.tile};renderAll();});
     if($('trade-action'))$('trade-action').onclick=()=>tradeDialog(c);if($('city-fire'))$('city-fire').onclick=()=>cityAttackMode(c);
-    if(control){const buy=document.createElement('button');buy.className='quiet-button';buy.style.width='100%';buy.style.margin='12px 0 0';buy.textContent='⚙ 城市生产 · 金币 · 信仰';buy.onclick=()=>openCityWorkshop(c.id);$('inspector').querySelector('.inspector-body').append(buy);}
+    if(control){const buy=document.createElement('button');buy.className='quiet-button';buy.style.width='100%';buy.style.margin='12px 0 0';buy.textContent='⚙ 城市生产 · 金币 · 信仰';buy.onclick=()=>openCityWorkshop(c.id);$('inspector').querySelector('.inspector-body').append(buy);
+      $('inspector').querySelector('.inspector-head').insertAdjacentHTML('beforeend',landButton(false,c.id)+landButton(true,c.id));
+    }
   }else if(selection.type==='unit'){
     const u=game.units.find(x=>x.id===selection.id);if(!u){selection=null;renderInspector();return;}selection.tile=u.tile;const spec=UNITS[u.type],owner=game.players[u.owner],state=game.cityStates?.states.find(s=>-s.id-1===u.owner),control=owner&&canControl(u.owner),inactive=u.acted||u.moves<=0||u.receivingTreatment;
-    $('inspector').innerHTML=`<div class="inspector-head"><span class="eyebrow">${spec.civilian?'CIVILIAN UNIT':'MILITARY UNIT'}</span><h2>${unitGlyph(u.type)} ${spec.name}</h2><p style="color:${owner?.color?safeColor(owner.color):(state?'#adbdc1':'#d58c73')}">${esc(owner?.name||state?.name||(u.mutiny?'叛军':'蛮族'))} · ${u.level?'晋升 '+u.level+' 级':'新兵'}</p></div><div class="inspector-body">${owner?.id===p.id?mobileFinanceMarkup(owner):''}<p class="inspector-note unit-movement">${spec.domain==='air'?'转场范围：'+spec.rebaseRange+' 格':'单次移动上限：'+(u.movementAllowance||movementStepLimit(u.type))+' 格 · 敌方领海每格额外消耗 1；进入控制区后停步至下个经济周期，仍可攻击。'}</p><p class="inspector-note unit-upkeep">${u.owner<0?'不计入本国军费 · ':view>=0&&u.owner!==view?'标准军费（政策折扣未知） · ':'当前军费 · '}军饷 ${fmt(unitUpkeep(u.type,owner||{}).salary)} ＋ 装备维护 ${fmt(unitUpkeep(u.type,owner||{}).maintenance)} ＝ ${fmt(unitUpkeep(u.type,owner||{}).total)} 金币 / 周期</p><div class="stat-pairs"><div class="stat-pair">当前状态<b>${unitStateLabel(u)}</b></div><div class="stat-pair">生命值<b>${Math.round(u.hp)} / ${u.maxHp||spec.maxHp||100}</b></div><div class="stat-pair">行动状态<b>${u.activity?'执行中':u.acted&&session.mode==='turns'?'本回合已行动':u.acted?'冷却 '+fmt(Math.max(0,(u.cooldownUntil||0)-(session.time||0)))+' 秒':(u.attackUntil||0)>(session.time||0)?'攻击冷却 '+fmt(u.attackUntil-session.time)+' 秒':'就绪'}</b></div><div class="stat-pair">移动冷却<b>${fmt(Math.max(0,Math.max(u.moveUntil||0,u.zocUntil||0)-(session.time||0)))} 秒</b></div><div class="stat-pair">攻击冷却<b>${fmt(Math.max(0,(u.attackUntil||0)-(session.time||0)))} 秒</b></div><div class="stat-pair">战斗力<b>${u.strength}</b></div><div class="stat-pair">${u.ranged?'远程力量':'经验值'}<b>${u.ranged?spec.ranged:u.xp}</b></div>${spec.ranged&&spec.domain!=='air'?`<div class="stat-pair">攻击范围<b>${u.range||spec.range} 格</b></div>`:''}${u.charges?`<div class="stat-pair">剩余次数<b>${u.charges}</b></div>`:''}</div><div class="progress-track"><span style="width:${u.hp/(u.maxHp||spec.maxHp||100)*100}%;background:${u.hp<40?'#cc8b71':'#9dbc88'}"></span></div><p class="inspector-note">${spec.navalOnly?esc(spec.description)+'<br>':spec.airOnly?'只能攻击空中单位；不能攻击地面部队或城市。<br>':spec.siege?`攻城特攻：${WALL_TIERS[spec.siegeTier].name} ${fmt(175*cityDamageMultiplier(u.type))}% 破墙倍率，其他等级 ${fmt(87.5*cityDamageMultiplier(u.type))}%。<br>`:!spec.civilian?'对城墙每次造成 1 点伤害；破墙后按该兵种攻城伤害结算。<br>':''}${spec.ranged&&cityDamageMultiplier(u.type)<1?'早期远程：对城伤害为普通伤害的 '+fmt(cityDamageMultiplier(u.type)*100)+'%。<br>':''}${owner&&(owner.era??civilizationEra(owner))<=3?'本土防卫：己方领土上攻防 +5，工业时代起取消。<br>':''}${spec.domain==='air'?`攻击范围 ${u.range||spec.range} 格 · 转场 ${spec.rebaseRange} 格`+' · 每机场一架、每航母两架 · 无可用基地无法出击。<br>':''}${spec.antiSubmarine?'对潜艇防守 +'+spec.antiSubmarine+' 战斗力；可用反潜武器攻击已探测潜艇。<br>':''}${spec.antiCavalry?'反骑兵：对骑兵攻防 +'+spec.antiCavalry+' 战斗力。<br>':''}${u.embarked?'乘船时战斗力大幅降低、只能进行水上近战；登陆恢复原兵种。':inactive?'正在行动或冷却，结束后自动恢复。':u.fortified?'驻防中，持续恢复生命。':'选择命令后，在高亮地块上点击目标。'}</p>${u.linkedUnit!==undefined?`<p class="inspector-note">链接编队：${UNITS[game.units.find(v=>v.id===u.linkedUnit)?.type]?.name||'队友'} · 最多 2 人。同格后同步行军，采用较慢成员速度。</p>`:''}${carrierMarkup(u,control)}${veteranMarkup(u,tile,control,inactive)}${control?upgradeMarkup(u):''}${spec.medical?`<p class="inspector-note">相邻己方陆军恢复 ${spec.medical} 生命。施术 2 秒、治疗冷却 12 秒；同一伤员 12 秒内只能接受一次医疗支援。需停下接受治疗。</p>`:''}${control?`<div class="action-grid">${session.mode!=='turns'&&(u.activity||u.acted)?'<button class="wide" id="cancel-unit-order">取消排队 / 停止移动</button>':''}${!['sea','air'].includes(spec.domain)&&u.type!=='envoy'?`<button class="wide" data-unit-action="${u.linkedUnit===undefined?'linkUnits':game.units.find(v=>v.id===u.linkedUnit)?.tile===u.tile?'separate':'unlinkUnits'}" ${inactive?'disabled':''}>${u.linkedUnit===undefined?'链接相邻支援 / 陆军':game.units.find(v=>v.id===u.linkedUnit)?.tile===u.tile?'分离移动':'解除链接'}</button>`:''}<button data-unit-action="${spec.domain==='air'?'rebase':'move'}" ${inactive||(u.moveUntil||0)>(session.time||0)?'disabled':''}>⌖ ${spec.domain==='air'?'机场 / 航母转场':'移动'}</button><button data-unit-action="fortify" ${inactive?'disabled':''}>♧ ${spec.domain==='air'?'基地维修':u.embarked?'停泊休整':'驻防恢复'}</button>${u.type==='giantdeathrobot'?`<button class="wide" data-unit-action="jump" ${inactive||!(owner?.techs||[]).includes('futuretech')||u.moves<2?'disabled':''}>动力跳跃${(owner?.techs||[]).includes('futuretech')?' · 2 移动力':' · 未来科技解锁'}</button><p class="inspector-note wide">${u.ranged?'远程火炮已解锁 · 射程 3 格':'近战模式 · 未来科技解锁远程火炮与跳跃'}</p>`:''}${!spec.civilian?`<button data-unit-action="attackCityState" ${inactive?'disabled':''}>⚔ 攻击城邦</button><button data-unit-action="attack" ${inactive||u.embarked||(u.attackUntil||0)>(session.time||0)?'disabled':''}>⚔ 发动攻击</button>${spec.domain!=='air'?`<button data-unit-action="plunderTrade" ${inactive?'disabled':''}>掠夺商路</button><button data-unit-action="pillage" ${inactive?'disabled':''}>掠夺物资</button><button data-unit-action="destroyRoad" ${inactive?'disabled':''}>摧毁道路</button><button data-unit-action="destroyFort" ${inactive?'disabled':''}>摧毁堡垒</button>`:''}`:''}${u.type==='envoy'?'<button class="wide" data-unit-action="recallEnvoy">撤回使团</button>':''}${u.type==='settler'?`<button class="wide" data-unit-action="found" ${inactive||u.embarked?'disabled':''}>⚑ 在此建立城市</button>`:''}${u.type==='builder'?`<p class="inspector-note wide">堡垒 ${owner.fortresses?.used||0} / ${owner.fortresses?.limit||5} · ${owner.fortresses?.goldCost||45} 金币 · ${owner.fortresses?.seconds||12} 秒</p><button class="wide" data-unit-action="buildFort" ${inactive?'disabled':''}>建造堡垒</button><button data-unit-action="buildRoad" ${inactive?'disabled':''}>铺设道路</button><button data-unit-action="repair" ${inactive?'disabled':''}>修复设施</button><button class="wide" data-unit-action="improve" ${inactive||tile.owner!==u.owner||!improvementFor(owner,tile)?'disabled':''}>⚒ ${improvementFor(owner,tile)?'建造'+improvementName(tile,improvementFor(owner,tile)):'改良尚未解锁'}</button>${tile.feature?`<button class="wide" data-unit-action="chop" ${inactive||tile.owner!==u.owner||!canChop(owner,tile)||!game.cities.some(c=>c.owner===u.owner&&dist(game.map.tiles[c.tile],tile,game.map)<=3)?'disabled':''}>♧ ${tile.feature==='forest'?'砍伐森林':'清理雨林'}</button>`:''}`:''}${spec.medical?`<button class="wide" data-unit-action="heal" ${inactive||(u.supportUntil||0)>(session.time||0)?'disabled':''}>❧ 治疗伤员</button>`:''}${spec.religious&&!spec.religiousHealer?`<button class="wide" data-unit-action="spread" ${inactive?'disabled':''}>☼ ${u.type==='inquisitor'?'清除异教':'传播信条'}</button>`:''}</div>`:'<p class="inspector-note">接管此文明，即可指挥这支单位。</p>'}${u.type==='builder'&&tile.feature?`<p class="inspector-note">${tile.feature==='forest'?'森林伐木场需要「机械」；砍伐需要「采矿业」。':'雨林伐木场需要「机械」和「批量生产」；清理需要「青铜铸造」。'}${tile.resource&&RESOURCES[tile.resource]?.improvement!=='camp'?'资源设施需要先清理树木。':''}<br>砍伐消耗 1 次建造次数，为附近城市增加生产力；地块清空后，需另一次行动建造设施。</p>`:''}<h3>所在地块</h3><p class="inspector-note">${TERRAINS[renderer.terrainType(tile)]?.name||'未知'}${tile.hill?'丘陵':''}${tile.feature?' · '+(tile.feature==='forest'?'森林':'雨林'):''}${tile.resource?' · '+RESOURCES[tile.resource].name:''}<br>坐标 ${tile.q}, ${tile.r}</p></div>`;
+    $('inspector').innerHTML=`<div class="inspector-head"><span class="eyebrow">${spec.civilian?'CIVILIAN UNIT':'MILITARY UNIT'}</span><h2>${unitGlyph(u.type)} ${spec.name}</h2><p style="color:${owner?.color?safeColor(owner.color):(state?'#adbdc1':'#d58c73')}">${esc(owner?.name||state?.name||(u.mutiny?'叛军':'蛮族'))} · ${u.level?'晋升 '+u.level+' 级':'新兵'}</p></div><div class="inspector-body">${owner?.id===p.id?mobileFinanceMarkup(owner):''}<p class="inspector-note unit-movement">${spec.domain==='air'?'转场范围：'+spec.rebaseRange+' 格':'单次移动上限：'+(u.movementAllowance||movementStepLimit(u.type))+' 格 · 敌方领海每格额外消耗 1；进入控制区后停步至下个经济周期，仍可攻击。'}</p><p class="inspector-note unit-upkeep">${u.owner<0?'不计入本国军费 · ':view>=0&&u.owner!==view?'标准军费（政策折扣未知） · ':'当前军费 · '}军饷 ${fmt(unitUpkeep(u.type,owner||{}).salary)} ＋ 装备维护 ${fmt(unitUpkeep(u.type,owner||{}).maintenance)} ＝ ${fmt(unitUpkeep(u.type,owner||{}).total)} 金币 / 周期</p><div class="stat-pairs"><div class="stat-pair">当前状态<b>${unitStateLabel(u)}</b></div><div class="stat-pair">生命值<b>${Math.round(u.hp)} / ${u.maxHp||spec.maxHp||100}</b></div><div class="stat-pair">行动状态<b>${u.activity?'执行中':u.acted&&session.mode==='turns'?'本回合已行动':u.acted?'冷却 '+fmt(Math.max(0,(u.cooldownUntil||0)-(session.time||0)))+' 秒':(u.attackUntil||0)>(session.time||0)?'攻击冷却 '+fmt(u.attackUntil-session.time)+' 秒':'就绪'}</b></div><div class="stat-pair">移动冷却<b>${fmt(Math.max(0,Math.max(u.moveUntil||0,u.zocUntil||0)-(session.time||0)))} 秒</b></div><div class="stat-pair">攻击冷却<b>${fmt(Math.max(0,(u.attackUntil||0)-(session.time||0)))} 秒</b></div><div class="stat-pair">战斗力<b>${u.strength}</b></div><div class="stat-pair">${u.ranged?'远程力量':'经验值'}<b>${u.ranged?spec.ranged:u.xp}</b></div>${spec.ranged&&spec.domain!=='air'?`<div class="stat-pair">攻击范围<b>${u.range||spec.range} 格</b></div>`:''}${u.charges?`<div class="stat-pair">剩余次数<b>${u.charges}</b></div>`:''}</div><div class="progress-track"><span style="width:${u.hp/(u.maxHp||spec.maxHp||100)*100}%;background:${u.hp<40?'#cc8b71':'#9dbc88'}"></span></div><p class="inspector-note">${spec.navalOnly?esc(spec.description)+'<br>':spec.airOnly?'只能攻击空中单位；不能攻击地面部队或城市。<br>':spec.siege?`攻城特攻：${WALL_TIERS[spec.siegeTier].name} ${fmt(175*cityDamageMultiplier(u.type))}% 破墙倍率，其他等级 ${fmt(87.5*cityDamageMultiplier(u.type))}%。<br>`:!spec.civilian?'无破墙特长或攻城支援时，每次仅造成 1 点墙伤。<br>':''}${spec.ranged&&cityDamageMultiplier(u.type)<1?'早期远程：对城伤害为普通伤害的 '+fmt(cityDamageMultiplier(u.type)*100)+'%。<br>':''}${owner&&(owner.era??civilizationEra(owner))<=3?'本土防卫：己方领土上攻防 +5，工业时代起取消。<br>':''}${spec.domain==='air'?`攻击范围 ${u.range||spec.range} 格 · 转场 ${spec.rebaseRange} 格`+' · 每机场一架、每航母两架 · 无可用基地无法出击。<br>':''}${spec.antiSubmarine?'对潜艇防守 +'+spec.antiSubmarine+' 战斗力；可用反潜武器攻击已探测潜艇。<br>':''}${spec.antiCavalry?'反骑兵：对骑兵攻防 +'+spec.antiCavalry+' 战斗力。<br>':''}${u.embarked?'乘船时战斗力大幅降低、只能进行水上近战；登陆恢复原兵种。':inactive?'正在行动或冷却，结束后自动恢复。':u.fortified?'驻防中，持续恢复生命。':'选择命令后，在高亮地块上点击目标。'}</p>${u.linkedUnit!==undefined?`<p class="inspector-note">链接编队：${UNITS[game.units.find(v=>v.id===u.linkedUnit)?.type]?.name||'队友'} · 最多 2 人。同格后同步行军，采用较慢成员速度。</p>`:''}${carrierMarkup(u,control)}${veteranMarkup(u,tile,control,inactive)}${control?upgradeMarkup(u):''}${spec.medical?`<p class="inspector-note">相邻己方陆军恢复 ${spec.medical} 生命。施术 2 秒、治疗冷却 12 秒；同一伤员 12 秒内只能接受一次医疗支援。需停下接受治疗。</p>`:''}${control?`<div class="action-grid">${session.mode!=='turns'&&(u.activity||u.acted)?'<button class="wide" id="cancel-unit-order">取消排队 / 停止移动</button>':''}${!['sea','air'].includes(spec.domain)&&u.type!=='envoy'?`<button class="wide" data-unit-action="${u.linkedUnit===undefined?'linkUnits':game.units.find(v=>v.id===u.linkedUnit)?.tile===u.tile?'separate':'unlinkUnits'}" ${inactive?'disabled':''}>${u.linkedUnit===undefined?'链接相邻支援 / 陆军':game.units.find(v=>v.id===u.linkedUnit)?.tile===u.tile?'分离移动':'解除链接'}</button>`:''}<button data-unit-action="${spec.domain==='air'?'rebase':'move'}" ${inactive||(u.moveUntil||0)>(session.time||0)?'disabled':''}>⌖ ${spec.domain==='air'?'机场 / 航母转场':'移动'}</button><button data-unit-action="fortify" ${inactive?'disabled':''}>♧ ${spec.domain==='air'?'基地维修':u.embarked?'停泊休整':'驻防恢复'}</button>${u.type==='giantdeathrobot'?`<button class="wide" data-unit-action="jump" ${inactive||!(owner?.techs||[]).includes('futuretech')||u.moves<2?'disabled':''}>动力跳跃${(owner?.techs||[]).includes('futuretech')?' · 2 移动力':' · 未来科技解锁'}</button><p class="inspector-note wide">${u.ranged?'远程火炮已解锁 · 射程 3 格':'近战模式 · 未来科技解锁远程火炮与跳跃'}</p>`:''}${!spec.civilian?`<button data-unit-action="attackCityState" ${inactive?'disabled':''}>⚔ 攻击城邦</button><button data-unit-action="attack" ${inactive||u.embarked||(u.attackUntil||0)>(session.time||0)?'disabled':''}>⚔ 发动攻击</button>${spec.domain!=='air'?`<button data-unit-action="plunderTrade" ${inactive?'disabled':''}>掠夺商路</button><button data-unit-action="pillage" ${inactive?'disabled':''}>掠夺物资</button><button data-unit-action="destroyRoad" ${inactive?'disabled':''}>摧毁道路</button><button data-unit-action="destroyFort" ${inactive?'disabled':''}>摧毁堡垒</button>`:''}`:''}${u.type==='envoy'?'<button class="wide" data-unit-action="recallEnvoy">撤回使团</button>':''}${u.type==='settler'?`<button class="wide" data-unit-action="found" ${inactive||u.embarked?'disabled':''}>⚑ 在此建立城市</button>`:''}${u.type==='builder'?`<p class="inspector-note wide">堡垒 ${owner.fortresses?.used||0} / ${owner.fortresses?.limit||5} · ${owner.fortresses?.goldCost||45} 金币 · ${owner.fortresses?.seconds||12} 秒</p><button class="wide" data-unit-action="buildFort" ${inactive?'disabled':''}>建造堡垒</button><button data-unit-action="buildRoad" ${inactive?'disabled':''}>铺设道路</button><button data-unit-action="repair" ${inactive?'disabled':''}>修复设施</button><button class="wide" data-unit-action="improve" ${tile.resource==='horses'?'data-horse-site':tile.resource==='silk'?'data-silk-site':''} ${inactive||tile.owner!==u.owner||!improvementFor(owner,tile)?'disabled':''}>⚒ ${tile.owner!==u.owner?'需在己方领土内':tile.resource==='horses'&&tile.improvement==='pasture'?(tile.pillaged?'养马场待修复':'已有养马场'):tile.resource==='horses'&&inactive&&improvementFor(owner,tile)?'养马场 · 行动力不足':improvementFor(owner,tile)?'建造'+improvementName(tile,improvementFor(owner,tile)):tile.improvement?'此地已有改良':'改良尚未解锁'}</button>${canRemoveImprovement(owner,tile)?`<button class="wide" data-unit-action="removeImprovement" ${inactive?'disabled':''}>拆除${IMPROVEMENTS[tile.improvement].name}</button>`:''}${harvestSpec(owner,tile)&&game.cities.some(c=>c.id===tile.territoryCity&&c.owner===owner.id&&dist(tile,game.map.tiles[c.tile],game.map)<=3)?`<button class="wide" data-unit-action="harvestResource" ${inactive?'disabled':''}>收获${RESOURCES[tile.resource].name}</button>`:''}${featureWorkButton(owner,tile,inactive||!u.charges)}${chopTechnology(tile)?`<button class="wide" data-unit-action="chop" ${inactive||tile.owner!==u.owner||!canChop(owner,tile)||!game.cities.some(c=>c.owner===u.owner&&dist(game.map.tiles[c.tile],tile,game.map)<=3)?'disabled':''}>♧ ${tile.plantedForest?'清除人工林':tile.feature==='forest'?'砍伐森林':'清理雨林'}</button>`:''}`:''}${spec.medical?`<button class="wide" data-unit-action="heal" ${inactive||(u.supportUntil||0)>(session.time||0)?'disabled':''}>❧ 治疗伤员</button>`:''}${spec.religious&&!spec.religiousHealer?`<button class="wide" data-unit-action="spread" ${inactive?'disabled':''}>☼ ${u.type==='inquisitor'?'清除异教':'传播信条'}</button>`:''}</div>`:'<p class="inspector-note">接管此文明，即可指挥这支单位。</p>'}${u.type==='builder'&&tile.feature&&tile.resource!=='horses'?`<p class="inspector-note">${tile.feature==='marsh'?'沼泽提供 1 食物，解锁「灌溉」后可清除。':tile.plantedForest?'人工林可建伐木场，砍伐不提供生产力。':tile.feature==='forest'?'森林伐木场需要「机械」；砍伐需要「采矿业」。':'雨林伐木场需要「机械」和「批量生产」；清理需要「青铜铸造」。'}${tile.resource&&RESOURCES[tile.resource]?.improvement!=='camp'?'资源设施需要先清理树木。':''}<br>砍伐消耗 1 次建造次数，为附近城市增加生产力；地块清空后，需另一次行动建造设施。</p>`:''}<h3>所在地块</h3><p class="inspector-note">${TERRAINS[renderer.terrainType(tile)]?.name||'未知'}${tile.hill?'丘陵':''}${featureName(tile)?' · '+featureName(tile):''}${tile.resource?' · '+RESOURCES[tile.resource].name:''}<br>坐标 ${tile.q}, ${tile.r}</p></div>`;
     if((view===u.owner||view<0)&&u.supplyShortage){const badge=document.createElement('span');badge.className='quiet-button';badge.tabIndex=0;badge.textContent='⚠ 缺补给';badge.title=(RESOURCES[spec.resource]?.name||'战略资源')+'不足，本周期战斗力 −8。';badge.setAttribute('aria-label',badge.title);$('inspector').querySelector('.inspector-body').prepend(badge);}
-    if(control&&['archaeologist','naturalist','rockband','guru','apostle','inquisitor'].includes(u.type)){const b=document.createElement('button');b.dataset.civilianMission='';b.className='quiet-button';b.textContent={archaeologist:'发掘文物',naturalist:'建立国家公园',rockband:'举办巡演',guru:'治疗宗教单位',apostle:'神学辩论',inquisitor:'神学辩论'}[u.type];b.onclick=()=>unitMissionDialog(u);$('inspector').querySelector('.inspector-body').append(b);}
-    if(control&&u.type==='trader'){const b=document.createElement('button');b.className='quiet-button';b.textContent='商路与驻地';b.dataset.traderOrder='';b.disabled=inactive;b.onclick=()=>tradeDialog(null,u);$('inspector').querySelector('.inspector-body').prepend(b);}
+    if(control&&['archaeologist','naturalist','rockband','guru','apostle','inquisitor','journalist'].includes(u.type)){const b=document.createElement('button');b.dataset.civilianMission='';b.className='quiet-button';b.textContent={journalist:'采访报道',archaeologist:'发掘文物',naturalist:'建立国家公园',rockband:'举办巡演',guru:'治疗宗教单位',apostle:'神学辩论',inquisitor:'神学辩论'}[u.type];b.onclick=()=>unitMissionDialog(u);$('inspector').querySelector('.inspector-body').append(b);}
+    if(control&&u.type==='trader'){const b=document.createElement('button');b.className='quiet-button';b.textContent='商路与驻地';b.dataset.traderOrder='';b.dataset.unitAction='trade';b.disabled=inactive;$('inspector').querySelector('.inspector-body').prepend(b);}
     if(control&&spec.engineer)engineerButtons($('inspector').querySelector('.inspector-body'),game,u,inactive,unitCommand);
     if(u.greatPerson){
       const person=GREAT_PEOPLE.find(v=>v.key===u.greatPerson);
@@ -410,16 +484,17 @@ function renderInspector(){
     }}
     if($('cancel-unit-order'))$('cancel-unit-order').onclick=()=>mutate('cancel-order',{player:u.owner,unit:u.id});$('inspector').querySelectorAll('[data-unit-action]').forEach(b=>b.onclick=()=>unitCommand(u,b.dataset.unitAction));$('inspector').querySelectorAll('[data-unit-upgrade]').forEach(b=>b.onclick=()=>unitCommand(u,'upgrade',b.dataset.unitUpgrade));
   }else{
-    const owner=cityOwnerView(game,tile.owner),state=game.cityStates?.states.find(s=>s.id===tile.cityState||s.id===tile.cityStateTerritory),r=RESOURCES[tile.resource];$('inspector').innerHTML=`<div class="inspector-head"><span class="eyebrow">TILE · ${tile.q}, ${tile.r}</span><h2>${tile.hidden?'未知的土地':esc(tileTitle(tile))}</h2><p>${tile.hidden?'派出侦察兵，揭开战争迷雾。':owner?esc(owner.name)+' 的领土':state?esc(state.name)+' · 城邦领地':'尚未属于任何文明'}</p></div><div class="inspector-body"><p class="inspector-note">${tile.hidden?'探索才能获知地形与资源。':`${tile.feature?tile.feature==='forest'?'森林<br>':'雨林<br>':''}${tile.river?'河流：建城可增加住房。<br>':''}${r?`${r.icon} ${r.name} · ${{bonus:'加成',luxury:'奢侈',strategic:'战略'}[r.category]}资源<br>`:''}${tile.improvement?'已建 '+improvementName(tile)+'<br>':''}${tile.construction?'施工中：'+esc(PRODUCTION[tile.construction.item]?.name||'项目')+' · '+(tile.construction.stage==='started'?'地基':'搭建中')+'<br>':''}${tile.district?'已建 '+esc(districtTitle(tile))+'<br>':''}${tile.fort?'堡垒：'+Math.round(tile.fort.hp)+' / 160 生命 · 周围 3×3 恢复生命<br>':''}${tile.road?'道路：'+(tile.roadPillaged?'已被摧毁':'可加速行军')+'<br>':''}${tile.pillaged?'设施已被掠夺，需要建筑工修复。<br>':''}${tile.village?'部落村庄：首次进入可获得金币、信仰、尤里卡、灵感、晋升、治疗、单位、人口或战略物资。<br>':''}${tile.archaeology?(tile.archaeology==='shipwreck'?'沉船遗址':'考古遗址')+' '+ruleHelp('考古','用考古学家发掘，文物需要考古博物馆空槽。')+'<br>':''}${tile.ruin?'古代遗迹：单位进入后获得奖励。<br>':''}${tile.camp?'蛮族营寨：间隔派出增援，格内无蛮族时立即清除。<br>':''}${tile.terrain==='mountain'?'山脉不可通行，为学院和圣地提供相邻加成。':''}`}</p>${!tile.hidden?'<h3>地块产出 · '+esc(tileYieldPerspective(game,tile,view,currentPlayer()).label)+'</h3>'+yieldGrid(renderer.tileYields(tile))+'<p class="inspector-note">包含地形、丘陵、植被、河流、资源、改良及所示视角的科技加成。'+(tile.visible===false?'使用上次探索记录。':'')+'只有居民工作的普通地块计入城市收入；城市、区域和政策加成另计。</p>':''}</div>`;
+    const owner=cityOwnerView(game,tile.owner),state=game.cityStates?.states.find(s=>s.id===tile.cityState||s.id===tile.cityStateTerritory),r=RESOURCES[tile.resource];$('inspector').innerHTML=`<div class="inspector-head"><span class="eyebrow">TILE · ${tile.q}, ${tile.r}</span><h2>${tile.hidden?'未知的土地':esc(tileTitle(tile))}</h2><p>${tile.hidden?'派出侦察兵，揭开战争迷雾。':owner?esc(owner.name)+' 的领土':state?esc(state.name)+' · 城邦领地':'尚未属于任何文明'}</p></div><div class="inspector-body"><p class="inspector-note">${tile.hidden?'探索才能获知地形与资源。':`${featureName(tile)?featureName(tile)+'<br>':''}${tile.river?'河流：建城可增加住房。<br>':''}${r?`${r.icon} ${r.name} · ${{bonus:'加成',luxury:'奢侈',strategic:'战略'}[r.category]}资源<br>`:''}${tile.improvement?'已建 '+improvementName(tile)+'<br>':''}${tile.construction?'施工中：'+esc(PRODUCTION[tile.construction.item]?.name||'项目')+' · '+(tile.construction.stage==='started'?'地基':'搭建中')+'<br>':''}${tile.district?'已建 '+esc(districtTitle(tile))+'<br>':''}${tile.depot?'前线补给站 · '+(tile.roadPillaged?'待抢修':tile.depotOnline===true?'运转中':tile.depotOnline===false?'补给中断':'仓库')+'<br>':''}${tile.fort?'堡垒：'+Math.round(tile.fort.hp)+' / 160 生命 · 周围 3×3 恢复生命<br>':''}${tile.road?'道路：'+(tile.roadPillaged?'已被摧毁':'可加速行军')+'<br>':''}${tile.pillaged?'设施已被掠夺，需要建筑工修复。<br>':''}${tile.village?'部落村庄：首次进入可获得金币、信仰、尤里卡、灵感、晋升、治疗、单位、人口或战略物资。<br>':''}${tile.archaeology?(tile.archaeology==='shipwreck'?'沉船遗址':'考古遗址')+' '+ruleHelp('考古','用考古学家发掘，文物需要考古博物馆空槽。')+'<br>':''}${tile.ruin?'古代遗迹：单位进入后获得奖励。<br>':''}${tile.camp?'蛮族营寨：间隔派出增援，格内无蛮族时立即清除。<br>':''}${tile.terrain==='mountain'?'山脉不可通行，为学院和圣地提供相邻加成。':''}`}</p>${!tile.hidden?'<h3>地块产出 · '+esc(tileYieldPerspective(game,tile,view,currentPlayer()).label)+'</h3>'+yieldGrid(renderer.tileYields(tile))+'<p class="inspector-note">包含地形、丘陵、植被、河流、资源、改良及所示视角的科技加成。'+(tile.visible===false?'使用上次探索记录。':'')+'只有居民工作的普通地块计入城市收入；城市、区域和政策加成另计。</p>':''}</div>`;
   }
-    if(selection?.type==='tile'&&!tile.hidden&&tile.owner===null&&!tile.cityState&&!tile.cityStateTerritory&&canControl(selectedPlayer)){
-      const buyer=game.players[selectedPlayer],ownCities=game.cities.filter(c=>c.owner===buyer.id);
-      const nearCity=ownCities.filter(c=>{const d=dist(tile,game.map.tiles[c.tile],game.map);return d>=1&&d<=3&&game.map.tiles.some(n=>n.owner===buyer.id&&n.territoryCity===c.id&&dist(tile,n,game.map)===1);}).sort((a,b)=>dist(tile,game.map.tiles[a.tile],game.map)-dist(tile,game.map.tiles[b.tile],game.map)||a.id-b.id)[0];
+    if(selection?.type==='tile'&&tile.visible&&!tile.hidden&&canControl(selectedPlayer)){
+      const buyer=game.players[selectedPlayer];
+      const offer=c=>c.tilePurchases?.find(q=>q.tile===tile.id)??c.tilePurchaseRoutes?.find(q=>q.tile===tile.id);
+      const nearCity=game.cities.filter(c=>c.owner===buyer.id&&offer(c)).sort((a,b)=>offer(a).cost-offer(b).cost||a.id-b.id)[0];
       if(nearCity){
-        const ring=dist(tile,game.map.tiles[nearCity.tile],game.map),era=civilizationEra(buyer),cost=Math.ceil((45+era*15+(ring>2?25:0))*gamePace(game).factor);
+        const {cost,via}=offer(nearCity);
         const btn=document.createElement('button');btn.className='quiet-button';btn.style.width='100%';btn.style.margin='8px 0 0';btn.dataset.buyTile=String(tile.id);
-        btn.textContent=`购入此地块（${cost} 金币 · 归属 ${nearCity.name}）`;btn.disabled=buyer.gold<cost;
-        btn.onclick=()=>act({type:'buyTile',city:nearCity.id,tile:tile.id},buyer.id);
+        btn.innerHTML=`${via===undefined?'购入':'连买两格'} <img src="/assets/ui/annals/ic-gold.webp" alt="金币" width="18" height="18" style="vertical-align:middle"> ${cost} · ${esc(nearCity.name)}`;btn.disabled=buyer.gold<cost;
+        btn.onclick=via!==undefined?()=>toggleLandPurchase(nearCity.id,offer(nearCity)):()=>act({type:'buyTile',city:nearCity.id,tile:tile.id,expectedCost:cost},buyer.id);
         $('inspector').querySelector('.inspector-body')?.append(btn);
       }
     }
@@ -429,7 +504,15 @@ function renderInspector(){
   addInspectorClose();
   syncUnitDock();
 }
-function syncUnitDock(){const u=selection?.type==='unit'?game?.units.find(x=>x.id===selection.id):null,spec=u&&UNITS[u.type],owner=u&&game.players[u.owner];updateUnitDock(u,{spec,glyph:u?unitGlyph(u.type):'',name:u?(u.greatPerson&&GREAT_PEOPLE.find(v=>v.key===u.greatPerson)?.name)||spec.name:'',control:!!(u&&owner&&canControl(u.owner)),esc,ownerColor:owner?.color,loadActions:()=>api('observation?player='+u.owner+'&unit='+u.id),actionKey:u?`${game.id}:${session.world}:${session.revision}:${game.turn}:${u.id}:${u.tile}:${u.hp}:${u.moves}:${u.acted}:${u.stance||''}:${u.activity?.to??''}:${u.type}:${u.level}:${owner?.gold??''}`:'',allowance:u?(spec.domain==='air'?spec.rebaseRange:(u.movementAllowance||movementStepLimit(u.type))):null});}
+function syncUnitDock(){const u=selection?.type==='unit'?game?.units.find(x=>x.id===selection.id):null,spec=u&&UNITS[u.type],owner=u&&game.players[u.owner];
+  const map=renderer.instance||renderer;
+  if(!u?.supply||map.supplyUnit!==u.id)map.supplyUnit=null;
+  const onSupply=()=>{
+    if(selection?.type!=='unit'||selection.id!==u?.id)return;
+    map.supplyUnit=map.supplyUnit===u.id?null:u.id;
+    renderer.dirty=true;syncUnitDock();
+  };
+  updateUnitDock(u,{supplyVisible:()=>map.supplyUnit===u?.id,onSupply,hubName:u?.supply&&game.cities.find(c=>c.id===u.supply.hub)?.name,spec,glyph:u?unitGlyph(u.type):'',name:u?(u.greatPerson&&GREAT_PEOPLE.find(v=>v.key===u.greatPerson)?.name)||spec.name:'',control:!!(u&&owner&&canControl(u.owner)),esc,ownerColor:owner?.color,loadActions:()=>api('observation?player='+u.owner+'&unit='+u.id),actionKey:u?`${game.id}:${session.world}:${session.revision}:${game.turn}:${u.id}:${u.tile}:${u.hp}:${u.moves}:${u.acted}:${u.stance||''}:${u.activity?.to??''}:${u.type}:${u.level}:${owner?.gold??''}`:'',allowance:u?(spec.domain==='air'?spec.rebaseRange:(u.movementAllowance||movementStepLimit(u.type))):null});}
 function rankingsContext(){return {g:game,p:currentPlayer(),esc,bar,observer:view<0,openCongress:()=>openModal('congress')};}
 function carrierMarkup(u,control){
  const spec=UNITS[u.type],deck=u.deck||[],fleet=u.fleet;
@@ -445,15 +528,194 @@ async function unitCommand(u,type,item){
   if(u.type==='trader')return tradeDialog(null,u);
   if(type==='move'&&UNITS[u.type].domain==='air')type='rebase';
   const targeted=['jump','nuke','patrol','move','separate','linkUnits','rebase','attack','attackCityState','spread','heal'].includes(type),request=targeted?++orderRequest:orderRequest,world=game.id,owner=selectedPlayer;
-  try{const obs=await api('observation?player='+owner+(['move','separate'].includes(type)?'&unit='+u.id:''));if(targeted&&request!==orderRequest||game.id!==world||selectedPlayer!==owner||selection?.id!==u.id)return;const current=game.units.find(v=>v.id===u.id);if(targeted&&(!current||current.acted&&!(type==='move'&&session.mode==='turns')||current.tile!==u.tile))return;const combined=type==='move'&&session.mode==='turns',actions=obs.legalActions.filter(a=>a.unit===u.id&&(combined?['move','swap','attack','attackCityState'].includes(a.type):type==='attack'?['attack','attackCityState'].includes(a.type):a.type===type)&&(!item||a.item===item));if(!actions.length&&!combined){toast({found:'城市之间需要至少四格距离，且不能在水面或山脉建城。',improve:'此地块不可改良，或所需科技尚未解锁。',chop:'砍伐需要对应科技、剩余建造次数，以及三格内的己方城市。',attack:'射程内没有已宣战的目标。',upgrade:'尚无可用升级，或金币、战略资源不足。',spread:'附近没有可传播的城市。',heal:'附近没有空闲的己方陆军伤员，或治疗间隔尚未结束。'}[type]||'当前没有可用目标。');return;}
+  try{const obs=await api('observation?player='+owner+(['move','separate'].includes(type)?'&unit='+u.id:''));if(targeted&&request!==orderRequest||game.id!==world||selectedPlayer!==owner||selection?.id!==u.id)return;const current=game.units.find(v=>v.id===u.id);if(targeted&&(!current||current.acted&&!(type==='move'&&session.mode==='turns')||current.tile!==u.tile))return;const combined=type==='move'&&session.mode==='turns',actions=obs.legalActions.filter(a=>a.unit===u.id&&(combined?['move','swap','attack','attackCityState'].includes(a.type):type==='attack'?['attack','attackCityState'].includes(a.type):a.type===type)&&(!item||a.item===item));if(!actions.length&&!combined){toast({found:'城市之间需要至少四格距离，且不能在水面或山脉建城。',improve:'此地块不可改良，或所需科技尚未解锁。',harvestResource:'请检查建造次数、科技及地块上的建设计划。',removeImprovement:'当前地块没有可拆除的改良设施，或已安排建设。',clearMarsh:'清除沼泽需要灌溉、可用建造次数和三格内的所属城市。',plantForest:'人工植林需要自然保护、可用建造次数和三格内的所属城市。',chop:'砍伐需要对应科技、剩余建造次数，以及三格内的己方城市。',attack:'射程内没有已宣战的目标。',upgrade:'尚无可用升级，或金币、战略资源不足。',spread:'附近没有可传播的城市。',heal:'附近没有空闲的己方陆军伤员，或治疗间隔尚未结束。'}[type]||'当前没有可用目标。');return;}
     if(targeted){
       const mapped=actions.map(a=>({...a,tile:a.tile??game.units.find(u=>u.id===a.targetUnit)?.tile??game.cities.find(c=>c.id===a.targetCity)?.tile??game.cityStates?.states.find(s=>s.id===a.state)?.tile,command:a}));orderMode={actions:mapped,label:type,unit:u.id,from:u.tile};renderer.orders=mapped;renderer.dirty=true;$('map').classList.add('order-mode');$('order-hint').hidden=false;$('order-hint').textContent=type==='nuke'?'选择核打击目标 · 悬停查看 5×5 受损范围和己方损失 · Esc 取消':type==='patrol'?'选择长期巡逻保护的城市 · Esc 取消':type==='linkUnits'?'点击相邻己方支援 / 陆军建立两人编队 · Esc 取消':type==='separate'?'点击空地分离移动 · Esc 取消':type==='heal'?'点击高亮伤员进行治疗 · Esc 取消':type==='rebase'?'点击高亮机场或航母转场 · Esc 取消':type==='jump'?'选择高亮落点跳跃 · 消耗 2 移动力 · Esc 取消':type==='move'?(session.mode==='turns'?'点击地块移动或连续行军 · 悬停预览路程和抵达回合 · Esc 取消':'点击高亮地块移动 · Esc 取消'):type==='attack'?'点击高亮目标攻击 · Esc 取消':'点击高亮城市传播信条 · Esc 取消';if(session.mode==='turns')$('order-hint').textContent=$('order-hint').textContent.replaceAll('点击','右键').replace('Esc 取消','左键 / Esc 取消');orderMode.prompt=$('order-hint').textContent;
-    }else {const action={...actions[0]};if(type==='upgrade')action.expectedCost=u.upgradeOptions?.find(op=>op.item===item)?.goldCost??action.hint.goldCost;delete action.hint;act(action);}
+    }else {const action={...actions[0]};
+      if(type==='plunderTrade'&&actions.length>1){
+        activeModal='trade';delete $('modal').dataset.workshop;$('modal-title').textContent='掠夺商路';$('modal-kicker').textContent='THE GOLDEN ROAD';
+        $('modal-body').innerHTML=actions.map((a,i)=>{
+          const route=game.tradeRoutes?.find(r=>r.id===a.route);
+          return `<button class="production-option" data-raid="${i}"><span>${esc(game.players[route?.owner]?.short||'商队')} · #${a.route}</span><small>+${a.hint.gold} 金</small></button>`;
+        }).join('');
+        $('modal-body').querySelectorAll('[data-raid]').forEach(b=>b.onclick=async()=>{
+          if(game.id!==world||owner!==selectedPlayer)return closeModal();
+          const {hint,...order}=actions[+b.dataset.raid];
+          try{await act(order,owner,{rethrow:true});closeModal();}catch{}
+        });
+        if(!$('modal').open)$('modal').showModal();return;
+      }
+      if(type==='plantForest'||type==='clearMarsh'){
+        const city=game.cities.find(c=>c.id===action.city),plant=type==='plantForest';
+        const matches=()=>{
+          const actor=game.units.find(v=>v.id===u.id),t=game.map.tiles[action.tile],p=game.players[owner];
+          return city&&game.id===world&&selectedPlayer===owner&&selection?.id===u.id&&!actionBusy&&
+            actor?.tile===action.tile&&!actor.acted&&actor.moves>0&&actor.charges>0&&t?.territoryCity===action.city&&
+            featureWork(p,t)===type&&(action.turn===undefined||game.turn===action.turn);
+        };
+        if(!matches())return;
+        const message=plant?'植林？消耗一次建造机会。人工林可建伐木场，砍伐不提供生产力。':
+          `清除沼泽？消耗一次建造机会。${city.name} 获得 ${action.amount} 食物，地块每回合少产 1 食物。`;
+        if(!await confirmConstructionClearance({message,accept:plant?'植林':'清除',icon:plant?'♧':'≈'})||!matches())return;
+      }
+      if(type==='removeImprovement'){
+        const matches=()=>{
+          const actor=game.units.find(v=>v.id===u.id),t=game.map.tiles[action.tile];
+          return game.id===world&&selectedPlayer===owner&&selection?.id===u.id&&!actionBusy&&
+            actor?.tile===action.tile&&!actor.acted&&actor.moves>0&&t?.owner===owner&&t.territoryCity===action.city&&
+            t.improvement===action.item&&!!t.pillaged===action.pillaged&&(action.turn===undefined||game.turn===action.turn);
+        };
+        if(!matches()||!await confirmConstructionClearance({removal:IMPROVEMENTS[action.item].name,icon:'×'})||!matches())return;
+      }
+      if(type==='harvestResource'){
+        const city=game.cities.find(c=>c.id===action.city),resource=RESOURCES[action.item];
+        if(!city||!resource||current?.tile!==action.tile||actionBusy)return;
+        const gain=(action.hint.yield==='gold'?'国库':city.name)+' +'+action.amount+' '+YIELD_LABELS[action.hint.yield];
+        if(!await confirmConstructionClearance({resource:resource.name,icon:resource.icon,harvest:gain})||
+          game.id!==world||selectedPlayer!==owner||selection?.id!==u.id||actionBusy||game.units.find(v=>v.id===u.id)?.tile!==action.tile)return;
+      }
+      if(type==='upgrade')action.expectedCost=u.upgradeOptions?.find(op=>op.item===item)?.goldCost??action.hint.goldCost;delete action.hint;act(action);}
   }catch(e){toast(e.message,true);}
 }
-function placementCovered(t){const parts=[TERRAINS[t.terrain]?.name||t.terrain];if(t.hill)parts.push('丘陵');if(t.feature)parts.push({forest:'树林',jungle:'雨林',marsh:'沼泽',floodplain:'泛滥平原',oasis:'绿洲',reef:'礁石',ice:'冰川'}[t.feature]||t.feature);if(t.resource&&RESOURCES[t.resource])parts.push(RESOURCES[t.resource].name);if(t.improvement)parts.push((IMPROVEMENTS[t.improvement]?.name||t.improvement)+(t.pillaged?'（已掠夺）':''));return parts.join(' · ');}
+function placementCovered(t){const parts=[TERRAINS[t.terrain]?.name||t.terrain];if(t.hill)parts.push('丘陵');if(t.feature)parts.push({forest:'树林',jungle:'雨林',marsh:'沼泽',floodplain:'泛滥平原',oasis:'绿洲',geothermal:'地热裂缝',reef:'珊瑚礁',ice:'冰川'}[t.feature]||t.feature);if(t.resource&&RESOURCES[t.resource])parts.push(RESOURCES[t.resource].name);if(t.improvement)parts.push((IMPROVEMENTS[t.improvement]?.name||t.improvement)+(t.pillaged?'（已掠夺）':''));return parts.join(' · ');}
 // Player-visible reasons a plot in the city's reach cannot take this district or wonder (own territory is always visible).
 function placementBlockReason(city,item,t){const spec=PRODUCTION[item];if(t.owner!==city.owner)return t.owner==null?'不在本国领土内':'不属于本国';if(t.cityId!=null)return '城市中心';if(t.district)return '已有'+(PRODUCTION[t.district.item]?.name||'区域');if(t.fort)return '已有堡垒';if(t.naturalWonder)return '自然奇观所在地';const deposit=RESOURCES[t.resource];if(deposit&&deposit.category!=='bonus')return '不能移除'+(deposit.category==='luxury'?'奢侈':'战略')+'资源：'+deposit.name;if(t.terrain==='mountain'&&!WONDERS[item])return '山脉不能建造区域';if(!WONDERS[item]&&Boolean(spec?.water)!==isWater(t))return spec?.water?'只能建在近海水域':'不能建在水域';if(item==='canal'&&(t.hill||!game.map.tiles.some(n=>!n.hidden&&isWater(n)&&dist(n,t,game.map)===1)))return '运河需要邻接水域的平地';if(item==='preserve'&&t.improvement)return '保护区需要无改良设施的地块';if(game.cities.some(o=>o.id!==city.id&&o.owner===city.owner&&o.production?.tile===t.id))return '另一座城市正在此处建设';return WONDERS[item]?'不满足此奇观的地形或位置要求':'当前不可建造';}
+$('inspector').addEventListener('click',event=>{
+  const button=event.target.closest('[data-buy-land],[data-citizens]');
+  if(button)toggleLandPurchase(Number(button.dataset.buyLand??button.dataset.citizens),null,button.hasAttribute('data-citizens'));
+});
+function toggleLandPurchase(id,pending=null,citizens=false){
+  const stop=orderMode?.land?.city===id&&orderMode.land.citizens===citizens;
+  cancelOrder();
+  if(stop)return;
+  const city=game.cities.find(c=>c.id===id);
+  if(!city||!canControl(city.owner)||game.winner)return;
+  if(!citizens&&!city.tilePurchases?.length&&!city.tileGrowth){toast('本城暂无可购买的地块。');return;}
+  if(activeModal==='cityWorkshop')closeModal();
+  selection={type:'city',id,tile:city.tile};
+  orderMode={label:citizens?'setCityWorkTile':'buyTile',actions:[],land:{citizens,city:id,owner:city.owner,seat:view,world:game.id,pending}};
+  setPanel('right',true);
+  renderAll();
+  // Fit all three rings beside the map tools on narrow screens.
+  const fit=Math.max(.65,Math.min((renderer.width-104)/(6*R*SQ),(renderer.height-230)/(9*R*.6)));
+  renderer.focus(city.tile,Math.min(DEFAULT_ZOOM,fit));
+  $('map').focus({preventScroll:true});
+}
+function citizenLabels(city){
+  const map=game.map,center=map.tiles[city.tile],locks=new Set(city.workLocks||[]),worked=new Set(city.worked||[]);
+  const towns=new Set(game.cities.filter(c=>c.owner===city.owner).map(c=>c.id));
+  return map.tiles.filter(t=>t.visible&&!t.hidden&&t.owner===city.owner&&t.cityId==null&&!t.district&&!t.fort&&
+    t.terrain!=='mountain'&&towns.has(t.territoryCity)&&dist(t,center,map)<=3).map(t=>({
+    tile:t.id,buyTile:true,worker:locks.has(t.id)?'unlock':t.territoryCity===city.id?'lock':'swap',
+    working:worked.has(t.id),chosen:locks.has(t.id)
+  }));
+}
+function syncLandPurchase(){
+  const mode=orderMode,land=mode.land;
+  const city=game.cities.find(c=>c.id===land.city&&c.owner===land.owner);
+  if(!city||!finishPlacementContext(land)||!canControl(land.owner)||game.winner||selection?.type!=='city'||selection.id!==land.city){cancelOrder();return;}
+  if(land.citizens){
+    const labels=citizenLabels(city);
+    if(!labels.length){cancelOrder();toast('暂无可分配的地块');return;}
+    mode.prompt='点地块锁定或解锁'+(labels.some(l=>l.worker==='swap')?' · ⇆ 划归本城':'');
+    showPlotLabels(mode,labels);return;
+  }
+  const gold=game.players[land.owner].gold;
+  const seen=id=>game.map.tiles[id]?.visible&&!game.map.tiles[id].hidden;
+  const quotes=[...(city.tilePurchases||[]),...(city.tilePurchaseRoutes||[])].filter(q=>seen(q.tile)&&(q.via===undefined||seen(q.via)));
+  const growth=city.tileGrowth;
+  if(!quotes.length&&!growth){cancelOrder();return;}
+  const pending=land.pending;
+  if(pending&&!quotes.some(q=>q.tile===pending.tile&&q.via===pending.via&&q.cost===pending.cost&&gold>=q.cost))land.pending=null;
+  const labels=quotes.map(({tile,cost,via})=>({tile,buyTile:true,text:String(cost),via,best:gold>=cost,unaffordable:gold<cost,
+    chosen:land.pending?.tile===tile,bridge:land.pending?.via===tile}));
+  if(growth&&seen(growth.tile)){
+    const mark=labels.find(l=>l.tile===growth.tile);
+    if(mark)mark.turns=growth.turns;
+    else labels.push({tile:growth.tile,buyTile:true,growthOnly:true,turns:growth.turns});
+  }
+  mode.prompt=land.pending?'再次点击确认连买两格':!quotes.length?'文化扩张 · '+growth.turns+' 回合':
+    !labels.some(l=>l.best)?'金币不足':city.tilePurchaseRoutes?.length?'虚线标价含沿途地块':'点击地块购买';
+  showPlotLabels(mode,labels);
+}
+function showPlotLabels(mode,labels){
+  const land=mode.land,stamp=JSON.stringify(labels);
+  if(stamp!==land.stamp){
+    land.stamp=stamp;
+    renderer.placementLabels=labels;
+    renderer.planningLensRevision=(renderer.planningLensRevision||0)+1;
+    renderer.dirty=true;
+  }
+  $('map').classList.add('order-mode');
+  $('order-hint').hidden=false;
+  const hint=$('order-hint');
+  if(land.citizens)showCitizenFocus(hint,mode);
+  else hint.textContent=mode.prompt;
+  for(const b of $('inspector').querySelectorAll(land.citizens?'[data-citizens]':'[data-buy-land]'))b.setAttribute('aria-pressed','true');
+}
+function showCitizenFocus(hint,mode){
+  const land=mode.land,city=game.cities.find(c=>c.id===land.city);
+  const focus=city.workFocus,values=typeof focus==='string'?{[focus]:1}:focus||{};
+  const stamp=JSON.stringify([city.id,mode.prompt,values]);
+  if(hint.firstElementChild?.dataset.focusStamp===stamp)return;
+  const group=document.createElement('div');
+  group.className='citizen-priorities';group.dataset.focusStamp=stamp;
+  group.setAttribute('role','group');group.setAttribute('aria-label','市民产出偏好');
+  for(const key of ['food','production','gold','science','culture','faith','auto']){
+    const button=document.createElement('button'),current=values[key]||0;
+    const name=key==='auto'?'自动':YIELD_LABELS[key];
+    const state=current>0?'优先':current<0?'减少':'平衡';
+    button.type='button';button.dataset.yield=key;button.dataset.preference=String(current);
+    button.textContent=name+(current>0?' ↑':current<0?' ↓':'');
+    button.title=key==='auto'?'恢复自动平衡':name+' · '+state+'（点击依次切换优先、减少、平衡）';
+    button.setAttribute('aria-label',button.title);
+    button.setAttribute('aria-pressed',String(key==='auto'?!focus:!!current));
+    button.onclick=async()=>{
+      if(orderMode!==mode||actionBusy||land.submitting||!finishPlacementContext(land)||!canControl(land.owner))return;
+      const next={...values};
+      if(current<0)delete next[key];else next[key]=current? -1:1;
+      const choice=key==='auto'||!Object.keys(next).length?'auto':next;
+      land.submitting=true;
+      try{
+        await act({type:'setCityWorkFocus',city:land.city,focus:choice},land.owner,{keepOrder:true,rethrow:true});
+        if(orderMode===mode&&document.activeElement===document.body)
+          hint.querySelector('[data-yield="'+key+'"]')?.focus({preventScroll:true});
+      }catch{if(orderMode===mode)await refresh(true);}
+      finally{land.submitting=false;}
+    };
+    group.append(button);
+  }
+  hint.replaceChildren(group,document.createTextNode(mode.prompt));
+}
+async function purchaseLand(tile){
+  const mode=orderMode,p=mode.land;
+  if(p.submitting||actionBusy)return;
+  if(!finishPlacementContext(p)||!canControl(p.owner)||selection?.id!==p.city||game.winner){cancelOrder();return;}
+  const city=game.cities.find(c=>c.id===p.city);
+  if(p.citizens){
+    const entry=city&&citizenLabels(city).find(l=>l.tile===tile?.id);
+    if(!entry)return;
+    p.submitting=true;
+    try{
+      await act({type:'setCityWorkTile',city:p.city,tile:entry.tile,mode:entry.worker},p.owner,{keepOrder:true,rethrow:true});
+    }catch{
+      if(orderMode===mode)await refresh(true);
+    }finally{p.submitting=false;}
+    return;
+  }
+  const quote=city?.tilePurchases?.find(q=>q.tile===tile?.id)??city?.tilePurchaseRoutes?.find(q=>q.tile===tile?.id);
+  if(!quote||tile.hidden||!tile.visible){p.pending=null;syncLandPurchase();return;}
+  if(game.players[p.owner].gold<quote.cost){toast('金币不足',true);return;}
+  if(quote.via!==undefined&&(p.pending?.tile!==tile.id||p.pending.via!==quote.via||p.pending.cost!==quote.cost)){
+    p.pending=quote;syncLandPurchase();return;
+  }
+  p.submitting=true;p.pending=null;
+  try{
+    await act({type:'buyTile',city:p.city,tile:tile.id,via:quote.via,expectedCost:quote.cost},p.owner,{keepOrder:true,rethrow:true});
+  }catch{
+    if(orderMode===mode)await refresh(true);
+  }finally{p.submitting=false;}
+}
 function beginCityPlacement(city,item,{queue=false,reopen=false}={}){
   const current=game.cities.find(c=>c.id===city.id&&c.owner===city.owner);
   if(!current||!PRODUCTION[item]||!canControl(current.owner)){toast('现在不能安排这座城市的生产。',true);return false;}
@@ -469,7 +731,7 @@ function beginCityPlacement(city,item,{queue=false,reopen=false}={}){
   const home=game.map.tiles[current.tile],legal=new Map(actions.map(a=>[a.tile,a])),blocked=new Map(queueBlocked);
   for(const t of game.map.tiles)if(!t.hidden&&t.visible!==false&&!legal.has(t.id)&&!blocked.has(t.id)&&dist(t,home,game.map)<=2)blocked.set(t.id,placementBlockReason(current,item,t));
   const best=actions[0].hint.adjacency,placement={city:current.id,item,queue,reopen,owner:current.owner,world:game.id,seat:view,legal,blocked,submitting:false};
-  orderMode={actions,label:'produce',placement,prompt:`${PRODUCTION[item].name}${queue?'（加入队列）':''} · 共 ${actions.length} 处可建${yieldKey&&best?' · 最佳相邻 +'+best+' '+YIELD_LABELS[yieldKey]:''} · 左键绿格${queue?'加入队列':'开工'} · 红格不可建 · 右键 / Esc 返回`};
+  orderMode={actions,label:'produce',placement,prompt:`${PRODUCTION[item].name}${queue?'（加入队列）':''} · 共 ${actions.length} 处可建${yieldKey&&best?' · 最佳相邻 +'+best+' '+YIELD_LABELS[yieldKey]:''}`};
   renderer.orders=actions;renderer.placementLabels=[...actions.map(a=>({tile:a.tile,text:yieldKey?undefined:'可建',adjacency:a.hint.adjacency,yieldKey,best:!!yieldKey&&a.hint.adjacency===best&&best>0})),...[...blocked.keys()].map(tile=>({tile,blocked:true}))];
   renderer.dirty=true;$('map').classList.add('order-mode','production-placement');$('order-hint').hidden=false;$('order-hint').textContent=orderMode.prompt;
   renderer.focus(home.id);
@@ -517,22 +779,70 @@ async function submitCityPlacement(tile){
 }
 async function cityNukeMode(c){try{const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>a.type==='nuke'&&a.city===c.id);if(!actions.length){toast('需要核弹库存、可用发射井和射程内可见的交战目标。');return;}orderMode={actions,label:'nuke',prompt:'选择核打击目标 · 悬停查看 5×5 范围与己方受损预览 · Esc 取消'};renderer.orders=actions;renderer.dirty=true;$('order-hint').hidden=false;$('order-hint').textContent=orderMode.prompt;}catch(e){toast(e.message,true);}}
 async function cityAttackMode(c){try{const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>a.type==='cityAttack'&&a.city===c.id).map(a=>({...a,tile:game.units.find(u=>u.id===a.targetUnit)?.tile,command:a}));if(!actions.length){toast('城墙需要完好，且两格内有敌军。');return;}orderMode={actions,label:'attack'};renderer.orders=actions;renderer.dirty=true;$('order-hint').hidden=false;$('order-hint').textContent=session.mode==='turns'?'右键高亮目标进行城防攻击 · 左键 / Esc 取消':'选择高亮目标进行城墙攻击 · Esc 取消';orderMode.prompt=$('order-hint').textContent;}catch(e){toast(e.message,true);}}
-function cancelOrder(){dismissConstructionConsent();planner.cancelPreview();orderRequest++;orderMode=null;renderer.orders=[];renderer.placementLabels=null;renderer.workshopPreview=null;renderer.orderPreview=null;renderer.dirty=true;$('map').classList.remove('order-mode','production-placement');$('order-hint').hidden=true;$('order-hint').classList.remove('combat-preview');}
-async function tradeDialog(c,u=null){try{
- const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>u?a.unit===u.id&&['trade','relocateTrader'].includes(a.type):a.type==='trade'&&a.city===c.id);
- if(!actions.length){toast(game.settings?.traderRules?'需要空闲商人、已探明的线路或另一座本国城市。':'先研究对外贸易，需要空闲贸易容量及已知的目标城市。');return;}
- activeModal='trade';delete $('modal').dataset.workshop;$('modal-title').textContent=u?'商路与驻地':'建立贸易路线';$('modal-kicker').textContent='THE GOLDEN ROAD';
- $('modal-body').innerHTML='<div class="workshop-controls">'+ruleHelp('商路说明','商人从驻地出发；完整往返后返回并建立贸易站，可为以后的商路续航。驻地调整占本回合行动。')+'</div>'+actions.map((a,i)=>{
-   const move=a.type==='relocateTrader',id=move?a.city:a.targetCity,target=game.cities.find(c=>c.id===id)||game.rememberedCities?.find(c=>c.id===id);
-   const title=(move?'迁往 · ':'')+(target?.name||'目标城市');
-   const summary=move?'更换驻地':(a.hint.domain==='sea'?'海路':'陆路')+(a.hint.turns?' · '+a.hint.turns+' 回合':'')+(a.hint.railGold?' · 铁路 +'+a.hint.railGold+' 金/回合':'');
-   const detail=move?'目的地必须是有部署空位的本国城市。':a.hint.foreign?'国际路线，每回合提供金币、科技与文化。':'国内路线，每回合提供食物与生产力。';
-   return `<div class="workshop-controls"><button class="production-option" data-trade="${i}"><span>${esc(title)}</span><small>${summary}</small></button>${ruleHelp('查看'+title,detail+(a.hint?.railGold?' 铁路加成按已知线路估算，结算时以完好路段为准。':''))}</div>`;
+function cancelOrder(){
+  if(orderMode?.land)for(const b of $('inspector').querySelectorAll('[data-buy-land],[data-citizens]'))b.setAttribute('aria-pressed','false');
+  dismissConstructionConsent();planner.cancelPreview();orderRequest++;orderMode=null;renderer.orders=[];renderer.placementLabels=null;renderer.workshopPreview=null;renderer.orderPreview=null;renderer.dirty=true;$('map').classList.remove('order-mode','production-placement');$('order-hint').hidden=true;$('order-hint').classList.remove('combat-preview');$('order-hint').replaceChildren();}
+async function tradeDialog(c,u=null,bead=null){try{
+ const owner=selectedPlayer,world=game.id,prior=activeModal,obs=await api('observation?player='+owner);
+ if(owner!==selectedPlayer||world!==game.id||prior!==activeModal)return;
+ const origin=u?.tradeHome??obs.legalActions.find(a=>a.type==='trade')?.city;
+ const home=c||game.cities.find(v=>v.id===origin&&v.owner===owner);if(!home)return toast('暂无可通达的新目的地');
+ const p=obs.player,states=obs.cityStates||game.cityStates;
+ const name=id=>{
+   if(id<0){
+     const s=states?.states.find(v=>-v.id-1===id);
+     return s?s.name+' · '+states.types[s.type].name+'城邦':'城邦';
+   }
+   return (game.cities.find(v=>v.id===id)||game.rememberedCities?.find(v=>v.id===id))?.name||'目标城市';
+ };
+ const occupied=(p.routes||game.tradeRoutes||game.routes||[]).filter(r=>r.owner===owner&&r.from===home.id);
+ const amount=y=>Object.entries(y||{}).filter(([,v])=>v).map(([key,v])=>(v>0?'+':'')+fmt(v)+YIELD_LABELS[key]).join(' ');
+ const details=(quote,heading)=>[heading,...quote.sources.map(s=>s.label+'  '+amount(s.yields)),
+   '每回合合计  '+amount(quote.yields),'按已知设施估算，城市修正另计。'].join('\n');
+ const local=obs.legalActions.filter(a=>a.type==='trade'&&a.city===home.id);
+ // The city shortcut dispatches one available merchant, with one row per destination.
+ const actions=u?obs.legalActions.filter(a=>a.unit===u.id&&['trade','relocateTrader'].includes(a.type)):local.filter(a=>a.unit===local[0].unit);
+ const empty=p.tradeRoutes>=p.tradeCapacity?'商路容量已满':!game.settings?.traderRules?'需要对外贸易和已知线路':!u&&!game.units.some(v=>v.tradeHome===home.id&&!v.acted&&v.moves>0)?'需要驻在本城的空闲商人':'暂无可通达的新目的地';
+ if(!actions.length&&!occupied.length){toast(empty);return;}
+ activeModal='trade';$('modal').dataset.page='trade';$('modal').classList.remove('research-modal');delete $('modal').dataset.workshop;$('modal-title').textContent=home.name+' · '+(u?'商路与驻地':'商路');$('modal-kicker').textContent='THE GOLDEN ROAD';
+ const help=game.settings?.traderRules?'每名商人经营一条线。同城可通往多个城市，同向起讫不可重复。完整往返结束后建立贸易站，改驻后下回合行动。商人名额含待命、在途、返程及生产队列。':'每城可开通一条商路。';
+ const counts='全国商路 '+p.tradeRoutes+'/'+p.tradeCapacity+(p.traderSlots!=null?' · 商人 '+p.traderSlots:'');
+ const markets=game.settings?.tradeStates?' 可与已探明、未交战的城邦通商。贸易站延长可达距离，再次运往该地每回合多得 1 金币。':'';
+ $('modal-body').innerHTML='<section class="ledger-rack'+(bead?' pocket':'')+'">'+abacus(game,p)+'</section><div class="trade-overview">'+counts+ruleHelp('商路说明',help+markets)+'</div>'+
+ occupied.map(r=>`<div class="workshop-controls market-line in-transit"><div class="trade-running market-body">${marketCrest(r.to,states)}<span class="market-name">${esc(name(r.to))}<small>剩余 ${r.remaining} 回合</small></span><span class="market-income">${yieldAmounts(r.yields,fmt)}</span></div>${r.sources?ruleHelp('查看在途收益',details(r,home.name+' → '+name(r.to))):''}</div>`).join('')+
+ (actions.some(a=>a.type==='trade')?'':'<p class="inspector-note">'+empty+'</p>')+actions.map((a,i)=>{
+   const move=a.type==='relocateTrader',id=move?a.city:a.targetCity;
+   const title=(move?'迁往 · ':'')+name(id);
+   const income=yieldAmounts(a.hint.yields,fmt);
+   const summary=move?(a.hint.tradeOpportunity?'有可用线路':'暂无可用线路'):(a.hint.domain==='sea'?'海路':'陆路')+(a.hint.turns?' · '+a.hint.turns+' 回合':'');
+   const heading=(a.hint.state?'城邦贸易':a.hint.foreign?'国际贸易':'国内贸易')+(a.hint.distance?' · 单程 '+a.hint.distance+' 格':'');
+   const detail=move?'转移至本国城市，下回合可从新驻地出发。':a.hint.sources?details(a.hint,heading):heading+'。显示每回合基础收益，含已知铁路，不含额外地貌、运河及城市修正。';
+   return `<div class="workshop-controls market-line"><button class="market-body" data-trade="${i}">${marketCrest(id,states)}<span class="market-name">${esc(title)}<small>${summary}</small></span><span class="market-income">${income}</span></button>${ruleHelp('查看'+title,detail)}</div>`;
  }).join('');
- $('modal-body').querySelectorAll('[data-trade]').forEach(b=>b.onclick=async()=>{try{await act(actions[+b.dataset.trade],selectedPlayer,{rethrow:true});closeModal();}catch{}});
+ const rack=$('modal-body').querySelector('.ledger-rack');
+ if(bead&&!bead.route)rack.querySelectorAll('[data-bead]')[bead.index]?.classList.add('preview');
+ wireBeads(rack,game,p,async next=>{
+   if(dispatching||world!==game.id||owner!==selectedPlayer)return;
+   if(!next.home&&!next.unit&&game.settings?.traderRules){toast('需要一名待命商人');return;}
+   if(typeof audio!=='undefined')void audio.feedback('bead');
+   await tradeDialog(next.home||null,next.unit||null,next);
+ });
+ if(bead?.route){
+   const line=$('modal-body').querySelectorAll('.in-transit')[occupied.findIndex(r=>r.id===bead.route.id)];
+   if(line){line.classList.add('picked-route');requestAnimationFrame(()=>line.scrollIntoView({block:'nearest'}));}
+ }
+ let dispatching=false;
+ $('modal-body').querySelectorAll('[data-trade]').forEach(b=>b.onclick=async()=>{
+   if(dispatching)return;
+   if(owner!==selectedPlayer||world!==game.id)return closeModal();
+   const {hint,...order}=actions[+b.dataset.trade];
+   dispatching=true;b.disabled=true;
+   try{await act(order,owner,{rethrow:true});if(b.isConnected)closeModal();}
+   catch{dispatching=false;b.disabled=false;}
+ });
  if(!$('modal').open)$('modal').showModal();
 }catch(e){toast(e.message,true);}}
-async function faithRecruitDialog(){try{const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>a.type==='recruitFaith');activeModal='faithRecruit';$('modal-title').textContent='信仰招募';$('modal-kicker').textContent='RELIGIOUS MISSION';$('modal-body').innerHTML='<p class="modal-intro">消耗信仰招募城市主流宗教的单位：传教士需要神社，使徒和审判官需要寺庙及对应市政。价格按兵种分别递增。</p>'+actions.map((a,i)=>'<button class="production-option" data-faith-order="'+i+'"><span>'+unitGlyph(a.item)+UNITS[a.item].name+' · '+esc(game.cities.find(c=>c.id===a.city)?.name)+'</span><small>'+a.hint.faithCost+' 信仰 · '+esc(RELIGIONS[game.players[a.hint.religionOwner]?.religion]?.name||'城市主流宗教')+'</small></button>').join('')+(actions.length?'':'<p>需要城市主流宗教、神社或寺庙、对应市政、足够信仰和空闲部署空间。</p>');$('modal-body').querySelectorAll('[data-faith-order]').forEach(b=>b.onclick=async()=>{await act(actions[Number(b.dataset.faithOrder)]);closeModal();});}catch(e){toast(e.message,true);}}
+async function faithRecruitDialog(){try{const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>a.type==='recruitFaith');activeModal='faithRecruit';$('modal-title').textContent='信仰招募';$('modal-kicker').textContent='RELIGIOUS MISSION';$('modal-body').innerHTML='<p class="modal-intro">消耗信仰招募城市主流宗教的单位：传教士需要神社，使徒和审判官需要寺庙及对应市政。价格按兵种分别递增。</p>'+actions.map((a,i)=>'<button class="production-option" data-faith-order="'+i+'"><span>'+unitGlyph(a.item)+UNITS[a.item].name+' · '+esc(game.cities.find(c=>c.id===a.city)?.name)+'</span><small>'+a.hint.faithCost+yieldArt('faith')+' · '+esc(RELIGIONS[game.players[a.hint.religionOwner]?.religion]?.name||'城市主流宗教')+'</small></button>').join('')+(actions.length?'':'<p>需要城市主流宗教、神社或寺庙、对应市政、足够信仰和空闲部署空间。</p>');$('modal-body').querySelectorAll('[data-faith-order]').forEach(b=>b.onclick=async()=>{await act(actions[Number(b.dataset.faithOrder)]);closeModal();});}catch(e){toast(e.message,true);}}
 let workshopCity=null,workshopMode='production',workshopStamp='';
 function workshopTarget(){return game?.cities.find(c=>c.id===workshopCity&&c.owner===selectedPlayer)||game?.cities.find(c=>selection?.type==='city'&&c.id===selection.id&&c.owner===selectedPlayer)||game?.cities.find(c=>c.owner===selectedPlayer);}
 function syncWorkshopLauncher(){
@@ -540,14 +850,39 @@ function syncWorkshopLauncher(){
   const c=game.cities.find(c=>selection?.type==='city'&&c.id===selection.id&&c.owner===selectedPlayer)||workshopTarget();b.hidden=!c;if(c)b.querySelector('small').textContent=c.name+(canControl(c.owner)?'':' · 只读');
 }
 function openCityWorkshop(id,mode='production'){
-  if(orderMode?.placement)cancelOrder();
+  if(orderMode?.placement||orderMode?.land)cancelOrder();
   if(id!==undefined)workshopCity=id;else if(selection?.type==='city')workshopCity=selection.id;
   const c=workshopTarget();if(!c){toast('先选择一座本国城市。');return;}
   workshopCity=c.id;workshopMode=mode;workshopStamp='';activeModal='cityWorkshop';$('modal-title').textContent=c.name+' · 城市生产';$('modal').dataset.workshop='';renderCityWorkshop();if(!$('modal').open)$('modal').showModal();
 }
-function renderCityWorkshop(force=false){const c=workshopTarget();if(!c){closeModal();return;}const owner=game.players[c.owner],stamp=JSON.stringify([c,owner.gold,owner.faith,owner.manual,view,selectedPlayer,workshopMode]);if(!force&&stamp===workshopStamp)return;workshopStamp=stamp;mountCityWorkshop($('modal-body'),{game,player:game.players[c.owner],city:c,control:canControl(c.owner),mode:workshopMode,place:(item,options={})=>{if(beginCityPlacement(c,item,{...options,reopen:true})){closeModal();$('map').focus({preventScroll:true});}},onMode:mode=>{workshopMode=mode;renderCityWorkshop(true);},act,redraw:()=>renderCityWorkshop(true),close:closeModal,takeControl:async()=>{const result=await mutate('control',{player:c.owner,manual:true});if(!result)throw Error('接管未完成，请重试。');view=c.owner;selectedPlayer=c.owner;selection={type:'city',id:c.id,tile:c.tile};await refresh(true);renderAll();renderCityWorkshop(true);}});}
+function renderCityWorkshop(force=false){const c=workshopTarget();if(!c){closeModal();return;}const owner=game.players[c.owner],stamp=JSON.stringify([c,owner.gold,owner.faith,owner.manual,view,selectedPlayer,workshopMode]);if(!force&&stamp===workshopStamp)return;workshopStamp=stamp;mountCityWorkshop($('modal-body'),{game,player:game.players[c.owner],city:c,control:canControl(c.owner),mode:workshopMode,buyLand:()=>toggleLandPurchase(c.id),place:(item,options={})=>{if(beginCityPlacement(c,item,{...options,reopen:true})){closeModal();$('map').focus({preventScroll:true});}},onMode:mode=>{workshopMode=mode;renderCityWorkshop(true);},act,redraw:()=>renderCityWorkshop(true),close:closeModal,takeControl:async()=>{const result=await mutate('control',{player:c.owner,manual:true});if(!result)throw Error('接管未完成，请重试。');view=c.owner;selectedPlayer=c.owner;selection={type:'city',id:c.id,tile:c.tile};await refresh(true);renderAll();renderCityWorkshop(true);}});}
 async function unitMissionDialog(u){
-  try{const actions=(await api('observation?player='+u.owner)).legalActions.filter(a=>a.unit===u.id&&['excavate','establishPark','concert','theologicalDuel','religiousHeal'].includes(a.type));activeModal='unitMission';delete $('modal').dataset.workshop;$('modal-title').textContent=UNITS[u.type].name;$('modal-kicker').textContent='FIELD MISSION';$('modal-body').innerHTML='<div class="workshop-controls">'+ruleHelp('任务说明',UNITS[u.type].description)+'</div>'+actions.map((a,i)=>'<button class="production-option" data-mission="'+i+'">'+({excavate:a.hint?.site==='shipwreck'?'打捞文物':'发掘文物',establishPark:'在此建立国家公园',concert:'巡演 · +'+(a.hint?.tourism||0)+' 旅游',theologicalDuel:'神学辩论 · '+(UNITS[game.units.find(v=>v.id===a.targetUnit)?.type]?.name||'宗教单位'),religiousHeal:'治疗 '+(UNITS[game.units.find(v=>v.id===a.targetUnit)?.type]?.name||'宗教单位')}[a.type])+'</button>'+(a.type==='concert'?ruleHelp(a.hint?.venue||'场地','演出后解散风险 '+(a.hint?.risk||0)+'%；同一乐队不可在同一地点重复巡演。'):a.type==='theologicalDuel'?ruleHelp('辩论预估','对手 −'+a.hint?.expectedDamage+' 生命；反击 −'+a.hint?.retaliation+' 生命，不会引发军事战争。'):'')).join('')+(actions.length?'':'<p>暂无可用目标 '+ruleHelp('不可用原因','检查地点、设施空位、剩余次数和行动冷却。')+'</p>');$('modal-body').querySelectorAll('[data-mission]').forEach(b=>b.onclick=async()=>{try{await act(actions[+b.dataset.mission],u.owner,{rethrow:true});closeModal();}catch{}});if(!$('modal').open)$('modal').showModal();}catch(e){toast(e.message,true);}
+  try{const actions=(await api('observation?player='+u.owner)).legalActions.filter(a=>a.unit===u.id&&['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type));activeModal='unitMission';$('modal').dataset.page='unitMission';$('modal').classList.remove('research-modal');delete $('modal').dataset.workshop;$('modal-title').textContent=UNITS[u.type].name;$('modal-kicker').textContent='FIELD MISSION';const help=ruleHelp('任务说明',UNITS[u.type].description),history=u.type==='archaeologist'?battlefieldMarkup(game.map.tiles[u.tile],help):'';
+  const marker=a=>{
+    const side=a.type==='excavate'&&game.players.find(p=>p.id===a.provenance);
+    if(side&&identityKnown(side)){
+      const face=portrait(leaderFor(side),true);
+      if(face)return `<i class="mission-origin" style="--ink:${safeColor(side.color)}" aria-hidden="true">${face}${missionMark(a)}</i>`;
+    }
+    return missionMark(a);
+  };
+  $('modal-body').innerHTML='<section class="mission-sheet"><header>'+(history?missionPortrait(u.type)+history:help)+'</header>'+
+    actions.map((a,i)=>'<div class="mission-line"><button class="field-mission" data-mission="'+i+'">'+marker(a)+'<span>'+
+    ({report:'采访报道 · '+esc(game.cities.find(c=>c.id===a.targetCity)?.name||'邻近城市'),excavate:excavationLabel(a),establishPark:'在此建立国家公园',concert:'巡演 · +'+(a.hint?.tourism||0)+' 旅游',theologicalDuel:'神学辩论 · '+(UNITS[game.units.find(v=>v.id===a.targetUnit)?.type]?.name||'宗教单位'),religiousHeal:'治疗 '+(UNITS[game.units.find(v=>v.id===a.targetUnit)?.type]?.name||'宗教单位')}[a.type])+'</span></button>'+ (a.type==='concert'?ruleHelp(a.hint?.venue||'场地','演出后解散风险 '+(a.hint?.risk||0)+'%；同一乐队不可在同一地点重复巡演。'):a.type==='theologicalDuel'?ruleHelp('辩论预估','对手 −'+a.hint?.expectedDamage+' 生命；反击 −'+a.hint?.retaliation+' 生命，不会引发军事战争。'):'')+'</div>').join('')+(actions.length?'':'<p>暂无可用目标 '+ruleHelp('不可用原因','检查地点、设施空位、剩余次数和行动冷却。')+'</p>')+'</section>';
+  let pending=false;
+  $('modal-body').querySelectorAll('[data-mission]').forEach(b=>b.onclick=async()=>{
+    if(pending)return;
+    const chosen=actions[+b.dataset.mission];
+    if(chosen.type==='excavate'&&chosen.hint?.site==='shipwreck'&&!b.dataset.assembled){
+      restoreWreck($('modal-body'),()=>{b.dataset.assembled='1';b.click();});
+      return;
+    }
+    pending=true;b.disabled=true;
+    try{await act(actions[+b.dataset.mission],u.owner,{rethrow:true});if(b.isConnected)closeModal();}
+    catch{pending=false;b.disabled=false;}
+  });
+  if(!$('modal').open)$('modal').showModal();
+ }catch(e){toast(e.message,true);}
 }
 function purchaseDialog(c){openCityWorkshop(c.id,'gold');}
 function renderResearch(){
@@ -555,7 +890,7 @@ function renderResearch(){
   $('research-status').innerHTML=[['research',TECHS,'science','科技'],['civic',CIVICS,'culture','市政']].map(([key,catalog,ico,label])=>{
     const civic=key==='civic', {spec:item,progress=0,boosted,cost=1,income,turns}=estimateResearch(game,p,p[key],civic);
     const tail=p[key+'Queue']?.length?` · 路线→${esc(catalog[p[key+'Queue'].at(-1)]?.name||'')}`:'';
-    return `<div class="research-item" data-research-modal="${civic?'civic':'tech'}">${icon(ico)}<div class="progress-heading"><span>${item?esc(item.name):'选择'+label}</span><small>${item?Math.min(100,Math.floor(progress/cost*100))+'%':''}</small></div><small>${item?`${boosted?'灵感加速 · ':''}每周期 +${fmt(income)}${turns!=null?' · 约 '+turns+' 周期':''}${tail}`:p.manual?'等待你的决策':'等待 C++ 决策'}</small><div class="progress-track"><span style="width:${Math.min(100,progress/cost*100)}%"></span></div></div>`;
+    return `<div class="research-item" data-research-modal="${civic?'civic':'tech'}">${icon(ico)}<div class="progress-heading"><span>${item?esc(item.name):'选择'+label}</span><small>${item?Math.min(100,Math.floor(progress/cost*100))+'%':''}</small></div><small>${item?`${boosted?'灵感加速 · ':''}每周期 +${fmt(income)}${turns!=null?' · 约 '+turns+' 周期':''}${tail}`:p.manual?'等待你的决策':'电脑决策中'}</small><div class="progress-track"><span style="width:${Math.min(100,progress/cost*100)}%"></span></div></div>`;
   }).join('');
   $('research-status').querySelectorAll('[data-research-modal]').forEach(b=>b.onclick=()=>openModal(b.dataset.researchModal));
 }
@@ -575,19 +910,11 @@ function renderTransport(){
 }
 function renderPhase(){
   const statuses=session.players||[],round=session.lastRound,elapsed=Math.floor(session.time||0),remaining=Math.max(0,Math.ceil((session.nextEconomy||20)-(session.time||0)));
-  $('turn-phase').classList.toggle('resolving',session.mode==='turns'?session.phase==='ai':!!session.running);
-  $('round-report').disabled=!round||session.busy;
-  if(session.mode==='turns'){
-    const active=game.players[session.activePlayer],activeName=active&&leaderLabel(active)?leaderLabel(active):'当前文明';
-    label('phase-title','第 '+game.turn+' 回合 · '+(session.phase==='ai'?activeName+' 行动中':session.canEndTurn?'你的回合':'等待 '+activeName));
-    label('phase-detail','各文明依次行动 · 完成一轮后结算生产、研究与收入');
-    const players=game.players.filter(p=>p.alive).map(p=>`<span class="phase-player ${p.id===session.activePlayer?'current':''}" style="--civ:${safeColor(p.color)}">${esc(p.short)}</span>`).join('');
-    if(players!==phaseKey){phaseKey=players;$('phase-players').innerHTML=players;}
-    renderer.activePlayer=session.activePlayer;taskDock.sync();return;
-  }
-  label('phase-title',`实时 ${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(elapsed%60).padStart(2,'0')} · 经济周期 ${game.turn}`);
-  const key=JSON.stringify([game.id,statuses,session.running,selectedPlayer]);
-  if(key!==phaseKey){phaseKey=key;$('phase-players').innerHTML=game.players.filter(p=>p.alive).map(p=>{const status=statuses.find(s=>s.id===p.id);return `<button class="phase-player ${session.running&&(status?.active||status?.planning)?'current':''} ${selectedPlayer===p.id?'selected':''}" data-turn-player="${p.id}" style="--civ:${safeColor(p.color)}" title="${esc(p.name)} · ${status?'排队 '+status.queued+' · 行动 '+status.active:'此文明状态受战争迷雾保护'}" aria-label="定位 ${esc(p.name)}"><i></i><span>${esc(p.short)}</span></button>`;}).join('');$('phase-players').querySelectorAll('[data-turn-player]').forEach(b=>b.onclick=()=>focusPlayer(Number(b.dataset.turnPlayer)));}
+  $('turn-phase').classList.toggle('resolving',!!session.running);$('round-report').disabled=!round||session.busy;
+  if(session.mode==='turns'){const active=game.players[session.activePlayer],activeName=active&&leaderLabel(active)?leaderLabel(active):'当前文明';$('turn-phase').classList.toggle('resolving',session.phase==='ai');$('phase-title').textContent='第 '+game.turn+' 回合 · '+(session.phase==='ai'?activeName+' 行动中':session.canEndTurn?'你的回合':'等待 '+activeName);$('phase-detail').textContent='各文明依次行动 · 完成一轮后结算生产、研究与收入';$('phase-players').innerHTML=game.players.filter(p=>p.alive).map(p=>`<span class="phase-player ${p.id===session.activePlayer?'current':''}" style="--civ:${safeColor(p.color)}">${esc(p.short)}</span>`).join('');renderer.activePlayer=session.activePlayer;taskDock.sync();return;}
+  $('phase-title').textContent=`实时 ${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(elapsed%60).padStart(2,'0')} · 经济周期 ${game.turn}`;
+  const key=JSON.stringify([game.id,statuses,session.running,selectedPlayer,view,game.players[view]?.met]);
+  if(key!==phaseKey){phaseKey=key;$('phase-players').innerHTML=game.players.filter(p=>p.alive&&identityKnown(p)).map(p=>{const status=statuses.find(s=>s.id===p.id);return `<button class="phase-player ${session.running&&(status?.active||status?.planning)?'current':''} ${selectedPlayer===p.id?'selected':''}" data-turn-player="${p.id}" style="--civ:${safeColor(p.color)}" title="${esc(p.name)} · ${status?'排队 '+status.queued+' · 行动 '+status.active:'此文明状态受战争迷雾保护'}" aria-label="定位 ${esc(p.name)}"><i></i><span>${esc(p.short)}</span></button>`;}).join('');$('phase-players').querySelectorAll('[data-turn-player]').forEach(b=>b.onclick=()=>focusPlayer(Number(b.dataset.turnPlayer)));}
   const selected=statuses.find(s=>s.id===selectedPlayer);
   label('phase-detail',`${remaining} 秒后结算生产、研究和收入 · ${currentPlayer().short} ${selected?'排队 '+selected.queued+' · 行动 '+selected.active:'视野受限'}${session.running?'':' · 暂停中可安排命令'}`);
   renderer.activePlayer=null;document.querySelectorAll('[data-player]').forEach(b=>{const status=statuses.find(s=>s.id===Number(b.dataset.player));b.classList.toggle('taking-turn',!!session.running&&!!status?.active);});
@@ -602,6 +929,7 @@ function renderEvents(){const events=game.events;$('latest-event').textContent=e
 function openLeader(id){courtTarget=id;return openModal('audience');}
 function renderImperial(){const p=currentPlayer(),options={control:canControl(p.id),act,redraw:renderImperial,openLeader,focus:tile=>{closeModal();renderer.focus(tile);},peace:id=>{closeModal();audience.openCompose(p.id,id);}};if(activeModal==='audience')mountCourt($('modal-body'),game,p,{...options,target:courtTarget});if(activeModal==='governors')mountGovernors($('modal-body'),game,p,options);if(activeModal==='worldsystems')mountWorldSystems($('modal-body'),game,p,options);}
 async function openModal(name,opts){
+  if(name==='greatpeople'&&opts?.cabinet)focusCabinet();
   if(isEndgameModal(name)&&!game?.winner)return;
   mapTacks.close();
   if(name==='climate'){const opener=document.querySelector('[data-b-menu]')||document.activeElement;closeModal();cancelOrder();climatePanel.open(opener);return;}
@@ -619,8 +947,10 @@ async function openModal(name,opts){
   $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'领袖与议题',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',settings:'设置',update:'检查更新',help:'文明的第一步',victory:'历史铭记此刻'}[name]||'';
   if(name==='round')$('modal-title').textContent='经济结算报告';
   if(name==='matchHistory')$('modal-title').textContent='赛后复盘';
-  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',settings:'诸文明',update:'星历校订',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账'}[name]||'帝国枢机';
+  if(name==='settings')$('modal-title').textContent='设置';
+  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账',update:'星历校订'}[name]||'帝国枢机';
   if(name==='matchHistory')$('modal-kicker').textContent='终局复盘';
+  if(name==='settings')$('modal-kicker').textContent='诸文明';
   $('modal-body').innerHTML=`<div class="modal-busy">${{saves:'正在开启编年书库…',religion:'正在展阅宗教典籍…',drivers:'正在检视演武机枢…',audio:'正在调音试弦…',setup:'正在铺展创世星图…',update:'正在探测更新源…'}[name]||'正在展卷…'}</div>`;if(!$('modal').open)$('modal').showModal();
   try{if(name==='setup'||name==='drivers')drivers=(await api('drivers')).drivers;await renderModal();}catch(e){$('modal-body').innerHTML=`<p class="driver-error">${esc(e.message)}</p>`;}
 }
@@ -915,7 +1245,7 @@ const ROMAN=n=>[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']].reduce((s,[v,t])=>{w
 // Book council: the left page is a table of contents (this world's nations, then every historical leader),
 // the right page is the chosen entry. Panes, ids and data hooks are the r2 ones; unmet leaders stay hidden.
 function leaderToc(current){
-  const civ=game?`<h4 class="r4-chap"><small>LIBER I</small><span>卷一 · 本局列国</span></h4>${game.players.map((o,i)=>{const on=o.id===current&&leaderPane!=='catalog';return `<button data-leader="${o.id}" class="${on?'active':''}" aria-current="${on?'page':'false'}" style="--civ:${safeColor(o.color)}"><span>${identityKnown(o)?portrait(leaderFor(o),true)||esc(o.symbol):esc(o.symbol)}</span><strong>${esc(o.name)}</strong><small>${identityKnown(o)?esc(leaderLabel(o)):'尚未相遇'}</small><em>${ROMAN(i+1)}</em></button>`;}).join('')}`:'';
+  const civ=game?`<h4 class="r4-chap"><small>LIBER I</small><span>卷一 · 本局列国</span></h4>${game.players.filter(identityKnown).map((o,i)=>{const on=o.id===current&&leaderPane!=='catalog';return `<button data-leader="${o.id}" class="${on?'active':''}" aria-current="${on?'page':'false'}" style="--civ:${safeColor(o.color)}"><span>${identityKnown(o)?portrait(leaderFor(o),true)||esc(o.symbol):esc(o.symbol)}</span><strong>${esc(o.name)}</strong><small>${identityKnown(o)?esc(leaderLabel(o)):'尚未相遇'}</small><em>${ROMAN(i+1)}</em></button>`;}).join('')}`:'';
   const book=`<h4 class="r4-chap"><small>LIBER ${game?'II':'I'}</small><span>${game?'卷二':'卷一'} · 历代领袖</span><b>${LEADERS.length}</b></h4>${LEADERS.map((l,i)=>{const on=leaderPane==='catalog'&&l.key===historyKey;return `<button data-history-pick="${l.key}" class="${on?'active':''}" aria-current="${on?'page':'false'}"><span>${portrait(l,true)}</span><strong>${esc(l.name)}</strong><small>${esc(historicalNation(l.key).name)}</small><em>${i+1}</em></button>`;}).join('')}`;
   return `<nav class="leader-list r4-toc" aria-label="目录"><header class="r4-toc-head"><small>INDEX</small><b>目 录</b></header>${civ}${book}</nav>`;
 }
@@ -932,26 +1262,33 @@ function wireCatalogue(body,p,onPick){
 }
 function renderLeaders(){
   hideReplacementTip();
-  const body=$('modal-body'),tocScroll=body.querySelector('.r4-toc')?.scrollTop||0,p=game?currentPlayer():null;
+  const body=$('modal-body'),tocScroll=body.querySelector('.r4-toc')?.scrollTop||0,p=game?(identityKnown(currentPlayer())?currentPlayer():game.players[view]):null;
   if(!LEADERS.some(l=>l.key===historyKey))historyKey=p&&identityKnown(p)&&LEADERS.some(l=>l.key===leaderFor(p).key)?leaderFor(p).key:LEADERS[0].key;
   // The lobby front door has no world yet: the book opens on the historical register alone.
   if(!game||!p){body.dataset.leaderPane='catalog';body.innerHTML=`<div class="leader-toolbar"><div class="leader-view-tabs" role="tablist" aria-label="领袖页面"><button data-leader-pane="catalog" role="tab" aria-selected="true">历史图鉴</button></div></div><div class="leaders-layout r2-council r4-book r4-lobby">${leaderToc(null)}${historicalPage()}</div>`;body.querySelector('.historical-catalogue').hidden=false;wireCatalogue(body,null).mark();body.querySelector('.r4-toc').scrollTop=tocScroll;return;}
   const leader=leaderFor(p),privateView=view<0||view===p.id,known=identityKnown(p),current=agendaKey(p),seat=game.players.indexOf(p);
   if(agendaDraft?.player!==p.id||!AGENDAS[agendaDraft?.key])agendaDraft={player:p.id,key:current};
   const draft=agendaDraft.key,agenda=AGENDAS[current],gov=GOVERNMENTS[p.government]?.name||p.government||'—';
-  const picker=privateView?`<section class="r2-agenda" aria-label="国家议题"><header><small>NATIONAL AGENDA</small><b>国家议题</b></header><div class="r2-agenda-now" data-agenda="${current}"><i class="r2-medal">${agendaIcon(agenda.icon)}</i><div><small>${agenda.latin} · 现行</small><b>${agenda.name}</b><p>${esc(agendaEffect(current))}</p></div></div><div class="r2-agenda-grid" role="radiogroup" aria-label="选择议题">${Object.entries(AGENDAS).map(([key,a])=>`<button type="button" role="radio" data-agenda-pick="${key}" aria-checked="${key===draft}" class="${key===current?'current':''}" title="${esc(a.name+'：'+agendaEffect(key))}">${agendaIcon(a.icon)}<span>${a.name}</span></button>`).join('')}</div><p id="national-description" class="r2-agenda-desc"></p><input type="hidden" id="national-doctrine" value="${draft}"><div class="national-actions"><button id="national-apply" class="button-secondary">颁布议题</button><span id="national-cooldown" class="inspector-note"></span></div></section>`:'<p class="inspector-note r2-agenda-hidden">他国议题不对外公开。</p>';
-  body.innerHTML=`<div class="leader-toolbar"><label class="leader-country-picker">文明<select id="leader-country-select">${game.players.map(o=>`<option value="${o.id}" ${o.id===p.id?'selected':''}>${esc(o.name)} · ${identityKnown(o)?esc(leaderLabel(o)):'尚未相遇'}</option>`).join('')}</select></label><div class="leader-view-tabs" role="tablist" aria-label="领袖页面"><button data-leader-pane="abilities" role="tab">领袖技能</button>${leader.uniqueUnit?'<button data-leader-pane="uniques" role="tab" class="leader-uniques-tab">特色单位与建筑</button>':''}<button data-leader-pane="strategy" role="tab" class="leader-strategy-tab">国家议题</button><button data-leader-pane="catalog" role="tab">历史图鉴</button></div></div><div class="leaders-layout r2-council r4-book">${leaderToc(p.id)}<section class="leader-detail" data-runhead="卷一 · 本局列国 · ${esc(p.name)}" data-folio="${ROMAN(seat+1)}"><div class="leader-info"><span class="eyebrow">${esc(p.name)} · 唯一领袖</span><h3>${known?leaderMarkup(p):'尚未相遇'}</h3><p class="leader-tradition"><i class="r2-medal">${agendaIcon('tradition')}</i><span><b>${esc(p.trait)}</b>${esc(p.description)}</span></p><div class="leader-effects">${known?leaderCards(leader):'<p class="inspector-note">尚未遇见这位领袖。</p>'}</div><div class="leader-command"><button id="leader-activate" class="button-primary">${agendaIcon('active')}<span>发动领袖技能</span></button><span id="leader-cooldown"></span>${privateView?`<div class="r2-gov"><i class="r2-medal">${agendaIcon('government')}</i><div><small>政体</small><b>${esc(gov)}</b></div><div class="building-tags policy-cards">${(p.policies||[]).map(key=>'<span title="'+esc(POLICIES[key]?.description||'')+'">'+esc(POLICIES[key]?.name||key)+'</span>').join('')||'<span>尚未采用政策卡</span>'}</div></div>`:''}</div></div><aside class="leader-management">${known?portrait(leader):''}${picker}</aside></section>${historicalPage()}</div>`;
+  const supply=p.strategicStock?.order;
+  const supplySelect=supply?`<select id="supply-order" aria-label="战略资源补给顺序" title="先预留生产所需的资源，再为部队补给。自动模式优先供应出征部队。">${Object.entries({auto:'补给 · 自动',front:'前线优先',veterans:'精锐优先',oldest:'按服役顺序'}).map(([key,name])=>`<option value="${key}" ${supply===key?'selected':''}>${name}</option>`).join('')}</select>`:'';
+  const picker=privateView?`<section class="r2-agenda" aria-label="国家议题"><header><small>NATIONAL AGENDA</small><b>国家议题</b></header><div class="r2-agenda-now" data-agenda="${current}"><i class="r2-medal">${agendaIcon(agenda.icon)}</i><div><small>${agenda.latin} · 现行</small><b>${agenda.name}</b><p>${esc(agendaEffect(current))}</p></div></div><div class="r2-agenda-grid" role="radiogroup" aria-label="选择议题">${Object.entries(AGENDAS).map(([key,a])=>`<button type="button" role="radio" data-agenda-pick="${key}" aria-checked="${key===draft}" class="${key===current?'current':''}" title="${esc(a.name+'：'+agendaEffect(key))}">${agendaIcon(a.icon)}<span>${a.name}</span></button>`).join('')}</div><p id="national-description" class="r2-agenda-desc"></p>${supplySelect}<input type="hidden" id="national-doctrine" value="${draft}"><div class="national-actions"><button id="national-apply" class="button-secondary">颁布议题</button><span id="national-cooldown" class="inspector-note"></span></div></section>`:'<p class="inspector-note r2-agenda-hidden">他国议题不对外公开。</p>';
+  body.innerHTML=`<div class="leader-toolbar"><label class="leader-country-picker">文明<select id="leader-country-select">${game.players.filter(identityKnown).map(o=>`<option value="${o.id}" ${o.id===p.id?'selected':''}>${esc(o.name)} · ${identityKnown(o)?esc(leaderLabel(o)):'尚未相遇'}</option>`).join('')}</select></label><div class="leader-view-tabs" role="tablist" aria-label="领袖页面"><button data-leader-pane="abilities" role="tab">领袖技能</button>${leader.uniqueUnit?'<button data-leader-pane="uniques" role="tab" class="leader-uniques-tab">特色单位与建筑</button>':''}<button data-leader-pane="strategy" role="tab" class="leader-strategy-tab">国家议题</button><button data-leader-pane="catalog" role="tab">历史图鉴</button></div></div><div class="leaders-layout r2-council r4-book">${leaderToc(p.id)}<section class="leader-detail" data-runhead="卷一 · 本局列国 · ${esc(p.name)}" data-folio="${ROMAN(seat+1)}"><div class="leader-info"><span class="eyebrow">${esc(p.name)} · 唯一领袖</span><h3>${known?leaderMarkup(p):'尚未相遇'}</h3><p class="leader-tradition"><i class="r2-medal">${agendaIcon('tradition')}</i><span><b>${esc(p.trait)}</b>${esc(p.description)}</span></p><div class="leader-effects">${known?leaderCards(leader):'<p class="inspector-note">尚未遇见这位领袖。</p>'}</div><div class="leader-command"><button id="leader-activate" class="button-primary">${agendaIcon('active')}<span>发动领袖技能</span></button><span id="leader-cooldown"></span>${privateView?`<div class="r2-gov"><i class="r2-medal">${agendaIcon('government')}</i><div><small>政体</small><b>${esc(gov)}</b></div><div class="building-tags policy-cards">${(p.policies||[]).map(key=>'<span title="'+esc(POLICIES[key]?.description||'')+'">'+esc(POLICIES[key]?.name||key)+'</span>').join('')||'<span>尚未采用政策卡</span>'}</div></div>`:''}</div></div><aside class="leader-management">${known?portrait(leader):''}${picker}</aside></section>${historicalPage()}</div>`;
   let cat=null;
   const pane=()=>{body.dataset.leaderPane=leaderPane;body.querySelector('.leader-detail').hidden=leaderPane==='catalog';body.querySelector('.historical-catalogue').hidden=leaderPane!=='catalog';for(const b of body.querySelectorAll('[data-leader-pane]'))b.setAttribute('aria-selected',String(b.dataset.leaderPane===leaderPane));cat?.mark();};pane();
   cat=wireCatalogue(body,p,()=>{leaderPane='catalog';pane();});
   for(const b of body.querySelectorAll('[data-leader-pane]'))b.onclick=()=>{const was=leaderPane;leaderPane=b.dataset.leaderPane;pane();if((was==='catalog')!==(leaderPane==='catalog'))cat.turn(body.querySelector(leaderPane==='catalog'?'.historical-catalogue':'.leader-detail'));};
-  const choose=id=>{cancelOrder();if(leaderPane==='catalog')leaderPane='abilities';leaderTurn=true;selectedPlayer=Number(id);renderAll();renderLeaders();};$('leader-country-select').onchange=e=>choose(e.target.value);for(const b of body.querySelectorAll('[data-leader]'))b.onclick=()=>choose(b.dataset.leader);
+  const choose=id=>{if(!identityKnown(game.players[Number(id)]))return;cancelOrder();if(leaderPane==='catalog')leaderPane='abilities';leaderTurn=true;selectedPlayer=Number(id);renderAll();renderLeaders();};$('leader-country-select').onchange=e=>choose(e.target.value);for(const b of body.querySelectorAll('[data-leader]'))b.onclick=()=>choose(b.dataset.leader);
   body.querySelector('.r4-toc').scrollTop=tocScroll;if(leaderTurn){leaderTurn=false;cat.turn(body.querySelector('.leader-detail'));}
   $('leader-activate').onclick=()=>act({type:'leaderAbility'},p.id);
   if(privateView){
     // Picking only moves the draft highlight in place; nothing re-renders until the agenda is enacted.
     const describe=()=>{const key=agendaDraft.key,a=AGENDAS[key];$('national-doctrine').value=key;$('national-description').innerHTML=`<b>${a.name}</b>${key===current?' · 现行':''}<span>${esc(agendaEffect(key))}</span><em>${a.motto}</em>`;for(const b of body.querySelectorAll('[data-agenda-pick]'))b.setAttribute('aria-checked',String(b.dataset.agendaPick===key));$('national-apply').textContent=key===current?'议题已生效':'颁布议题';updateLeaderClock();};
     for(const b of body.querySelectorAll('[data-agenda-pick]'))b.onclick=()=>{agendaDraft={player:p.id,key:b.dataset.agendaPick};describe();};describe();
+    const supplyPick=$('supply-order');
+    if(supplyPick)supplyPick.onchange=async()=>{
+      const result=await mutate('strategy',{player:p.id,doctrine:p.doctrine,strategy:p.strategy,supplyOrder:supplyPick.value});
+      if(!result)supplyPick.value=supply;
+    };
     $('national-apply').onclick=async()=>{const key=agendaDraft.key;if(key===agendaKey(p))return;const result=await mutate('strategy',{player:p.id,doctrine:key,strategy:AGENDAS[key].strategy});if(result){agendaDraft=null;renderLeaders();toast('国家议题已改为「'+AGENDAS[key].name+'」。');}};
   }
   updateLeaderClock();
@@ -1063,7 +1400,7 @@ function renderVictory(){
 
 $('brand').onclick=()=>showStartMenu();document.querySelectorAll('[data-modal]').forEach(b=>b.onclick=()=>openModal(b.dataset.modal));$('close-modal').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const rect=$('modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeModal();}});$('modal').addEventListener('cancel',event=>{if(isEndgameModal(activeModal)){event.preventDefault();closeModal();return;}const page=activeModal;activeModal=null;if(page==='setup')cancelPendingLobby();});$('modal').addEventListener('close',()=>audio.stopPreview());
 $('play').onclick=async()=>{if(session.mode==='turns'&&!session.autonomous){await mutate('end-turn',turnEnvelope({player:view,view}));return;}if(session.autonomous&&session.running)await pauseAutonomousTurns();else if(session.running)await mutate('pause');else await mutate('play');};$('step').onclick=()=>mutate('step',{seconds:1});$('speed').onchange=()=>mutate('speed',{rate:Number($('speed').value)});
-$('takeover').onclick=async()=>{const p=currentPlayer(),result=await mutate('control',{player:p.id,manual:!p.manual});if(result){if(currentPlayer().manual){setGameView(p.id);await refresh(true);toast('你已接管 '+p.name+'。按文明顺序行动，完成后点击结束回合。');}else{toast('C++ 驱动已重新接管此文明。');}focusPlayer(p.id);}};
+$('takeover').onclick=async()=>{const p=currentPlayer(),result=await mutate('control',{player:p.id,manual:!p.manual});if(result){if(currentPlayer().manual){setGameView(p.id);await refresh(true);toast('已接管'+p.name);}else{toast('已交还电脑');}focusPlayer(p.id);}};
 $('rankings').onclick=()=>{if($('modal').open)closeModal();openRankings(rankingsContext());};mountRankingsButton(()=>openRankings(rankingsContext()));$('perspective').onchange=async()=>{cancelOrder();const transition=setGameView(Number($('perspective').value));selection=null;if(view>=0)selectedPlayer=view;await refresh(true);if(transition!==viewGeneration||game?.visuals?.view!==view)return;if(view>=0)focusPlayer(view);else renderer.fit();};
 $('zoom-in').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,1.25);$('zoom-out').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,.8);$('fit-map').onclick=()=>renderer.fit();const borderLabels={soft:'虚线',hidden:'隐藏'};
 function updateBorderButton(){const button=$('toggle-borders');button.textContent=borderLabels[renderer.borderStyle];button.title='国家边界：'+(renderer.borderStyle==='hidden'?'隐藏':'粗虚线')+' · 点击显示 / 隐藏';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(renderer.showBorders));button.dataset.mode=renderer.borderStyle;button.classList.toggle('active',renderer.showBorders);}
@@ -1137,7 +1474,7 @@ $('cpp-file').onchange=async()=>{const file=$('cpp-file').files[0];if(!file)retu
 $('save-file').onchange=async()=>{const file=$('save-file').files[0];if(!file)return;try{const save=JSON.parse(await file.text()),result=await mutate('load',{save});if(result){started=true;selection=null;setGameView(-1);await refresh(true);closeModal();await hideStartMenu();focusPlayer(0);toast('存档已载入，镜头已定位首都。');}}catch(e){toast(e.message,true);}$('save-file').value='';};
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||menuShown)return;if(e.key==='Escape'){if(orderMode?.placement){e.preventDefault();cancelCityPlacement();}else cancelOrder();return;}if(!e.repeat&&e.shiftKey&&e.code==='Enter'&&view>=0&&session.mode==='turns'&&session.canEndTurn&&!session.busy){e.preventDefault();cancelOrder();closeModal();mutate('end-turn',turnEnvelope({player:view,view,force:true}));return;}if($('modal').open||e.repeat)return;if((e.code==='Space'||e.code==='Enter')&&e.target.closest('button,a'))return;if(e.code==='Tab'){if(e.shiftKey||e.target.closest?.('button,a,summary,[tabindex]:not(canvas)'))return;e.preventDefault();togglePanels();}else if(e.repeat)return;else if(e.code==='Space'||e.code==='Enter'){e.preventDefault();if(!$('play').disabled)$('play').click();}else if(e.key.toLowerCase()==='n'&&!$('step').disabled)$('step').click();else if(e.key.toLowerCase()==='f')renderer.fit();else if(e.code==='Home'){e.preventDefault();focusPlayer(selectedPlayer);}});
 $('map').addEventListener('contextmenu',async e=>{
- e.preventDefault();if(menuShown||$('modal').open||!renderer.initialized)return;if(orderMode?.placement){cancelCityPlacement();return;}const selectedBeforeWait=selection?.id;while(actionBusy)await mutationDone;if(selectedBeforeWait!==selection?.id||menuShown||$('modal').open)return;
+ e.preventDefault();if(menuShown||$('modal').open||!renderer.initialized)return;if(orderMode?.land){cancelOrder();return;}if(orderMode?.placement){cancelCityPlacement();return;}const selectedBeforeWait=selection?.id;while(actionBusy)await mutationDone;if(selectedBeforeWait!==selection?.id||menuShown||$('modal').open)return;
  const painted=renderer.hitUnit(e.clientX,e.clientY,true),hit=painted&&game.units.find(u=>u.id===painted.id),tile=hit?game.map.tiles[hit.tile]:renderer.hitCityLabel(e.clientX,e.clientY)||renderer.pick(e.clientX,e.clientY);if(!tile)return;
  if(view<0||!game.players[view]?.manual){selectTile(tile,null,hit);return;}
  // Explicit work/placement modes retain their own targeting. Normal unit orders

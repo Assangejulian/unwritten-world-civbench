@@ -2,6 +2,7 @@
 import {controlGlyph} from './ui-b/ui-b-icons.js';
 const paths={
  alert:'M12 2l9 5v7c0 5-9 9-9 9S3 19 3 14V7z M12 7v8 M12 18v1',
+ recover:'M12 2l9 5v7c0 5-9 9-9 9S3 19 3 14V7z M12 8v8 M8 12h8',
  sleep:'M19 14A7.5 7.5 0 0 1 10 5a7.5 7.5 0 1 0 9 9z M14 4h4l-4 4h4',
  explore:'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M15.5 8.5l-2 5-5 2 2-5z M12 2v2 M12 20v2 M2 12h2 M20 12h2',
  unit:'M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1z M12 8.5v7 M8.5 12h7',
@@ -30,7 +31,7 @@ export function incomingBattles(previous,game,view){
   if(!victim)continue;const key=(victim.type==='city'?'c:':'u:')+victim.id,old=alerts.get(key);alerts.set(key,{id:e.id,tile:victim.tile,unit:victim.id,name:victim.name||victim.type,dead:e.kind==='death'||old?.dead,damage:(old?.damage||0)+(e.kind==='hurt'?e.damage||0:0)});
  }
  const eventId=Math.max(0,...(previous.events||[]).map(e=>e.id||0));for(const e of game.events||[])if(e.id>eventId&&e.type==='capture'&&e.player===view)alerts.set('capture:'+e.id,{id:e.id,tile:e.tile,name:'平民单位',captured:true});
- return [...alerts.values()].slice(-12);
+ return [...alerts.values()].slice(-12).map(a=>({...a,turn:game.turn}));
 }
 
 // The first task may introduce the view. After that, an automatic unit task never
@@ -49,7 +50,7 @@ export class PlayerTaskDock{
  sync(){
   const {game,session,view,menuShown}=this.ctx.state(),human=session?.role!=='observer'&&session?.role!=='host'&&view>=0&&game?.players[view]?.manual&&session?.mode==='turns';
   document.getElementById('app').classList.toggle('player-controls',human);this.root.hidden=!human||menuShown;
-  const identity=[game?.id,session?.world,view].join(':');if(this.identity!==identity){this.identity=identity;this.data=null;this.key='';this.index=0;this.battles=[];this.focusStamp='';this.focusTask=null;this.stamp='';}
+  const identity=[game?.id,session?.world,view,game?.visuals?.epoch].join(':');if(this.identity!==identity){this.identity=identity;this.data=null;this.key='';this.index=0;this.battles=[];this.focusStamp='';this.focusTask=null;this.stamp='';}
   if(!human){this.data=null;this.key='';return;}
   const key=[game.id,session.world,session.revision,view].join(':');if(this.key!==key&&!this.loading){this.key=key;this.loading=this.ctx.api('tasks?view='+view).then(data=>{const now=this.ctx.state();if(data.game===now.game.id&&data.world===now.session.world&&data.player===now.view){const currentTask=this.data?.tasks[this.index],current=currentTask?.id,newTurn=this.taskTurn!==now.game.turn,rank=t=>TASK_RANK[t?.kind]??9,urgent=data.tasks.findIndex(t=>(t.kind==='capture'||rank(t)<rank(currentTask))&&!this.data?.tasks.some(old=>old.id===t.id)),same=data.tasks.findIndex(t=>t.id===current);this.taskTurn=now.game.turn;this.data=data;
     // A new turn starts at the most important decision; a newly appeared, more important task takes over the orb.
@@ -63,7 +64,8 @@ export class PlayerTaskDock{
  }
  render(){
   const {game,session,view,selection}=this.ctx.state(),data=this.data,tasks=data?.tasks||[],task=tasks[this.index],unit=selection?.type==='unit'?game.units.find(u=>u.id===selection.id&&u.owner===view):null;
-  const quick=unit?(data?.unitActions?.[unit.id]||[]).filter(a=>['alert','sleep','explore','wake','cancelRoute'].includes(a.action?.type)||a.command==='trainVeteran').filter((a,i,all)=>a.command!=='trainVeteran'||all.findIndex(v=>v.command==='trainVeteran')===i):[];
+  this.battles=this.battles.filter(a=>a.turn<=game.turn&&game.turn-a.turn<3);
+  const quick=unit?(data?.unitActions?.[unit.id]||[]).filter(a=>['alert','sleep','recover','explore','wake','cancelRoute'].includes(a.action?.type)||a.command==='trainVeteran').filter((a,i,all)=>a.command!=='trainVeteran'||all.findIndex(v=>v.command==='trainVeteran')===i):[];
   // Transport revisions alone do not change the task UI or justify replacing focused controls.
   const {revision:transportRevision,...taskState}=data||{};
   const stamp=JSON.stringify([taskState,unit?.id,session.busy,session.canEndTurn,this.index,this.battles.at(-1)]);if(this.stamp===stamp)return;this.stamp=stamp;

@@ -6,13 +6,13 @@ import {isWater} from '/rules.mjs';
 const pitch=35*Math.sqrt(3);
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const developed=t=>t&&!t.hidden&&t.visible!==false&&!isWater(t)&&(
-  t.cityId!=null||t.district||t.improvement||t.construction||t.village||t.camp||t.fort||t.cityState||t.ruin||t.archaeology);
+  t.cityId!=null||t.district||t.improvement||t.construction||t.village||t.camp||t.fort||t.depot||t.cityState||t.ruin||t.archaeology||t.resource==='horses');
 function lane(r,t){
   if(!developed(t))return 0;
   if(t.cityId!=null||t.cityState||t.district?.kind==='wonder')return 26;
-  if(t.village||t.fort||t.district)return 23;
+  if(t.village||t.fort||t.depot||t.district)return 23;
   if(t.archaeology)return 18;
-  if(t.improvement==='farm')return 15;
+  if(t.improvement==='farm'||t.resource==='horses')return 19;
   return Math.min(23,Math.max(17,(r.riverlands?.structures.get(t.id)?.width??34)*.5+3));
 }
 function localX(r,x,origin){
@@ -108,10 +108,13 @@ export class StreetClearance{
     let changed=false;
     const apply=(id,w)=>{
       for(const {batch,i,s,dx,dz,h} of this.links.get(id)||[]){
-        const k=1-w;
+        // Keep the yard readable. Move the whole plot towards its back edge
+        // instead of squeezing each cottage into the troop's footprint.
+        const tile=this.r.game.map.tiles[id],large=tile.cityId!=null||tile.cityState||tile.district;
+        const slide=w*(large?10:12),shrink=w*(large?.44:.19),k=1-shrink;
         const m=this.tmp.copy(s.matrix),e=m.elements;
         for(let j=0;j<12;j++)e[j]*=k;
-        e[12]-=w*dx;e[13]-=w*(e[13]-h);e[14]-=w*(dz+10);
+        e[12]-=shrink*dx;e[13]-=shrink*(e[13]-h);e[14]-=shrink*dz+slide;
         batch.setMatrixAt(i,m);batch.instanceMatrix.needsUpdate=true;
         changed=true;
       }

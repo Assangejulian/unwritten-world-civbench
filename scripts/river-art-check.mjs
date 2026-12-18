@@ -20,7 +20,7 @@ for(let i=0;i<position.count;i++){
   assert(Math.abs(position.getY(i)-height(x,z)-surfaceOffset.getX(i))<1e-5);
   if(x===0){assert(d<.001&&fade<.15);source=Math.max(source,Math.abs(z));}
   if(Math.abs(x-35)<2){assert.equal(fade,1);mid=Math.max(mid,Math.abs(z));}
-  if(x===70){assert(Math.abs(d-70)<.001&&fade<.25);assert.equal(riverStyle.getX(i),1);mouth=Math.max(mouth,Math.abs(z));}
+  if(x===70){assert(Math.abs(d-70)<.001&&fade===0);assert.equal(riverStyle.getX(i),1);mouth=Math.max(mouth,Math.abs(z));}
 }
 assert(source>0&&source<mid*.30&&mouth>mid*.90);
 assert.deepEqual(waterways([...edge(70,0,35,0),...edge(35,0,0,0)],height,null,opts).geometry.attributes.uv.array,uv.array);

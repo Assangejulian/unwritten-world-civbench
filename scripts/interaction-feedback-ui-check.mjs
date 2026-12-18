@@ -31,16 +31,16 @@ try{
   await page.waitForFunction(()=>document.querySelector('[data-lm-kind="friendship"][aria-busy="true"]'));
   await page.waitForFunction(({id,status})=>window.__civ.game.court.offers.some(o=>o.from===0&&o.to===id&&o.kind==='friendship'&&o.status===status),{id:player.id,status:expected});
   assert.equal(match.game.court.offers.findLast(o=>o.from===0&&o.to===player.id).status,expected);assert(await page.locator('#toast').isVisible());assert(await page.locator('#toast').evaluate(el=>el.matches(':popover-open')));
-  assert((await page.locator('#toast').textContent()).includes(expected==='accepted'?'接受':'拒绝'));
+  assert((await page.locator('#toast').textContent()).includes(expected==='accepted'?'应允友谊':'婉拒了友谊'));
   if(expected==='accepted'){assert(await button.isDisabled());assert((await button.textContent()).includes('已宣布友谊'));}
   const layout=await page.evaluate(()=>({speech:document.querySelector('.ic-dialogue').getBoundingClientRect().toJSON(),grievance:document.querySelector('.ic-grievances').getBoundingClientRect().toJSON()}));assert(layout.speech.bottom<=layout.grievance.top+1,'Leader reply must not overlap the grievance row');
   await shot('friendship-'+expected);
  }
  pass('Friendship accepts or declines immediately with a visible modal-safe receipt, pending button and nonoverlapping reply');
  await page.evaluate(id=>{window.__hexUi.closeModal();window.__hexUi.selectTile(window.__civ.game.map.tiles[id]);window.__hexUi.openModal('cityWorkshop');},home.tile);
- await page.locator('[data-cw-row="warrior:"]').click();await page.locator('.cw-submit').click();await page.waitForFunction(()=>document.querySelector('.cw-submit[aria-busy="true"]'));
+ await page.locator('[data-cw-row="warrior:"]').click();await page.waitForFunction(()=>document.querySelector('[data-cw-row="warrior:"][aria-busy="true"]'));
  await page.waitForFunction(()=>document.querySelector('.cw-row.current[data-cw-row="warrior:"]'));
- assert(await page.locator('.cw-submit').isDisabled());assert((await page.locator('.cw-submit').textContent()).includes('当前生产'));assert.equal(match.game.cities.find(c=>c.id===home.id).production.item,'warrior');await shot('production-confirmed');
+ assert.equal(await page.locator('.cw-submit').count(),0);assert(await page.locator('.cw-row.current').isDisabled());assert.equal(await page.locator('.cw-row.current').getAttribute('aria-current'),'true');assert.equal(match.game.cities.find(c=>c.id===home.id).production.item,'warrior');await shot('production-confirmed');
  pass('Production visibly enters a pending state, marks its actual current project and disables repeat submission');
  const before=requests.filter(a=>a.type==='purchase').length;
  await page.evaluate(async id=>{const action={type:'purchase',city:id,item:'warrior'};await Promise.all([window.__hexUi.act(action,0),window.__hexUi.act(action,0)]);},home.id);

@@ -92,17 +92,32 @@ export function bakeWorldLighting(renderer,region=null){
   const w=Math.max(1,Math.ceil(width*scale)),h=Math.max(1,Math.ceil(height*scale));
   const nearby=(x,z)=>!region||lightingPointInRegion(region,x,z,165);
   const affected=region?tiles.filter(t=>{const p=renderer.position(t);return nearby(p.x,p.y);}):tiles;
-  const canvases=Array.from({length:2},()=>{const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return canvas;});
-  const contexts=canvases.map(canvas=>canvas.getContext('2d',{willReadFrequently:true}));
+  // Accumulate the two opacity masks straight into the packed light map.
+  // This avoids allocating thousands of canvas gradients and reading both
+  // canvases back on the main thread when the battlefield changes.
+  const data=new Uint8Array(w*h*4);
   const stats={trees:0,mountains:0,structures:0,resources:0,stamps:0,width:w,height:h,scope:region?'viewport':'world',tiles:affected.length};
   function stamp(channel,x,z,rx,rz,angle,strength){
-    const ctx=contexts[channel];
-    for(const offset of game.map.wrapX?[-period,0,period]:[0]){
-      const px=(x+offset-left)*scale,pz=(z-top)*scale,apron=Math.max(rx,rz)*scale;
-      if(px+apron<0||px-apron>w||pz+apron<0||pz-apron>h)continue;
-      ctx.save();ctx.translate(px,pz);ctx.rotate(angle);ctx.scale(Math.max(.5,rx*scale),Math.max(.5,rz*scale));
-      const gradient=ctx.createRadialGradient(0,0,0,0,0,1);gradient.addColorStop(0,`rgba(255,255,255,${strength})`);gradient.addColorStop(.35,`rgba(255,255,255,${strength*.72})`);gradient.addColorStop(1,'rgba(255,255,255,0)');
-      ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);ctx.restore();stats.stamps++;
+    const sx=Math.max(.5,rx*scale),sz=Math.max(.5,rz*scale);
+    const cs=Math.cos(angle),sn=Math.sin(angle),apron=Math.max(sx,sz);
+    const pz=(z-top)*scale;
+    const y0=Math.max(0,Math.floor(pz-apron)),y1=Math.min(h,Math.ceil(pz+apron));
+    if(y1<=y0)return;
+    for(let i=game.map.wrapX?-1:0;i<=(game.map.wrapX?1:0);i++){
+      const px=(x+i*period-left)*scale;
+      const x0=Math.max(0,Math.floor(px-apron)),x1=Math.min(w,Math.ceil(px+apron));
+      if(x1<=x0)continue;
+      for(let row=y0;row<y1;row++){
+        const dz=row+.5-pz;
+        let k=(row*w+x0)*4+channel;
+        for(let col=x0;col<x1;col++,k+=4){
+          const dx=col+.5-px,u=(dx*cs+dz*sn)/sx,v=(dz*cs-dx*sn)/sz,d2=u*u+v*v;
+          if(d2>=1)continue;
+          const d=Math.sqrt(d2),alpha=strength*(d<.35?1-.8*d:.72*(1-d)/.65);
+          data[k]+=Math.round((255-data[k])*alpha);
+        }
+      }
+      stats.stamps++;
     }
   }
   function caster(x,z,radius,height,ambient=.25,shadow=.26){
@@ -160,7 +175,6 @@ export function bakeWorldLighting(renderer,region=null){
     if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishingboats'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);if(core)stamp(0,p.x,p.y,tile.district?13:7,tile.district?11:6,0,.28*core);stats.structures++;}
     else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y+15,7,5,0,.24*core);stats.resources++;}
   }
-  const a=contexts[0].getImageData(0,0,w,h).data,b=contexts[1].getImageData(0,0,w,h).data,data=new Uint8Array(w*h*4);
   const key=JSON.stringify([game.id,game.seed,game.map.width,game.map.height,game.map.wrapX,
     !!region,left,top,width,height,worldLeft,worldTop,worldWidth,worldHeight,scale,w,h]);
   let channels=groundChannels.get(renderer);
@@ -172,7 +186,7 @@ export function bakeWorldLighting(renderer,region=null){
   const relief=bakeRelief(renderer,affected,left,top,width,height,w,h,period,channels);
   stats.reliefMs=relief.ms;stats.reliefCacheHit=relief.cached;
   for(let i=0,j=0;i<data.length;i+=4,j++){
-    data[i]=a[i+3];data[i+1]=b[i+3];data[i+2]=channels.macro[j];data[i+3]=relief.values[j];
+    data[i+2]=channels.macro[j];data[i+3]=relief.values[j];
   }
   const texture=new THREE.DataTexture(data,w,h,THREE.RGBAFormat);texture.name='cached-world-ground-lighting';texture.flipY=false;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.needsUpdate=true;
   let projectedTexture=null,projectedBytes=0;

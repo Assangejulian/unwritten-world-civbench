@@ -47,7 +47,7 @@ for(const kind of ['gold','faith','eureka','inspiration','experience','healing',
 });
 
 check('Unavailable rewards are filtered; known boosts cannot repeat and bonuses never reset action cooldowns',()=>{
- const {g,p,tile}=field();g.cities=[];p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.villageResources={iron:1000,horses:1000,oil:1000,uranium:1000};const u=E.addUnit(g,0,'builder',tile(7,4).id);u.moveUntil=77;
+ const {g,p,tile}=field();g.cities=[];p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.villageResources=Object.fromEntries(Object.keys(R.RESOURCES).filter(k=>R.RESOURCES[k].category==='strategic').map(k=>[k,1000]));const u=E.addUnit(g,0,'builder',tile(7,4).id);u.moveUntil=77;
  assert.deepEqual(C.villageRewardOptions(g,p,u,ctx).map(r=>r.key).sort(),['faith','gold']);tile(7,4).village=true;C.visitVillage(g,p,u,ctx);assert.equal(u.moveUntil,77);
 });
 check('Realtime villages reward only actual arrival, and restored movement does not collect twice',()=>{

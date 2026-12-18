@@ -22,6 +22,21 @@ const pass=(s)=>console.log('PASS '+s);
  let turns=1;while(u.moveOrder&&turns<=6){await sim.endTurn(p.id);turns++;const cells=initial.path.filter((_,i)=>initial.arrivals[i]===turns);if(cells.length)assert.equal(u.tile,cells.at(-1));if(frontend&&u.moveOrder){const live=unitRoute(g,p,u,to);assert.equal(frontend.marchStops(live).at(-1)?.remaining,initialCountdown-(g.turn-r),'recomputed labels count down with real End Turn');}}
  assert.equal(u.tile,to);assert.equal(g.turn,r+initial.turns-1);assert.equal(u.moveOrder,undefined);sim.dispose();pass('one order, real serial turns follow preview until arrival');
 }
+{
+ const {g,p,u,sim}=fixture();
+ const order={type:'recover',unit:u.id};
+ assert.throws(()=>sim.command(p,order));
+ u.hp=60;sim.command(p,order);
+ assert.equal(u.stance,'recover');assert(u.fortified&&u.acted);
+ const saved=E.restore(E.serialize(g));assert.equal(saved.units.find(v=>v.id===u.id).stance,'recover');
+ await sim.endTurn(p.id);
+ assert(u.hp>60&&u.hp<100&&u.acted&&!u.moves);
+ for(let i=0;i<12&&u.stance;i++)await sim.endTurn(p.id);
+ assert.equal(u.hp,100);assert.equal(u.stance,undefined);assert(!u.acted&&u.moves>0);
+ u.hp=35;sim.command(p,order);sim.command(p,{type:'wake',unit:u.id});
+ assert(!u.stance&&u.acted&&!u.moves);await sim.endTurn(p.id);assert(!u.acted);
+ sim.dispose();pass('recover persists until full HP and supports manual wake without extra moves');
+}
 for(const stance of ['sleep','alert']){
  const {g,p,u,sim,to}=fixture(),spot=u.tile;sim.command(p,{type:stance,unit:u.id});assert.equal(u.moves,0);sim.command(p,{type:'route',unit:u.id,tile:to});assert.equal(u.stance,undefined);assert.equal(u.tile,spot);assert.equal(u.moves,0);assert.equal(u.acted,true);assert.equal(g.turn,1);
  await sim.endTurn(p.id);assert.notEqual(u.tile,spot);assert.equal(g.turn,2);const copy=E.restore(E.serialize(g)),v=copy.units.find(v=>v.id===u.id);assert.equal(v.tile,u.tile);assert.equal(v.moves,u.moves);assert.deepEqual(v.moveOrder,u.moveOrder);sim.dispose();pass(stance+' replaced without move refund; resumes next turn and survives save');
@@ -84,7 +99,7 @@ if(frontend){
  calls.length=0;paintMarch(ctx,route,i=>i===3?null:point(i),10);assert.deepEqual(labels(),[],'a path with unknown geometry cannot paint numbers');
  assert.deepEqual(marchStops({path:[0,1],arrivals:[1]}),[],'missing ETA is not promised');
  assert.equal(remainingMarchTurns(4),3);assert.equal(remainingMarchTurns(0),null);assert.equal(marchArrivalText(1),'本回合可到达');
- assert.equal(marchArrivalText(4),'预计 3 回合后抵达');assert.match(marchHint(route),/预计 3 回合后抵达.*数字：预计剩余回合/);assert.doesNotMatch(marchHint(route),/预计第/);
+ assert.equal(marchArrivalText(4),'预计 3 回合后抵达');assert.match(marchHint(route),/^预计 3 回合后抵达$/);assert.doesNotMatch(marchHint(route),/预计第/);
  pass('same countdown in both renderers; current turn, fog or known hostiles never get misleading badges');
 }
 }

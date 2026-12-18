@@ -9,6 +9,7 @@ import {civilianFigure,animateCivilian,releaseCivilian} from '../web/civilian-mo
 import {Quaternion,Vector3} from '../web/vendor/three/three.module.js';
 import {battlePose,clashStep} from '../web/miniature-combat.js';
 import runtime from './browser-runtime.cjs';
+import {missingFigureSkins} from './procedural-fixture.mjs';
 
 const foot=['warrior','spearman','swordsman'];
 const combatants=['scout','horseman','galley',...foot];
@@ -196,6 +197,7 @@ try{
   browser=await runtime.load('playwright').chromium.launch({executablePath:runtime.chromiumExecutable(),
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:860,height:520}});
+  await missingFigureSkins(page);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'||m.text().includes('GL_INVALID'))errors.push(m.text().slice(-360));});
   await page.route(url,r=>r.fulfill({contentType:'text/html',body:`<style>body{margin:0}canvas{position:absolute;width:100%;height:100%}#mini{display:none}</style><canvas id="map"></canvas><canvas id="mini"></canvas>`}));
@@ -210,12 +212,12 @@ try{
       r.time=t;r.menuOpen=false;r.unitFrame=true;
       try{r.render();}finally{r.menuOpen=true;}
     };
-    draw(1);await r.civilians.pending;
+    draw(1);await window.awaitProceduralFallback(r,()=>draw(1));
   };
   await page.evaluate(init,encounter('scout','hold').before);
   await page.waitForFunction(()=>r.modelsReady&&r.textureReady&&r.biomeReady&&r.civilians.art);
   for(const type of combatants)for(const outcome of ['hold','advance','loss']){
-    const result=await page.evaluate(({before,after,attacker,defender,outcome,type})=>{
+    const result=await page.evaluate(async({before,after,attacker,defender,outcome,type})=>{
       r.clearMovementPresentation();
       r.reduced=false;r.setState(before);
       r.zoom=2.8;r.cam=r.position(before.map.tiles[before.units[0].tile]);r.cam.x+=30;r.targetCam=null;
@@ -223,6 +225,8 @@ try{
       // formation. Wall occlusion is checked in civilian-motion-check.
       const poseTime=outcome==='hold'?4:outcome==='advance'?5.64:6.52;
       draw(poseTime);
+      if(r.civilians.companies.pending.size)
+        await window.awaitProceduralFallback(r,()=>draw(poseTime));
       const body=id=>r.unitHits.find(h=>h.model&&h.unit.id===id);
       const mesh=id=>[...r.civilians.figures].find(([key,m])=>m.visible&&key.includes(':'+id+':'))?.[1];
       if(!mesh(attacker)||!mesh(defender))throw Error(JSON.stringify({type,outcome,attacker,defender,
