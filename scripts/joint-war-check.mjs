@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import * as E from '../src/engine.mjs';
 import * as W from '../src/warfare.mjs';
 import * as P from '../src/peace-terms.mjs';
+import {initializeGovernors} from '../src/governors.mjs';
 import * as R from '../src/rules.mjs';
 import {neighbors} from '../src/world.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
@@ -19,14 +20,14 @@ function exactSave(g){
 }
 const inspection=JSON.parse(await readFile(new URL('../output/air-warfare-inspection.json',import.meta.url))),input=new URL('../'+inspection.file,import.meta.url),before=await readFile(input);
 function field(){
- const g=E.createGame({seed:'JOINT-WAR-ENVOY',players:4,size:'small',barbarians:false});
+ const g=E.createGame({seed:'JOINT-WAR-ENVOY',players:4,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,river:false,riverEdges:[],cityId:null,owner:null,district:null,improvement:null,camp:false,ruin:false});
  g.units=[];const positions=[[8,8],[20,8],[12,18],[30,22]];
- for(const p of g.players){Object.assign(p,{manual:true,gold:1000,met:g.players.filter(q=>q!==p).map(q=>q.id),techs:Object.keys(R.TECHS),civics:['civilservice'],strategy:'adaptive'});const [x,y]=positions[p.id];E.foundCity(g,p,E.addUnit(g,p.id,'settler',y*g.map.width+x));}
+ for(const p of g.players){Object.assign(p,{manual:true,gold:1000,met:g.players.filter(q=>q!==p).map(q=>q.id),techs:Object.keys(R.TECHS),civics:['empire','civilservice'],strategy:'adaptive'});const [x,y]=positions[p.id];E.foundCity(g,p,E.addUnit(g,p.id,'settler',y*g.map.width+x));}
  g.units=[];const [p,enemy,helper,third]=g.players,home=g.cities[0],host=g.cities[2];
  E.addUnit(g,p.id,'warrior',home.tile);
  for(let i=0;i<6;i++){E.addUnit(g,enemy.id,'warrior',g.cities[1].tile+i+1);E.addUnit(g,helper.id,'warrior',host.tile+g.map.width*2+i-2);}
- const sim=new RealtimeSimulation(g);clock(g,100);W.beginWar(g,p,enemy,E.event);see(g);return {g,sim,p,enemy,helper,third,home,host};
+ initializeGovernors(g);const sim=new RealtimeSimulation(g);clock(g,100);W.beginWar(g,p,enemy,E.event);see(g);return {g,sim,p,enemy,helper,third,home,host};
 }
 function clock(g,t){g.realtime.time=t;g.realtime.nextEconomy=(Math.floor(t/20)+1)*20;g.turn=Math.floor(t/20)+1;}
 function send(f,terms={mode:'concession',gold:200}){E.applyAction(f.g,f.p,{type:'sendEnvoy',player:f.helper.id,enemy:f.enemy.id,terms});return f.g.units.find(u=>u.type==='envoy');}
@@ -34,10 +35,29 @@ function arrive(f,u){u.tile=f.host.tile;W.envoyArrival(f.g,u,E.event);E.refreshV
 function supply(f,key,amount=1){const cells=f.g.map.tiles.filter(t=>t.owner===f.p.id&&t.cityId==null);for(let i=0;i<amount;i++)Object.assign(cells[i],{resource:key,improvement:R.RESOURCES[key].improvement,pillaged:false});see(f.g);return cells[0];}
 
 {
- const f=field();try{const u=send(f);assert.equal(f.p.gold,990);assert.equal(u.envoy.purpose,'jointWar');assert.equal(u.envoy.target,2);assert.equal(u.envoy.enemy,1);assert.equal(P.envoyBudget(f.g,0,1).used,1);assert.equal(P.envoyBudget(f.g,1,0).remaining,2);assert.equal(P.envoyBudget(f.g,0,2).warId,null);assert(W.canEnterTerritory(f.g,u,f.g.map.tiles[f.host.tile]));assert.equal(f.helper.relations[1].status,'peace');assert.equal(f.g.diplomacy.proposals.length,0);const offer=arrive(f,u);assert.equal(offer.kind,'jointWar');assert.equal(offer.enemy,1);assert.equal(f.p.gold,990);assert.equal(u.envoy.protected,false);assert.equal(f.helper.relations[1].status,'peace');W.answerProposal(f.g,f.helper,offer.id,true,E.event);assert.equal(f.p.gold,790);assert.equal(f.helper.gold,1200);assert.equal(f.helper.relations[1].status,'war');assert.equal(f.enemy.relations[2].status,'war');assert.equal(f.p.relations[2].status,'peace');assert.equal(f.p.relations[1].status,'war');assert(!f.g.units.some(x=>x.id===u.id));assert.equal(offer.status,'accepted');exactSave(f.g);pass('A real aid envoy carries sealed terms to a third-party capital, spends the original shared war budget and settles compensation with bilateral war only on acceptance');}finally{f.sim.dispose();}
+ const f=field();try{const u=send(f);assert.equal(f.p.gold,990);assert.equal(u.envoy.purpose,'jointWar');assert.equal(u.envoy.target,2);assert.equal(u.envoy.enemy,1);assert.equal(P.envoyBudget(f.g,0,1).used,1);assert.equal(P.envoyBudget(f.g,1,0).cooldown,0);assert.equal(P.envoyBudget(f.g,0,2).warId,null);assert(W.canEnterTerritory(f.g,u,f.g.map.tiles[f.host.tile]));assert.equal(f.helper.relations[1].status,'peace');assert.equal(f.g.diplomacy.proposals.length,0);const offer=arrive(f,u);assert.equal(offer.kind,'jointWar');assert.equal(offer.enemy,1);assert.equal(f.p.gold,990);assert.equal(u.envoy.protected,false);assert.equal(f.helper.relations[1].status,'peace');W.answerProposal(f.g,f.helper,offer.id,true,E.event);assert.equal(f.p.gold,790);assert.equal(f.helper.gold,1200);assert.equal(f.helper.relations[1].status,'war');assert.equal(f.enemy.relations[2].status,'war');assert.equal(f.p.relations[2].status,'peace');assert.equal(f.p.relations[1].status,'war');assert(!f.g.units.some(x=>x.id===u.id));assert.equal(offer.status,'accepted');exactSave(f.g);pass('A real aid envoy carries sealed terms to a third-party capital, starts the sender’s wartime cooldown and settles compensation with bilateral war only on acceptance');}finally{f.sim.dispose();}
 }
 {
- const f=field();try{let u=send(f);E.applyAction(f.g,f.p,{type:'recallEnvoy',unit:u.id});assert.equal(f.p.gold,990);assert.throws(()=>W.sendEnvoy(f.g,f.enemy,0,E.addUnit,E.event));clock(f.g,300);u=W.sendEnvoy(f.g,f.enemy,0,E.addUnit,E.event);E.applyAction(f.g,f.enemy,{type:'recallEnvoy',unit:u.id});clock(f.g,500);u=send(f);W.answerProposal(f.g,f.helper,arrive(f,u).id,false,E.event);clock(f.g,700);assert.equal(P.envoyBudget(f.g,0,1).remaining,0);assert.equal(P.envoyBudget(f.g,1,0).used,3);assert.throws(()=>send(f));assert.equal(f.helper.gold,1000);assert.equal(f.helper.relations[1].status,'peace');pass('Seeking aid and negotiating peace share three launches and exact cooldown in both directions; recall and rejection never refund launches or pay the quoted price');}finally{f.sim.dispose();}
+ const f=field();try{
+  const {g,p,enemy,helper}=f;
+  const recall=(owner,u)=>E.applyAction(g,owner,{type:'recallEnvoy',unit:u.id});
+  const peace=owner=>W.sendEnvoy(g,owner,owner===p?enemy.id:p.id,E.addUnit,E.event);
+  recall(p,send(f));
+  assert.equal(p.gold,990);
+  assert.throws(()=>peace(p),/冷却/);
+  // The other belligerent can initiate talks during the sender's cooldown.
+  recall(enemy,peace(enemy));
+  clock(g,299);assert.throws(()=>send(f),/冷却/);
+  clock(g,300);const u=send(f);
+  W.answerProposal(g,helper,arrive(f,u).id,false,E.event);
+  assert.equal(helper.gold,1000);assert.equal(helper.relations[1].status,'peace');
+  for(const t of [500,700,900]){clock(g,t);recall(p,peace(p));}
+  assert.equal(P.envoyBudget(g,0,1).used,6);
+  assert.equal(P.envoyBudget(g,1,0).cooldown,0);
+  assert.equal(P.envoyBudget(g,0,1).cooldown,200);
+  exactSave(g);
+  pass('Unlimited launches use separate sender cooldowns. Aid and peace share one deadline per sender, with no refund on recall or rejection.');
+ }finally{f.sim.dispose();}
 }
 {
  for(const key of ['iron','wheat','silk']){const f=field();try{supply(f,key,2);const cell=f.g.map.tiles.find(t=>t.owner===f.p.id&&t.resource===key);const colony=E.foundCity(f.g,f.p,E.addUnit(f.g,0,'settler',26*f.g.map.width+8));see(f.g);const offer=arrive(f,send(f,{mode:'concession',gold:50,resource:key,resourceAmount:1,tradeShare:10,durationTurns:10,cities:[colony.id]}));W.answerProposal(f.g,f.helper,offer.id,true,E.event);assert.equal(colony.owner,2);assert.equal(f.g.map.tiles[colony.tile].owner,2);assert.equal(P.effectiveSupplies(f.g)[2][key],1);assert.equal(P.effectiveSupplies(f.g)[0][key],1);assert.equal(f.g.diplomacy.pacts[0].kind,'jointWar');assert.equal(f.g.diplomacy.pacts[0].enemy,1);cell.pillaged=true;assert.equal(P.effectiveSupplies(f.g)[2][key],1);const other=f.g.map.tiles.find(t=>t.owner===0&&t.resource===key&&!t.pillaged);other.pillaged=true;assert.equal(P.effectiveSupplies(f.g)[2][key],undefined);cell.pillaged=false;assert.equal(P.effectiveSupplies(f.g)[2][key],1);clock(f.g,300);W.diplomacyTurn(f.g,E.event);assert.equal(f.g.diplomacy.pacts[0].status,'ended');assert.equal(P.effectiveSupplies(f.g)[2][key],undefined);assert.equal(P.effectiveSupplies(f.g)[0][key],1);}finally{f.sim.dispose();}}

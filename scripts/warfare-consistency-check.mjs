@@ -4,8 +4,11 @@ import * as E from '../src/engine.mjs';
 import {cityStateOwner} from '../src/city-states.mjs';
 import {FREE_CITY_OWNER} from '../src/free-city-owner.mjs';
 import {settleUnitMaintenance,stockCost} from '../src/strategic-stock.mjs';
-import {beginWar} from '../src/warfare.mjs';
+import {beginWar,allowBorderExit,canEnterTerritory,publicDiplomacy} from '../src/warfare.mjs';
 import {gameRandom} from '../src/world.mjs';
+import {envoyBudget} from '../src/peace-terms.mjs';
+import {courtAssessment,courtTurn} from '../src/court.mjs';
+import {neighbors} from '../src/world.mjs';
 import {field} from './imperial-fixture.mjs';
 
 test('mutiny clears national supply penalties and preserves a loadable world',()=>{
@@ -75,4 +78,96 @@ test('airport mission hints rank only aircraft with a usable resource budget',()
   Object.assign(site,{resource:'aluminum',improvement:'mine'});expectMission(true);
   Object.assign(site,{resource:null,improvement:null});expectMission(false);
   p.techs.push('ai');expectMission(true);
+});
+
+function sign(g,p,q,deal){
+  E.applyAction(g,p,{type:'tradeDeal',player:q.id,deal});
+  E.applyAction(g,q,{type:'acceptCourt',offer:g.court.offers.at(-1).id});
+}
+
+test('both sides price the full installment term and settle the final payment exactly once',()=>{
+  for(const durationTurns of [10,20,30])for(const reverse of [false,true]){
+    const {g,p,q}=field(),stream={goldPerTurn:3},cash={gold:55};
+    const deal={durationTurns,give:reverse?cash:stream,receive:reverse?stream:cash};
+    const assessment=courtAssessment(g,q,{from:p.id,to:q.id,kind:'tradeDeal',deal});
+    assert.equal(assessment.utility,(reverse?-1:1)*(3*durationTurns-55));
+    if(!reverse)assert.equal(assessment.accept,durationTurns!==10);
+    const payer=reverse?q:p,recipient=reverse?p:q,total=p.gold+q.gold;
+    sign(g,p,q,deal);
+    const initial=payer.gold;
+    for(let i=1;i<=durationTurns+1;i++){
+      g.turn++;
+      courtTurn(g,E.event);
+      courtTurn(g,E.event);
+      const d=g.court.deals[0];
+      assert.equal(d.paid,3*Math.min(i,durationTurns));
+      assert.equal(payer.gold,initial-d.paid);
+      assert.equal(payer.gold+recipient.gold,total);
+      assert.equal(d.status,i>=durationTurns?'ended':'active');
+    }
+  }
+});
+
+test('war still ends installment obligations before the next payment',()=>{
+  const {g,p,q}=field();
+  sign(g,p,q,{durationTurns:10,give:{goldPerTurn:3},receive:{gold:20}});
+  beginWar(g,p,q,E.event);g.turn++;
+  courtTurn(g,E.event);
+  assert.equal(g.court.deals[0].paid,0);
+  assert.equal(g.court.deals[0].status,'ended');
+});
+
+test('one-way borders expire, survive a save, and the grantor can revoke without closing the reverse grant',()=>{
+  const {g,p,q,home,other}=field();
+  sign(g,p,q,{durationTurns:10,give:{gold:20},receive:{openBorders:true}});
+  const visitor=E.addUnit(g,p.id,'warrior',home.tile);
+  assert(canEnterTerritory(g,visitor,g.map.tiles[other.tile]));
+  assert(!q.relations[p.id].openBorders);
+  assert(E.legalActions(g,q).some(a=>a.type==='closeBorders'&&a.player===p.id));
+  const h=E.restore(E.serialize(g));
+  h.turn+=9;courtTurn(h,E.event,{allowBorderExit});assert(h.players[p.id].relations[q.id].openBorders);
+  h.turn++;courtTurn(h,E.event,{allowBorderExit});assert(!h.players[p.id].relations[q.id].openBorders);
+  assert(!canEnterTerritory(h,h.units.find(u=>u.id===visitor.id),h.map.tiles[other.tile]));
+  sign(g,q,p,{durationTurns:20,give:{gold:20},receive:{openBorders:true}});
+  E.applyAction(g,q,{type:'closeBorders',player:p.id});
+  assert(!p.relations[q.id].openBorders);
+  assert(q.relations[p.id].openBorders);
+});
+
+test('a legacy shared deadline survives loading, then each side can send independently after three uses',()=>{
+  const {g,p,q,home,other}=field();
+  for(const [speaker,c] of [[p,other],[q,home]])speaker.knownCities[c.id]={id:c.id,owner:c.owner,name:c.name,tile:c.tile,isCapital:true};
+  beginWar(g,p,q,E.event);
+  const w=g.diplomacy.wars[0];w.uses=3;w.nextEnvoyAt=g.turn*20+200;
+  const h=E.restore(E.serialize(g)),[a,b]=h.players;
+  assert.equal(envoyBudget(h,a.id,b.id).cooldown,200);
+  assert.equal(envoyBudget(h,b.id,a.id).cooldown,200);
+  h.turn+=9;
+  const launch=(speaker,target)=>E.applyAction(h,speaker,{type:'sendEnvoy',player:target.id,terms:{}});
+  assert.throws(()=>launch(a,b),/冷却/);
+  h.turn++;
+  launch(a,b);launch(b,a);
+  assert.equal(envoyBudget(h,a.id,b.id).used,5);
+  assert.equal(envoyBudget(E.restore(E.serialize(h)),b.id,a.id).cooldown,200);
+});
+
+test('a blocked deployment removes envoy candidates without starting the cooldown or charging gold',()=>{
+  const {g,p,q,home,other,third}=field();
+  for(const c of [other,third])p.knownCities[c.id]={id:c.id,owner:c.owner,name:c.name,tile:c.tile,isCapital:true};
+  beginWar(g,p,q,E.event);
+  const places=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].filter(t=>t.owner===p.id);
+  const blockers=places.map(t=>E.addUnit(g,p.id,'warrior',t.id));
+  const funds=p.gold;
+  const options=()=>E.legalActions(g,p).filter(a=>a.type==='sendEnvoy');
+  assert.equal(options().length,0);
+  const view=publicDiplomacy(g,p.id).negotiators[0];
+  assert.match(view.budgets[0].blocked,/部署/);
+  assert.equal(view.aidRequests.length,0);
+  assert.throws(()=>E.applyAction(g,p,{type:'sendEnvoy',player:q.id,terms:{}}),/部署/);
+  assert.equal(p.gold,funds);
+  assert.equal(envoyBudget(g,p.id,q.id).cooldown,0);
+  g.units=g.units.filter(u=>u!==blockers[0]);
+  assert(options().some(a=>a.player===q.id));
+  E.applyAction(g,p,{type:'sendEnvoy',player:q.id,terms:{}});
+  assert.equal(p.gold,funds-10);
 });

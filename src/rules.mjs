@@ -594,6 +594,8 @@ for(const [k,v]of Object.entries(NEW_BUILDINGS))BUILDINGS[k]={...v};
 registerUniqueBuildings(BUILDINGS);
 export const PRODUCTION = {...UNITS,...BUILDINGS,...WONDERS,...PROJECTS};
 // Ordinary units and repeatable projects are distinct orders; unique construction is keyed by item, not site.
+export const specialtyDistrictSlots=(g,c)=>1+Math.floor(Math.max(0,c.population-(g.settings.cityPlanningRules===1?1:0))/3);
+export const usesSpecialtySlot=item=>PRODUCTION[item]?.kind==='district'&&!['aqueduct','spaceport','airport','canal','dam'].includes(baseItem(item));
 export function productionQueueConflict(city,item){
   if(UNITS[item]||PROJECTS[item]&&!PROJECTS[item].stage&&item!==WALL_REPAIR)return false;
   const family=baseItem(item),same=order=>!!order&&baseItem(order.item)===family;

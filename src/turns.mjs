@@ -1,12 +1,12 @@
 import {RealtimeSimulation,ECONOMY_PERIOD,developmentAIOrders} from './realtime.mjs';
 import {assignController,isDecisionSeat,isInactiveSeat} from './environment/controllers.mjs';
-import {applyAction,buildable,cityPurchases,rebaseTargets,jumpTargets,healingTargets,tradeQuote,operationalAirBase,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
+import {atWar,applyAction,buildable,cityPurchases,rebaseTargets,jumpTargets,healingTargets,tradeQuote,operationalAirBase,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
 import {movementBlocked} from './movement-rules.mjs';
 import {maxUnitHp} from './air-warfare.mjs';
 import {cityStateAttackOrderFailure} from './city-states.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
-import {fieldActions} from './warfare.mjs';
+import {fieldActions,envoyDispatch} from './warfare.mjs';
 import {stockShortfall} from './strategic-stock.mjs';
 import {routeConflict} from './traders.mjs';
 import {tradeContact,tradeDestination} from './trade-destinations.mjs';
@@ -41,8 +41,10 @@ export function staleOrder(g,p,a){
 // Recheck only orders that were possible before another actor spent the shared resource.
 // A malformed or already illegal request still follows normal rejection and diagnostics.
 const fieldOrders=new Set(['buildFort','buildRoad','buildDepot','buildRailroad','buildTunnel','repair','pillage','destroyRoad','destroyFort']);
-const sharedOrders=new Set(['produce','purchase','rebase','jump','heal','trade',...fieldOrders]);
+const sharedOrders=new Set(['produce','purchase','rebase','jump','heal','trade','sendEnvoy',...fieldOrders]);
 function sharedOrderAvailable(g,p,a){
+  // A preceding move may have filled the last launch tile of the capital.
+  if(a.type==='sendEnvoy')return !envoyDispatch(g,p,a.player,a.enemy).reason;
   if(a.type==='heal'){
     const u=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
     return !!u&&!u.acted&&u.moves>0&&healingTargets(g,p,u).some(v=>v.targetUnit===a.targetUnit);
@@ -124,7 +126,7 @@ export class GameSimulation extends RealtimeSimulation {
       }else{u.acted=true;u.moves=0;}
     }
     const alerts=g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='alert');
-    if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&(e.owner<0||ap.relations[e.owner]?.status==='war')&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else{u.acted=true;u.moves=0;}}}
+    if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&atWar(g,ap.id,e.owner)&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else{u.acted=true;u.moves=0;}}}
     for(const c of g.cities.filter(c=>c.owner===this.activePlayer))c.attacked=false;
     const p=g.players[this.activePlayer];for(const u of g.units.filter(u=>u.owner===p.id&&u.moveOrder&&u.stance!=='explore'))advanceMoveOrder(g,p,u,a=>this.command(p,a));
     for(const u of g.units.filter(u=>u.owner===p.id&&u.stance==='explore'))advanceExploration(g,p,u,a=>this.command(p,a));
@@ -197,7 +199,9 @@ export class GameSimulation extends RealtimeSimulation {
       const before=g.players.map(p=>({id:p.id,gold:p.gold,faith:p.faith,science:p.scienceTotal,culture:p.cultureTotal,techs:[...p.techs],civics:[...p.civics],cities:g.cities.filter(c=>c.owner===p.id).length,population:g.cities.filter(c=>c.owner===p.id).reduce((n,c)=>n+c.population,0),units:g.units.filter(u=>u.owner===p.id).length}));
       g.realtime.time=Math.round((g.realtime.time+ECONOMY_PERIOD)*1000)/1000;g.realtime.nextEconomy=g.realtime.time+ECONOMY_PERIOD;
       finishTurn(g);t.round=g.turn;t.order=t.order.filter(id=>g.players[id].alive);t.index=0;
-      if(!t.order.length)return true;this.beginPlayer();this.onEconomy(before);this.onChange();
+      // No unit orders after victory. Still deliver the final economy snapshot for autosave.
+      if(!g.winner&&t.order.length)this.beginPlayer();
+      this.onEconomy(before);this.onChange();
       return true;
     }
     this.beginPlayer();return false;
@@ -227,6 +231,10 @@ export class GameSimulation extends RealtimeSimulation {
       ...Object.fromEntries(['unit','city','targetUnit','targetCity','state','tile','player'].filter(key=>Number.isInteger(action?.[key])).map(key=>[key,action[key]])),
       ...(code?{code}:{}),reason,time:g.realtime.time});
     for(const action of orders){
+      // Reaffirming a study with no path to clear cannot justify a new planning pass.
+      // Keep explicit queue cancellations and preserve player-issued commands.
+      if((action?.type==='research'||action?.type==='civic')&&action.item&&
+        p[action.type]===action.item&&p[action.type+'Queue']===undefined)continue;
       const actor=action?.unit!==undefined?'u'+action.unit:action?.city!==undefined?'c'+action.city:null,stale=staleOrder(g,p,action);
       if(!stale&&accepted&&shared.has(action)&&!sharedOrderAvailable(g,p,action)){
         this.stats.stale++;

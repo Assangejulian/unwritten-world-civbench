@@ -31,7 +31,8 @@ const pass=(s)=>console.log('PASS '+s);
  const saved=E.restore(E.serialize(g));assert.equal(saved.units.find(v=>v.id===u.id).stance,'recover');
  await sim.endTurn(p.id);
  assert(u.hp>60&&u.hp<100&&u.acted&&!u.moves);
- for(let i=0;i<12&&u.stance;i++)await sim.endTurn(p.id);
+ // A cut supply line can reduce fortified recovery to one HP per turn.
+ for(let i=0;i<40&&u.stance;i++)await sim.endTurn(p.id);
  assert.equal(u.hp,100);assert.equal(u.stance,undefined);assert(!u.acted&&u.moves>0);
  u.hp=35;sim.command(p,order);sim.command(p,{type:'wake',unit:u.id});
  assert(!u.stance&&u.acted&&!u.moves);await sim.endTurn(p.id);assert(!u.acted);

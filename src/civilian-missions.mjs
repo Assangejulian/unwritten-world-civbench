@@ -1,4 +1,4 @@
-import {UNITS,dist,unitTransport,civilizationEra,siegeAidFits,siegeSupportEligible,isWater} from './rules.mjs';
+import {resourceRevealed,specialtyDistrictSlots,usesSpecialtySlot,UNITS,dist,unitTransport,civilizationEra,siegeAidFits,siegeSupportEligible,isWater} from './rules.mjs';
 import {initializeCyber} from './cyber.mjs';
 import {baseItem} from './unique-content.mjs';
 import {archaeologyAt,battlefieldAt,artifactTitle,artifactSource} from './archaeology.mjs';
@@ -64,11 +64,22 @@ export function siegeSupport(g,u,city,viewer=null){
  }
  return support;
 }
+// A naturalist completes the park instantly. Respect reserved plots and slots and
+// leave resource-clearing decisions to the city placement flow with explicit consent.
+function parkSite(g,p,c,t,buildable){
+ if(!c||resourceRevealed(t.resource,p)||!buildable?.(g,p,c,'nationalpark',t.id))return false;
+ const plans=c.productionQueue?.owner===p.id?[...c.productionQueue.items]:[];
+ if(c.production)plans.push(c.production);
+ if(plans.some(o=>o.item==='nationalpark')||g.cities.some(city=>city.owner===p.id&&
+    city.productionQueue?.owner===p.id&&city.productionQueue.items.some(o=>o.tile===t.id)))return false;
+ if(c.production?.tile===t.id)return false;
+ return [...c.districts,...plans].filter(o=>usesSpecialtySlot(o.item)).length<specialtyDistrictSlots(g,c);
+}
 export function civilianMissionActions(g,p,u,{buildable}={}){
  if(!u||u.owner!==p.id||u.hp<=0||u.charges<=0||u.acted||u.moves<=0||u.activity||(u.type!=='archaeologist'&&unitTransport(u,g.map.tiles[u.tile]))||(u.supportUntil||0)>time(g))return [];
  const t=g.map.tiles[u.tile],actions=[];
  if(u.type==='archaeologist')for(const choice of excavationOptions(g,p,t,galleries(g,p),true))actions.push({type:'excavate',unit:u.id,...choice});
- if(u.type==='naturalist'){const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id);if(c&&buildable?.(g,p,c,'nationalpark',t.id))actions.push({type:'establishPark',unit:u.id,city:c.id,hint:{utility:160}});}
+ if(u.type==='naturalist'){const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id);if(parkSite(g,p,c,t,buildable))actions.push({type:'establishPark',unit:u.id,city:c.id,hint:{utility:160}});}
  // 纪元律典: a press crew reports from beside a foreign city, lowering that city's opinion for 10 periods.
  if(u.type==='journalist')for(const c of g.cities)if(c.owner!==p.id&&g.players[c.owner]?.alive&&p.knownCities?.[c.id]&&p.visible.includes(c.tile)&&dist(g.map.tiles[c.tile],t,g.map)<=1&&!(g.cyber?.effects||[]).some(e=>e.kind==='opinion'&&e.city===c.id&&e.owner===p.id&&e.until>time(g)))actions.push({type:'report',unit:u.id,targetCity:c.id,hint:{utility:150,targetPlayer:c.owner}});
  if(u.type==='rockband'){const hint=concertAt(g,p,u,t);if(hint)actions.push({type:'concert',unit:u.id,hint:{utility:110+hint.tourism*.2,...hint}});}
@@ -102,7 +113,7 @@ export function civilianMissionGoals(g,p,u,{buildable,siegeCities=[]}={}){
   }
   return goals;
  }
- if(u.type==='naturalist')return g.map.tiles.filter(t=>t.owner===p.id&&p.explored.includes(t.id)).filter(t=>{const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id);return c&&buildable?.(g,p,c,'nationalpark',t.id);}).map(t=>({tile:t.id}));
+ if(u.type==='naturalist')return g.map.tiles.filter(t=>t.owner===p.id&&p.explored.includes(t.id)).filter(t=>{const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id);return parkSite(g,p,c,t,buildable);}).map(t=>({tile:t.id}));
  if(u.type==='rockband')return Object.values(p.knownTiles||{}).filter(t=>{
   const city=p.knownCities?.[t.cityId??t.district?.city],r=p.relations[city?.owner];
   return city&&city.owner!==p.id&&r?.status!=='war'&&(r?.openBorders||r?.status==='alliance')&&venueFor(t)&&!t.pillaged&&!u.concertHistory?.includes(t.id);
