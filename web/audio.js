@@ -19,6 +19,7 @@ export class GameAudio {
     this.preferences={music:.25,effects:.55,muted:false,mood:'auto'};
     try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-audio'));if(saved){this.preferences.music=clamp(saved.music);this.preferences.effects=clamp(saved.effects);this.preferences.muted=!!saved.muted;if(['auto','soft','majestic','heroic'].includes(saved.mood))this.preferences.mood=saved.mood;}}catch{}
     this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Set();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
+    this.film=null;this.launchSerial=0;
     this.preview=null;this.previewResume=null;this.previewError='';this.previewSerial=0;this.previewLoading=false;
     this.gameMusic=this.makeMusicElement();this.music=this.gameMusic;
     this.nations=[];this.nationBag=[];this.contactQueue=[];this.trackBags=new Map();this.musicScope=null;
@@ -43,19 +44,20 @@ export class GameAudio {
     for(const media of [this.gameMusic,this.titleMusic])if(media&&media!==except){media.pause();if(except)media.volume=0;}
     if(!except)this.handoff=null;
   }
+  get musicLevel(){return this.preferences.music*(this.film?(this.film.music?0:.17):1);}
   playMusic({fade=false}={}){
     const media=this.music,token=this.transition,alternate=media===this.titleMusic?this.gameMusic:this.titleMusic;
     if(this.handoff?.media===media&&this.handoff.token===token)return;
     const outgoing=alternate&&!alternate.paused?alternate:null;
-    if(!media.paused&&media.readyState>=3&&!outgoing){media.volume=this.preferences.music;return;}
-    if(media.paused)media.volume=outgoing||fade?0:this.preferences.music;
+    if(!media.paused&&media.readyState>=3&&!outgoing){media.volume=this.musicLevel;return;}
+    if(media.paused)media.volume=outgoing||fade?0:this.musicLevel;
     const pending={media,token};this.handoff=pending;
     // Don't release the audible source merely because a new URL was assigned.
     // play() resolves only when playback has actually started.
     void media.play().then(()=>{
       if(this.handoff!==pending||this.transition!==token||this.music!==media)return;
-      const done=()=>{if(this.handoff===pending){this.handoff=null;media.volume=this.preferences.music;this.pauseMusic(media);}};
-      if(outgoing||fade)this.fadeTo(this.preferences.music,token,done,outgoing);else{media.volume=this.preferences.music;done();}
+      const done=()=>{if(this.handoff===pending){this.handoff=null;media.volume=this.musicLevel;this.pauseMusic(media);}};
+      if(outgoing||fade)this.fadeTo(this.musicLevel,token,done,outgoing);else{media.volume=this.musicLevel;done();}
     }).catch(()=>{if(this.handoff===pending)this.handoff=null;});
   }
   async unlock(){
@@ -75,13 +77,25 @@ export class GameAudio {
     const moodChanged=next.mood&&next.mood!==this.preferences.mood;
     if(['auto','soft','majestic','heroic'].includes(next.mood))this.preferences.mood=next.mood;
     try{localStorage.setItem('hex-civilizations-audio',JSON.stringify(this.preferences));}catch{}
-    if(this.preferences.muted||this.preferences.effects===0){this.stopVoices();void this.context?.suspend().catch(()=>{});}
+    if(this.effectsBus)this.effectsBus.gain.setTargetAtTime(this.preferences.muted?0:this.preferences.effects,this.context.currentTime,.012);
+    if(this.film){
+      if(this.preferences.muted||!this.preferences[this.film.music?'music':'effects'])this.film.stop();
+      else if(this.film.music){
+        const level=this.film.gain.gain,now=this.context.currentTime;
+        level.cancelScheduledValues(now);level.setTargetAtTime(this.preferences.music,now,.022);
+      }
+    }
+    if(this.preferences.muted||this.preferences.effects===0){
+      this.stopVoices({film:!this.film?.music});
+      if(!this.film)void this.context?.suspend().catch(()=>{});
+    }
     if(!this.preferences.muted&&(!this.unlocked||this.preferences.effects>0&&this.context?.state!=='running'))void this.unlock();
     if(this.world)this.sync(this.world,this.session,this.player,this.menuShown,this.renderer,this.view);
     if(moodChanged)this.updateMusic(true);else this.updateMusic();
     this.onChange?.();
   }
   setMenuScene(menuShown){
+    if(menuShown)this.film?.stop();
     this.menuShown=menuShown;
     if(this.desired?.menu===menuShown)return;
     this.stopPreview({resume:false});
@@ -90,7 +104,7 @@ export class GameAudio {
   }
   sync(game,session,player,menuShown,renderer,view=game.visuals?.view??player){
     this.world=game;this.session=session;this.player=player;this.menuShown=menuShown;this.renderer=renderer;this.view=view;
-    if(menuShown||!session?.running)this.stopVoices({ui:false});
+    if(menuShown||!session?.running)this.stopVoices({ui:false,film:menuShown});
     const p=game.players.find(p=>p.id===(view>=0?view:player))||game.players[0];
     const war=Object.values(p.relations||{}).some(r=>r.status==='war');
     const mood=this.preferences.mood==='auto'?(war&&!menuShown?'heroic':game.cities.filter(c=>c.owner===p.id).length>=5?'majestic':'soft'):this.preferences.mood;
@@ -98,6 +112,7 @@ export class GameAudio {
     const reset=this.musicScope!==scope,previous=new Set(this.nations.map(p=>p.id)),eligible=new Set(nations.map(p=>p.id));
     if(this.desired&&this.desired.menu!==menuShown)this.stopPreview({resume:false});
     if(reset){
+      if(this.musicScope!==null)this.film?.stop();
       const keepTitle=menuShown&&this.desired?.menu;
       if(!keepTitle){this.stopPreview({resume:false});this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.gameMusic.pause();this.gameMusic.volume=0;if(this.music===this.gameMusic)this.track=null;}
       this.musicScope=scope;this.nationBag=[];this.contactQueue=[];this.trackBags.clear();this.failed.clear();
@@ -117,7 +132,12 @@ export class GameAudio {
     this.chronicleKey=chronicleKey;this.noticeSequence=newest;
     this.worldKey=key;this.sequence=journal?.sequence||0;
     const live=!!(session?.running||session?.mode==='turns'),stillLive=()=>this.worldKey===key&&!this.menuShown&&!this.hidden&&!!(this.session?.running||this.session?.mode==='turns');
-    if(!menuShown&&!this.hidden&&this.unlocked&&live&&notices.some(e=>e.type==='space'))void this.play('launch',{gain:1,pan:0,valid:stillLive});
+    if(!menuShown&&!this.hidden&&this.unlocked&&live&&!this.film&&notices.some(e=>e.type==='space')){
+      const serial=this.launchSerial;
+      const valid=()=>serial===this.launchSerial&&!this.film&&stillLive();
+      clearTimeout(this.launchTimer);
+      this.launchTimer=setTimeout(()=>{if(valid())void this.play('launch',{gain:1,pan:0,valid});},320);
+    }
     if(!menuShown&&!this.hidden&&this.unlocked&&live)for(const notice of notices.filter(e=>e.type!=='space').slice(0,1)){
       const kind={tech:'research',civic:'research',leader:'ability',trade:'trade',religion:'faith',wonder:'ability',victory:'ability'}[notice.type];
       if(kind)void this.play(kind,{gain:.5,valid:stillLive});
@@ -137,6 +157,74 @@ export class GameAudio {
       const valid=stillLive;
       void this.play(kind,{gain:Math.max(.25,.8-distance),pan:Math.max(-.8,Math.min(.8,(screen.x-center.x)/center.x)),valid});admitted++;
     }
+  }
+  // Only full-length films own this bus. Compact events retain the normal cue.
+  startFilm(kind,duration){
+    const inert=()=>{};
+    if(!/^(satellite|victory-(science|culture|domination|score|diplomacy|religion))$/.test(kind)||!(duration>0&&Number.isFinite(duration)))return inert;
+    if(this.film?.kind===kind)return this.film.stop;
+    this.film?.stop();
+    const music=kind!=='satellite',level=music?this.preferences.music:this.preferences.effects;
+    if(!this.unlocked||this.hidden||this.preferences.muted||!level)return inert;
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!this.context&&!Context)return inert;
+    try{this.context??=new Context({latencyHint:'interactive'});}catch{return inert;}
+    const ctx=this.context,gain=ctx.createGain(),controller=new AbortController(),started=performance.now();
+    const film=this.film={kind,music,gain,controller};
+    const stop=film.stop=()=>{
+      if(this.film!==film)return;
+      this.film=null;controller.abort();clearTimeout(film.deadline);
+      const source=film.source;
+      if(source&&ctx.state==='running'&&!this.preferences.muted&&!this.hidden){
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setTargetAtTime(0,ctx.currentTime,.01);
+        try{source.stop(ctx.currentTime+.055);}catch{}
+      }else{
+        try{source?.stop();}catch{}
+        source?.disconnect();gain.disconnect();
+      }
+      if(!this.hidden&&!this.preferences.muted&&!this.music.paused)this.music.volume=this.musicLevel;
+    };
+    ++this.launchSerial;
+    if(this.eventLaunch){
+      this.eventLaunch.volume.gain.setTargetAtTime(0,ctx.currentTime,.012);
+      try{this.eventLaunch.source.stop(ctx.currentTime+.06);}catch{}
+    }
+    film.deadline=setTimeout(stop,duration*1000+75);
+    const request=fetch('/assets/film-score/'+kind+'.ogg',{cache:'force-cache',signal:controller.signal});
+    void Promise.all([ctx.resume(),request]).then(async ([,response])=>{
+      if(!response.ok)throw Error('Film sound unavailable');
+      const bytes=await response.arrayBuffer();
+      if(this.film!==film)return;
+      const buffer=await ctx.decodeAudioData(bytes);
+      if(this.film!==film)return;
+      // Decode latency never shifts the ignition or the last chord.
+      const elapsed=(performance.now()-started)/1000;
+      if(elapsed>=duration||ctx.state!=='running')return stop();
+      const source=film.source=ctx.createBufferSource(),rate=buffer.duration/duration;
+      source.buffer=buffer;source.playbackRate.value=rate;
+      gain.gain.value=0;
+      gain.gain.linearRampToValueAtTime(music?this.preferences.music:1,ctx.currentTime+.025);
+      source.connect(gain);
+      const bus=this.output();
+      gain.connect(music?this.limiter:bus);
+      source.onended=()=>{source.disconnect();gain.disconnect();if(this.film===film)stop();};
+      if(!this.music.paused)this.music.volume=this.musicLevel;
+      source.start(0,elapsed*rate);
+    }).catch(stop);
+    return stop;
+  }
+  output(){
+    if(!this.effectsBus){
+      const c=this.context,bus=this.effectsBus=c.createGain();
+      bus.gain.value=this.preferences.effects;
+      // A single shared safety limiter for coincident combat and interface sounds.
+      const limiter=this.limiter=c.createDynamicsCompressor();
+      limiter.threshold.value=-5;limiter.knee.value=4;limiter.ratio.value=12;
+      limiter.attack.value=.003;limiter.release.value=.16;
+      bus.connect(limiter);limiter.connect(c.destination);
+    }
+    return this.effectsBus;
   }
   async buffer(file){
     if(this.buffers.has(file)){const record=this.buffers.get(file);this.buffers.delete(file);this.buffers.set(file,record);return record.buffer;}
@@ -163,7 +251,14 @@ export class GameAudio {
     if(!buffer||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
     const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=.97+Math.random()*.06;volume.gain.value=this.preferences.effects*spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.context.destination);
     if(ui){const entry={sources:[source],nodes:[volume,panner],out:volume};this.uiVoices.add(entry);source.onended=()=>{this.uiVoices.delete(entry);source.disconnect();volume.disconnect();panner.disconnect();};}
-    else{this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();};}
+    else{
+      this.voices.add(source);
+      if(kind==='launch')this.eventLaunch={source,volume};
+      source.onended=()=>{
+        if(source===this.eventLaunch?.source)this.eventLaunch=null;
+        this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();
+      };
+    }
     source.start();this.played++;return true;
   }
   // Title reel: play / pre-decode the medium cue of the next plate. Callers gate on a user gesture first.
@@ -212,7 +307,12 @@ export class GameAudio {
     else count(page(now,.05));
     if(!admitted)return false;this.uiPlayed++;return true;
   }
-  stopVoices({ui=true}={}){for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
+  stopVoices({ui=true,film=true}={}){
+    if(film){
+      clearTimeout(this.launchTimer);this.launchSerial++;
+      this.film?.stop();
+    }
+    for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
   playlist(){
     if(!this.desired)return [];
     const ids=this.desired.menu?[TITLE_TRACK]:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));

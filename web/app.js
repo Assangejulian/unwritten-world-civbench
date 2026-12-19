@@ -4,6 +4,7 @@ import {mountMenuSettings} from './menu-settings.js';
 import {cityOwnerView} from './city-owner-view.js';
 import {ruleHelp} from './rule-help.js';
 import {congressOpeningLabel} from '/congress.mjs';
+import {createMissionTheater} from './space-missions.js';
 import {createSpaceRaceWarnings} from '/space-race.js';
 import {confirmConstructionClearance,dismissConstructionConsent} from './construction-consent.js';
 import {mountTrackLibrary,updateTrackLibrary} from './audio-library.js';
@@ -83,10 +84,12 @@ const movementReplay=createSpectatorReplay({root:$('movement-replay'),renderer,d
 }});
 let viewGeneration=0,spectatorVisibilityGeneration=0;
 function setGameView(next){
+  if(view!==next)missions.reset();
   if(view!==next){syncVictoryThreat(null);mapTacks.suspend();view=next;viewGeneration++;renderer.marchOrder=null;renderer.orderPreview=null;movementReplay.invalidate();renderer.clearMovementPresentation(next);}
   return viewGeneration;
 }
 const audio=new GameAudio();
+const missions=createMissionTheater(renderer,audio);
 const desk=createDesk($('app'),{audio,renderer,locate:tile=>{cancelOrder();renderer.focus(tile);},
  canInterrupt:()=>!activeModal&&!menuShown&&!orderMode&&!actionBusy&&!game?.winner&&!document.documentElement.classList.contains('b4-codex-open'),
  openTrade:async({home,unit,route,index})=>{
@@ -170,6 +173,7 @@ async function refresh(force=false){
     }}
     const servedView=response.session?.role==='seat'&&Number.isInteger(response.session.seat)?response.session.seat:requestView;
     if(response.game?.visuals&&response.game.visuals.view!==servedView)return;
+    if(response.idle)missions.reset();
     if(response.idle){if(isEndgameModal(activeModal))closeModal();showResultShortcut($('app'),false);if(!menuShown&&!sessionStorage.getItem('hex-civ-access')){movementReplay.pausePlayback();menuShown=true;renderer.menuOpen=true;$('start-menu').hidden=false;$('app').classList.add('menu-open');}audio.setMenuScene(menuShown);if(new URLSearchParams(location.search).get('lobby')==='1'&&!window.__lobbyOpened){window.__lobbyOpened=true;openModal('setup');}return;}
     const changed=!!response.game&&(!response.delta||Object.keys(response.delta.fields).length>0||response.delta.tiles.length>0||!!response.delta.visualAppend);if(response.game)game=response.game;if(oldGame&&(oldGame.id!==game.id||oldGame.visuals?.view!==game.visuals?.view))cancelOrder();session=response.session;if(session?.role==='seat'&&Number.isInteger(session.seat)&&view!==session.seat){setGameView(session.seat);selectedPlayer=session.seat;}if(isEndgameModal(activeModal)&&endgameViewKey!==resultViewKey(game,session))closeModal();renderer.setSimulationState(session);movementReplay.sync(game,session,view);renderManagedPlay();if(selectedPlayer>=game.players.length)selectedPlayer=0;forcePanel.sync();
     if(changed){if(window.__matchHost&&session?.role&&isOperator())envMatchUnsaved=true;renderer.setState(game);
@@ -186,7 +190,8 @@ async function refresh(force=false){
     if((changed||!oldGame)&&(!oldGame||JSON.stringify(oldGame.scienceRace)!==JSON.stringify(game.scienceRace)||JSON.stringify(oldGame.players.map(o=>[o.id,o.victory,o.score,o.diplomaticFavor]))!==JSON.stringify(game.players.map(o=>[o.id,o.victory,o.score,o.diplomaticFavor]))))refreshRankings(rankingsContext());
     if(['audience','governors','worldsystems'].includes(activeModal)&&(changed||!oldGame||imperialView!==view)){imperialView=view;const stamp=JSON.stringify([game.turn,game.court?.offers,game.court?.dialogues?.[0]?.id,game.governors,game.cityStates,game.espionage?.reports?.[0]?.id,game.espionage?.rocketryTargets,view]);if(stamp!==imperialStamp&&!$('modal-body').contains(document.activeElement)){imperialStamp=stamp;renderImperial();}}
     if(!menuShown){const warning=spaceRaceWarning(game,view,session);if(warning)toast(warning.text,warning.urgent);}
-    syncAudio();renderTransport();audience.update(game,session,{menuShown,activeModal,view,suppressAuto:true});if(game.winner&&shownWinner!==game.id&&started&&!activeModal&&!menuShown&&!audience.dialog.open){shownWinner=game.id;openModal('victory');}
+    missions.sync(game,session,view,menuShown);
+    syncAudio();renderTransport();audience.update(game,session,{menuShown,activeModal,view,suppressAuto:true});if(game.winner&&shownWinner!==game.id&&started&&!activeModal&&!menuShown&&!audience.dialog.open&&!missions.busy){shownWinner=game.id;openModal('victory');}
   }catch(e){if(currentRequest()){console.error('State refresh failed:',e.stack);toast(e.message,true);}}finally{polling=false;finishRefresh();}}
 function act(action,player=selectedPlayer,options={}){
   const key=player+':'+JSON.stringify(action);if(pendingCommands.has(key))return pendingCommands.get(key);
@@ -1305,7 +1310,7 @@ function showStartMenu(){
   if(!game||menuShown&&!session?.running)return;
   menuOpenRequest=(async()=>{
     if(!window.__matchHost&&!await mutate('pause'))return;
-    movementReplay.pausePlayback();menuShown=true;renderer.menuOpen=true;renderer.dirty=true;
+    missions.reset();movementReplay.pausePlayback();menuShown=true;renderer.menuOpen=true;renderer.dirty=true;
     $('start-menu').hidden=false;$('app').classList.add('menu-open');
     cancelOrder();updateMenu();syncAudio();$('menu-continue').focus();
   })().finally(()=>{menuOpenRequest=null;});
@@ -1396,6 +1401,13 @@ function renderVictory(){
     </div>
   </section>`;
   $('victory-inspect').onclick=closeModal;$('victory-new').onclick=()=>openModal('setup');
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const replay=document.createElement('button');
+    replay.id='victory-film';replay.className='button-secondary';
+    replay.textContent=document.documentElement.lang.startsWith('en')?'Watch finale':'重看终章';
+    replay.onclick=()=>{closeModal();shownWinner=null;missions.replay(game,view);};
+    $('victory-inspect').after(replay);
+  }
 }
 
 $('brand').onclick=()=>showStartMenu();document.querySelectorAll('[data-modal]').forEach(b=>b.onclick=()=>openModal(b.dataset.modal));$('close-modal').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const rect=$('modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeModal();}});$('modal').addEventListener('cancel',event=>{if(isEndgameModal(activeModal)){event.preventDefault();closeModal();return;}const page=activeModal;activeModal=null;if(page==='setup')cancelPendingLobby();});$('modal').addEventListener('close',()=>audio.stopPreview());

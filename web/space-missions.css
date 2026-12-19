@@ -1,0 +1,51 @@
+/* Independent of the map skin and its zoom. */
+#space-mission {
+  position:fixed; inset:0; z-index:2147483000; isolation:isolate;
+  overflow:hidden; background:#060d18; color:#fff4da;
+  --gilt:#efd3a2; --cap:clamp(23px,2.7vw,54px);
+}
+#space-mission canvas { width:100%; height:100%; display:block; opacity:0; transition:opacity .48s ease }
+#space-mission.ready canvas { opacity:1 }
+#space-mission::before{
+  content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:radial-gradient(ellipse at 50% 44%,transparent 48%,#02091655 106%),
+    linear-gradient(#02081266,transparent 15%,transparent 68%,#020912e0);
+  box-shadow:inset 0 2.8vh #04080f,inset 0 -2.8vh #04080f;
+}
+#space-mission>div {
+  position:absolute; z-index:2; bottom:6.4%; width:100%;
+  display:flex; gap:.75em; align-items:center; justify-content:center;
+  color:#fff4da; font:600 var(--cap)/1.35 Georgia,"STSong","SimSun",serif;
+  text-shadow:0 2px 8px #050912,0 1px 24px #ffb65e50; text-align:center;
+  letter-spacing:.095em; padding:.52em .7em; box-sizing:border-box;
+  background:linear-gradient(90deg,transparent,#061120b5 28%,#061120b5 72%,transparent);
+  transform:translateY(.4em); opacity:0; transition:opacity .65s,transform .85s;
+}
+#space-mission.success>div { opacity:1; transform:none }
+#space-mission[data-victory]>div { bottom:9%; letter-spacing:.12em }
+#space-mission[data-victory]>div small {
+  display:block; font:500 max(14px,.49em)/1.5 Georgia,"STSong","SimSun",serif;
+  color:var(--gilt); letter-spacing:.09em; margin-top:.28em;
+}
+#space-mission>div::before,#space-mission>div::after {
+  content:""; width:min(17vw,9em); height:.28em;
+  background:linear-gradient(90deg,transparent,var(--gilt)) left 50% / calc(100% - .46em) 1px no-repeat,
+    radial-gradient(closest-side,var(--gilt) 90%,transparent) right 50% / .24em .24em no-repeat;
+}
+#space-mission>div::after { transform:scaleX(-1) }
+#space-mission>button {
+  position:absolute; z-index:3; right:3vw; top:max(4.8vh,18px); width:auto; min-width:0; min-height:0;
+  padding:.4em .88em; border:1px solid #f1e5c04d; border-radius:3px;
+  background:#08102180; color:#fff4da; font:500 clamp(13px,1vw,19px)/1.45 Georgia,"SimSun",serif;
+  box-shadow:none; letter-spacing:.06em; cursor:pointer; outline-offset:4px;
+}
+#space-mission>button:hover { background:#0c162eee; border-color:var(--gilt) }
+#space-mission.compact { background:none; pointer-events:none }
+#space-mission.compact :is(button,canvas),#space-mission.compact::before { display:none }
+#space-mission.compact>div { transition:none; background:linear-gradient(90deg,transparent,#071426f7 20%,#071426f7 80%,transparent) }
+body:has(#space-mission) .archive-quote { z-index:2147483001; bottom:auto; top:7%; max-width:70vw }
+@media(max-width:670px){
+  #space-mission>div { gap:.3em; font-size:clamp(15px,4.5vw,26px); letter-spacing:.04em }
+  #space-mission>div::before,#space-mission>div::after { width:6vw }
+  body:has(#space-mission) .archive-quote{top:15%;font-size:13px}
+}
