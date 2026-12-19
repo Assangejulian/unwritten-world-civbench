@@ -7,6 +7,7 @@ import {cityStateAttackOrderFailure} from './city-states.mjs';
 import {UNITS,dist} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {fieldActions,envoyDispatch} from './warfare.mjs';
+import {religionTargets} from './religion.mjs';
 import {stockShortfall} from './strategic-stock.mjs';
 import {routeConflict} from './traders.mjs';
 import {tradeContact,tradeDestination} from './trade-destinations.mjs';
@@ -41,10 +42,16 @@ export function staleOrder(g,p,a){
 // Recheck only orders that were possible before another actor spent the shared resource.
 // A malformed or already illegal request still follows normal rejection and diagnostics.
 const fieldOrders=new Set(['buildFort','buildRoad','buildDepot','buildRailroad','buildTunnel','repair','pillage','destroyRoad','destroyFort']);
-const sharedOrders=new Set(['produce','purchase','rebase','jump','heal','trade','sendEnvoy',...fieldOrders]);
+const sharedOrders=new Set(['produce','purchase','rebase','jump','heal','trade','sendEnvoy','spread',...fieldOrders]);
 function sharedOrderAvailable(g,p,a){
   // A preceding move may have filled the last launch tile of the capital.
   if(a.type==='sendEnvoy')return !envoyDispatch(g,p,a.player,a.enemy).reason;
+  // Another missionary may already have converted this city in the same batch.
+  // Re-evaluate the unit's own religion and remaining pressure, including inquisitors.
+  if(a.type==='spread'){
+    const u=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
+    return !!u&&u.hp>0&&!u.acted&&u.moves>0&&religionTargets(g,p,u).some(c=>c.id===a.targetCity);
+  }
   if(a.type==='heal'){
     const u=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
     return !!u&&!u.acted&&u.moves>0&&healingTargets(g,p,u).some(v=>v.targetUnit===a.targetUnit);

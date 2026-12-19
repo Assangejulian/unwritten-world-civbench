@@ -164,3 +164,45 @@ const freeLand=(g,c)=>tilesInRange(g.map,g.map.tiles[c.tile],1).filter(t=>t.owne
   sim.dispose();
   console.log('PASS simultaneous movement filling the last envoy plot costs no gold or cooldown');
 }
+
+{
+  // Two missionaries look at the same pre-conversion city. The second one must
+  // retain its charge and its move, then be eligible for this turn's next pass.
+  const {g,p,q,other}=field();
+  g.settings.playMode='turns';p.religion='wisdom';q.religion='art';
+  other.population=5;other.faithPressure={secular:10};other.religion=null;
+  const [a,b]=neighbors(g.map,g.map.tiles[other.tile]).slice(0,2).map(t=>E.addUnit(g,p.id,'missionary',t.id));
+  E.refreshVisibility(g);
+  const issues=[],sim=new GameSimulation(g,{onRejected:e=>issues.push(e)}),retry=new Set();
+  const spread=u=>({type:'spread',unit:u.id,targetCity:other.id});
+  const before=[b.moves,b.charges,b.acted];
+  assert.equal(E.legalActions(g,p).filter(a=>a.type==='spread'&&a.targetCity===other.id).length,2);
+  assert(sim.applyNativeBatch(p,[spread(a),spread(b)],retry));
+  assert.equal(other.religion,p.id);
+  assert.deepEqual([b.moves,b.charges,b.acted],before);
+  assert.equal(sim.stats.stale,1);assert.equal(sim.stats.rejected,0);
+  assert(retry.has('u'+b.id));assert.equal(issues[0].stage,'stale');
+  assert(!E.legalActions(g,p).some(a=>a.type==='spread'&&a.targetCity===other.id));
+  sim.applyNativeBatch(p,[{type:'fortify',unit:b.id}],retry);
+  assert.equal(sim.stats.reselected,1);
+  assert.equal(b.charges,before[1]);
+  // A request that was invalid from the start must still report an error.
+  const c=E.addUnit(g,p.id,'missionary',neighbors(g.map,g.map.tiles[other.tile])[2].id);
+  sim.applyNativeBatch(p,[spread(c)],new Set());
+  assert.equal(sim.stats.rejected,1);assert.match(issues.at(-1).reason,/传播信条/);
+  sim.dispose();
+  console.log('PASS converted city releases a pending missionary to replan without spending a charge');
+}
+{
+  // Do not deduplicate by city. A contested city can need more than one use.
+  const {g,p,other}=field();g.settings.playMode='turns';p.religion='wisdom';
+  other.population=10;other.faithPressure={secular:10000};other.religion=null;
+  const units=neighbors(g.map,g.map.tiles[other.tile]).slice(0,2).map(t=>E.addUnit(g,p.id,'missionary',t.id));
+  E.refreshVisibility(g);
+  const sim=new GameSimulation(g),before=units.map(u=>u.charges);
+  sim.applyNativeBatch(p,units.map(u=>({type:'spread',unit:u.id,targetCity:other.id})),new Set());
+  assert.deepEqual(units.map(u=>u.charges),before.map(n=>n-1));
+  assert.equal(sim.stats.stale,0);assert.equal(sim.stats.rejected,0);
+  sim.dispose();
+  console.log('PASS multiple spreads still resolve when the first did not convert the city');
+}

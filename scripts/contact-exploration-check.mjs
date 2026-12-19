@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as E from '../src/engine.mjs';
 import {executeDriver} from '../src/drivers.mjs';
 import {oceanTech,TECHS,researchPath} from '../src/rules.mjs';
+import {contactExploration} from '../src/contact-exploration.mjs';
 import {initializeClimate} from '../src/climate.mjs';
 
 // A surveyed channel with distant unexplored coastline. Only the scout acts.
@@ -37,6 +38,39 @@ const obs=E.observation(g,p);
 const options=progress(obs);
 assert(options.length>0&&options.some(a=>!a.hint.exploration),'must make progress across already mapped water');
 assert(obs.legalActions.some(a=>a.hint?.surveyVoyage),'a port with a reachable coast can fund an exploration ship');
+
+// The same route remains useful after meeting a neighbour if another player is
+// still unknown. Reuse legal moves from the channel, with a water-rich chart.
+{
+  const world=structuredClone(g),seat=world.players[0];
+  world.players.push({...world.players[1],id:2});
+  seat.met=[1];
+  for(const t of Object.values(seat.knownTiles))if(t.col<13)t.terrain='coast';
+  const probe=(overrides={},partial=false)=>{
+    const input=structuredClone(obs);
+    for(const a of input.legalActions){
+      if(!a.hint)continue;
+      delete a.hint.surveyVoyage;delete a.hint.surveyProgress;
+      if(a.type==='move'&&a.unit===scout.id)Object.assign(a.hint,overrides);
+    }
+    if(partial)input.legalActions.push({type:'research',item:sea,hint:{strategicValue:0}});
+    contactExploration(world,seat,input);
+    return input;
+  };
+  assert(probe().legalActions.some(a=>a.hint?.surveyVoyage));
+  assert(progress(probe({siegeDistance:20})).length>0);
+  for(const condition of [{siegeDistance:5},{defenseDuty:true},{fleetActive:true},{siegeDistance:20,localCombat:true}]){
+    assert.equal(progress(probe(condition)).length,0);
+  }
+  seat.aiState={ops:[{members:[scout.id]}]};
+  assert.equal(progress(probe()).length,0);
+  seat.aiState.ops=[];
+  seat.techs=seat.techs.filter(k=>k!==sea);
+  assert(probe({},true).legalActions.at(-1).hint.strategicValue>0);
+  seat.met.push(2);
+  assert.equal(probe({},true).legalActions.at(-1).hint.strategicValue,0);
+  console.log('PASS maritime contact continues beyond the first neighbour and respects military assignments');
+}
 const unknown=g.map.tiles[base+13];
 assert(!p.knownTiles[unknown.id]);unknown.terrain='mountain';
 assert.deepEqual(progress(E.observation(g,p)),options,'hidden terrain must not influence routing');
