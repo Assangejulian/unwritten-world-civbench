@@ -1,7 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 440 168" preserveAspectRatio="none">
   <view id="battle" viewBox="0 0 440 168" preserveAspectRatio="none"/>
   <view id="unit" viewBox="0 180 272 120" preserveAspectRatio="none"/>
+  <view id="decree" viewBox="0 320 440 168" preserveAspectRatio="none"/>
   <defs>
+    <radialGradient id="velvet" cx=".5" cy=".1" r=".73">
+      <stop stop-color="#386172"/><stop offset=".63" stop-color="#193446"/><stop offset="1" stop-color="#0f192a"/>
+    </radialGradient>
     <linearGradient id="bronze" x2="0" y2="1">
       <stop stop-color="#f5d998"/><stop offset=".08" stop-color="#af763e"/><stop offset=".24" stop-color="#ffe6a8"/>
       <stop offset=".46" stop-color="#956436"/><stop offset=".62" stop-color="#63401c"/><stop offset=".88" stop-color="#d3a35f"/>
@@ -44,17 +48,19 @@
   </defs>
   <g stroke-linejoin="round">
     <use xlink:href="#banner" fill="url(#field)" stroke="#1a110d" stroke-width="6"/>
-    <use xlink:href="#banner" fill="url(#brocade)" opacity=".35"/>
-    <use xlink:href="#banner" fill="url(#night)"/>
-    <use xlink:href="#banner" fill="url(#weave)" fill-opacity=".4" stroke="url(#bronze)" stroke-width="2.7"/>
-    <use xlink:href="#clasp" transform="translate(3 3) scale(.74)"/>
-    <use xlink:href="#clasp" transform="translate(437 3) scale(-.74 .74)"/>
-    <use xlink:href="#clasp" transform="translate(3 158) scale(.59 -.57)"/>
-    <use xlink:href="#clasp" transform="translate(437 158) scale(-.59 -.57)"/>
-    <g transform="translate(66 50) scale(.7)">
-      <path d="M152 152Q198 148 220 137Q242 148 288 152Q239 151 220 163Q201 151 152 152Z" fill="url(#bronze)"/>
-      <path d="M195 151L220 143L245 151L220 157Z" fill="#322614"/>
-      <circle cx="220" cy="150" r="5" fill="url(#pin)"/>
+    <g id="trim">
+      <use xlink:href="#banner" fill="url(#brocade)" opacity=".35"/>
+      <use xlink:href="#banner" fill="url(#night)"/>
+      <use xlink:href="#banner" fill="url(#weave)" fill-opacity=".4" stroke="url(#bronze)" stroke-width="2.7"/>
+      <use xlink:href="#clasp" transform="translate(3 3) scale(.74)"/>
+      <use xlink:href="#clasp" transform="translate(437 3) scale(-.74 .74)"/>
+      <use xlink:href="#clasp" transform="translate(3 158) scale(.59 -.57)"/>
+      <use xlink:href="#clasp" transform="translate(437 158) scale(-.59 -.57)"/>
+      <g transform="translate(66 50) scale(.7)">
+        <path d="M152 152Q198 148 220 137Q242 148 288 152Q239 151 220 163Q201 151 152 152Z" fill="url(#bronze)"/>
+        <path d="M195 151L220 143L245 151L220 157Z" fill="#322614"/>
+        <circle cx="220" cy="150" r="5" fill="url(#pin)"/>
+      </g>
     </g>
   </g>
   <g transform="translate(0 180)" stroke-linejoin="round">
@@ -66,5 +72,14 @@
     <use xlink:href="#clasp" transform="translate(266 119) scale(-.71 -.71)"/>
     <path d="M265 35Q264 50 270 60Q263 71 265 85L257 60Z" fill="url(#bronze)" stroke="#3f2e1b"/>
     <circle cx="264" cy="60" r="3.3" fill="url(#pin)"/>
+  </g>
+  <g transform="translate(0 320)" stroke-linejoin="round">
+    <use xlink:href="#banner" fill="url(#velvet)" stroke="#1a110d" stroke-width="6"/>
+    <use xlink:href="#trim"/>
+    <g id="filigree" fill="url(#bronze)">
+      <path d="M182 31Q166 23 144 27T76 29Q114 31 143 25T182 31M158 23Q144 15 130 23Q142 21 149 23Q155 25 158 23M142 30Q122 44 109 33Q121 38 129 31Q125 35 142 30"/>
+      <path d="M177 30Q163 37 159 29C157 24 151 29 157 32Q148 31 151 26Q155 21 162 28Q165 34 177 30M74 26L86 29L74 32L67 29Z"/>
+    </g>
+    <use xlink:href="#filigree" transform="translate(440) scale(-1 1)"/>
   </g>
 </svg>

@@ -1696,14 +1696,15 @@ export class MapRenderer extends BaseRenderer{
     this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);
     if(!landMode){
       const aim=this.combatAim;
-      if(aim&&!this.isDragging){
+      if(aim){
         const {tiles,wrapX,width}=this.game.map;
         const to=this.screen(tiles[aim.to]);
         if(wrapX){
           const period=R*SQ*width*this.zoom;
           to.x+=Math.round((aim.x-to.x)/period)*period;
         }
-        paintAttackArrow(c,this.screenNear(tiles[aim.from],to),to,aim);
+        const layer=this.combatLayer??=document.getElementById('combat-arrow');
+        paintAttackArrow(layer,this.screenNear(tiles[aim.from],to),to,aim,this.dpr);
       }
       this.drawUnitBadges(c);this.drawUnitLabels(c);
     }

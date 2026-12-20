@@ -87,24 +87,59 @@ export function combatPanel(options){
   };
   panel.innerHTML=`<div class="duel-pair">${side(b,false)}${side(a,true)}</div>
     <div class="duel-result ${grade}"><div class="duel-verdict">${mark(!own.after||!foe.after&&!city?'skull':h.ranged?'bow':'blades')}<b>${result}</b></div>
-      ${declaration?'<div class="duel-note declare">左键宣战并攻击</div>':note?'<div class="duel-note">'+esc(note)+'</div>':''}</div>`;
+      ${declaration?'<div class="duel-note declare">中立</div>':note?'<div class="duel-note">'+esc(note)+'</div>':''}</div>`;
   for(const img of panel.querySelectorAll('img'))img.onerror=()=>img.remove();
   return panel;
 }
 
-// Project the arrow each frame so it follows relief, camera motion and world wrap.
-// Both the painted and model renderers use the same screen-space ink pass.
-export function paintAttackArrow(c,from,to,{ranged,neutral}){
+// Only the signed declaration submits the attack. Escape and the initially
+// focused cancel button return to the active unit without spending its turn.
+export function warDeclaration(name){
+  const dialog=document.createElement('dialog');
+  dialog.id='war-declaration';
+  dialog.setAttribute('aria-labelledby','war-question');
+  dialog.innerHTML=`<form method="dialog">
+    <div class="war-seal" aria-hidden="true">${mark('blades')}</div>
+    <h2 id="war-question">是否向<strong></strong>宣战？</h2>
+    <div class="war-actions">
+      <button autofocus value="cancel">取消</button>
+      <button value="declare">宣战并攻击</button>
+    </div>
+  </form>`;
+  dialog.querySelector('strong').textContent=name;
+  dialog.addEventListener('keydown',event=>event.stopPropagation());
+  dialog.addEventListener('click',event=>{
+    if(event.target===dialog)dialog.close();
+  });
+  return dialog;
+}
+
+// Keep the moving ink on a small independent layer. The map only reprojects it
+// when the camera or target changes. CSS handles the hop even on a still map.
+export function paintAttackArrow(layer,from,to,aim,dpr){
+  const {ranged,neutral}=aim;
   const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy);
-  if(d<9)return;
+  if(d<9){layer.hidden=true;return;}
+  const key=[from.x,from.y,to.x,to.y,dpr,neutral,ranged].join(':');
+  if(!layer.hidden&&layer.dataset.projection===key)return;
+  layer.dataset.projection=key;
   const scale=Math.min(1.15,d/114),length=d-36*scale;
   const bend=(dx<0?-1:1)*Math.min(length*(ranged ? .29 : .15),ranged?82:24);
   const head=length-20*scale,wide=4.7*scale;
   const height=x=>-4*bend*(x/length)*(1-x/length);
   const y=height(head),angle=Math.atan2(-y,length-head);
   const wing=12*scale*Math.sin(angle),wingY=12*scale*Math.cos(angle);
+  const pad=Math.ceil(Math.abs(bend)+18*scale+3);
+  const left=Math.floor(Math.min(from.x,to.x))-pad,top=Math.floor(Math.min(from.y,to.y))-pad;
+  const width=Math.ceil(Math.abs(dx))+2*pad,heightPx=Math.ceil(Math.abs(dy))+2*pad;
+  layer.width=Math.ceil(width*dpr);layer.height=Math.ceil(heightPx*dpr);
+  Object.assign(layer.style,{left:left+'px',top:top+'px',width:width+'px',height:heightPx+'px'});
+  layer.style.setProperty('--hop',-Math.round(7*scale)+'px');
+  layer.hidden=false;
+  const c=layer.getContext('2d');
   c.save();
-  c.translate(from.x,from.y);c.rotate(Math.atan2(dy,dx));c.translate(16*scale,0);
+  c.scale(dpr,dpr);
+  c.translate(from.x-left,from.y-top);c.rotate(Math.atan2(dy,dx));c.translate(16*scale,0);
   const ribbon=new Path2D();
   ribbon.moveTo(0,-wide);
   ribbon.quadraticCurveTo(head/2,-2*bend*head/length-wide,head,y-wide);
@@ -119,9 +154,9 @@ export function paintAttackArrow(c,from,to,{ranged,neutral}){
   ink.addColorStop(.66,neutral?'#ffad1b':'#ee3d22');
   ink.addColorStop(1,neutral?'#ffe891':'#ff8051');
   c.lineJoin='round';c.shadowColor='#180901ae';c.shadowBlur=3*scale;c.shadowOffsetY=2*scale;
-  c.strokeStyle='#401b0e';c.lineWidth=4.6*scale;c.stroke(ribbon);
+  c.strokeStyle='#401b0e';c.lineWidth=3.9*scale;c.stroke(ribbon);
   c.shadowColor='transparent';c.fillStyle=ink;c.fill(ribbon);
-  c.strokeStyle='#ffe2a0';c.lineWidth=1.7*scale;c.stroke(ribbon);
+  c.strokeStyle='#ffe2a0';c.lineWidth=1.4*scale;c.stroke(ribbon);
   c.clip(ribbon);c.beginPath();c.moveTo(0,0);
   c.quadraticCurveTo(length/2,-2*bend,length,0);c.lineTo(length,-d);c.lineTo(0,-d);
   c.fillStyle='#ffefbe44';c.fill();

@@ -24,6 +24,8 @@ const a=E.addUnit(g,p.id,'warrior',tile(12,10).id);
 const b=E.addUnit(g,q.id,'spearman',tile(13,10).id);
 const archer=E.addUnit(g,p.id,'archer',tile(12,9).id);
 const neutral=E.addUnit(g,z.id,'warrior',tile(11,10).id);
+const reserve=E.addUnit(g,p.id,'warrior',tile(10,10).id);
+const raider=E.addUnit(g,-1,'warrior',tile(10,11).id);
 a.hp=81;
 b.hp=74;b.fortified=true;tile(13,10).hill=true;
 for(const [x,y] of [[11,9],[11,11],[14,10],[14,11],[12,12]])tile(x,y).feature='forest';
@@ -91,7 +93,7 @@ try{
       return card;
     };
     const pick=async u=>{
-      await click(u);await page.waitForFunction(id=>__civ.selection?.id===id&&__civ.renderer.orders.some(v=>v.type==='attack'&&v.unit===id),u.id);
+      await click(u,'left');await page.waitForFunction(id=>__civ.selection?.id===id&&__civ.renderer.orders.some(v=>v.type==='attack'&&v.unit===id),u.id);
     };
     const onScreen=async card=>{
       const r=await card.boundingBox(),w=page.viewportSize();
@@ -103,7 +105,17 @@ try{
       }
     };
     try{
+      const layer=page.locator('#combat-arrow');
+      const dialog=page.locator('#war-declaration');
+      const press=async()=>{
+        const count=commands.length;
+        await page.mouse.down();
+        assert.equal(await dialog.count(),0);
+        assert.equal(commands.length,count);
+        await page.mouse.up();
+      };
       await pick(a);
+      assert(await page.locator('#order-hint').isHidden(),'Selection needs no persistent instruction box');
       const dock=page.locator('#civ-unit-dock');
       const fortify=dock.locator('.cud-fortify');
       const recover=page.locator('.pt-quick [aria-label="驻防至痊愈"]');
@@ -128,18 +140,41 @@ try{
       assert.equal((await arrow()).to,b.tile);
       assert.equal((await arrow()).from,a.tile);
       assert.equal((await arrow()).neutral,false);
+      await layer.waitFor();
+      assert(await layer.evaluate(el=>{
+        const style=getComputedStyle(el),cycle=el.getAnimations()[0]?.effect.getTiming();
+        return style.pointerEvents==='none'&&style.opacity>0&&style.opacity<.8&&cycle?.duration>=2000&&cycle.iterations===Infinity;
+      }));
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await layer.evaluate(el=>el.getAnimations().length),0);
+      assert(await layer.isVisible());
+      await page.emulateMedia({reducedMotion:'no-preference'});
       await aim(neutral);
       assert.equal((await arrow()).neutral,true);
-      assert((await card.innerText()).includes('宣战并攻击'));
+      assert((await card.innerText()).includes('中立'));
       assert.equal(match.game.players[p.id].relations[z.id].status,'peace');
       await shot('neutral');
       await click(neutral,'right');
       assert.deepEqual(commands,[]);
       assert(await card.isVisible());
-      await page.keyboard.press('Escape');
-      await card.waitFor({state:'detached'});
+      await press();
+      await dialog.waitFor();
+      assert.equal(await dialog.locator('strong').textContent(),z.name);
+      assert(await dialog.locator('[value=cancel]').evaluate(el=>document.activeElement===el));
+      assert(await layer.isHidden());
       assert.equal(await arrow(),null);
       assert.deepEqual(commands,[]);
+      assert.equal(match.game.players[p.id].relations[z.id].status,'peace');
+      await shot('declaration');
+      if(mode==='3d')await page.keyboard.press('Escape');
+      else await dialog.locator('[value=cancel]').click();
+      await dialog.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>__civ.selection.id),a.id);
+      assert.deepEqual(commands,[]);
+      await aim(b);
+      await page.keyboard.press('Escape');
+      await card.waitFor({state:'detached'});
+      assert(await layer.isHidden());
       await pick(archer);
       await aim(b);
       assert((await card.innerText()).includes('无反击'));
@@ -166,6 +201,19 @@ try{
         });
         await page.evaluate(()=>__civ.refresh(true));
       };
+      if(mode==='2d'){
+        // The original order must not follow a neutral unit out of sight.
+        await pick(a);await aim(neutral);await press();await dialog.waitFor();
+        await match.read(()=>{
+          const live=match.game;
+          live.units.find(u=>u.id===neutral.id).tile=tile(25,16).id;
+          E.refreshVisibility(live);
+        });
+        await page.evaluate(()=>__civ.refresh(true));
+        await dialog.waitFor({state:'detached'});
+        assert.deepEqual(commands,[]);
+        assert.equal(match.game.players[p.id].relations[z.id].status,'peace');
+      }
       await update(5,b.tile);
       await pick(a);await aim(b);
       assert((await card.innerText()).includes('我方阵亡'));
@@ -189,25 +237,40 @@ try{
       },b.id);
       await aim(b);await onScreen(card);await shot('narrow');
       assert.deepEqual(commands,[]);
-      await click(b,'left');
+      await press();
       await page.waitForFunction(({id,hp})=>__civ.game.units.find(u=>u.id===id)?.hp<hp,{id:b.id,hp:b.hp});
       assert.equal(commands.length,1);
       assert.equal(commands[0].type,'attack');
       assert.equal(commands[0].targetUnit,b.id);
       assert.equal(commands[0].hint,undefined);
       assert.equal(commands[0].declareAgainst,undefined);
-      assert.equal(await page.locator('#combat-forecast,[data-engage],#combat-hover').count(),0);
+      assert.equal(await page.locator('#combat-forecast,[data-engage],#combat-hover,#war-declaration').count(),0);
+      assert(await layer.isHidden());
       assert.equal(await arrow(),null);
       if(mode==='3d'){
         await page.setViewportSize({width:1440,height:850});
         await page.waitForFunction(()=>__civ.renderer.width===innerWidth);
         await pick(a);await aim(neutral);
-        await click(neutral,'left');
+        await press();
+        await dialog.waitFor();
+        assert.equal(commands.length,1);
+        assert.equal(match.game.players[p.id].relations[z.id].status,'peace');
+        await dialog.locator('[value=declare]').click();
         await page.waitForFunction(id=>__civ.game.units.find(u=>u.id===id)?.hp<100,neutral.id);
         assert.equal(match.game.players[p.id].relations[z.id].status,'war');
         assert.equal(commands.length,2);
         assert.equal(commands[1].declareAgainst,z.id);
         assert.equal(commands[1].targetUnit,neutral.id);
+        await pick(reserve);
+        await aim(raider);
+        assert.equal((await arrow()).neutral,false);
+        await press();
+        await page.waitForFunction(id=>__civ.game.units.find(u=>u.id===id)?.hp<100,raider.id);
+        assert.equal(await dialog.count(),0);
+        assert.equal(commands.length,3);
+        assert.equal(commands[2].targetUnit,raider.id);
+        assert.equal(commands[2].declareAgainst,undefined);
+        console.log('PASS one confirmed declaration and direct barbarian attack');
       }else{
         // Exercise the same quote shown on hover through the seat's action validator.
         await match.read(()=>{

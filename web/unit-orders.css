@@ -1,5 +1,6 @@
 /* Forecast leaves the map interactive. */
 #app #order-hint{pointer-events:none}
+#app #order-hint:empty{display:none}
 #app #order-hint.combat-preview:not([hidden]){display:contents!important}
 body:has(.duel:not(.duel-above)) #civ-unit-dock{visibility:hidden}
 #combat-hover{
@@ -110,4 +111,62 @@ body:has(.duel:not(.duel-above)) #civ-unit-dock{visibility:hidden}
   #combat-hover{bottom:12px;max-height:calc(100dvh - 84px)}
   #combat-hover.duel-above{top:66px}
   .duel .duel-mod{min-height:15px}
+}
+
+/* Leave the map and its hit tests alone while the arrow lifts and settles. */
+#combat-arrow{
+  position:absolute;z-index:2;pointer-events:none;opacity:.6;
+  animation:aim-hop 2.6s infinite;
+}
+#combat-arrow[hidden]{display:none}
+@keyframes aim-hop{
+  0%,7%{transform:translateY(0);opacity:.6;animation-timing-function:ease-out}
+  20%{transform:translateY(var(--hop));opacity:.7;animation-timing-function:ease-in}
+  34%,100%{transform:translateY(0);opacity:.6}
+}
+
+#war-declaration{
+  position:fixed;inset:0;margin:auto;padding:45px 0 0;width:min(440px,calc(100vw - 16px));
+  max-width:none;max-height:100dvh;background:transparent;box-shadow:none;border:0;
+  color:#fff2d6;text-align:center;text-shadow:0 2px 3px #03080c;overflow:visible;
+  font-family:var(--an-display,serif);
+}
+#war-declaration[open]{animation:unseal .2s ease-out}
+@keyframes unseal{from{opacity:0;transform:translateY(6px) scale(.975)}}
+#war-declaration::backdrop{
+  background:radial-gradient(ellipse at center,#0a142348,#050e1bb3);
+  backdrop-filter:blur(2px);
+}
+#war-declaration form{
+  position:relative;margin:0;padding:62px 26px 40px;
+  background:url('/assets/ui/annals/field-cloth.svg#decree') center/100% 100% no-repeat;
+  filter:drop-shadow(0 7px 12px #060a11ba);
+}
+.war-seal{
+  position:absolute;left:50%;top:-45px;transform:translateX(-50%);width:102px;aspect-ratio:1;
+  display:grid;place-items:center;color:#ffdf98;filter:drop-shadow(0 2px 2px #090508bf);
+  background:url('/assets/ui/annals/field-bronze.svg#wreath') center/contain no-repeat,
+    radial-gradient(circle,#ac422d 0%,#781a20 35%,#350e18 51%,transparent 52%);
+}
+.war-seal svg{width:42%;height:42%;filter:drop-shadow(0 2px 1px #230909)}
+#war-question{
+  margin:0;padding-left:.5em;text-wrap:balance;overflow-wrap:anywhere;
+  font-size:clamp(17px,4.9vw,22px);line-height:1.5;font-weight:600;letter-spacing:.06em;
+}
+#war-question strong{color:#ffda86;margin-inline:.25em;font-size:1.12em}
+.war-actions{display:flex;justify-content:center;gap:clamp(10px,4vw,22px);margin-top:21px}
+#war-declaration .war-actions button{
+  --dye:#284559;--rim:#bca478;min-width:35%;padding:9px 14px;
+  color:#f6ead4;font:600 16px/1.25 var(--an-display,serif);letter-spacing:.05em;text-shadow:0 2px 2px #090910;
+  background:linear-gradient(#fff4be26,transparent 48%,#0b020754),url('/assets/ui/archival-linen-v1.webp') center/280px,var(--dye);
+  background-blend-mode:normal,soft-light;border:1px solid var(--rim);border-radius:24px;
+  box-shadow:0 2px 4px #000b,0 0 0 2px #120f0c,inset 0 1px 1px #fff7d259,inset 0 -2px 3px #0007;
+  transition:filter .15s,transform .15s;
+}
+#war-declaration .war-actions button[value="declare"]{--dye:#982e24;--rim:#e9b665;color:#ffe9b7;min-width:41%}
+#war-declaration .war-actions button:hover:not(:disabled){filter:brightness(1.23);transform:translateY(-1px)}
+#war-declaration .war-actions button:active:not(:disabled){transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){
+  #combat-arrow,#war-declaration[open]{animation:none}
+  #war-declaration .war-actions button{transition:none}
 }

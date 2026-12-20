@@ -2,7 +2,7 @@ import {mountVictoryNotice,victoryIcon} from './victory-notice.js';
 import {loadMapFx,MAP_FX_STORAGE} from './map-effects.js';
 import {mountMenuSettings} from './menu-settings.js';
 import {cityOwnerView,unitFactionName} from './city-owner-view.js';
-import {combatPanel} from './unit-orders.js';
+import {combatPanel,warDeclaration} from './unit-orders.js';
 import {ruleHelp} from './rule-help.js';
 import {congressOpeningLabel} from '/congress.mjs';
 import {createMissionTheater} from './space-missions.js';
@@ -285,13 +285,7 @@ function selectTile(tile,event,hitUnit){
   }
   if(orderMode&&event&&(isLeftClick||event.pointerType==='touch')&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey){
     const order=targetOrder(tile,hitUnit);
-    if(isStrike(order)){
-      // A neutral declaration always requires the matching amber preview.
-      if(order.declareAgainst===undefined||combatHover?.action===order.command){
-        strike(order.command);return;
-      }
-      cancelOrder();
-    }
+    if(isStrike(order)){strike(order.command);return;}
   }
   if(isLeftClick)cancelOrder();
   if(orderMode){const choices=orderMode.actions.filter(a=>a.tile===tile.id);if(choices.length){const picked=choices[0],{hint,...command}=picked.command||picked;if(isStrike(command))return;if(command.type==='nuke'&&((hint?.friendlyUnits||0)+(hint?.friendlyCities||0)+(hint?.friendlyFacilities||0)>0)&&!confirm('此次核打击将波及己方 '+hint.friendlyUnits+' 支部队和 '+hint.friendlyCities+' 座城市及 '+(hint.friendlyFacilities||0)+' 处设施，仍然发射？'))return;const reopen=orderMode.reopenWorkshop;void Promise.resolve(act(command)).then(()=>{if(reopen!==undefined&&!activeModal)openCityWorkshop(reopen);});return;}toast('请选择高亮的可用地块。');return;}
@@ -303,7 +297,15 @@ function selectTile(tile,event,hitUnit){
   else if(units.length&&(!city||event?.shiftKey)){const index=selection?.type==='unit'&&selection.tile===tile.id?(units.findIndex(u=>u.id===selection.id)+1)%units.length:0,u=units[index];selection={type:'unit',id:u.id,tile:tile.id};}
   else if(city)selection={type:'city',id:city.id,tile:tile.id};else if(remembered)selection={type:'rememberedCity',id:remembered.id,tile:remembered.tile};else selection={type:'tile',tile:tile.id};
   const owner=hitUnit?.owner??city?.owner??remembered?.owner??units[0]?.owner??tile.owner;if(owner>=0&&!forcePanel.ids.size&&(view<0||owner===view)&&(!currentPlayer().manual||!session.running||view<0))selectedPlayer=owner;
-  modelObserver.close(false);setPanel('right',true);renderAll();if(event&&selection?.type==='unit'){void audio.feedback('select');const u=game.units.find(v=>v.id===selection.id&&v.owner===view);if(isLeftClick&&u&&UNITS[u.type].domain!=='air'&&session.mode==='turns'&&canControl(view))void unitCommand(u,'move');}
+  modelObserver.close(false);setPanel('right',true);renderAll();
+  if(event&&selection?.type==='unit'){
+    void audio.feedback('select');
+    const u=game.units.find(v=>v.id===selection.id&&v.owner===view);
+    if(!isLeftClick||!u||!canControl(view))return;
+    const canMarch=session.mode==='turns'&&UNITS[u.type].domain!=='air';
+    const canAim=!UNITS[u.type].civilian&&!u.acted&&u.moves>0;
+    if(canMarch||canAim)void unitCommand(u,'move');
+  }
 }
 function unitStateLabel(u){if(u.stance==='recover')return '驻防至痊愈';if(u.stance==='sleep')return '休眠待命 · 跳过回合待办';if(u.stance==='explore')return '自动探索 · 每回合走向未探索区域';if(u.stance==='alert')return '警戒待命 · 发现附近敌军时唤醒';if(u.moveOrder){const t=game.map.tiles[u.moveOrder.destination];return '连续行军 · 目的地 '+(t&&!t.hidden?t.q+', '+t.r:'已知地块')+' · 己方回合自动续走';}if(u.activity?.action.type==='upgrade')return `装备整备 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(u.receivingTreatment)return '接受治疗中 · 请停留';if(u.activity?.action.type==='heal')return `施术中 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].medical)return `医疗支援 · ${(u.supportUntil||0)>(session.time||0)?'治疗冷却 '+Math.ceil(u.supportUntil-session.time)+' 秒':'治疗就绪'}`;if(u.activity?.action.type==='trainVeteran')return `${VETERAN_TRAITS[u.activity.action.item]?.name||'专长训练'} · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].domain==='air')return u.activity?.action.type==='rebase'?'飞往新机场':u.airPatrolCity!==undefined?'城市上空巡逻':UNITS[u.type].consumable?'一次性攻击 · 投弹后自爆':'机场驻扎 · 空中任务';if(u.type==='envoy')return u.envoy?.protected?'金光保护 · 前往首都':'保护结束 · 谈判来使';return u.transport==='cargo'?'重型运输船':u.transport==='wood'?'小木船运输':UNITS[u.type].domain==='sea'?'海军舰艇':'陆地行军';}
 function districtTitle(tile){const d=tile.district;if(!d)return '';const c=game.cities.find(c=>c.id===d.city),status=districtStatus(d.item,c,d),base=PRODUCTION[d.item]?.name||d.item;return base+(status.chain.length?' · 第 '+status.level+' 级'+(status.name!==base?'：'+status.name:''):'');}
@@ -365,11 +367,12 @@ function targetOrder(tile,unit){
   }
   return fallback;
 }
-let combatHover=null;
+let combatHover=null,warPrompt=null;
 function clearCombatHover(){
   if(!combatHover)return;
   combatHover.panel.remove();combatHover=null;
   renderer.combatAim=null;renderer.dirty=true;
+  $('combat-arrow').hidden=true;
   $('order-hint').classList.remove('combat-preview');
 }
 function combatContext(action){
@@ -386,7 +389,8 @@ function combatContext(action){
     const x=attacker(),y=defender();
     return [game.id,session.world,game.turn,view,selection?.type,selection?.id,x?.owner,x?.tile,x?.type,x?.hp,x?.moves,x?.acted,y?.owner,y?.tile,y?.type,y?.hp,y?.walls,y?.fortified,y?.capturedBy,game.players[view]?.relations?.[y?.owner]?.status,y&&allegiance(y),y&&showsUnits(game.map.tiles[y.tile])].join(':');
   };
-  const key=stateKey(),valid=()=>key===stateKey()&&canControl(a.owner)&&!menuShown;
+  const mode=orderMode,key=stateKey();
+  const valid=()=>mode===orderMode&&key===stateKey()&&canControl(a.owner)&&!menuShown&&!activeModal;
   return {a,b,city,hint,units:UNITS,labels:modifierLabels,attackerFaction:unitFactionName(game,a,view),defenderFaction:allegiance(b),defense:city?cityDefense(b):null,esc,fmt,valid,action};
 }
 function hoverCombat(action,event){
@@ -406,17 +410,39 @@ function hoverCombat(action,event){
   return true;
 }
 function strike(action){
-  if(actionBusy||menuShown||activeModal)return;
+  if(actionBusy||menuShown||activeModal||warPrompt)return;
   const context=combatContext(action);
   if(!context||combatHover&&(combatHover.action!==action||!combatHover.valid())){
     cancelOrder();return;
   }
   const {hint,...command}=action;
-  cancelOrder();
-  void act(command,context.a.owner);
+  const commit=()=>{
+    cancelOrder();
+    renderer.setHover(null);
+    void act(command,context.a.owner);
+  };
+  // Hostiles, including barbarians, have an ordinary attack order.
+  if(action.declareAgainst===undefined){commit();return;}
+  clearCombatHover();dismissHover();
+  $('order-hint').hidden=true;
+  const opponent=game.players.find(p=>p.id===action.declareAgainst);
+  const dialog=warDeclaration(opponent?.name||context.defenderFaction);
+  warPrompt={dialog,valid:context.valid};
+  dialog.addEventListener('close',()=>{
+    dialog.remove();
+    if(warPrompt?.dialog!==dialog)return;
+    warPrompt=null;
+    if(!context.valid()||actionBusy){cancelOrder();return;}
+    if(dialog.returnValue==='declare'){commit();return;}
+    $('order-hint').hidden=false;
+    $('order-hint').textContent=orderMode.prompt;
+  },{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
 }
 window.addEventListener('hex:rendered',()=>{
-  if(combatHover&&(!combatHover.valid()||activeModal||!combatHover.panel.isConnected))clearCombatHover();
+  if(warPrompt&&!warPrompt.valid())cancelOrder();
+  if(combatHover&&(!combatHover.valid()||!combatHover.panel.isConnected))clearCombatHover();
 });
 // P2 remembered-city hover: re-evaluated in place on refresh (period/record changes), cleared on perspective/world change.
 let memoryHover=null;
@@ -473,6 +499,7 @@ function hoveredUnitMarkup(unit,units){
   return headline+extra+'<span>'+hp+' · '+status+' · #'+unit.id+'</span>'+occupantsMarkup(units.filter(u=>u.id!==unit.id));
 }
 function hoverTile(tile,event,unit){
+  if(warPrompt)return;
   if(orderMode){
     if(orderMode.land?.citizens)return;
     const choice=targetOrder(tile,unit),nextPreview=choice?.type==='nuke'?{nuclear:choice.hint?.footprint}:choice?.type==='move'&&choice.hint?.path?choice.hint:null,previewKey=p=>p?.nuclear?`n:${p.nuclear.join(',')}`:p?.path?`m:${p.path.join(',')}|${p.arrivals?.join(',')||''}`:'';if(previewKey(renderer.orderPreview)!==previewKey(nextPreview)){renderer.orderPreview=nextPreview;renderer.markCameraDirty?renderer.markCameraDirty():(renderer.dirty=true);}
@@ -681,7 +708,7 @@ async function unitCommand(u,type,item){
     if(targeted){
       const mapped=actions.map(a=>({...a,tile:a.tile??game.units.find(u=>u.id===a.targetUnit)?.tile??game.cities.find(c=>c.id===a.targetCity)?.tile??game.cityStates?.states.find(s=>s.id===a.state)?.tile,command:a}));orderMode={actions:mapped,label:type,unit:u.id,from:u.tile};renderer.orders=mapped;renderer.dirty=true;$('map').classList.add('order-mode');$('order-hint').hidden=false;$('order-hint').textContent=type==='nuke'?'选择核打击目标 · 悬停查看 5×5 受损范围和己方损失 · Esc 取消':type==='patrol'?'选择长期巡逻保护的城市 · Esc 取消':type==='linkUnits'?'点击相邻己方支援 / 陆军建立两人编队 · Esc 取消':type==='separate'?'点击空地分离移动 · Esc 取消':type==='heal'?'点击高亮伤员进行治疗 · Esc 取消':type==='rebase'?'点击高亮机场或航母转场 · Esc 取消':type==='jump'?'选择高亮落点跳跃 · 消耗 2 移动力 · Esc 取消':type==='move'?(session.mode==='turns'?'点击移动 · Esc 取消':'点击高亮地块移动 · Esc 取消'):type==='attack'?'点击高亮目标攻击 · Esc 取消':'点击高亮城市传播信条 · Esc 取消';if(session.mode==='turns')$('order-hint').textContent=$('order-hint').textContent.replaceAll('点击','右键').replace('Esc 取消','左键 / Esc 取消');
       if(type==='attack'||type==='attackCityState')$('order-hint').textContent='左键攻击 · Esc 取消';
-      if(combined&&mapped.some(isStrike))$('order-hint').textContent=type==='rebase'?'右键转场 · 左键攻击':'右键移动 · 左键攻击';
+      if(combined&&mapped.some(isStrike))$('order-hint').textContent='';
       orderMode.prompt=$('order-hint').textContent;
       if(combat)renderer.refreshOrderHover?.();
     }else {const action={...actions[0]};
@@ -933,6 +960,7 @@ async function submitCityPlacement(tile){
 async function cityNukeMode(c){try{const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>a.type==='nuke'&&a.city===c.id);if(!actions.length){toast('需要核弹库存、可用发射井和射程内可见的交战目标。');return;}orderMode={actions,label:'nuke',prompt:'选择核打击目标 · 悬停查看 5×5 范围与己方受损预览 · Esc 取消'};renderer.orders=actions;renderer.dirty=true;$('order-hint').hidden=false;$('order-hint').textContent=orderMode.prompt;}catch(e){toast(e.message,true);}}
 async function cityAttackMode(c){try{const obs=await api('observation?player='+selectedPlayer),actions=obs.legalActions.filter(a=>a.type==='cityAttack'&&a.city===c.id).map(a=>({...a,tile:game.units.find(u=>u.id===a.targetUnit)?.tile,command:a}));if(!actions.length){toast('城墙需要完好，且两格内有敌军。');return;}orderMode={actions,label:'attack'};renderer.orders=actions;renderer.dirty=true;$('order-hint').hidden=false;$('order-hint').textContent=session.mode==='turns'?'右键高亮目标进行城防攻击 · 左键 / Esc 取消':'选择高亮目标进行城墙攻击 · Esc 取消';orderMode.prompt=$('order-hint').textContent;}catch(e){toast(e.message,true);}}
 function cancelOrder(){
+  if(warPrompt){warPrompt.dialog.close();warPrompt=null;}
   clearCombatHover();dismissHover();
   if(orderMode?.land)for(const b of $('inspector').querySelectorAll('[data-buy-land],[data-citizens]'))b.setAttribute('aria-pressed','false');
   dismissConstructionConsent();planner.cancelPreview();orderRequest++;orderMode=null;renderer.orders=[];renderer.placementLabels=null;renderer.workshopPreview=null;renderer.orderPreview=null;renderer.dirty=true;$('map').classList.remove('order-mode','production-placement');$('order-hint').hidden=true;$('order-hint').classList.remove('combat-preview');$('order-hint').replaceChildren();}
