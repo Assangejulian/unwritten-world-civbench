@@ -182,6 +182,8 @@ export class MapRenderer{
       this.onHover(t,e,unit);
     };
     const scheduleHover=e=>{if(signal.aborted)return;pendingHover=latestHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
+    // A fast pointer may reach a target before the selected unit's orders arrive.
+    this.refreshOrderHover=()=>{if(latestHover&&!this.pointers.size)scheduleHover(latestHover);};
     const cancelHover=()=>{pendingHover=latestHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
     signal.addEventListener('abort',cancelHover,{once:true});
     listen(canvas,'pointerdown',e=>{cancelHover();if(e.button!==0&&e.pointerType!=='touch')return;this.targetCam=null;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);this.pointerStart={x:e.clientX,y:e.clientY,cam:{...this.cam},moved:false};if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];this.pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};}canvas.classList.add('dragging');});
@@ -190,7 +192,7 @@ export class MapRenderer{
         cancelHover();
         this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
         if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];const distance=Math.hypot(a.x-b.x,a.y-b.y);if(this.pinch)this.zoom=Math.max(.03,Math.min(this.zoomLimit??2.8,this.pinch.zoom*distance/this.pinch.distance));if(this.pointerStart)this.pointerStart.moved=true;}
-        else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5)this.pointerStart.moved=true;this.cam.x=this.pointerStart.cam.x-dx/this.zoom;this.cam.y=this.pointerStart.cam.y-dy/(this.zoom*SY);}
+        else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5&&!this.pointerStart.moved){this.pointerStart.moved=true;if(this.combatAim)this.onHover(null);}this.cam.x=this.pointerStart.cam.x-dx/this.zoom;this.cam.y=this.pointerStart.cam.y-dy/(this.zoom*SY);}
         this.markCameraDirty();
       }else{scheduleHover(e);}
     });
@@ -494,6 +496,7 @@ export class MapRenderer{
     if(!this.gpu)drawClimateWeather(this,c);
     const overlaps=(a,b)=>a.x<b.x+b.width+3&&a.x+a.width+3>b.x&&a.y<b.y+b.height+3&&a.y+a.height+3>b.y;
     for(const label of this.unitLabels){
+      if(this.combatAim?.to===label.unit.tile)continue;
       const {unit:u,screen:p,color,active,ready,transport}=label;if(p.y<84||p.y>this.height-102||p.x<10||p.x>this.width-10)continue;
       c.font='10px "Microsoft YaHei",sans-serif';const width=Math.max(48,c.measureText(u.greatPersonName||UNITS[u.type].name).width+12),height=28;
       const candidates=[[p.x-width/2,p.y+25],[p.x+25,p.y-13],[p.x-width-25,p.y-13],[p.x-width/2,p.y-57],[p.x+25,p.y+24],[p.x-width-25,p.y+24],[p.x+25,p.y-55],[p.x-width-25,p.y-55],[p.x-width/2,p.y+59],[p.x+width/2+30,p.y+4],[p.x-width*1.5-30,p.y+4]];

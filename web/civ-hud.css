@@ -148,7 +148,7 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 
 #app.has-unit-command:not(.unit-details-open) #inspector{visibility:hidden!important;pointer-events:none!important}
 #civ-unit-dock .cud-details{width:32px;height:32px;padding:0;border-radius:50%;display:grid;place-items:center;border:1px solid #a5b7c0;background:#30424c;color:#fff8e8;cursor:pointer}
-#civ-unit-dock .cud-details svg{width:17px;height:17px;fill:currentColor}
+#civ-unit-dock .cud-details svg{width:17px;height:17px;fill:none}
 /* Match the command tray to the same bound-atlas material. */
 #civ-unit-dock .cud-body{background-color:#17232e;background-image:linear-gradient(#192c3bdf,#12232ee8),url('/assets/ui/archival-linen-v1.webp');background-size:auto,512px;border-color:#a48d6473;box-shadow:inset 0 1px 0 #ffffff12}
 #civ-unit-dock .cud-act{background:#2b3c47;border-color:#a6b8bf4d;color:#d6e0e3;box-shadow:inset 0 1px 0 #ffffff0a}
@@ -275,3 +275,16 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 .cr-space-race meter::-webkit-meter-bar{background:#0b1823;border:1px solid #8ab4d82e;border-radius:3px}
 .cr-space-race meter::-webkit-meter-optimum-value{background:#8ab4d8}
 .cr-space-race p{margin:10px 0 0;font-size:11px;line-height:1.5}
+
+/* The visible hint and the accessible command name always agree. */
+:is(#civ-unit-dock .cud-actions, .pt-quick) button[aria-label]:is(:hover,:focus-visible)::before {
+  content:attr(aria-label); position:absolute; pointer-events:none; z-index:4;
+  left:50%; bottom:calc(100% + 7px); transform:translateX(-50%);
+  width:max-content; max-width:min(200px, 56vw); padding:6px 10px;
+  background:radial-gradient(ellipse at top,#2b4652,#0f1a25); color:#ffebc0; border:1px solid #bc985d; border-radius:18px; padding-inline:14px;
+  box-shadow:0 3px 10px #0004; font:500 13px/1.5 system-ui,sans-serif;
+  white-space:normal; text-align:center; letter-spacing:0;
+}
+.pt-quick button[aria-label]:is(:hover,:focus-visible)::before {
+  left:auto; right:0; transform:none;
+}

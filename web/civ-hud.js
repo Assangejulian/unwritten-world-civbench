@@ -12,9 +12,7 @@ import {LEADERS,PROJECTS,leaderFor} from '/rules.mjs';
 const svg=(d,extra='')=>`<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${d}"/></svg>`;
 const ICONS={
  found:'M2 21V10l6-7 6 7v11h-4v-7H6v7zm14 0V9l4-4 4 4v12h-3v-8h-2v8z',
- fortify:'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z',
  heal:'M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z',
- attack:'M2 2l5 1 13 14-3 3L3 7zm20 0-5 1-5 5 3 3 6-4zM2 19l3 3 7-7-3-3zM2 16l6 6 2-2-6-6zm12-12 6 6 2-2-6-6z',
  attackCityState:'M2 22V7h3V3h3v4h3V3h3v4h3v15h-5v-6H7v6zm16-20 6 6h-4v7h-3V8h-4z',
  improve:'M14 3 9 8l2 2-8 8 3 3 8-8 2 2 5-5z',
  removeImprovement:'M3 20h18v2H3zM4 6l3-3 5 5 5-5 3 3-5 5 5 5-3 3-5-5-5 5-3-3 5-5z',
@@ -27,8 +25,6 @@ const ICONS={
  pillage:'M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 1-5 1-7z',
  plunderTrade:'M10 2a8 8 0 0 0-8 8h4a4 4 0 0 1 8 0h4a8 8 0 0 0-8-8zM2 14h13v-4l8 7-8 7v-5H2z',
  jump:'M12 2 5 12h5l-2 10 9-12h-5l2-8z',
- move:'M12 1l5 5h-3v4h4V7l5 5-5 5v-3h-4v4h3l-5 5-5-5h3v-4H6v3l-5-5 5-5v3h4V6H7z',
- upgrade:'M12 3 4 12h5v9h6v-9h5z',
  cancel:'M6 4 4 6l6 6-6 6 2 2 6-6 6 6 2-2-6-6 6-6-2-2-6 6z',
  patrol:'M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6V3zm2 0v6l5-3z',
  cancelPatrol:'M6 4 4 6l6 6-6 6 2 2 6-6 6 6 2-2-6-6 6-6-2-2-6 6z',
@@ -41,6 +37,10 @@ const ICONS={
  eye:'M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z'
 };
 const LINE_ICONS={
+ upgrade:'M12 21V3 M4.5 10.5 12 3l7.5 7.5',
+ fortify:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M12 6v12',
+ move:'M12 3v18 M3 12h18 M8 7l4-4 4 4 M8 17l4 4 4-4 M7 8l-4 4 4 4 M17 8l4 4-4 4',
+ attack:'M3 3l4 1 12 13-2 2L4 7z M14 20l6-6 M18 18l3 3 M21 3l-4 1-3.5 4 M21 3l-1 4-4 3.5 M9 14l-4 4 1 1 4-4 M4 14l6 6 M6 18l-3 3',
  linkUnits:'M10 7L13 4A5 5 0 0 1 20 11L17 14M14 17L11 20A5 5 0 0 1 4 13L7 10M8 16L16 8',
  unlinkUnits:'M10 5L12 3A5 5 0 0 1 21 10L19 12M5 10L3 12A5 5 0 0 0 10 21L12 19M3 3L21 21',
  separate:'M10 4L3 10 10 16M3 10H12M14 8L21 14 14 20M21 14H12',
@@ -52,6 +52,13 @@ const LINE_ICONS={
  buildTunnel:'M3 21V10A9 9 0 0 1 21 10V21M7 21V11A5 5 0 0 1 17 11V21M9 21L10 15M15 21L14 15',
  buildAirstrip:'M3 21L7 3H17L21 21ZM12 5V8M12 12V15M12 19V21',
  buildMissileSilo:'M3 20H21M8 20V9Q8 4 12 1Q16 4 16 9V20M8 13H16M11 6H13'
+};
+const statIcons={
+ hp:svg('M12 21 3 12C-2 5 6-1 12 6 18-1 26 5 21 12Z','class="cud-heart" fill="#e88e71"'),
+ mv:svg('M2 12h19m-7-7 7 7-7 7','fill="none" stroke="currentColor" stroke-width="3"'),
+ st:svg(LINE_ICONS.attack,'fill="none" stroke="currentColor" stroke-width="2"'),
+ rg:svg('M3 3q17 0 18 18L3 3 M4 20 19 5 M14 5h5v5','fill="none" stroke="currentColor" stroke-width="2"'),
+ df:svg(LINE_ICONS.fortify,'fill="none" stroke="currentColor" stroke-width="2"')
 };
 // Rich multi-part icon: cast shadow, ivory-metal body (paint server #hm-ivory-metal from materials.js), specular rim, engraved bezel ring.
 const icon=k=>{const line=!!LINE_ICONS[k],d=LINE_ICONS[k]||ICONS[k]||ICONS.mission,cap=line?' stroke-linecap="round" stroke-linejoin="round"':'';return `<svg viewBox="0 0 24 24" aria-hidden="true" class="hm-ic${line?' hm-line':''}"><circle class="hm-ring" cx="12" cy="12" r="11.2"/><path class="hm-sh" d="${d}" transform="translate(.55 .85)"${cap}/><path class="hm-body" d="${d}"${cap}/>${line?'':`<path class="hm-hl" d="${d}" transform="translate(-.25 -.35)" clip-path="inset(0 0 55% 0)"/>`}</svg>`;};
@@ -97,11 +104,18 @@ export function updateUnitDock(u,options={}){
   const kind=key==='mission'?mission:key==='improve'?(b.hasAttribute('data-horse-site')?'horse-ranch':site==='plantation'&&b.hasAttribute('data-silk-site')?'sericulture':site):key;
   return orderArt(kind)||icon(key);
  };
+ const commandButton=b=>{
+  const key=iconOf(b);
+  const name=(b.textContent||'').replace(/^[^\p{L}\p{N}]+/u,'').trim();
+  const quote=b.dataset.unitUpgrade&&u.upgradeOptions?.find(op=>op.item===b.dataset.unitUpgrade);
+  const label=quote?name+' · '+quote.goldCost+' 金币':name;
+  return `<button type="button" class="cud-act cud-${key}" data-cud-key="${esc(keyOf(b))}" aria-label="${esc(label)}" ${b.disabled?'disabled':''}>${artwork(key,b)}</button>`;
+ };
  const line=u.supply;
  const status=line&&({linked:'补给通畅',strained:'补给吃紧',cut:'断供'})[line.state];
  const note=line&&[status,options.hubName,line.via!=null?'途经前线补给站':'',line.cost!=null?'运距 '+line.cost:'补给线中断',line.penalty?'战斗力 '+line.penalty:'', spec.engineer?'军工兵可沿途修路或建立补给站。补给站须在城市运距 24 内，可缩短最多 12 运距。':'驻防每回合额外恢复 5 点。运距超过 12 吃紧，恢复 3 点。超过 24 或中断时恢复 1 点。连续断供两回合战斗力 −2，三回合 −4，补给恢复后结算解除。'].filter(Boolean).join(' · ');
  const supply=line?`<button type="button" class="cud-supply" data-line="${line.state}" aria-pressed="${!!options.supplyVisible?.()}" title="${esc(note)}" aria-label="补给线 · ${status}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.6 8 1.5l6.2 3.1v6.8L8 14.5l-6.2-3.1zM2 4.6l6 3.1 6-3.1M8 7.7v6.4M5 3l6 3v3"/></svg>${status}</button>`:'';
- const html=`<div class="cud-medal" title="${esc(name)} · 生命值 ${hp}/${maxHp}">${bust}</div><div class="cud-body"><header><strong>${esc(name)}</strong>${supply}<small title="单位 #${u.id}">${u.level?'★ '+u.level:''}</small></header><div class="cud-health" title="生命值 ${hp} / ${maxHp}"><span style="width:${pct}%;--hpc:${pct>60?'#5f9c6a':pct>30?'#c9a24a':'#b7412e'}"></span></div><dl class="cud-stats">${stats.map(([k,v,t])=>`<div class="cud-${k}" title="${t}"><dt>${{hp:'<svg class="cud-heart" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="#e88e71" d="M8 14.6C6.8 13.1 1 9.4 1 5.5 1 1.1 6 .6 8 4c2-3.4 7-2.9 7 1.5 0 3.9-5.8 7.6-7 9.1Z"/><path d="M3 5Q4 2 6 4" fill="none" stroke="#ffdfad"/></svg>',mv:'➜',st:'⚔',rg:'➶',df:'⛨'}[k]}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="cud-actions" role="toolbar" aria-label="单位指令">${buttons.map(b=>{const key=iconOf(b),label=(b.textContent||'').replace(/^[^\p{L}\p{N}]+/u,'').trim();return `<button type="button" class="cud-act cud-${key}" data-cud-key="${esc(keyOf(b))}" title="${esc(label)}" aria-label="${esc(label)}" ${b.disabled?'disabled':''}>${artwork(key,b)}</button>`;}).join('')||`<span class="cud-readonly" title="${control?'当前没有可用指令':'只读视角 · 不能下达指令'}">${icon('eye')}</span>`}<button type="button" class="cud-details" data-cud-details title="单位详情" aria-label="单位详情">${svg('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 10h2v7h-2zm0-5h2v2h-2z')}</button></div></div>`;
+ const html=`<div class="cud-medal" title="${esc(name)} · 生命值 ${hp}/${maxHp}">${bust}</div><div class="cud-body"><header><strong>${esc(name)}</strong>${supply}<small title="单位 #${u.id}">${u.level?'★ '+u.level:''}</small></header><div class="cud-health" title="生命值 ${hp} / ${maxHp}"><span style="width:${pct}%;--hpc:${pct>60?'#5f9c6a':pct>30?'#c9a24a':'#b7412e'}"></span></div><dl class="cud-stats">${stats.map(([k,v,t])=>`<div class="cud-${k}" title="${t}"><dt>${statIcons[k]}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="cud-actions" role="toolbar" aria-label="单位指令">${buttons.map(commandButton).join('')||`<span class="cud-readonly" title="${control?'当前没有可用指令':'只读视角 · 不能下达指令'}">${icon('eye')}</span>`}<button type="button" class="cud-details" data-cud-details aria-label="单位详情">${svg('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 11v6 M12 7v.3','fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"')}</button></div></div>`;
  d.style.setProperty('--civ',ownerColor||'#a7834f');d.style.setProperty('--hp-angle',(pct*3.6)+'deg');d.style.setProperty('--hp-color',pct>60?'#48e3be':pct>30?'#ff9138':'#ff5042');
  // Keyed, diffed update: unchanged heartbeat renders keep DOM, focus and hover intact.
  if(d.dataset.sig!==html){d.dataset.sig=html;d.innerHTML=html;

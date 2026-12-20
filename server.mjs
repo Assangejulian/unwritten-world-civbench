@@ -133,7 +133,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET'&&route==='/api/update/status'){json(res,200,await updater.status());return;}
     if(req.method==='GET'&&route==='/api/lobby'){if(!setupLobby.authorize(bearerToken(req))){json(res,401,{error:'只有主机可以管理准备中的对局。',code:'unauthorized'});return;}json(res,200,setupLobby.status());return;}
     if(req.method==='GET'&&route==='/api/source'){json(res,200,{file:url.searchParams.get('file'),source:await readSource(url.searchParams.get('file'))});return;}
-    if(req.method==='GET'&&route==='/api/observation'){const p=game.players[Number(url.searchParams.get('player'))];if(!p)throw new Error('玩家不存在。');const target=url.searchParams.get('unit'),unit=target===null?undefined:Number(target);if(target!==null&&(!Number.isInteger(unit)||!game.units.some(u=>u.id===unit&&u.owner===p.id)))throw new Error('单位不存在。');json(res,200,await observations.prepare(game,p,{pathsForUnit:unit,nativeRoutes:false}));return;}
+    if(req.method==='GET'&&route==='/api/observation'){const p=game.players[Number(url.searchParams.get('player'))];if(!p)throw new Error('玩家不存在。');const target=url.searchParams.get('unit'),unit=target===null?undefined:Number(target);if(target!==null&&(!Number.isInteger(unit)||!game.units.some(u=>u.id===unit&&u.owner===p.id)))throw new Error('单位不存在。');json(res,200,await observations.prepare(game,p,{pathsForUnit:unit,nativeRoutes:false,includeNeutralAttacks:url.searchParams.get('assault')==='1'}));return;}
     if(req.method==='GET'&&route==='/api/saves'){json(res,200,await listSaves());return;}
     if(req.method==='GET'&&route==='/api/save'){
       const name=url.searchParams.get('name');if(name&&!/^[A-Za-z0-9_-]+\.json$/.test(name))throw new Error('Invalid save filename');

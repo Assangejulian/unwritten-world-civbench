@@ -379,7 +379,7 @@ async function browserRoute(runtime, req, res, url, tokenText) {
     const result=await runtime.read(()=>{
       const p=runtime.game.players[view];if(raw!==null&&(!Number.isInteger(unit)||!runtime.game.units.some(u=>u.id===unit&&u.owner===view)))throw fail('invalid_action','单位不存在。');
       const projected=projectSeat(runtime.game,view,{profile:runtime.profile});
-      return {...projected,player:projected.players.find(p=>p.id===view),legalActions:cleanActions(runtime.game,p,{pathsForUnit:unit,nativeRoutes:false}).map(({preview,...action})=>({...action,...(preview?{hint:preview}:{})}))};
+      return {...projected,player:projected.players.find(p=>p.id===view),legalActions:cleanActions(runtime.game,p,{pathsForUnit:unit,nativeRoutes:false,includeNeutralAttacks:url.searchParams.get('assault')==='1'}).map(({preview,...action})=>({...action,...(preview?{hint:preview}:{})}))};
     });send(res,200,result);return;
   }
   if (req.method !== 'POST') throw fail('invalid_action', 'Method not allowed', 405);
