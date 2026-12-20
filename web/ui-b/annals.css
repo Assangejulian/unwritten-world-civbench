@@ -17,6 +17,8 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
   --an-latin: "Cinzel", "Trajan Pro", "Book Antiqua", Georgia, serif;
   --an-num: "Cormorant", "Cormorant Garamond", "Book Antiqua", Georgia, serif;
   --an-ease: cubic-bezier(.2, .8, .2, 1);
+  /* Enamel faces share the same bronze die as the stance shortcuts. */
+  --field-rim: 0 1px 2px #04080bf2, 0 2px 0 #342417, 0 3px 4px #080a0d80, inset 0 0 4px 1px #0005;
   --an-parch: url("/assets/ui/annals/tex-parchment.webp");
 
   /* ============================== 1. title reel ============================== */
@@ -333,15 +335,19 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
         background: url("/assets/ui/annals/orb-end.webp") center/78% no-repeat, radial-gradient(circle at 38% 30%, #3a5c8a, #0b1628 75%) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px #e2c27a, 0 0 0 3px #5a3e14, 0 4px 8px rgba(0, 0, 0, .5) !important;
         & svg { opacity: 0 !important; }
       }
-      & .pt-quick { position: absolute !important; right: 0 !important; bottom: calc(100% + 48px) !important; top: auto !important; gap: 6px !important;
-        & button { width: 30px !important; height: 30px !important; padding: 5px !important; border: 0 !important; border-radius: 50% !important; background: radial-gradient(circle at 38% 30%, #485a78, #121826 75%) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .7), 0 4px 8px rgba(0, 0, 0, .45) !important; color: #fff2cf !important; }
+      & .pt-quick { position:absolute !important; right:0 !important; bottom:calc(100% + 48px) !important; top:auto !important; gap:6px !important;
+        & button {
+          position:static; transform:none !important; filter:none !important; overflow:visible; width:30px !important; height:30px !important; padding:6px !important;
+          border:0 !important; border-radius:50% !important; background:var(--field-coin) !important;
+          box-shadow:var(--field-rim) !important; color:#ffe6b3 !important;
+        }
       }
       & .pt-battle { bottom: calc(100% + 86px) !important; right: 0 !important; }
       & .pt-choices { bottom: calc(100% + 48px) !important; right: 0 !important; }
     }
 
     /* the unit card docks against the orb's left rim and sits on the plinth */
-    &.player-controls #civ-unit-dock { right: calc(var(--an-orb-r) + var(--an-orb) + 8px) !important; bottom: 50px !important; max-width: calc(100vw - var(--an-orb-r) - var(--an-orb) - 20px) !important; }
+    &.player-controls #civ-unit-dock { right: calc(var(--an-orb-r) + var(--an-orb) + 16px) !important; bottom: 50px !important; max-width: calc(100vw - var(--an-orb-r) - var(--an-orb) - 20px) !important; }
     & #civ-unit-dock { z-index: 24 !important; }
   }
 }
@@ -366,45 +372,87 @@ html[data-ui="b"][data-an-era="6"] { --an-era-art: url("/assets/ui/annals/era-6.
 html[data-ui="b"][data-an-era="7"] { --an-era-art: url("/assets/ui/annals/era-7.webp"); }
 html[data-ui="b"][data-an-era="8"] { --an-era-art: url("/assets/ui/annals/era-8.webp"); }
 
-/* 4b. unit card: portrait medallion overlapping a slim smoked plate; actions ride on its top edge */
+/* 4b. unit card: portrait and command strip share one linen plate */
 html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
   & #app #b4-age-dock .b-clock { flex-direction: row !important; flex-wrap: nowrap !important; display: flex !important; height: auto !important; }
   & #app #b4-age-dock :is(#b-era, #b-year) { display: inline !important; }
   & #app #civ-unit-dock {
-    align-items: center !important; gap: 0 !important;
+    align-items:center !important; gap:0 !important; filter:drop-shadow(0 3px 4px #130c0773) !important;
     & .cud-medal {
-      width: 70px !important; height: 70px !important; flex: 0 0 70px !important; margin: 0 -29px 0 0 !important;
-      &::before { display: none !important; }
+      width:78px !important; height:78px !important; flex:0 0 78px !important; margin:0 -37px 0 0 !important;
+      padding:0 !important; background:#16100d !important; border:none !important; box-shadow:none !important;
+      &::before {
+        content:""; display:block !important; position:absolute; inset:-19% !important; z-index:3 !important; transform:none !important;
+        mask:none !important; background:url("/assets/ui/annals/field-bronze.svg#wreath") center/contain no-repeat !important;
+        border:none !important; border-radius:0 !important; opacity:1 !important; box-shadow:none !important;
+        pointer-events:none; filter:drop-shadow(0 1px 1px #0d0806cc);
+      }
+      &::after {
+        inset:2px !important; box-shadow:inset 0 0 0 1px #271b0e !important;
+        background:conic-gradient(color-mix(in srgb,var(--hp-color) 74%,#dbc083) var(--hp-angle),#394043 0) !important;
+      }
+      & img.cud-bust {
+        inset:6px; width:calc(100% - 12px) !important; height:calc(100% - 12px) !important;
+        background:radial-gradient(ellipse at 42% 38%,#a1885a,#38261b 80%) !important;
+        outline:1px solid #241a11 !important; border:1px solid #b09054; filter:none !important;
+      }
     }
     & .cud-body {
-      width: auto !important; min-width: 230px !important; max-width: 280px !important; height: auto !important; min-height: 60px !important;
-      padding: 6px 16px 7px 40px !important; margin: 0 !important; border: 0 !important; border-radius: 3px 3px 3px 3px !important;
-      background: linear-gradient(180deg, rgba(28, 32, 43, .97), rgba(10, 12, 17, .96)) !important;
-      box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .62), 0 0 0 3px rgba(0, 0, 0, .5), 0 10px 22px rgba(0, 0, 0, .5) !important;
-      & header { margin: 0 0 4px !important; padding: 0 0 3px !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: inset 0 -1px 0 rgba(226, 194, 122, .28) !important; }
-      & header strong { font: 800 15.5px/1.45 var(--an-display) !important; letter-spacing: .14em !important; color: #fff6da !important; }
-      & .cud-health { display: none !important; }
-      & .cud-stats { display: flex !important; gap: 14px !important; margin: 0 !important; }
-      & .cud-stats > div { display: flex !important; align-items: center !important; gap: 4px !important; background: none !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
-      & .cud-stats dt { width: auto !important; height: auto !important; color: #e2c27a !important; font-size: 12px !important; background: none !important; box-shadow: none !important; }
-      & .cud-stats dd { font: 700 13.5px/1 var(--an-num) !important; color: #f3ead6 !important; }
+      box-sizing:border-box; width:auto !important; min-width:282px !important; max-width:350px !important;
+      height:auto !important; min-height:60px !important; padding:16px 24px 14px 60px !important; margin:0 !important;
+      position:relative; background:url("/assets/ui/annals/field-cloth.svg#unit") center/100% 100% no-repeat !important;
+      border:0 !important; border-radius:0 !important; box-shadow:none !important;
+      text-shadow:0 1px 2px #101014;
+      & header {align-items:center; margin:0 0 6px !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important;}
+      & header strong {font:700 18px/1.35 var(--an-display) !important; letter-spacing:.08em !important; color:#fff0cd !important;}
+      & header .cud-supply {padding:0 2px; border:none; background:none; font-weight:500;}
+      & header .cud-supply:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--line); text-decoration:underline;}
+      & .cud-health {display:none !important;}
+      & .cud-stats {display:flex !important; flex-wrap:wrap; gap:5px 16px !important; margin:0 !important; padding:0 !important;}
+      & .cud-stats > div {display:flex !important; align-items:center !important; gap:4px !important; background:none !important; padding:0 !important; border:0 !important; box-shadow:none !important;}
+      & .cud-stats dt {width:auto !important; height:auto !important; color:#e2c27a !important; font-size:13px !important; background:none !important; box-shadow:none !important;}
+      & .cud-stats dd {font:600 14px/1.1 Georgia,serif !important; color:#f3ead6 !important;}
+      & .cud-stats dt svg {display:block; stroke-width:2.2px !important; width:14px !important; height:14px !important;}
+      & .cud-stats .cud-heart path {fill:#e88e71 !important; stroke:none !important;}
     }
-    & .cud-body .cud-stats .cud-heart {display:block; width:12px !important; height:12px !important; stroke:none !important;}
     & .cud-actions {
-      /* Keep the right end clear of the task wheel, including its previous-task arrow. */
-      position: absolute !important; left: auto !important; right: 10px !important; top: auto !important; bottom: calc(100% + 9px) !important;
-      display: flex !important; justify-content: flex-end !important; flex-wrap: wrap !important;
-      width: max-content !important; max-width: min(520px, calc(100vw - var(--an-orb) - var(--an-orb-r) - 36px)) !important;
-      gap: 6px !important; padding: 4px 5px !important; border: 0 !important; border-radius: 21px !important;
-      background: rgba(10, 12, 17, .9) !important; box-shadow: 0 0 0 1px #0b0805, 0 0 0 2px rgba(226, 194, 122, .5), 0 6px 14px rgba(0, 0, 0, .4) !important;
-      &::before, &::after { display: none !important; }
-      & :is(.cud-act, .cud-details) {
-        box-sizing: border-box !important; width: 33px !important; height: 33px !important; flex: 0 0 33px !important;
-        min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important;
+      position:static !important; inset:auto !important; display:flex !important; justify-content:flex-start !important;
+      flex-wrap:wrap !important; width:auto !important; max-width:100% !important; gap:6px 5px !important;
+      margin:8px 0 0 !important; padding:0 !important; border:0 !important;
+      border-radius:0 !important; background:none !important; box-shadow:none !important; overflow:visible !important;
+      &::before, &::after {display:none !important;}
+      & :is(.cud-act,.cud-details) {
+        position:static !important; display:grid; place-items:center; box-sizing:border-box !important; overflow:visible !important;
+        width:35px !important; height:35px !important; flex:0 0 35px !important;
+        min-width:0 !important; min-height:0 !important; padding:0 !important; margin:0 !important;
+        color:#ffedc6 !important; background:var(--field-coin) !important; border:none !important; border-radius:50% !important;
+        box-shadow:var(--field-rim) !important; transform:none !important; filter:none !important;
+        &::after, & :is(.hm-sh,.hm-ring,.hm-hl) {display:none !important;}
+        & .hm-body {fill:currentColor; stroke:none;}
+        & .hm-line .hm-body {fill:none; stroke:currentColor; stroke-width:2.1px;}
       }
-      & button svg { width: 19px !important; height: 19px !important; }
-      & button img.order-art { width: 29px !important; height: 29px !important; object-fit:contain; position:relative; z-index:1; }
-      & button:focus-visible { outline: 2px solid #ffe8a8; outline-offset: 2px; }
+      & .cud-upgrade {--enamel:#278564; color:#d4ffcc !important;}
+      & :is(.cud-attack,.cud-pillage,.cud-nuke) {--enamel:#9d4330;}
+      & :is(.cud-fortify,.cud-repair,.cud-heal) {--enamel:#46777c;}
+      & .cud-move {--enamel:#456590;}
+      & .cud-details {--enamel:#655744;}
+      & button svg {width:19px !important; height:19px !important;}
+      & button img.order-art {width:29px !important; height:29px !important; object-fit:contain; position:relative; z-index:1;}
+      & button:focus-visible {outline:1px solid #ffe8a8; outline-offset:-1px;}
+    }
+  }
+  & #app :is(#civ-unit-dock .cud-actions,.pt-quick) button {
+    --field-coin: url("/assets/ui/annals/field-bronze.svg#coin") center/100% 100% no-repeat,
+      radial-gradient(ellipse at 46% 112%,#ffedb32b,transparent 51%),
+      radial-gradient(ellipse at 45% 13%,var(--enamel,#354d65),#0b141c 83%);
+    & svg {filter:drop-shadow(0 1px 1px #090804) !important;}
+    &:is(:hover,:focus-visible):not(:disabled) {
+      color:#fff9db !important; box-shadow:var(--field-rim),0 0 0 1px #ffe79c,0 0 10px #fbd275ae !important;
+      & svg {scale:1.08;}
+    }
+    &:active:not(:disabled) {
+      box-shadow:inset 0 3px 7px #000c,0 1px 0 #e8c88466 !important;
+      & :is(svg,img) {translate:0 1px; scale:.94;}
     }
   }
   /* popovers are blocks even though they are divs inside a flex yield cell */
@@ -1100,13 +1148,14 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) .map-fx-pop {
 
 @media(max-width:760px) {
   html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app.player-controls {
+    & #civ-unit-dock .cud-medal {width:62px !important; height:62px !important; flex-basis:62px !important; margin-right:-33px !important;}
     & #civ-unit-dock .cud-body {
-      min-width: min(222px, calc(100vw - 145px)) !important;
+      min-width:min(255px,calc(100vw - 145px)) !important; padding:16px 18px 13px 52px !important;
       max-width: calc(100vw - 145px) !important;
       & .cud-stats { gap:7px !important; }
     }
     & #civ-unit-dock .cud-actions {
-      gap:4px !important;
+      gap:2px !important;
       & :is(.cud-act,.cud-details) {width:30px !important; height:30px !important; flex-basis:30px !important;}
     }
     & #inspector.an-city:not(.b-expanded) {max-width:calc(100vw - 108px) !important;}
@@ -1118,19 +1167,12 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) .map-fx-pop {
 }
 @media(max-width:575px) {
   html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app.player-controls {
-    /* Balance long rows on a narrow phone instead of stranding the last icon. */
-    & #civ-unit-dock .cud-actions:has(> :nth-child(9)) { width:210px !important; }
-    & #civ-unit-dock .cud-actions:has(> :nth-child(9)):not(:has(> :nth-child(11))) {width:176px !important;}
-    & #civ-unit-dock .cud-actions:has(> :nth-child(13)) { width:244px !important; }
+    /* Leave room above multi-row command strips. */
     &:has(#civ-unit-dock:not([hidden]) .cud-actions > :nth-child(9)) .minimap-wrap { bottom:258px !important; }
   }
 }
 @media(max-width:400px) {
   html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app.player-controls {
-    & #civ-unit-dock .cud-actions:has(> :nth-child(7)):not(:has(> :nth-child(9))) { width:142px !important; }
-    & #civ-unit-dock .cud-actions:has(> :nth-child(13)) { width:176px !important; }
-    & #civ-unit-dock .cud-medal {width:62px !important; height:62px !important; flex-basis:62px !important;}
-    & #civ-unit-dock .cud-body {padding-left:34px !important;}
     & .an-cmedal {width:56px;height:56px;flex-basis:56px;}
     & .an-cbody {padding-left:34px; padding-right:8px;}
     & .an-cacts {gap:4px !important;right:12px;}

@@ -1,3 +1,4 @@
+import {paintAttackArrow} from './unit-orders.js';
 import {cityOwnerView} from './city-owner-view.js';
 import {SkyCycle} from './sky-cycle.js';
 import {updateStormGround} from './storm-ground.js';
@@ -1651,7 +1652,7 @@ export class MapRenderer extends BaseRenderer{
       const selected=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof selected==='number')this.highlight(gc,selected,'#ffe0a0',2.2);
       if(!this.placementLabels?.[0]?.buyTile&&this.hovered!==null&&this.hovered!==selected&&!this.hoveredUnit)this.highlight(gc,this.hovered,'#f1ecd1',1);
       if(!this.placementLabels?.length)this.drawMarchRange(gc);
-      if(!this.placementLabels?.length)for(const order of this.orders){const id=typeof order==='number'?order:order.tile;if(order.type==='move')continue;this.highlight(gc,id,['attack','attackCityState','cityAttack'].includes(order.type)?'#f49676':'#d8e9af',1.8);}
+      if(!this.placementLabels?.length)for(const order of this.orders){const id=typeof order==='number'?order:order.tile;if(order.type==='move'||order.declareAgainst!==undefined)continue;this.highlight(gc,id,['attack','attackCityState','cityAttack'].includes(order.type)?'#f49676':'#d8e9af',1.8);}
       // Workshop list hover: the legal plots of the hovered district or wonder.
       if(!this.placementLabels?.length)for(const id of this.workshopPreview||[])this.highlight(gc,id,'#f3c55b',2.6);
     }
@@ -1693,7 +1694,20 @@ export class MapRenderer extends BaseRenderer{
         (1-v)/2-(this.cam.y-source.cam.y)*source.zoom*SY/h,u,v);
     }
     this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);
-    if(!landMode){this.drawUnitBadges(c);this.drawUnitLabels(c);}
+    if(!landMode){
+      const aim=this.combatAim;
+      if(aim){
+        const {tiles,wrapX,width}=this.game.map;
+        const to=this.screen(tiles[aim.to]);
+        if(wrapX){
+          const period=R*SQ*width*this.zoom;
+          to.x+=Math.round((aim.x-to.x)/period)*period;
+        }
+        const layer=this.combatLayer??=document.getElementById('combat-arrow');
+        paintAttackArrow(layer,this.screenNear(tiles[aim.from],to),to,aim,this.dpr);
+      }
+      this.drawUnitBadges(c);this.drawUnitLabels(c);
+    }
     this.drawPlacementLabels(c);this.drawMarchLabels(c);this.drawMovementReplay(c);this.drawMinimap();
   }
   drawStaticOverlay(c,viewport,villageSites){

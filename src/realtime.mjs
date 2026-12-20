@@ -9,7 +9,7 @@ import {heritageAIOrders} from './heritage.mjs';
 import {nuclearTargets} from './engine.mjs';
 import {nuclearStock,nuclearFootprint} from './air-warfare.mjs';
 import {carrierFor,carrierBusy,validateDecks} from './carrier-groups.mjs';
-import {applyAction,finishTurn,reachable,movementCost,attackTargets,canCityAttackUnit,observation,event,visual,withVisibilityBatch,canOccupyCity,rebaseTargets,flightAllowed,healingTargets,receivingTreatment,linkedPartner,tileReserved,movementAllowance,atWar} from './engine.mjs';
+import {applyAction,finishTurn,reachable,movementCost,attackTargets,openingDeclaration,canCityAttackUnit,observation,event,visual,withVisibilityBatch,canOccupyCity,rebaseTargets,flightAllowed,healingTargets,receivingTreatment,linkedPartner,tileReserved,movementAllowance,atWar} from './engine.mjs';
 import {UNITS,dist,movementDuration} from './rules.mjs';
 import {VETERAN_TRAINING_SECONDS,veteranChoices} from './rules.mjs';
 import {canTrainVeteran,unitUpgradeOptions,UNIT_UPGRADE_SECONDS} from './engine.mjs';
@@ -155,8 +155,9 @@ export class RealtimeSimulation{
     // Admission validates without consuming resources; impact validates again.
     if(a.type==='removeImprovement')validateRemoval(g,p,u,a);
     if(a.type==='plantForest'||a.type==='clearMarsh')validateFeatureOrder(g,p,u,a);
-    if(a.type==='attack'&&!attackTargets(g,p,u).some(t=>a.targetUnit!==undefined?t.targetUnit===a.targetUnit:t.targetCity===a.targetCity))throw new Error('目标不在射程内或尚未宣战。');
-    if(a.type==='attack'&&UNITS[u.type].domain==='air'){const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);if(!flightAllowed(g,p,u,g.map.tiles[target.tile]))throw new Error('飞行路线经过未开放的中立领空。');}
+    if(a.type==='attack'&&a.declareAgainst!==undefined)openingDeclaration(g,p,u,a);
+    else if(a.type==='attack'&&!attackTargets(g,p,u).some(t=>a.targetUnit!==undefined?t.targetUnit===a.targetUnit:t.targetCity===a.targetCity))throw new Error('目标不在射程内或尚未宣战。');
+    if(a.type==='attack'&&a.declareAgainst===undefined&&UNITS[u.type].domain==='air'){const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);if(!flightAllowed(g,p,u,g.map.tiles[target.tile]))throw new Error('飞行路线经过未开放的中立领空。');}
     if(a.type==='cityAttack'&&!canCityAttackUnit(g,p,c,g.units.find(target=>target.id===a.targetUnit)))throw new Error('城市无法攻击。');
     if(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type)&&!civilianMissionActions(g,p,u,{buildable}).some(v=>matchingMission(v,a)))throw Error('平民任务条件已变化。');
     if(a.type==='heal'&&!healingTargets(g,p,u).some(t=>t.targetUnit===a.targetUnit))throw Error('伤员无法接受治疗。');

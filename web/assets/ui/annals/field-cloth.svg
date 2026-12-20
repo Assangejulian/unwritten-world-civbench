@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 440 168" preserveAspectRatio="none">
+  <view id="battle" viewBox="0 0 440 168" preserveAspectRatio="none"/>
+  <view id="unit" viewBox="0 180 272 120" preserveAspectRatio="none"/>
+  <view id="decree" viewBox="0 320 440 168" preserveAspectRatio="none"/>
+  <defs>
+    <radialGradient id="velvet" cx=".5" cy=".1" r=".73">
+      <stop stop-color="#386172"/><stop offset=".63" stop-color="#193446"/><stop offset="1" stop-color="#0f192a"/>
+    </radialGradient>
+    <linearGradient id="bronze" x2="0" y2="1">
+      <stop stop-color="#f5d998"/><stop offset=".08" stop-color="#af763e"/><stop offset=".24" stop-color="#ffe6a8"/>
+      <stop offset=".46" stop-color="#956436"/><stop offset=".62" stop-color="#63401c"/><stop offset=".88" stop-color="#d3a35f"/>
+      <stop offset="1" stop-color="#744820"/>
+    </linearGradient>
+    <linearGradient id="field">
+      <stop stop-color="#913c2f"/><stop offset=".26" stop-color="#542127"/><stop offset=".48" stop-color="#281b25"/>
+      <stop offset=".52" stop-color="#152331"/><stop offset=".77" stop-color="#104953"/><stop offset="1" stop-color="#0d696c"/>
+    </linearGradient>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#08222e" stop-opacity=".18"/><stop offset=".42" stop-color="#161728" stop-opacity=".15"/>
+      <stop offset=".74" stop-color="#090f19" stop-opacity=".65"/><stop offset="1" stop-color="#080c12" stop-opacity=".92"/>
+    </linearGradient>
+    <linearGradient id="sea" x2=".25" y2="1">
+      <stop stop-color="#152132"/><stop offset=".18" stop-color="#285663"/><stop offset=".5" stop-color="#153648"/>
+      <stop offset=".84" stop-color="#0d202c"/><stop offset="1" stop-color="#122634"/>
+    </linearGradient>
+    <!-- Brocade remains under the numbers when the panel wraps to extra rows. -->
+    <path id="fleur" d="M18 2Q17 10 7 15C-2 20 3 30 9 26C13 23 8 19 6 23C5 18 14 17 18 29C22 17 31 18 30 23C28 19 23 23 27 26C33 30 38 20 29 15Q19 10 18 2ZM18 10Q11 17 18 23Q25 17 18 10M12 31Q18 25 24 31Q19 30 18 38Q17 30 12 31Z" fill-rule="evenodd"/>
+    <pattern id="brocade" width="36" height="42" patternUnits="userSpaceOnUse">
+      <use xlink:href="#fleur" fill="#000" opacity=".45" y="1"/>
+      <use xlink:href="#fleur" fill="#ffe3a2" opacity=".25"/>
+      <path d="M0 0Q18 21 36 0M0 42Q18 21 36 42" stroke="#f7dda4" stroke-width=".65" fill="none" opacity=".28"/>
+    </pattern>
+    <pattern id="weave" patternUnits="userSpaceOnUse" width="3" height="4">
+      <path d="M0 1H3M0 3H3" stroke="#020509" opacity=".15" stroke-width=".65"/>
+      <path d="M1 1V3M2.5 3V4" stroke="#f0d9b3" opacity=".2" stroke-width=".6"/>
+    </pattern>
+    <radialGradient id="pin" cx=".32" cy=".26" r=".78">
+      <stop stop-color="#fff6bb"/><stop offset=".42" stop-color="#e0aa53"/><stop offset="1" stop-color="#633819"/>
+    </radialGradient>
+    <g id="clasp">
+      <path d="M1 45Q13 37 13 21Q32 23 45 2H30Q21 13 9 11Q10 31 1 32Z" fill="url(#bronze)" stroke="#49331f" stroke-width="1"/>
+      <path d="M1 53Q20 37 17 25Q29 25 38 15M18 37Q22 31 29 33Q20 33 23 42" stroke="#eec77e" stroke-width="1" fill="none"/>
+      <circle cx="12" cy="16" r="5" fill="url(#pin)" stroke="#382410"/>
+      <path d="M9 19L15 13" stroke="#70471b" stroke-width="1.1"/>
+    </g>
+    <path id="banner" d="M4 24Q22 23 24 6Q124 2 164 8Q220 16 276 8Q316 2 416 6Q418 23 436 24L436 138Q421 139 416 156Q290 149 220 165Q150 149 24 156Q19 139 4 138Z"/>
+    <path id="saddle" d="M2 21Q30 18 38 6Q126 1 201 6Q228 8 248 3Q251 17 267 21Q261 41 269 59Q261 80 267 99Q251 103 248 117Q196 109 147 115Q91 119 38 114Q26 102 2 98Z"/>
+  </defs>
+  <g stroke-linejoin="round">
+    <use xlink:href="#banner" fill="url(#field)" stroke="#1a110d" stroke-width="6"/>
+    <g id="trim">
+      <use xlink:href="#banner" fill="url(#brocade)" opacity=".35"/>
+      <use xlink:href="#banner" fill="url(#night)"/>
+      <use xlink:href="#banner" fill="url(#weave)" fill-opacity=".4" stroke="url(#bronze)" stroke-width="2.7"/>
+      <use xlink:href="#clasp" transform="translate(3 3) scale(.74)"/>
+      <use xlink:href="#clasp" transform="translate(437 3) scale(-.74 .74)"/>
+      <use xlink:href="#clasp" transform="translate(3 158) scale(.59 -.57)"/>
+      <use xlink:href="#clasp" transform="translate(437 158) scale(-.59 -.57)"/>
+      <g transform="translate(66 50) scale(.7)">
+        <path d="M152 152Q198 148 220 137Q242 148 288 152Q239 151 220 163Q201 151 152 152Z" fill="url(#bronze)"/>
+        <path d="M195 151L220 143L245 151L220 157Z" fill="#322614"/>
+        <circle cx="220" cy="150" r="5" fill="url(#pin)"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(0 180)" stroke-linejoin="round">
+    <use xlink:href="#saddle" fill="url(#sea)" stroke="#18100c" stroke-width="6"/>
+    <use xlink:href="#saddle" fill="url(#brocade)" opacity=".42"/>
+    <use xlink:href="#saddle" fill="url(#night)" opacity=".58"/>
+    <use xlink:href="#saddle" fill="url(#weave)" fill-opacity=".4" stroke="url(#bronze)" stroke-width="2.6"/>
+    <use xlink:href="#clasp" transform="translate(266 1) scale(-.71 .71)"/>
+    <use xlink:href="#clasp" transform="translate(266 119) scale(-.71 -.71)"/>
+    <path d="M265 35Q264 50 270 60Q263 71 265 85L257 60Z" fill="url(#bronze)" stroke="#3f2e1b"/>
+    <circle cx="264" cy="60" r="3.3" fill="url(#pin)"/>
+  </g>
+  <g transform="translate(0 320)" stroke-linejoin="round">
+    <use xlink:href="#banner" fill="url(#velvet)" stroke="#1a110d" stroke-width="6"/>
+    <use xlink:href="#trim"/>
+    <g id="filigree" fill="url(#bronze)">
+      <path d="M182 31Q166 23 144 27T76 29Q114 31 143 25T182 31M158 23Q144 15 130 23Q142 21 149 23Q155 25 158 23M142 30Q122 44 109 33Q121 38 129 31Q125 35 142 30"/>
+      <path d="M177 30Q163 37 159 29C157 24 151 29 157 32Q148 31 151 26Q155 21 162 28Q165 34 177 30M74 26L86 29L74 32L67 29Z"/>
+    </g>
+    <use xlink:href="#filigree" transform="translate(440) scale(-1 1)"/>
+  </g>
+</svg>

@@ -1540,6 +1540,47 @@ export function attackTargets(g,p,u){
     ...g.cities.filter(c=>!attackTargetFailure(g,p,u,c,true,context)).map(c=>({targetCity:c.id,enemy:c.owner,health:c.hp+(siegeSupport(g,u,c,p.id).tower?0:c.walls),distance:getDistance(c)}))
   ];
 }
+// Use the very same diplomatic options as the diplomacy screen. In particular,
+// friendship, truces and first-contact protection must still block an attack.
+function openingDeclarations(actions){
+  const choices=new Map();
+  for(const a of actions){
+    if(a.type==='war'&&a.warKind!=='religious')choices.set(a.player,a);
+    if(a.type==='warCityState')choices.set(cityStateOwner(a.state),a);
+  }
+  return choices;
+}
+
+// Project only this pair's hostility. All reach, detection and protection checks
+// use the normal attack rules before any diplomacy or combat is committed.
+function openingPosition(g,p,u,target,declaration){
+  if(!declaration||atWar(g,p.id,target.owner)||!unitDetected(g,target,p.id))return;
+  const next={...g};
+  if(declaration.type==='warCityState'){
+    if(u.levied?.state===declaration.state)return;
+    next.cityStates={...g.cityStates,states:g.cityStates.states.map(s=>s.id===declaration.state?{...s,wars:[...s.wars,p.id]}:s)};
+  }else{
+    next.players=g.players.map(player=>{
+      if(player.id!==p.id&&player.id!==target.owner)return player;
+      const other=player.id===p.id?target.owner:p.id;
+      return {...player,relations:{...player.relations,[other]:{...player.relations[other],status:'war'}}};
+    });
+  }
+  const player=next.players[p.id];
+  if(!attackTargetFailure(next,player,u,target,false,attackContext(next,player,u)))return next;
+}
+
+export function openingDeclaration(g,p,u,action){
+  const target=g.units.find(v=>v.id===action.targetUnit);
+  if(p.manual&&u?.owner===p.id&&!u.activity&&!attackAvailability(g,p,u)&&action.targetCity===undefined&&
+      target&&target.owner===action.declareAgainst&&target.tile===action.tile&&p.visible.includes(target.tile)){
+    const declaration=openingDeclarations(legalActions(g,p)).get(target.owner);
+    const projected=openingPosition(g,p,u,target,declaration);
+    if(projected&&(UNITS[u.type].domain!=='air'||flightAllowed(projected,projected.players[p.id],u,tileOf(g,target))))return declaration;
+  }
+  throw Error('当前无法宣战并攻击此目标。');
+}
+
 function resolveAttackTarget(g,p,u,action){
   let reason=attackAvailability(g,p,u);
   if(!reason){
@@ -1781,7 +1822,7 @@ function builderProjects(g,p,own,known,plan){
   }
   return projects;
 }
-function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
+function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,includeNeutralAttacks=false}={}){
   if(!p.alive||g.winner)return [];
   const geoContext=geopoliticalContext(g,p,{cached:true}),actions=heritageActions(g,p),plan=developmentPlan(g,p),own=ownedCities(g,p),units=ownedUnits(g,p),known=new Set(p.explored),visible=new Set(p.visible);
   const posture=campaignPosture(g,p,plan),defenses=new Map(own.map(c=>[c.id,defenseSituation(g,p,c,visible)]));
@@ -2150,6 +2191,19 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
     const bonus=action.type==='produce'?quests.production.get(baseItem(action.item)):action.type==='attack'?campGuards?.get(action.targetUnit):null;
     if(bonus)action.hint={...action.hint,cityStateQuest:bonus};
   }
+  // Only the map requests these. Ordinary attacks and AI orders never imply a declaration.
+  if(includeNeutralAttacks&&p.manual&&pathsForUnit!==undefined){
+    const u=units.find(v=>v.id===pathsForUnit);
+    if(u&&!u.activity&&!attackAvailability(g,p,u)&&(u.cooldownUntil||0)<=gameTime(g)){
+      const declarations=openingDeclarations(actions);
+      for(const target of g.units){
+        if(!visible.has(target.tile)||!declarations.has(target.owner))continue;
+        const command={type:'attack',unit:u.id,targetUnit:target.id,declareAgainst:target.owner,tile:target.tile};
+        const projected=openingPosition(g,p,u,target,declarations.get(target.owner));
+        if(projected)actions.push({...command,hint:combatEstimate(projected,projected.players[p.id],u,command)});
+      }
+    }
+  }
   return actions.filter(action=>!submergedWorkers.has(action.unit)||!['repair','improve','chop','plantForest','clearMarsh'].includes(action.type));
 }
 
@@ -2509,7 +2563,9 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     ageRecord(g,p,['upgrade'],`upgrade:${u.id}:${item}`);u.fortified=false;u.moves=0;u.acted=true;event(g,'military',`${p.short} 的部队升级为 ${UNITS[item].name}（${op.goldCost} 金币）。`,p.id,u.tile);return;
   }
   if(type==='attack'){
-    checkUnit();const {target:impactTarget,city,failure}=resolveAttackTarget(g,p,u,action);
+    checkUnit();
+    if(action.declareAgainst!==undefined)applyAction(g,p,openingDeclaration(g,p,u,action));
+    const {target:impactTarget,city,failure}=resolveAttackTarget(g,p,u,action);
     if(failure){const {reason,code}=describeAttackFailure(failure);throw Object.assign(new Error(reason),{code});}
     const spec=UNITS[u.type];if(spec.domain==='air'&&!flightAllowed(g,p,u,tileOf(g,impactTarget)))throw Object.assign(new Error('飞行路线经过未开放的中立领空。'),{code:'attack.airspace'});if(spec.domain==='air'&&interceptAir(g,p,u,tileOf(g,impactTarget))){cleanUnits(g);refreshVisibility(g);return;}if(spec.submarine)u.revealedUntil=gameTime(g)+20;const pair=combatStrengths(g,u,impactTarget),ranged=pair.ranged,strength=pair.attack.strength,defense=pair.defense.strength;
     if(!city){const enemy=impactTarget;if(!ranged&&canCaptureCivilian(g,u,enemy)){captureCivilian(g,p,u,enemy);u.moves=0;u.acted=true;refreshVisibility(g);return;}const enemyStart=enemy.tile;const dealt=heritageDamage(g,enemy,damage(g,strength,Math.max(8,defense))*(spec.consumable?1.5:1),u);
