@@ -1,0 +1,63 @@
+import {writeFile} from 'node:fs/promises';
+import * as R from '../../../../../src/rules.mjs';
+
+const q=s=>JSON.stringify(String(s??''));
+const arr=a=>'std::vector<const char*>{'+ (a||[]).map(q).join(',') +'}';
+const lines=[];
+lines.push('// Auto-generated from src/rules.mjs by output/bot-dev/gen-tables.mjs. Do not edit by hand.');
+lines.push('#pragma once');
+lines.push('#include <string>');
+lines.push('#include <vector>');
+lines.push('#include <unordered_map>');
+lines.push('#include <unordered_set>');
+lines.push('namespace nemesis {');
+lines.push('struct TechDef { const char* key; const char* name; int era; double cost; std::vector<const char*> requires; const char* boost; };');
+lines.push('inline const std::vector<TechDef>& techTable(){ static const std::vector<TechDef> t = {');
+for(const [k,v] of Object.entries(R.TECHS)) lines.push(`  {${q(k)},${q(v.name)},${v.era},${v.cost},${arr(v.requires)},${q(v.eureka||'')}},`);
+lines.push('}; return t; }');
+lines.push('struct CivicDef { const char* key; const char* name; int era; double cost; std::vector<const char*> requires; const char* boost; };');
+lines.push('inline const std::vector<CivicDef>& civicTable(){ static const std::vector<CivicDef> t = {');
+for(const [k,v] of Object.entries(R.CIVICS)) lines.push(`  {${q(k)},${q(v.name)},${v.era},${v.cost},${arr(v.requires)},${q(v.inspiration||'')}},`);
+lines.push('}; return t; }');
+lines.push('struct UnitDef { const char* key; const char* name; double cost; double strength; double ranged; int range; int domain; bool siege; int siegeTier; bool civilian; double moves; const char* tech; const char* civic; const char* resource; bool cavalry; bool airOnly; bool antiAir; bool submarine; int airCapacity; const char* support; bool recon; bool religious; double medical; double charges; double salary; };');
+lines.push('inline const std::vector<UnitDef>& unitTable(){ static const std::vector<UnitDef> t = {');
+for(const [k,v] of Object.entries(R.UNITS)){
+  const domain=v.domain==='sea'?1:v.domain==='air'?2:0;
+  lines.push(`  {${q(k)},${q(v.name)},${v.cost||0},${v.strength||0},${v.ranged||0},${v.range||0},${domain},${v.siege?'true':'false'},${v.siegeTier||0},${v.civilian?'true':'false'},${v.moves||0},${q(v.tech||'')},${q(v.civic||'')},${q(v.resource||'')},${v.class==='cavalry'?'true':'false'},${v.airOnly?'true':'false'},${v.antiAir?'true':'false'},${v.submarine?'true':'false'},${v.airCapacity||0},${q(v.support||'')},${v.recon?'true':'false'},${v.religious?'true':'false'},${v.medical||0},${v.charges||0},${v.salary||0}},`);
+}
+lines.push('}; return t; }');
+lines.push('struct BuildingDef { const char* key; const char* name; double cost; int kind; const char* tech; const char* civic; const char* requires; double food; double production; double gold; double science; double culture; double faith; double tourism; };');
+lines.push('inline const std::vector<BuildingDef>& buildingTable(){ static const std::vector<BuildingDef> t = {');
+for(const [k,v] of Object.entries(R.BUILDINGS)){
+  const y=v.yields||{};
+  const kind=v.kind==='district'?1:v.kind==='wonder'?2:0;
+  lines.push(`  {${q(k)},${q(v.name)},${v.cost||0},${kind},${q(v.tech||'')},${q(v.civic||'')},${q(v.building||v.requires||'')},${y.food||0},${y.production||0},${y.gold||0},${y.science||0},${y.culture||0},${y.faith||0},${y.tourism||0}},`);
+}
+lines.push('}; return t; }');
+lines.push('struct WonderDef { const char* key; const char* name; double cost; int era; const char* tech; const char* civic; };');
+lines.push('inline const std::vector<WonderDef>& wonderTable(){ static const std::vector<WonderDef> t = {');
+for(const [k,v] of Object.entries(R.WONDERS)) lines.push(`  {${q(k)},${q(v.name)},${v.cost||0},${v.era||0},${q(v.tech||'')},${q(v.civic||'')}},`);
+lines.push('}; return t; }');
+lines.push('struct ImprovementDef { const char* key; const char* name; };');
+lines.push('inline const std::vector<ImprovementDef>& improvementTable(){ static const std::vector<ImprovementDef> t = {');
+for(const [k,v] of Object.entries(R.IMPROVEMENTS)) lines.push(`  {${q(k)},${q(v.name||k)}},`);
+lines.push('}; return t; }');
+lines.push('struct ProjectDef { const char* key; const char* name; double cost; const char* tech; const char* civic; const char* building; bool nationalProgram; bool repeatable; int stage; };');
+lines.push('inline const std::vector<ProjectDef>& projectTable(){ static const std::vector<ProjectDef> t = {');
+for(const [k,v] of Object.entries(R.PROJECTS)) lines.push(`  {${q(k)},${q(v.name)},${v.cost||0},${q(v.tech||'')},${q(v.civic||'')},${q(v.building||'')},${v.nationalProgram?'true':'false'},${v.repeatable?'true':'false'},${v.stage||0}},`);
+lines.push('}; return t; }');
+lines.push('struct ResourceDef { const char* key; const char* name; int category; const char* tech; };');
+lines.push('inline const std::vector<ResourceDef>& resourceTable(){ static const std::vector<ResourceDef> t = {');
+for(const [k,v] of Object.entries(R.RESOURCES)) lines.push(`  {${q(k)},${q(v.name)},${v.category==='strategic'?1:v.category==='luxury'?2:v.category==='bonus'?3:0},${q(v.tech||'')}},`);
+lines.push('}; return t; }');
+lines.push('struct ImprovementInfo { std::vector<std::string> requires; };');
+lines.push('inline const std::unordered_map<std::string, TechDef>& techMap(){ static const std::unordered_map<std::string,TechDef> m=[](){std::unordered_map<std::string,TechDef> o;for(const auto& x:techTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('inline const std::unordered_map<std::string, CivicDef>& civicMap(){ static const std::unordered_map<std::string,CivicDef> m=[](){std::unordered_map<std::string,CivicDef> o;for(const auto& x:civicTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('inline const std::unordered_map<std::string, UnitDef>& unitMap(){ static const std::unordered_map<std::string,UnitDef> m=[](){std::unordered_map<std::string,UnitDef> o;for(const auto& x:unitTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('inline const std::unordered_map<std::string, BuildingDef>& buildingMap(){ static const std::unordered_map<std::string,BuildingDef> m=[](){std::unordered_map<std::string,BuildingDef> o;for(const auto& x:buildingTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('inline const std::unordered_map<std::string, WonderDef>& wonderMap(){ static const std::unordered_map<std::string,WonderDef> m=[](){std::unordered_map<std::string,WonderDef> o;for(const auto& x:wonderTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('inline const std::unordered_map<std::string, ProjectDef>& projectMap(){ static const std::unordered_map<std::string,ProjectDef> m=[](){std::unordered_map<std::string,ProjectDef> o;for(const auto& x:projectTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('inline const std::unordered_map<std::string, ResourceDef>& resourceMap(){ static const std::unordered_map<std::string,ResourceDef> m=[](){std::unordered_map<std::string,ResourceDef> o;for(const auto& x:resourceTable())o[x.key]=x;return o;}(); return m; }');
+lines.push('} // namespace nemesis');
+await writeFile(new URL('../src/nemesis_data.hpp', import.meta.url), lines.join('\n')+'\n');
+console.log('wrote',lines.length,'lines');

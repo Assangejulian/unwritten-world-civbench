@@ -1,0 +1,7 @@
+# Private conversations, local checks and generated programs
+Records/
+Checks/
+bin/
+*.exe
+*.pdb
+*.lib
