@@ -20,16 +20,21 @@ export function nuclearFootprint(g,tile){
   }
   return [...ids];
 }
+export function cityAirBase(g,owner,tile){
+  return tile?.cityId!=null&&tile.owner===owner&&g.cities.some(c=>c.id===tile.cityId&&c.tile===tile.id&&c.owner===owner);
+}
 export function airDefenders(g,owner,target,{visibleOnly=false,ballistic=false}={}){
   const time=g.realtime?.time??g.turn*20,p=g.players[owner];
   return g.units.filter(u=>{
     const spec=UNITS[u.type];if(u.hp<=0||!spec?.antiAir||!atWar(g,owner,u.owner)||u.activity||(u.attackUntil||0)>time||visibleOnly&&!p.visible.includes(u.tile))return false;
     if(ballistic)return spec.missileDefense&&dist(g.map.tiles[u.tile],target,g.map)<=spec.range;
     if(spec.domain!=='air')return dist(g.map.tiles[u.tile],target,g.map)<=spec.range;
-    const base=g.map.tiles[u.tile],carrier=carrierFor(g,u),range=attackRange(g,u);if(visibleOnly)return (carrier||base.owner===u.owner&&base.district?.item==='airport'&&!base.pillaged)&&fleetReach(g,u,target,owner);
+    const base=g.map.tiles[u.tile],carrier=carrierFor(g,u),range=attackRange(g,u);
+    const based=cityAirBase(g,u.owner,base)||base.owner===u.owner&&base.district?.item==='airport'&&!base.pillaged;
+    if(visibleOnly)return (carrier||based)&&fleetReach(g,u,target,owner);
     if(carrier)return !carrier.activity&&fleetReach(g,u,target);
     const city=g.cities.find(c=>c.id===u.airPatrolCity&&c.owner===u.owner);
-    return city&&base.owner===u.owner&&base.district?.item==='airport'&&!base.pillaged&&dist(base,g.map.tiles[city.tile],g.map)<=range&&dist(g.map.tiles[city.tile],target,g.map)<=3&&dist(base,target,g.map)<=range;
+    return city&&based&&dist(base,g.map.tiles[city.tile],g.map)<=range&&dist(g.map.tiles[city.tile],target,g.map)<=3&&dist(base,target,g.map)<=range;
   }).sort((a,b)=>(UNITS[b.type].ranged||0)+fleetStrength(g,b,visibleOnly?owner:null)-(UNITS[a.type].ranged||0)-fleetStrength(g,a,visibleOnly?owner:null)||a.id-b.id).slice(0,3);
 }
 export function nuclearPreview(g,p,tile){

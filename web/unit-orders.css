@@ -116,13 +116,12 @@ body:has(.duel:not(.duel-above)) #civ-unit-dock{visibility:hidden}
 /* Leave the map and its hit tests alone while the arrow lifts and settles. */
 #combat-arrow{
   position:absolute;z-index:2;pointer-events:none;opacity:.6;
-  animation:aim-hop 2.6s infinite;
+  animation:aim-hop 2.6s linear infinite;
 }
 #combat-arrow[hidden]{display:none}
 @keyframes aim-hop{
-  0%,7%{transform:translateY(0);opacity:.6;animation-timing-function:ease-out}
-  20%{transform:translateY(var(--hop));opacity:.7;animation-timing-function:ease-in}
-  34%,100%{transform:translateY(0);opacity:.6}
+  0%,41%,100%{opacity:.6}
+  21%{opacity:.7}
 }
 
 #war-declaration{
@@ -170,3 +169,18 @@ body:has(.duel:not(.duel-above)) #civ-unit-dock{visibility:hidden}
   #combat-arrow,#war-declaration[open]{animation:none}
   #war-declaration .war-actions button{transition:none}
 }
+
+#hover[data-rebase]:not([hidden]){
+  display:grid;grid-template-columns:auto auto;align-items:center;gap:4px 13px;
+  max-width:min(275px,calc(100vw - 16px));padding:10px 15px 11px;
+  background:linear-gradient(120deg,#173e5df2,#0d2239f2),url('/assets/ui/annals/field-cloth.svg#battle') center/cover;
+  color:#ffe5ac;line-height:1.35;border:0;border-radius:5px;
+  box-shadow:0 4px 12px #0c111871,inset 0 2px #a2deff,inset 0 -1px #b49661;
+  pointer-events:none;z-index:134;
+}
+#hover[data-rebase] strong{
+  grid-column:1/-1;display:block;margin:0;font:600 15px/1.4 "Songti SC","SimSun",serif;
+  letter-spacing:.06em;color:#ffe4ae;overflow-wrap:anywhere;
+}
+#hover[data-rebase] span{font-size:12px;color:#c5ddee;white-space:nowrap}
+#hover[data-rebase] b{font:700 15px/1.2 Georgia,serif;color:#fff6e0}

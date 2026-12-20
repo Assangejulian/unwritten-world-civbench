@@ -401,7 +401,7 @@ export const UNITS = {
 Object.assign(UNITS,{
   skirmisher:{name:'散兵',cost:70,moves:3,strength:24,ranged:34,range:1,vision:3,recon:true,ignoreTerrain:true,tech:'machinery',icon:'⌖',description:'侦察兵升级；森林、雨林和丘陵不增加移动耗费。'},
   ranger:{name:'游骑侦察兵',cost:135,moves:3,strength:52,ranged:64,range:1,vision:4,recon:true,ignoreTerrain:true,tech:'rifling',icon:'⌖',description:'工业侦察部队，视野 4，穿行崎岖地形。'},
-  specops:{name:'特种作战部队',cost:230,moves:4,strength:74,ranged:88,range:2,vision:4,recon:true,ignoreTerrain:true,tech:'advflight',icon:'⌖',description:'现代侦察与渗透，视野 4，穿行崎岖地形。'},
+  specops:{name:'特种作战部队',cost:230,moves:4,strength:74,ranged:88,range:2,vision:4,recon:true,ignoreTerrain:true,tech:'advflight',dropRange:7,airportDropRange:12,icon:'⌖',description:'视野 4，穿行崎岖地形。消耗 2 移动力从己方领土空投至 7 格内的可见空地，从运作中的机场起飞可达 12 格。'},
   machinegun:{name:'机关枪',cost:210,moves:2,strength:70,ranged:92,range:2,tech:'advballistics',icon:'➶',description:'野战炮的现代远程升级，擅长阵地火力支援。'},
   heavychariot:{name:'重型战车',cost:50,moves:3,strength:31,class:'cavalry',tech:'wheel',resource:'horses',icon:'♞',description:'轮式重骑兵先驱，升级为骑士。'},
   pikeandshot:{name:'枪刺与火铳',cost:95,moves:2,strength:55,antiCavalry:18,tech:'gunpowder',icon:'↑',description:'反骑兵 +18，承接长枪兵的文艺复兴升级。'},
@@ -736,6 +736,11 @@ export const chopTechnology = tile => tile?.feature==='forest'?'mining':tile?.fe
 export function canChop(player,tile){
   const technology=chopTechnology(tile);
   return !!technology&&!!tile&&!tile.hidden&&!tile.naturalWonder&&!isWater(tile)&&tile.terrain!=='mountain'&&tile.cityId==null&&!tile.district&&!tile.improvement&&(player?.techs||[]).includes(technology);
+}
+// Nuclear damage uses map rows and columns, including the wrapped seam.
+export function inNuclearCore(map,center,tile){
+  const dx=Math.abs(tile.col-center.col);
+  return (map.wrapX?Math.min(dx,map.width-dx):dx)<=1&&Math.abs(tile.row-center.row)<=1;
 }
 export function dist(a,b,map){
   const measure=shift=>(Math.abs(a.q-b.q-shift)+Math.abs(a.r-b.r)+Math.abs(a.q+a.r-b.q-b.r-shift))/2;

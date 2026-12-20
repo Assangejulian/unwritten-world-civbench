@@ -37,6 +37,7 @@ const ICONS={
  eye:'M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z'
 };
 const LINE_ICONS={
+ paradrop:'M2 11a10 9 0 0 1 20 0Q19 8 16 11Q12 8 8 11Q5 8 2 11ZM8 11Q8 4 12 2Q16 4 16 11M2 11l8 8M22 11l-8 8M8 11l3 8M16 11l-3 8M10 19h4v3h-4z',
  upgrade:'M12 21V3 M4.5 10.5 12 3l7.5 7.5',
  fortify:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M12 6v12',
  move:'M12 3v18 M3 12h18 M8 7l4-4 4 4 M8 17l4 4 4-4 M7 8l-4 4 4 4 M17 8l4 4-4 4',
@@ -101,6 +102,7 @@ export function updateUnitDock(u,options={}){
  const bust=/^[a-z_]+$/.test(model)?`<img class="cud-bust" src="/assets/unit-busts/${model}.webp" alt="">`:glyph;
  const site=d.legalActions?.find(a=>a.type==='improve')?.item;
  const artwork=(key,b)=>{
+  if(key==='jump'&&spec.dropRange)return icon('paradrop');
   const kind=key==='mission'?mission:key==='improve'?(b.hasAttribute('data-horse-site')?'horse-ranch':site==='plantation'&&b.hasAttribute('data-silk-site')?'sericulture':site):key;
   return orderArt(kind)||icon(key);
  };

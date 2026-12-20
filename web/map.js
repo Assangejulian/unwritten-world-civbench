@@ -175,7 +175,7 @@ export class MapRenderer{
       if(!e||this.pointers.size||!this.game)return;
       const placing=!!this.placementLabels?.length,growth=placing?null:this.hitCityLabel(e.clientX,e.clientY,'growth');
       // The badge may be drawn above its hex. Preview the same target as a right click.
-      const targeting=this.orders.some(a=>a.type==='attack'||a.type==='attackCityState');
+      const targeting=this.orders.some(a=>a.type==='attack'||a.type==='attackCityState'||a.type==='nuke'||a.type==='rebase');
       const unit=placing||growth?null:this.hitUnit(e.clientX,e.clientY,targeting,{asyncDepth:true,onDepthReady:()=>{if(latestHover===e)scheduleHover(e);}});
       const t=placing?this.pick(e.clientX,e.clientY):growth||(unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY));
       this.setHover(t,unit);
@@ -192,7 +192,7 @@ export class MapRenderer{
         cancelHover();
         this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
         if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];const distance=Math.hypot(a.x-b.x,a.y-b.y);if(this.pinch)this.zoom=Math.max(.03,Math.min(this.zoomLimit??2.8,this.pinch.zoom*distance/this.pinch.distance));if(this.pointerStart)this.pointerStart.moved=true;}
-        else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5&&!this.pointerStart.moved){this.pointerStart.moved=true;if(this.combatAim)this.onHover(null);}this.cam.x=this.pointerStart.cam.x-dx/this.zoom;this.cam.y=this.pointerStart.cam.y-dy/(this.zoom*SY);}
+        else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5&&!this.pointerStart.moved){this.pointerStart.moved=true;if(this.combatAim||this.orderPreview?.arrow||this.targetZone)this.onHover(null);}this.cam.x=this.pointerStart.cam.x-dx/this.zoom;this.cam.y=this.pointerStart.cam.y-dy/(this.zoom*SY);}
         this.markCameraDirty();
       }else{scheduleHover(e);}
     });
@@ -496,7 +496,7 @@ export class MapRenderer{
     if(!this.gpu)drawClimateWeather(this,c);
     const overlaps=(a,b)=>a.x<b.x+b.width+3&&a.x+a.width+3>b.x&&a.y<b.y+b.height+3&&a.y+a.height+3>b.y;
     for(const label of this.unitLabels){
-      if(this.combatAim?.to===label.unit.tile)continue;
+      if(this.combatAim?.to===label.unit.tile||this.orderPreview?.arrow?.to===label.unit.tile||['air','rebase'].includes(this.targetZone?.kind)&&this.orders.some(o=>o.tile===label.unit.tile))continue;
       const {unit:u,screen:p,color,active,ready,transport}=label;if(p.y<84||p.y>this.height-102||p.x<10||p.x>this.width-10)continue;
       c.font='10px "Microsoft YaHei",sans-serif';const width=Math.max(48,c.measureText(u.greatPersonName||UNITS[u.type].name).width+12),height=28;
       const candidates=[[p.x-width/2,p.y+25],[p.x+25,p.y-13],[p.x-width-25,p.y-13],[p.x-width/2,p.y-57],[p.x+25,p.y+24],[p.x-width-25,p.y+24],[p.x+25,p.y-55],[p.x-width-25,p.y-55],[p.x-width/2,p.y+59],[p.x+width/2+30,p.y+4],[p.x-width*1.5-30,p.y+4]];
@@ -521,6 +521,20 @@ export class MapRenderer{
   drawRememberedCities(c){
     for(const city of this.game.rememberedCities||[]){const t=this.game.map.tiles[city.tile];if(!t||!this.inView(t))continue;const block=drawRememberedCityMarker(c,city,cityOwnerView(this.game,city.owner),this.screen(t),this.zoom);if(block)this.labelBlocks.push(block);}
   }
+  rangeCorners(t){
+    const p=this.position(t);
+    return PLANNING_CORNERS.map(([dx,dz])=>{
+      const x=p.x+dx*R*SQ/2,z=p.y+dz*R/2;
+      return this.projectBorderVertex([x,(this.surfaceHeight?.(x,z)||0)+.8,z]);
+    });
+  }
+  rangeEdges(path,t,points,range){
+    for(let i=0;i<6;i++){
+      const [dq,dr]=DIRECTIONS[(6-i)%6];
+      if(range.has(this.index.get(`${t.q+dq},${t.r+dr}`)?.id))continue;
+      const a=points[i],b=points[(i+1)%6];path.moveTo(a.x,a.y);path.lineTo(b.x,b.y);
+    }
+  }
   drawMarchRange(c){
     if(!this.orders.length)return;
     const tiles=this.game.map.tiles,range=new Set();
@@ -530,20 +544,12 @@ export class MapRenderer{
     if(Number.isInteger(origin))range.add(origin);
     for(const id of range){
       const t=tiles[id];if(!t||t.hidden||!this.inView(t))continue;
-      const p=this.position(t);
-      const points=PLANNING_CORNERS.map(([dx,dz])=>{
-        const x=p.x+dx*R*SQ/2,z=p.y+dz*R/2;
-        return this.projectBorderVertex([x,(this.surfaceHeight?.(x,z)||0)+.8,z]);
-      });
+      const points=this.rangeCorners(t);
       paintMoveCell(c,t,()=>{
         c.beginPath();points.forEach((v,i)=>i?c.lineTo(v.x,v.y):c.moveTo(v.x,v.y));c.closePath();
       },this.zoom,()=>{
         c.beginPath();
-        for(let i=0;i<6;i++){
-          const [dq,dr]=DIRECTIONS[(6-i)%6];
-          if(range.has(this.index.get(`${t.q+dq},${t.r+dr}`)?.id))continue;
-          const a=points[i],b=points[(i+1)%6];c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
-        }
+        this.rangeEdges(c,t,points,range);
       });
     }
   }

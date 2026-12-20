@@ -18,6 +18,8 @@ function field(mode='funded'){
  const p=g.players[0],q=g.players[1],cities=[10,26,42].map(x=>E.foundCity(g,p,E.addUnit(g,0,'settler',tile(x,12).id)));
  for(const [i,c]of cities.entries()){c.population=8;for(const [j,item]of ['airport','spaceport'].entries()){const t=tile(11+i*16,12+j);t.owner=0;t.territoryCity=c.id;t.district={item,city:c.id,kind:'district'};c.districts.push({item,tile:t.id});c.buildings.push(item);}c.buildings.push('campus');}
  const enemy=E.foundCity(g,q,E.addUnit(g,1,'settler',tile(17,12).id));enemy.population=8;enemy.buildings=['walls','medievalwalls','renaissancewalls','steelwalls'];enemy.walls=450;E.foundCity(g,g.players[2],E.addUnit(g,2,'settler',tile(50,30).id));g.units=[];g.turn=120;
+ // Isolate the payroll gate from the aluminum cost of aircraft.
+ p.strategicStock={...p.strategicStock,aluminum:50};
  Object.assign(tile(9,12),{owner:0,resource:'oil',improvement:'well'});for(let i=0;i<18;i++)E.addUnit(g,0,'rocketartillery',tile(8+i,30).id);
  if(rich)economy(g,p,cities,tile);const sim=new RealtimeSimulation(g);beginWar(g,p,q,E.event);see(g);const funding=fund(g,p,mode);return {g,p,q,cities,enemy,tile,sim,funding};
 }
@@ -82,6 +84,8 @@ try{
   const cases=[];
   for(const kind of ['transfer','direct'])for(const inside of [true,false]){const {g,p,cities,enemy,sim}=field();try{
    const strike=baseRange(g,{type:'drone',owner:p.id}),rebase=R.UNITS.drone.rebaseRange,target=g.map.tiles[enemy.tile],c=cities[2],row=g.map.tiles[c.tile].row;
+   // Isolate the airport boundaries from additional transfers via city centers.
+   for(const town of g.cities.filter(town=>town.owner===p.id))E.addUnit(g,p.id,'fighter',town.tile);
    const others=cities.slice(0,2).map(o=>g.map.tiles[o.districts.find(d=>d.item==='airport').tile]);
    if(kind==='direct')for(const o of cities.slice(0,2)){const d=o.districts.find(d=>d.item==='airport');g.map.tiles[d.tile].district=null;o.districts=o.districts.filter(x=>x!==d);o.buildings=o.buildings.filter(k=>k!=='airport');}
    const own=c.districts.find(d=>d.item==='airport').tile,ok=t=>!R.isWater(t)&&(!t.district||t.id===own)&&!g.cities.some(o=>o.tile===t.id)&&R.dist(t,g.map.tiles[c.tile],g.map)<=3&&!g.units.some(u=>u.tile===t.id);
@@ -94,10 +98,11 @@ try{
   metrics.rangeBoundary=cases;console.log('RANGE-BOUNDARY '+JSON.stringify(cases));
   if(cases.length===4&&!failures.some(f=>f.startsWith('air-range-boundary')))pass('A far rear airport gains a drone mission exactly at the direct strike or one-transfer limit and none one tile beyond it');
  }
- for(const condition of ['peace','no-oil','disabled-airports']){const {g,p,cities,tile,sim}=field();try{if(condition==='peace')for(const player of g.players)for(const r of Object.values(player.relations))r.status='peace';if(condition==='no-oil')tile(9,12).resource=null;if(condition==='disabled-airports')for(const c of cities)g.map.tiles[c.districts.find(d=>d.item==='airport').tile].pillaged=true;see(g);const {orders}=await decide(g,p,R.CIVS[0].file,a=>a.type==='produce'&&air(a));assert.equal(orders.length,0,condition);}finally{sim.dispose();}}
- pass('Peace, missing oil and pillaged airports cannot trigger a new independent aircraft commitment');
+ for(const condition of ['peace','no-aluminum','disabled-airports']){const {g,p,cities,tile,sim}=field();try{if(condition==='peace')for(const player of g.players)for(const r of Object.values(player.relations))r.status='peace';if(condition==='no-aluminum')p.strategicStock.aluminum=0;if(condition==='disabled-airports')for(const c of cities)g.map.tiles[c.districts.find(d=>d.item==='airport').tile].pillaged=true;see(g);const {orders}=await decide(g,p,R.CIVS[0].file,a=>a.type==='produce'&&air(a));assert.equal(orders.length,0,condition);}finally{sim.dispose();}}
+ pass('Peace, missing aluminum and pillaged airports cannot trigger a new independent aircraft commitment');
  for(const civ of R.CIVS){const {g,p,cities,sim}=field('structural');try{for(const c of cities){const base=c.districts.find(d=>d.item==='airport');g.map.tiles[base.tile].district=null;c.districts=c.districts.filter(d=>d.item!=='airport');c.buildings=c.buildings.filter(k=>k!=='airport');}see(g);const {obs,orders}=await decide(g,p,civ.file,a=>a.type==='produce'&&['airport','research'].includes(a.item));const forward=orders.filter(a=>a.item==='airport');assert.equal(forward.length,1,civ.file+' reserves just one useful forward-base priority');assert(obs.legalActions.some(a=>a.item==='airport'&&a.tile===forward[0].tile&&a.hint.airTargets>0));E.applyAction(g,p,forward[0]);const next=await decide(g,p,civ.file,a=>a.type==='produce'&&['airport','research'].includes(a.item));assert(!next.orders.some(a=>a.item==='airport'));}finally{sim.dispose();}}
  pass('All eight drivers reserve one useful forward airport and account for its pending construction instead of repeatedly mobilizing rear airports');
+ assert.deepEqual(failures,[],'Scenario failures: '+failures.join('; '));
  const input=JSON.parse(await readFile(new URL('../output/air-recruitment-inspection.json',import.meta.url),'utf8'));
  const bytes=await readFile(new URL('../'+input.file,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),input.sha256);
  const g=E.restore(bytes.toString()),p=g.players[2],original=await decide(g,p,p.driver.file);assert(!original.orders.some(air),'The actual isolated airports must not trigger useless aircraft');
@@ -108,7 +113,6 @@ try{
  metrics.actualWorld={world:g.id,input:input.file,sha256:input.sha256,periodAtInput:input.turn,before:input.rows.find(r=>r.player===2),originalOrders:original.orders,scenario:'Frozen-save variant with one legally completed forward airport; the original input is unchanged',finance,forwardAirport:{city:candidate.c.id,tile:candidate.o.tile,distance:candidate.distance},planes,orders};
  pass('The frozen Tang input distinguishes airport reachability from actual payroll solvency without expanding its existing siege army');
  console.log('PER-DRIVER '+JSON.stringify(metrics.drivers,null,1));
- assert.deepEqual(failures,[],'Scenario failures: '+failures.join('; '));
  const sources=Object.fromEntries(await Promise.all(['src/engine.mjs','src/warfare.mjs','src/peace-terms.mjs','src/military-economy.mjs','src/realtime.mjs','src/carrier-groups.mjs','src/rules.mjs','sdk/civ.hpp','scripts/air-recruitment-check.mjs'].map(async file=>[file,createHash('sha256').update(await readFile(new URL('../'+file,import.meta.url))).digest('hex')])));
  await writeFile(new URL('../output/air-recruitment-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics,sources,gameLaunched:false,activeSaveWritten:false},null,2)+'\n');
 }finally{pool.dispose();}
