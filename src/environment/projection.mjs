@@ -37,6 +37,7 @@ export const HUMAN_PREVIEW_KEYS = new Set([
   'attackModifiers', 'defenseModifiers', 'expectedDamage', 'retaliation', 'ranged', 'cityDamageMultiplier', 'civilianCapture',
   'wallMultiplier', 'wallTier', 'walls', 'wallRepair', 'capacity', 'ready', 'underSiege', 'cityHp', 'siegeAid', 'occupationEligible', 'captureNow', 'key', 'value',
   'site', 'museum', 'themeProgress',
+  'footprint', 'launchRange', 'friendlyCities', 'friendlyUnits', 'friendlyFacilities',
   'stockResource', 'stockCost', 'stockUpkeep', 'stockAvailable', 'stockHeld', 'immediate', 'loyalty', 'yieldRate'
 ]);
 

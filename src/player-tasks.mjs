@@ -88,7 +88,7 @@ export function playerTasks(g,view){
    for(const a of civilianMissionActions(g,p,u,{buildable:E.buildable}))actions.push({label:{report:'采访报道',excavate:'发掘文物'+(a.provenance!==undefined?' · '+g.players[a.provenance].short:'')+(a.hint?.themeProgress===3?' ×2':''),establishPark:'建立国家公园',concert:'举办巡演',theologicalDuel:'神学辩论',religiousHeal:'治疗宗教单位'}[a.type],icon:'work',action:a});
    if(s.religious&&!s.religiousHealer&&religionTargets(g,p,u).length)actions.push({label:'传播信仰',icon:'pantheon',command:'spread'});
    if(s.medical&&E.healingTargets(g,p,u).length)actions.push({label:'治疗伤员',icon:'work',command:'heal'});
-   if(s.jumpTech&&p.techs.includes(s.jumpTech)&&E.jumpTargets(g,p,u).length)actions.push({label:'动力跳跃',icon:'jump',command:'jump'});
+   if((s.jumpTech||s.dropRange)&&E.jumpTargets(g,p,u).length)actions.push({label:s.dropRange?'空投':'动力跳跃',icon:s.dropRange?'paradrop':'jump',command:'jump'});
    result.tasks.push({id:'unit:'+u.id,kind:'unit',unit:u.id,tile:u.tile,title:'单位需要命令',subtitle:s.name,moves:u.moves,actions});
   }
   if(u.moveOrder)actions.push({label:'取消行军',icon:'unit',action:{type:'cancelRoute',unit:u.id}});if(['alert','sleep','recover','explore'].includes(u.stance))actions.push({label:u.stance==='recover'?'停止休整':u.stance==='sleep'?'唤醒单位':u.stance==='explore'?'停止探索':'解除警戒',icon:'unit',action:{type:'wake',unit:u.id}});result.unitActions[u.id]=actions;

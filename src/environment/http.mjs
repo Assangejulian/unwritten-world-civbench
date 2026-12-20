@@ -3,6 +3,7 @@ import {createReadStream} from 'node:fs';
 import {readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {airStrikeCells} from '../engine.mjs';
 import {playerTasks} from '../player-tasks.mjs';
 import {unitRoute, settlementLens} from '../player-planning.mjs';
 import {listDrivers} from '../drivers.mjs';
@@ -379,7 +380,9 @@ async function browserRoute(runtime, req, res, url, tokenText) {
     const result=await runtime.read(()=>{
       const p=runtime.game.players[view];if(raw!==null&&(!Number.isInteger(unit)||!runtime.game.units.some(u=>u.id===unit&&u.owner===view)))throw fail('invalid_action','单位不存在。');
       const projected=projectSeat(runtime.game,view,{profile:runtime.profile});
-      return {...projected,player:projected.players.find(p=>p.id===view),legalActions:cleanActions(runtime.game,p,{pathsForUnit:unit,nativeRoutes:false,includeNeutralAttacks:url.searchParams.get('assault')==='1'}).map(({preview,...action})=>({...action,...(preview?{hint:preview}:{})}))};
+      const assault=url.searchParams.get('assault')==='1';
+      const airCells=assault&&unit!==undefined?airStrikeCells(runtime.game,p,runtime.game.units.find(u=>u.id===unit)):undefined;
+      return {...projected,airCells,player:projected.players.find(p=>p.id===view),legalActions:cleanActions(runtime.game,p,{pathsForUnit:unit,nativeRoutes:false,includeNeutralAttacks:assault}).map(({preview,...action})=>({...action,...(preview?{hint:preview}:{})}))};
     });send(res,200,result);return;
   }
   if (req.method !== 'POST') throw fail('invalid_action', 'Method not allowed', 405);

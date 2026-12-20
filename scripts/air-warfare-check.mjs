@@ -127,12 +127,14 @@ export async function check(){
     }
     {
       const {g,p,home,tile}=battlefield();home.buildings=[];home.districts=[];p.nuclearStockpile=0;
+      Object.assign(tile(8,13),{owner:p.id,resource:'aluminum',improvement:'mine'});
       E.applyAction(g,p,{type:'produce',city:home.id,item:'atomicbomb'});home.production.progress=E.orderCost(g,home)-1;E.finishTurn(g,{actions:false});assert.equal(p.nuclearStockpile,1);
       p.nuclearStockpile=3;assert(!E.buildable(g,p,home,'atomicbomb'));
       p.techs=['masonry','engineering'];E.applyAction(g,p,{type:'produce',city:home.id,item:'catapult'});const progress=home.production.progress=12;p.techs=Object.keys(R.TECHS);
       const legal=E.legalActions(g,p).filter(a=>a.type==='produce'&&a.city===home.id);assert(legal.length);assert(!legal.some(a=>a.item==='catapult'));assert.equal(home.production.progress,progress);
-      E.applyAction(g,p,legal.find(a=>a.item==='rocketartillery'));assert(home.production.carryover>0||home.production.progress>0||home.storedProduction>0);
-      pass('Atomic projects create real capped stocks; newly retired production yields with existing carryover');
+      const upgrade=legal.find(a=>a.item==='rocketartillery');assert(upgrade);
+      E.applyAction(g,p,upgrade);assert.equal(E.shelvedProgress(home,'catapult'),progress);
+      pass('Atomic projects create real capped stocks; newly retired production keeps its progress on the shelf');
     }
     await writeFile(new URL('../output/air-warfare-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics,gameLaunched:false,activeSaveWritten:false},null,2)+'\n');
   }finally{pool.dispose();}

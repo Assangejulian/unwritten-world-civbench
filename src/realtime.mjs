@@ -138,7 +138,7 @@ export class RealtimeSimulation{
     if(a.type==='fortify'&&(u.healUntil||0)>r.time)return false;
     if(!timed.has(a.type)){applyAction(g,p,a);return true;}
     if(entity){const active=g.units.filter(x=>x.activity);if(active.length>=ACTION_LIMITS.active||active.filter(x=>x.owner===p.id).length>=ACTION_LIMITS.perNation||['move','rebase'].includes(a.type)&&active.filter(x=>['move','rebase'].includes(x.activity.action.type)).length>=ACTION_LIMITS.moving)return false;}
-    if(a.type==='rebase'){const base=rebaseTargets(g,p,u).find(t=>t.tile===a.tile&&t.carrier===a.carrier);if(!base||!flightAllowed(g,p,u,g.map.tiles[a.tile]))throw new Error('无法转场到此机场或航母。');u.activity={owner:p.id,action:a,from:u.tile,to:a.tile,started:r.time,ends:r.time+base.seconds};u.acted=true;u.moves=0;u.fortified=false;return true;}
+    if(a.type==='rebase'){const base=rebaseTargets(g,p,u).find(t=>t.tile===a.tile&&t.carrier===a.carrier);if(!base||!flightAllowed(g,p,u,g.map.tiles[a.tile]))throw new Error('无法转场到此基地。');u.activity={owner:p.id,action:a,from:u.tile,to:a.tile,started:r.time,ends:r.time+base.seconds};u.acted=true;u.moves=0;u.fortified=false;return true;}
     if(a.type==='move'){
       if(UNITS[u.type].airCapacity&&carrierBusy(g,u))return false;
       if((u.moveUntil||0)>r.time)return false;

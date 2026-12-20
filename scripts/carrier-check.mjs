@@ -66,7 +66,9 @@ export async function check(){
  {
   const {g,p,carrier,plane,tile}=carrierField();E.applyAction(g,p,{type:'rebase',unit:plane.id,tile:carrier.tile,carrier:carrier.id});ready(g,plane);plane.hp=63;carrier.hp=1;
   const enemy=E.addUnit(g,1,'nuclearsubmarine',tile(15,15).id);see(g);E.applyAction(g,g.players[1],{type:'attack',unit:enemy.id,targetUnit:carrier.id});assert(!g.units.some(u=>u.id===carrier.id));assert(g.units.some(u=>u.id===plane.id));assert.equal(plane.hp,63);assert.equal(plane.carrierId,undefined);assert(E.operationalAirBase(g,p,plane));E.restore(E.serialize(g));
-  const stranded=carrierField();E.applyAction(stranded.g,stranded.p,{type:'rebase',unit:stranded.plane.id,tile:stranded.carrier.tile,carrier:stranded.carrier.id});stranded.carrier.hp=1;for(const t of stranded.g.map.tiles)if(t.district?.item==='airport')t.pillaged=true;const hunter=E.addUnit(stranded.g,1,'nuclearsubmarine',stranded.tile(15,15).id);see(stranded.g);E.applyAction(stranded.g,stranded.q,{type:'attack',unit:hunter.id,targetUnit:stranded.carrier.id});assert(!stranded.g.units.some(u=>u.id===stranded.plane.id));E.restore(E.serialize(stranded.g));
+  const stranded=carrierField();E.applyAction(stranded.g,stranded.p,{type:'rebase',unit:stranded.plane.id,tile:stranded.carrier.tile,carrier:stranded.carrier.id});stranded.carrier.hp=1;for(const t of stranded.g.map.tiles)if(t.district?.item==='airport')t.pillaged=true;// Fill each city slot too, so the loss case still has no emergency base.
+  for(const city of stranded.g.cities.filter(c=>c.owner===stranded.p.id))E.addUnit(stranded.g,stranded.p.id,'fighter',city.tile);
+  const hunter=E.addUnit(stranded.g,1,'nuclearsubmarine',stranded.tile(15,15).id);see(stranded.g);E.applyAction(stranded.g,stranded.q,{type:'attack',unit:hunter.id,targetUnit:stranded.carrier.id});assert(!stranded.g.units.some(u=>u.id===stranded.plane.id));E.restore(E.serialize(stranded.g));
   pass('Sinking forces a legal emergency landing, preserves surviving aircraft identity and HP, clears deck state and restores cleanly');
  }
  const pool=new NativeDriverPool();try{for(const civ of R.CIVS){

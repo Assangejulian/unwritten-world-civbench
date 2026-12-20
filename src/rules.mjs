@@ -401,7 +401,7 @@ export const UNITS = {
 Object.assign(UNITS,{
   skirmisher:{name:'散兵',cost:70,moves:3,strength:24,ranged:34,range:1,vision:3,recon:true,ignoreTerrain:true,tech:'machinery',icon:'⌖',description:'侦察兵升级；森林、雨林和丘陵不增加移动耗费。'},
   ranger:{name:'游骑侦察兵',cost:135,moves:3,strength:52,ranged:64,range:1,vision:4,recon:true,ignoreTerrain:true,tech:'rifling',icon:'⌖',description:'工业侦察部队，视野 4，穿行崎岖地形。'},
-  specops:{name:'特种作战部队',cost:230,moves:4,strength:74,ranged:88,range:2,vision:4,recon:true,ignoreTerrain:true,tech:'advflight',icon:'⌖',description:'现代侦察与渗透，视野 4，穿行崎岖地形。'},
+  specops:{name:'特种作战部队',cost:230,moves:4,strength:74,ranged:88,range:2,vision:4,recon:true,ignoreTerrain:true,tech:'advflight',dropRange:7,airportDropRange:12,icon:'⌖',description:'视野 4，穿行崎岖地形。消耗 2 移动力从己方领土空投至 7 格内的可见空地，从运作中的机场起飞可达 12 格。'},
   machinegun:{name:'机关枪',cost:210,moves:2,strength:70,ranged:92,range:2,tech:'advballistics',icon:'➶',description:'野战炮的现代远程升级，擅长阵地火力支援。'},
   heavychariot:{name:'重型战车',cost:50,moves:3,strength:31,class:'cavalry',tech:'wheel',resource:'horses',icon:'♞',description:'轮式重骑兵先驱，升级为骑士。'},
   pikeandshot:{name:'枪刺与火铳',cost:95,moves:2,strength:55,antiCavalry:18,tech:'gunpowder',icon:'↑',description:'反骑兵 +18，承接长枪兵的文艺复兴升级。'},
@@ -430,7 +430,7 @@ Object.assign(UNITS,{
   stealthbomber:{name:'隐身轰炸机',cost:400,moves:1,strength:86,ranged:115,range:16,rebaseRange:24,domain:'air',siege:true,siegeTier:4,stealth:true,tech:'robotics',building:'airport',resource:'aluminum',icon:'✈'},
   antiair:{name:'高射炮',cost:140,moves:2,strength:45,ranged:72,range:4,antiAir:true,airOnly:true,tech:'flight',icon:'⊕'},
   sam:{name:'防空导弹',cost:220,moves:3,strength:65,ranged:105,range:6,antiAir:true,airOnly:true,missileDefense:true,tech:'guidance',icon:'⊕'},
-  aircraftcarrier:{name:'航空母舰',cost:360,moves:4,strength:70,domain:'sea',tech:'combinedarms',resource:'oil',airCapacity:2,icon:'⚓',description:'联合作战解锁，可搭载两架飞机。与主力舰、护航舰、潜艇及舰载机在三格内组成战斗群：攻防 +20、射程 +2，重叠射程共享。'}
+  aircraftcarrier:{name:'航空母舰',cost:360,moves:4,strength:70,domain:'sea',tech:'combinedarms',resource:'oil',airCapacity:2,icon:'⚓',description:'联合作战解锁，初始 2 个机位，依次晋升飞行甲板、机库甲板、折翼后可达 5 个。与主力舰、护航舰、潜艇及舰载机在三格内组成战斗群：攻防 +20、射程 +2，重叠射程共享。'}
 });
 UNITS.missionary.religious=true;UNITS.missionary.conversion=100;
 for(const [k,v]of Object.entries(NEW_UNITS))UNITS[k]={...v};
@@ -473,7 +473,9 @@ export const BUILDINGS = {
   industrial:district('工业区',68,{production:3},{tech:'apprenticeship'},'矿山、采石场相邻 +1 生产力。'),
   aqueduct:district('水渠',54,{food:1},{tech:'engineering',housing:4},'紧贴市中心，另一侧接河、淡水湖、绿洲或山脉。已有淡水时 +2 住房；否则把基础住房补到 6。'),
   spaceport:district('航天中心',160,{science:3},{tech:'rocketry'},'建造太空任务的必备区域。'),
-  airport:district('机场',105,{tourism:6},{tech:'flight'},'每经济周期 +6 旅游；可驻扎一架轰炸机，训练、转场和出击需要未被掠夺的机场。'),
+  airport:district('机场',105,{tourism:6},{tech:'flight',airSlots:4},'4 个机位，可训练飞机。每经济周期 +6 旅游。'),
+  hangar:building('机库',95,{production:2},{tech:'flight',building:'airport',airSlots:2},'机场增加 2 个机位，共 6 个。+2 生产力。'),
+  terminal:building('航站楼',125,{production:4},{tech:'advflight',building:'hangar',airSlots:2},'机场增加 2 个机位，共 8 个。+4 生产力。'),
   library:building('图书馆',36,{science:3},{building:'campus'},'学院建筑，+3 科技。'),
   university:building('大学',62,{science:5},{tech:'education',building:'library'},'+5 科技，+1 住房。'),
   lab:building('研究实验室',100,{science:8},{tech:'electricity',building:'university'},'+8 科技。'),
@@ -629,6 +631,9 @@ export const VETERAN_TRAITS={
   expert_crew:{name:'精锐炮组',roles:['siege'],description:'防御战斗力 +4，抵消部分对部队近战短板。'},
   caparison:{name:'重甲马铠',roles:['cavalry'],description:'对反骑兵与远程防御战斗力 +5。'},
   depredation:{name:'铁骑劫掠',roles:['cavalry'],description:'掠夺仅消耗 1 移动力且战利品收益 +40%。'},
+  flightDeck:{name:'飞行甲板',roles:['naval'],deckSlot:true,description:'航母机位 +1，共 3 个。'},
+  hangarDeck:{name:'机库甲板',roles:['naval'],deckSlot:true,requires:'flightDeck',description:'航母机位 +1，共 4 个。'},
+  foldingWings:{name:'折翼',roles:['naval'],deckSlot:true,requires:'hangarDeck',description:'航母机位 +1，共 5 个。'},
   helmsman:{name:'老练舵手',roles:['naval'],description:'海上移动力 +1。'},
   bombardment_sea:{name:'舰炮齐射',roles:['naval'],description:'对沿海城市与敌舰攻击战斗力 +5。'},
   dogfight:{name:'空战王牌',roles:['air'],description:'制空与对空战斗力 +6。'},
@@ -646,14 +651,28 @@ export function unitRoleClass(type){
   return 'melee';
 }
 export const VETERAN_TRAINING_SECONDS=6;
-export function veteranCapacity(unit){const free=new Set([...(unit.innateTraits||UNITS[unit.type]?.initialTraits||[]),...(unit.trainedTrait?[unit.trainedTrait]:[])]).size;return !UNITS[unit.type]?.civilian&&unit.owner>=0?Math.min(3,free+Math.max(0,Math.ceil((unit.level||0)/2))):0;}
+export function carrierCapacity(unit){
+  const base=UNITS[unit.type]?.airCapacity;
+  if(!base)return 0;
+  let slots=base;
+  for(const key of ['flightDeck','hangarDeck','foldingWings']){
+    if(!unit.veteranTraits?.includes(key))break;
+    slots++;
+  }
+  return slots;
+}
+export function veteranCapacity(unit){
+  if(UNITS[unit.type]?.airCapacity&&unit.owner>=0)return Math.max(0,Math.min(3,unit.level||0));
+  const free=new Set([...(unit.innateTraits||UNITS[unit.type]?.initialTraits||[]),...(unit.trainedTrait?[unit.trainedTrait]:[])]).size;return !UNITS[unit.type]?.civilian&&unit.owner>=0?Math.min(3,free+Math.max(0,Math.ceil((unit.level||0)/2))):0;}
 export function veteranChoices(unit){
   if((unit.veteranTraits?.length||0)>=veteranCapacity(unit))return [];
   const role=unitRoleClass(unit.type),dom=UNITS[unit.type]?.domain||'land';
   return Object.keys(VETERAN_TRAITS).filter(key=>{
     if(unit.veteranTraits?.includes(key))return false;
     if(key==='terrain'&&(dom==='sea'||dom==='air'))return false;
-    const roles=VETERAN_TRAITS[key].roles;
+    const trait=VETERAN_TRAITS[key];
+    if(trait.deckSlot)return !!UNITS[unit.type].airCapacity&&(!trait.requires||unit.veteranTraits?.includes(trait.requires));
+    const roles=trait.roles;
     return !roles||roles.includes(role);
   });
 }
@@ -675,7 +694,7 @@ export function districtStage(item,city){
 }
 // Completed stages are independent of technology availability; power choices share a tier.
 export const POWER_PLANTS=['coalplant','oilplant','powerplant','hydroplant','windplant','solarplant'];
-export const DISTRICT_LEVELS={campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
+export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
 for(const [key,spec]of Object.entries(UNIQUE_BUILDINGS))for(const levels of Object.values(DISTRICT_LEVELS))for(const group of levels)if(group.includes(spec.replaces))group.push(key);
 export function districtStatus(item,city,district){
   const levels=DISTRICT_LEVELS[item],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
@@ -736,6 +755,11 @@ export const chopTechnology = tile => tile?.feature==='forest'?'mining':tile?.fe
 export function canChop(player,tile){
   const technology=chopTechnology(tile);
   return !!technology&&!!tile&&!tile.hidden&&!tile.naturalWonder&&!isWater(tile)&&tile.terrain!=='mountain'&&tile.cityId==null&&!tile.district&&!tile.improvement&&(player?.techs||[]).includes(technology);
+}
+// Nuclear damage uses map rows and columns, including the wrapped seam.
+export function inNuclearCore(map,center,tile){
+  const dx=Math.abs(tile.col-center.col);
+  return (map.wrapX?Math.min(dx,map.width-dx):dx)<=1&&Math.abs(tile.row-center.row)<=1;
 }
 export function dist(a,b,map){
   const measure=shift=>(Math.abs(a.q-b.q-shift)+Math.abs(a.r-b.r)+Math.abs(a.q+a.r-b.q-b.r-shift))/2;

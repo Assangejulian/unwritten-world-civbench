@@ -114,51 +114,94 @@ export function warDeclaration(name){
   return dialog;
 }
 
-// Keep the moving ink on a small independent layer. The map only reprojects it
-// when the camera or target changes. CSS handles the hop even on a still map.
-export function paintAttackArrow(layer,from,to,aim,dpr){
-  const {ranged,neutral}=aim;
-  const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy);
-  if(d<9){layer.hidden=true;return;}
-  const key=[from.x,from.y,to.x,to.y,dpr,neutral,ranged].join(':');
+// Build the paper strip on the map plane, then project its cross-sections.
+// Height is a separate screen-space lift, so reversing an order never flips its arch.
+export function arrowGeometry(from,to,aim,sy){
+  const dx=to.x-from.x,dy=to.y-from.y,d=Math.hypot(dx,dy/sy);
+  if(d<9)return null;
+  const ux=dx/d,uz=dy/sy/d;
+  const s=Math.min(aim.nuclear?1.48:1.27,d/110);
+  const length=d-39*s,head=1-23*s/length;
+  // A near vertical shot curves around the unit badge above the attacker.
+  const bow=-(uz**3)*Math.min(39*s,length*.24);
+  const arch=Math.min(aim.nuclear?125:aim.ranged?72:24,length*(aim.ranged ? .23 : .15))*(.18+.82*Math.abs(ux));
+  const lift=Math.min(aim.nuclear?22:14,s*11,length*.09);
+  const point=(t,wave,offset=0)=>{
+    const along=19*s+t*length;
+    const crest=Math.max(0,1-((wave-t)/.32)**2)**2;
+    const curve=4*t*(1-t),slope=4-8*t;
+    const up=curve*arch+lift*crest*(.5+.5*Math.sin(Math.PI*t));
+    const tx=ux*length+bow*slope,tz=uz*length-arch*slope/sy;
+    const width=offset*s*(1+.22*crest)/Math.hypot(tx,tz);
+    return {x:from.x+along*ux+curve*bow-tz*width,y:from.y+along*uz*sy+tx*sy*width-up};
+  };
+  return {point,head,s,pad:Math.ceil(25*s+Math.abs(bow)+4),rise:Math.ceil(arch+lift)};
+}
+
+function drawRibbon(c,shape,neutral,wave){
+  const {point,head,s}=shape;
+  const tail=point(0,wave),tip=point(1,wave),rim=new Path2D(),fold=new Path2D();
+  const trace=(path,p)=>path.lineTo(p.x,p.y);
+  const edge=(t,side)=>point(t,wave,side*(6+t*2));
+  const first=edge(0,-1);
+  for(const path of [rim,fold]){
+    path.moveTo(first.x,first.y);
+    for(let i=1;i<=36;i++)trace(path,edge(i*head/36,-1));
+    trace(path,point(head-.025,wave,-17));trace(path,tip);
+  }
+  trace(rim,point(head-.025,wave,17));
+  for(let i=36;i>=0;i--)trace(rim,edge(i*head/36,1));
+  trace(rim,point(.075,wave));rim.closePath();
+  for(let i=35;i>=0;i--)trace(fold,point(i/36,wave));
+  fold.closePath();
+  const ink=c.createLinearGradient(tail.x,tail.y,tip.x,tip.y);
+  ink.addColorStop(0,neutral?'#aa641a':'#92291f');
+  ink.addColorStop(.64,neutral?'#ffb32c':'#f64422');
+  ink.addColorStop(1,neutral?'#ffe384':'#ff8352');
+  c.save();c.lineJoin='round';c.shadowColor='#1d0e09bc';c.shadowBlur=3*s;c.shadowOffsetY=2*s;
+  c.strokeStyle='#45190e';c.lineWidth=3.4*s;c.stroke(rim);c.shadowColor='transparent';
+  c.fillStyle=ink;c.fill(rim);c.clip(rim);
+  c.fillStyle='#ffe8ac56';c.fill(fold);
+  // Gilt crease and a moving glint on the lifted section of the paper.
+  if(wave>-.32&&wave<1.32){
+    const p=point(Math.max(0,Math.min(1,wave)),wave),r=28*s;
+    const glow=c.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
+    glow.addColorStop(0,'#fff1b5ad');glow.addColorStop(1,'#ffe4a000');
+    c.globalAlpha=Math.min(1,(wave+.32)*4,(1.32-wave)*4);c.fillStyle=glow;c.fill(rim);
+  }
+  c.restore();c.strokeStyle='#ffe2a0';c.lineWidth=1.35*s;c.stroke(rim);
+}
+
+// The small overlay shares its clock with CSS opacity. No terrain redraws while aiming.
+export function paintAttackArrow(layer,from,to,aim,dpr,sy){
+  const key=[from.x,from.y,to.x,to.y,dpr,aim.neutral,aim.ranged,aim.nuclear,sy].join(':');
   if(!layer.hidden&&layer.dataset.projection===key)return;
+  const shape=arrowGeometry(from,to,aim,sy);
+  if(!shape){layer.hidden=true;return;}
+  const {pad,rise}=shape;
+  const left=Math.max(-pad,Math.floor(Math.min(from.x,to.x))-pad);
+  const top=Math.max(-pad,Math.floor(Math.min(from.y,to.y))-pad-rise);
+  const width=Math.min(innerWidth+pad,Math.ceil(Math.max(from.x,to.x))+pad)-left;
+  const height=Math.min(innerHeight+pad,Math.ceil(Math.max(from.y,to.y))+pad)-top;
+  if(width<=0||height<=0){layer.hidden=true;return;}
   layer.dataset.projection=key;
-  const scale=Math.min(1.15,d/114),length=d-36*scale;
-  const bend=(dx<0?-1:1)*Math.min(length*(ranged ? .29 : .15),ranged?82:24);
-  const head=length-20*scale,wide=4.7*scale;
-  const height=x=>-4*bend*(x/length)*(1-x/length);
-  const y=height(head),angle=Math.atan2(-y,length-head);
-  const wing=12*scale*Math.sin(angle),wingY=12*scale*Math.cos(angle);
-  const pad=Math.ceil(Math.abs(bend)+18*scale+3);
-  const left=Math.floor(Math.min(from.x,to.x))-pad,top=Math.floor(Math.min(from.y,to.y))-pad;
-  const width=Math.ceil(Math.abs(dx))+2*pad,heightPx=Math.ceil(Math.abs(dy))+2*pad;
-  layer.width=Math.ceil(width*dpr);layer.height=Math.ceil(heightPx*dpr);
-  Object.assign(layer.style,{left:left+'px',top:top+'px',width:width+'px',height:heightPx+'px'});
-  layer.style.setProperty('--hop',-Math.round(7*scale)+'px');
+  layer.width=Math.ceil(width*dpr);layer.height=Math.ceil(height*dpr);
+  Object.assign(layer.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
   layer.hidden=false;
   const c=layer.getContext('2d');
-  c.save();
-  c.scale(dpr,dpr);
-  c.translate(from.x-left,from.y-top);c.rotate(Math.atan2(dy,dx));c.translate(16*scale,0);
-  const ribbon=new Path2D();
-  ribbon.moveTo(0,-wide);
-  ribbon.quadraticCurveTo(head/2,-2*bend*head/length-wide,head,y-wide);
-  ribbon.lineTo(head+wing,y-wingY);
-  ribbon.lineTo(length,0);
-  ribbon.lineTo(head-wing,y+wingY);
-  ribbon.lineTo(head,y+wide);
-  ribbon.quadraticCurveTo(head/2,-2*bend*head/length+wide,0,wide);
-  ribbon.lineTo(6*scale,height(6*scale));ribbon.closePath();
-  const ink=c.createLinearGradient(0,0,length,0);
-  ink.addColorStop(0,neutral?'#a45a13':'#8b2024');
-  ink.addColorStop(.66,neutral?'#ffad1b':'#ee3d22');
-  ink.addColorStop(1,neutral?'#ffe891':'#ff8051');
-  c.lineJoin='round';c.shadowColor='#180901ae';c.shadowBlur=3*scale;c.shadowOffsetY=2*scale;
-  c.strokeStyle='#401b0e';c.lineWidth=3.9*scale;c.stroke(ribbon);
-  c.shadowColor='transparent';c.fillStyle=ink;c.fill(ribbon);
-  c.strokeStyle='#ffe2a0';c.lineWidth=1.4*scale;c.stroke(ribbon);
-  c.clip(ribbon);c.beginPath();c.moveTo(0,0);
-  c.quadraticCurveTo(length/2,-2*bend,length,0);c.lineTo(length,-d);c.lineTo(0,-d);
-  c.fillStyle='#ffefbe44';c.fill();
-  c.restore();
+  c.scale(dpr,dpr);c.translate(-left,-top);
+  cancelAnimationFrame(layer.inkFrame);
+  let last;
+  const paint=()=>{
+    if(layer.hidden||!layer.isConnected)return;
+    const clock=layer.getAnimations()[0];
+    const progress=clock?.effect.getComputedTiming().progress??1;
+    const wave=Math.min(1.32,progress*4-.32);
+    if(wave!==last){
+      c.clearRect(left,top,width+1,height+1);
+      drawRibbon(c,shape,aim.neutral,wave);last=wave;
+    }
+    if(clock)layer.inkFrame=requestAnimationFrame(paint);
+  };
+  paint();
 }

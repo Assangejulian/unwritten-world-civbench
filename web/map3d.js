@@ -30,7 +30,7 @@ import {uniqueDistrictKey} from './unique-structures.js';
 import {cityLabelSize,drawCityLabel,drawCityPressure} from './city-label.js';
 import * as THREE from './vendor/three/three.module.js';
 import {MapRenderer as BaseRenderer,R,SQ,SY,DEFAULT_ZOOM,UNIT_SYMBOLS,unitGlyph,drawUnitBadge} from './map.js';
-import {RESOURCES,UNITS,DIRECTIONS,civilizationEra,isWater,unitTransport,dist} from '/rules.mjs';
+import {RESOURCES,UNITS,DIRECTIONS,civilizationEra,isWater,unitTransport,dist,inNuclearCore} from '/rules.mjs';
 import {UNIT_MOTIONS,RESOURCE_MARKS,RESOURCE_NAME_ZOOM,drawResource,drawResourceLabel} from './visuals.js';
 import {ModelLibrary} from './model-library.js';
 import {pineGeometry,leafGeometry,vergeGeometry,groundMaterial,surfaceWeights,surfaceDetail,TERRAIN_MATERIALS,ContactPass,waterways,drapeRiver,shoreProfile} from './terrain-art.js';
@@ -449,6 +449,15 @@ export class MapRenderer extends BaseRenderer{
   buildResources(){this.riverlands?.resources.clear();release(this.resourceGroup);populateResources(this);this.resourceRevision=(this.resourceRevision||0)+1;this.dirty=true;}
   pick(x,y){
     if(!this.game)return null;
+    // The landing emblem straddles the near edge of its destination hex.
+    if(this.targetZone?.orders===this.orders&&['rebase','air'].includes(this.targetZone?.kind)){
+      const radius=10*Math.max(.7,Math.min(1.35,this.zoom));
+      for(const o of this.orders){
+        if(o.type!=='rebase'||this.targetZone.kind==='air'&&o.tile!==this.hovered)continue;
+        const t=this.game.map.tiles[o.tile],dx=this.screenNear(t,{x}).x-x;
+        if(Math.abs(dx)<=radius&&Math.hypot(dx,this.rangeCorners(t)[2].y-y)<=radius)return t;
+      }
+    }
     if(this.placementLabels?.[0]?.buyTile&&this.landLabels===this.placementLabels){
       const hit=this.landHits.find(b=>Math.abs(b.x-x)<=b.hw&&Math.abs(b.y-y)<=b.hh);
       if(hit)return hit.culture?null:this.game.map.tiles[hit.tile];
@@ -1569,10 +1578,12 @@ export class MapRenderer extends BaseRenderer{
         hoverChanged&&(layer.cam.x!==this.cam.x||layer.cam.y!==this.cam.y||layer.zoom!==this.zoom);
     });
     this.staticKey=staticKey;
+    const zone=this.targetZone?.orders===this.orders?this.targetZone:null;
+    if(zone!==this.paintedZone){this.paintedZone=zone;this.zoneRevision=(this.zoneRevision||0)+1;}
     const ordersKey=this.orders.length?this.orders.map(o=>typeof o==='number'?o:(o.tile+':'+(o.type||''))).join(','):'';
-    const inkRoute=this.orderPreview||this.marchOrder,previewKey=inkRoute?`${inkRoute.path?.join(',')||''}|${inkRoute.arrivals?.join(',')||''}|${inkRoute.nuclear?.join(',')||''}`:'';
+    const inkRoute=this.orderPreview||this.marchOrder,previewKey=inkRoute?`${inkRoute.path?.join(',')||''}|${inkRoute.arrivals?.join(',')||''}|${inkRoute.arrow?.to??''}|${inkRoute.nuclear?.join(',')||''}`:'';
     const routesKey=this.game.routes.length?this.game.routes.map(r=>r.trader?r.id:`${r.from}>${r.to}`).join(','):'';
-    const marksContentKey=[staticKey,this.borderKey,this.width,this.height,this.dpr,this.hovered,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',this._lensInputKey,ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
+    const marksContentKey=[staticKey,this.borderKey,this.width,this.height,this.dpr,this.hovered,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',this._lensInputKey,this.zoneRevision,ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
     const origin=this.groundMarksOrigin,margin=marksMoving?pad:0;
     const canShiftMarks=marksMoving&&!rebuildStatic&&origin?.key===marksContentKey&&!outside(origin.cam,origin.zoom,origin.margin);
     const panLvl=this.reduced?0:(this.mapFx?.panScale??0);
@@ -1615,7 +1626,6 @@ export class MapRenderer extends BaseRenderer{
     }
     if(rebuildMarks){
       gc.drawImage(layer.ground,left,top,scale*layer.ground.width/this.dpr,scale*layer.ground.height/this.dpr);
-      // Trade routes and nuclear previews form a light animated layer above the cached overlay.
       this.drawRouteOverlay(gc);
     }
     let candidates=0;
@@ -1631,7 +1641,21 @@ export class MapRenderer extends BaseRenderer{
     // destination lies outside it. Keep these moving groups as candidates.
     for(const id of this.unitJourneys.keys()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
     for(const id of this.spectatorMotion.ids()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
-    for(const tile of unitTiles){const units=this.unitIndex.get(tile);if(units){candidates+=units.length;this.drawUnits(c,tile,units);}}
+    this.parkedCounts??=new Map();this.parkedCounts.clear();
+    for(const tile of unitTiles){
+      let units=this.unitIndex.get(tile);
+      if(!units)continue;
+      const airport=this.game.map.tiles[tile].district?.item==='airport';
+      if(units.length>1&&(airport||units.some(u=>u.carrierId!==undefined))){
+        const parked=units.filter(u=>(airport||u.carrierId!==undefined)&&UNITS[u.type].domain==='air'&&!u.activity&&!this.unitJourneys.has(u.id)&&!this.effectsByUnit.has(u.id)&&!this.spectatorMotion.tracks.has(u.id));
+        if(parked.length>(airport?1:2)){
+          const lead=parked.find(u=>this.selected?.type==='unit'&&u.id===this.selected.id)||parked.find(u=>!u.acted&&u.moves>0)||parked[0];
+          this.parkedCounts.set(lead.id,parked.length);
+          units=units.filter(u=>u===lead||!parked.includes(u));
+        }
+      }
+      candidates+=units.length;this.drawUnits(c,tile,units);
+    }
     for(const effect of this.effects){
       if(autonomous&&effect.started>actionTime&&!effect.holdUntilHit)continue;
       if(effect.kind==='death'||effect.kind==='work'&&effect.retired)
@@ -1651,8 +1675,9 @@ export class MapRenderer extends BaseRenderer{
       // A tile outline here would jump ahead to the authoritative destination.
       const selected=this.selected?.type==='unit'?null:this.selected?.tile??this.selected;if(typeof selected==='number')this.highlight(gc,selected,'#ffe0a0',2.2);
       if(!this.placementLabels?.[0]?.buyTile&&this.hovered!==null&&this.hovered!==selected&&!this.hoveredUnit)this.highlight(gc,this.hovered,'#f1ecd1',1);
-      if(!this.placementLabels?.length)this.drawMarchRange(gc);
-      if(!this.placementLabels?.length)for(const order of this.orders){const id=typeof order==='number'?order:order.tile;if(order.type==='move'||order.declareAgainst!==undefined)continue;this.highlight(gc,id,['attack','attackCityState','cityAttack'].includes(order.type)?'#f49676':'#d8e9af',1.8);}
+      if(zone&&!this.placementLabels?.length)this.drawTargetZone(gc,zone);
+      else if(!this.placementLabels?.length)this.drawMarchRange(gc);
+      if(!zone&&!this.placementLabels?.length)for(const order of this.orders){const id=typeof order==='number'?order:order.tile;if(order.type==='move'||order.declareAgainst!==undefined)continue;this.highlight(gc,id,['attack','attackCityState','cityAttack'].includes(order.type)?'#f49676':'#d8e9af',1.8);}
       // Workshop list hover: the legal plots of the hovered district or wonder.
       if(!this.placementLabels?.length)for(const id of this.workshopPreview||[])this.highlight(gc,id,'#f3c55b',2.6);
     }
@@ -1695,7 +1720,7 @@ export class MapRenderer extends BaseRenderer{
     }
     this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);
     if(!landMode){
-      const aim=this.combatAim;
+      const aim=this.combatAim||this.orderPreview?.arrow;
       if(aim){
         const {tiles,wrapX,width}=this.game.map;
         const to=this.screen(tiles[aim.to]);
@@ -1704,8 +1729,8 @@ export class MapRenderer extends BaseRenderer{
           to.x+=Math.round((aim.x-to.x)/period)*period;
         }
         const layer=this.combatLayer??=document.getElementById('combat-arrow');
-        paintAttackArrow(layer,this.screenNear(tiles[aim.from],to),to,aim,this.dpr);
-      }
+        paintAttackArrow(layer,this.screenNear(tiles[aim.from],to),to,aim,this.dpr,SY);
+      }else if(this.combatLayer)this.combatLayer.hidden=true;
       this.drawUnitBadges(c);this.drawUnitLabels(c);
     }
     this.drawPlacementLabels(c);this.drawMarchLabels(c);this.drawMovementReplay(c);this.drawMinimap();
@@ -1905,6 +1930,13 @@ export class MapRenderer extends BaseRenderer{
         c.fillStyle='#14181c';c.fillText(stars,x+1,y-14*badgeScale+1);
         c.fillStyle='#f5d98a';c.fillText(stars,x,y-14*badgeScale);c.restore();
       }
+      const count=this.parkedCounts?.get(unit.id);
+      if(count){
+        c.save();c.translate(x-12*badgeScale,y+12*badgeScale);c.scale(badgeScale,badgeScale);
+        c.fillStyle='#123052';c.strokeStyle='#ecd49c';c.lineWidth=1.2;
+        c.beginPath();c.arc(0,0,9,0,2*Math.PI);c.fill();c.stroke();
+        c.fillStyle='#ffedbf';c.font='bold 13px Georgia,serif';c.textAlign='center';c.textBaseline='middle';c.fillText(String(count),0,1);c.restore();
+      }
       const hit={...badge,unit,kind:'badge'};
       this.unitHits.push(hit);this.labelBlocks.push(hit);
       if(!promotion)continue;
@@ -2018,8 +2050,95 @@ export class MapRenderer extends BaseRenderer{
       c.restore();
     }
   }
+  drawAirBase(c,id){
+    const t=this.game.map.tiles[id];
+    if(!t||t.hidden||!this.inView(t))return;
+    const active=id===this.hovered,vertices=this.rangeCorners(t);
+    const path=new Path2D();
+    vertices.forEach(({x,y},i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
+    const p=this.screen(t),size=Math.max(.7,Math.min(1.35,this.zoom));
+    const front=vertices[2];
+    c.save();
+    const blue=c.createLinearGradient(p.x,p.y-R*this.zoom*SY,p.x,front.y);
+    blue.addColorStop(0,'#2b77ed73');blue.addColorStop(1,active?'#059ff7dc':'#197cf1aa');
+    c.fillStyle=blue;c.fill(path);
+    c.shadowColor=active?'#5be5ff':'#1388ff';c.shadowBlur=active?13:7;
+    c.strokeStyle='#102c62';c.lineWidth=4*size;c.stroke(path);
+    c.shadowBlur=0;c.strokeStyle=active?'#e3fdff':'#79dcff';c.lineWidth=2*size;c.stroke(path);
+    // A small landing emblem stays on the near edge, clear of the model and city banner.
+    c.translate(front.x,front.y);c.scale(size,size);
+    c.beginPath();c.arc(0,0,9,0,Math.PI*2);
+    c.fillStyle=active?'#1185ce':'#113f79';c.fill();
+    c.strokeStyle=active?'#fff0bd':'#a8e7ff';c.lineWidth=1.2;c.stroke();
+    c.fillStyle='#fff4cf';c.fill(this.airBaseGlyph??=new Path2D('M0 -6 Q1 -6 1 -4 L1 -2 L6 1 L6 2 L1 1 L1 4 L3 5 L3 6 L0 5.5 L-3 6 L-3 5 L-1 4 L-1 1 L-6 2 L-6 1 L-1 -2 L-1 -4 Q-1 -6 0 -6Z'));
+    c.restore();
+  }
+  drawTargetZone(c,zone){
+    const {kind,tiles,orders}=zone,drop=kind==='drop',launch=kind==='nuke';
+    if(kind==='rebase'){
+      for(const id of tiles)this.drawAirBase(c,id);
+      return;
+    }
+    const preview=this.orderPreview;
+    const blast=preview?.nuclear?new Set(preview.nuclear):null;
+    const center=blast&&this.game.map.tiles[preview.arrow.to];
+    const edge=new Path2D(),grid=new Path2D(),danger=new Path2D();
+    const size=Math.max(.75,Math.min(this.zoom,1.6));
+    c.save();c.lineJoin='round';c.lineCap='round';
+    const cell=(id,area,border)=>{
+      const tile=this.game.map.tiles[id];
+      if(!tile||!this.inView(tile))return;
+      const points=this.rangeCorners(tile);
+      const path=new Path2D();
+      points.forEach(({x,y},i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
+      this.rangeEdges(border,tile,points,area);
+      return path;
+    };
+    for(const id of tiles){
+      const path=cell(id,tiles,edge);if(!path)continue;
+      grid.addPath(path);
+    }
+    c.fillStyle=drop?'#0fd6bb38':launch?'#e7864710':'#ea614523';c.fill(grid);
+    c.lineWidth=.85*size;c.strokeStyle=drop?'#bbfff894':launch?'#ffd4a339':'#ffe5b459';c.stroke(grid);
+    c.lineWidth=4*size;c.strokeStyle=drop?'#103b43bb':'#591e1fc4';c.stroke(edge);
+    c.lineWidth=2*size;c.strokeStyle=drop?'#88fff0':'#ff8964';c.stroke(edge);
+    if(blast){
+      for(const id of blast){
+        const path=cell(id,blast,danger);if(!path)continue;
+        const heavy=inNuclearCore(this.game.map,center,this.game.map.tiles[id]);
+        c.fillStyle=heavy?'#d8180a98':'#ff7a1682';c.fill(path);
+        c.lineWidth=1.2*size;c.strokeStyle=heavy?'#ffc47c':'#ffe7b79c';c.stroke(path);
+      }
+      c.strokeStyle='#631504';c.lineWidth=4*size;c.stroke(danger);
+      c.strokeStyle='#ffdb86';c.lineWidth=2.1*size;c.stroke(danger);
+    }
+    const marked=new Set();
+    for(const order of orders){
+      const id=order.tile;
+      if(order.type==='rebase'){
+        if(id===this.hovered)this.drawAirBase(c,id);
+        continue;
+      }
+      if(marked.has(id)||drop&&id!==this.hovered)continue;
+      const t=this.game.map.tiles[id];if(!t||t.hidden||!this.inView(t))continue;
+      marked.add(id);
+      const active=id===this.hovered;
+      const ink=drop?'#8bfff1':order.declareAgainst!==undefined?'#ffd771':'#ff7457';
+      this.highlight(c,id,ink,active?3:1.7);
+      const p=this.screen(t);
+      c.save();c.translate(p.x,p.y);c.scale(this.zoom,this.zoom*SY);
+      // Four short inward marks keep the unit or landing tile readable.
+      for(let i=0;i<4;i++){
+        c.rotate(Math.PI/2);c.beginPath();
+        c.moveTo(27,-5);c.lineTo(20,0);c.lineTo(27,5);c.closePath();
+        c.strokeStyle=drop?'#0c4855':'#6d2718';c.lineWidth=2; c.stroke();
+        c.fillStyle=active?'#fff7db':ink;c.fill();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
   drawRouteOverlay(c){
-    for(const id of this.orderPreview?.nuclear||[]){const p=this.screen(this.game.map.tiles[id]);c.fillStyle='#df764950';c.strokeStyle='#ffd0a2';c.beginPath();c.ellipse(p.x,p.y,25*this.zoom,14*this.zoom,0,0,Math.PI*2);c.fill();c.stroke();}
     const cityById=this.citiesById||new Map(this.game.cities.map(city=>[city.id,city]));
     for(const route of this.game.routes){
       const path=route.trader?route.path:[cityById.get(route.from)?.tile,cityById.get(route.to)?.tile];
