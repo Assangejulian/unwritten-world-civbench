@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {validOperatorLink,existingOperatorLink,authorizedMatchNavigation}=require('./operator-link.cjs');
 const {confirmIsolatedQuit}=require('./isolated-quit.cjs');
+const {watchGameWindow}=require('./stall-monitor.cjs');
 const ROOT=path.resolve(__dirname,'..');
 const PORT=Number(process.env.PORT)||43821;
 const URL=`http://127.0.0.1:${PORT}/`;
@@ -46,6 +47,7 @@ async function start(){
   Menu.setApplicationMenu(null);
   window=new BrowserWindow({title:'诸文明 · 六角纪元',icon:path.join(ROOT,'web/assets/branding/game-icon.ico'),width:1440,height:900,minWidth:900,minHeight:640,backgroundColor:'#05070b',show:false,fullscreen:true,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  watchGameWindow(window,{app,origin:URL,health,root:ROOT});
   window.webContents.on('will-navigate',(event,target)=>{
     if(target.startsWith(URL))return;
     event.preventDefault();

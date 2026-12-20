@@ -45,7 +45,7 @@ import {facilityBounds} from './facility-art.js';
 import {resourceBounds,populateResources,resourceSceneryVisible} from './resource-art.js';
 import {UNIT_RIGS,initialHeading,createJourney,sampleJourney,angleDelta,aircraftAltitude} from './unit-animation.js';
 import {sceneryClearance} from './world-clearance.js';
-import {worldBounds,wholeWorldZoom,constrainCamera,visibleWorldCopies,canonicalColumn} from './world-camera.js';
+import {worldBounds,wholeWorldZoom,constrainCamera,boardView,boardPoint,boardCopies,boardExtents,boardCorners,projectBoard,canonicalColumn} from './world-camera.js';
 import {drawAttack,attackTiming} from './unit-combat.js';
 import {attackEvents} from './company-models.js';
 import {PaintedCombatAtlas,PAINTED_UNITS} from './painted-actions.js';
@@ -75,8 +75,12 @@ const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
 export {MAP_FX_KEYS,MAP_FX_STORAGE};
 const SHORE_WATER_SUBDIVISIONS=2;
 
-function release(group){
-  for(const item of [...group.children]){if(item.children?.length)release(item);group.remove(item);item.dispose?.();item.geometry?.dispose();if(Array.isArray(item.material))item.material.forEach(m=>m.dispose());else item.material?.dispose();}
+function release(group,renderer){
+  for(const item of [...group.children]){
+    if(item.children?.length)release(item,renderer);
+    group.remove(item);item.dispose?.();item.geometry?.dispose();
+    if(item.material)renderer.retireMaterial(item.material);
+  }
 }
 function segments(points,color,opacity=1){
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
@@ -90,14 +94,17 @@ function instances(geometry,entries,material){
 }
 
 // Keep the chunk's full bounding sphere and all transforms, including on
-// wrapped copies. Only upload if a new crown enters the visible prefix.
-function trimCanopies(mesh,cam,halfWidth,halfHeight){
+// wrapped copies. Only upload if an instance enters the visible prefix.
+function trimCanopies(mesh,cam,halfWidth,halfHeight,r){
   const matrices=mesh.instanceMatrix,colors=mesh.instanceColor;
   const x=cam.x-mesh.matrixWorld.elements[12],a=matrices.array;
   let count=0,swapped=false;
   for(let i=0;i<matrices.count;i++){
     const j=i*16+12;
-    if(Math.abs(a[j]-x)>halfWidth||Math.abs((a[j+2]-cam.y)*SY-a[j+1]*COS)>halfHeight)continue;
+    const dx=a[j]-x,dz=a[j+2]-cam.y;
+    const {c,s,rise,run}=r.viewAngle;
+    const forward=s*dx+c*dz,scale=1-(forward*run+a[j+1]*rise)*r.zoom/r.focal;
+    if(Math.abs(dx*c-dz*s)>halfWidth*scale||Math.abs(forward*rise-a[j+1]*run)>halfHeight*scale)continue;
     if(i!==count){
       for(const attr of [matrices,colors]){
         const data=attr.array,size=attr.itemSize;
@@ -208,7 +215,8 @@ export class MapRenderer extends BaseRenderer{
     this.gpu.setPixelRatio(Math.min(devicePixelRatio||1,2));this.gpu.outputColorSpace=THREE.SRGBColorSpace;this.gpu.shadowMap.enabled=true;this.gpu.shadowMap.type=THREE.PCFSoftShadowMap;this.gpu.shadowMap.autoUpdate=false;
     this.gpu.toneMapping=THREE.ACESFilmicToneMapping;this.gpu.toneMappingExposure=WORLD_LIGHTING.exposure;this.contactPass=new ContactPass(this.gpu);
     this.scene=new THREE.Scene();this.softWaterMemory=true;this.chartCanvas=document.createElement('canvas');this.chartTexture=new THREE.CanvasTexture(this.chartCanvas);this.chartTexture.colorSpace=THREE.SRGBColorSpace;this.scene.background=this.chartTexture;
-    this.camera=new THREE.OrthographicCamera(-500,500,300,-300,1,16000);
+    this.camera=new THREE.PerspectiveCamera();
+    this.setViewAngle();
     this.sky=new SkyCycle();
     this.skylight=new THREE.HemisphereLight(WORLD_LIGHTING.sky,WORLD_LIGHTING.bounce,WORLD_LIGHTING.skyIntensity);
     this.scene.add(this.skylight);
@@ -234,6 +242,7 @@ export class MapRenderer extends BaseRenderer{
   dispose(){
     if(this.disposed)return;
     this.disposed=true;this.menuOpen=true;this.game=null;
+    this.flushRetiredMaterials();
     super.dispose();
     clearTimeout(this.marksSettle);
     const disposed=new Set(),free=obj=>{
@@ -316,14 +325,14 @@ export class MapRenderer extends BaseRenderer{
     if(!bounds)return true;
     const {x,y}=this.cam,zoom=this.zoom,width=this.width,height=this.height;
     const wrap=this.game.map.wrapX??this.wrapWorld;
-    const {period}=bounds,key=[x,y,zoom,width,height,period,wrap].join(':'),cached=this._wetView;
+    const {period}=bounds,key=[x,y,zoom,width,height,period,wrap,this.viewAngle?.key].join(':'),cached=this._wetView;
     if(cached?.tiles===tiles&&cached.key===key)return cached.wet;
     const offset=this.renderOffset;
     let wet=false;
     // The water shader extends onto coastal land and the river mesh can
     // cross the screen edge. Use the padded viewport, not just visible centers.
     try{
-      const copies=visibleWorldCopies(this.cam,zoom,width+320,bounds,wrap);
+      const copies=boardCopies(this,160);
       for(const copy of copies){this.renderOffset=copy*period;if(this.viewportTiles(160).some(waterNearCameraTile)){wet=true;break;}}
     }finally{this.renderOffset=offset;}
     this._wetView={tiles,key,wet};return wet;
@@ -404,15 +413,35 @@ export class MapRenderer extends BaseRenderer{
     }
     return y;
   }
-  screen(t){const p=super.screen(t);p.x+=(this.renderOffset||0)*this.zoom;p.y-=this.heightAt(t)*COS*this.zoom;return p;}
-  projectGround(x,z){return {x:(x+(this.renderOffset||0)-this.cam.x)*this.zoom+this.width/2,y:(z-this.cam.y)*this.zoom*SY+this.height/2-this.surfaceHeight(x,z)*COS*this.zoom};}
-  screenNear(tile,reference){const p=this.screen(tile);if(this.game.map.wrapX){const period=R*SQ*this.game.map.width*this.zoom;p.x+=Math.round((reference.x-p.x)/period)*period;}return p;}
+  setViewAngle(yaw=0,pitch){
+    const view=boardView(yaw,pitch);
+    if(view.key===this.viewAngle?.key)return;
+    this.viewAngle=view;
+    this.targetCam=null;
+    this.miniDrawKey=null;
+    this.markCameraDirty();
+    const needle=document.getElementById('north-needle');
+    if(needle)needle.closest('.map-tools')?.style.setProperty('--north-bearing',Math.atan2(view.s,view.c*view.rise)+'rad');
+  }
+  project(x,z,h=0){return projectBoard(this,x,z,h);}
+  screen(t){const p=this.position(t);return this.project(p.x+(this.renderOffset||0),p.y,this.heightAt(t));}
+  projectGround(x,z){return this.project(x+(this.renderOffset||0),z,this.surfaceHeight(x,z));}
+  world(x,y,h=0){return boardPoint(this,x,y,h);}
+  viewCorners(){return boardCorners(this);}
+  screenNear(tile,reference){
+    if(!this.game.map.wrapX)return this.screen(tile);
+    const p=this.position(tile),period=R*SQ*this.game.map.width;
+    const near=this.world(reference.x,reference.y??this.height/2).x;
+    return this.project(p.x+Math.round((near-p.x)/period)*period,p.y,this.heightAt(tile));
+  }
   resourceAnchor(tile){const p=this.position(tile);return this.projectGround(p.x,p.y+17);}
   applyCameraBounds(){
+    if(this.viewAngle)this.focal=Math.max(this.height*5.3,this.width*2.5,1150);
     this.cameraBounds=this.chartBounds||worldBounds(this.game.map,R);this.wrapWorld=this.game.map.wrapX??(this.game.visuals?.view===-1&&!this.game.map.tiles.some(t=>t.hidden||t.visible===false));
     this.minimumZoom=wholeWorldZoom(this.cameraBounds,this.width,this.height,SY);this.zoom=Math.max(this.minimumZoom,Math.min(this.zoomLimit??2.8,this.zoom));
     this.cam=constrainCamera(this.cam,this.zoom,this.width,this.height,this.cameraBounds,this.wrapWorld,SY,this.chartInsets);
-    this.visibleCopies=visibleWorldCopies(this.cam,this.zoom,this.width,this.cameraBounds,this.wrapWorld);
+    this.visibleCopies=boardCopies(this,2);
+    this.extents=boardExtents(this);
   }
   syncWorldCopies(){
     const revision=[this.terrainRevision,this.structureRevision,this.resourceRevision,this.borderRevision].join(':');
@@ -439,14 +468,33 @@ export class MapRenderer extends BaseRenderer{
     }
   }
   viewportTiles(padding=0){
-    const a=this.world(-120-padding,-150-padding),b=this.world(this.width+120+padding,this.height+150+padding),map=this.game.map,offset=this.renderOffset||0,result=[];
+    const bounds=boardExtents(this,150+padding),map=this.game.map,offset=this.renderOffset||0,result=[];
+    const a={x:bounds.left,y:bounds.top},b={x:bounds.right,y:bounds.bottom};
     const lo=Math.max(0,Math.floor((a.y-90)/(R*1.5))-1),hi=Math.min(map.height-1,Math.ceil((b.y-90)/(R*1.5))+1);
     const left=Math.max(0,Math.floor((a.x-offset-75)/(R*SQ))-1),right=Math.min(map.width-1,Math.ceil((b.x-offset-75)/(R*SQ))+1);
     for(let row=lo;row<=hi;row++)for(let col=left;col<=right;col++)result.push(map.tiles[row*map.width+col]);return result;
   }
   inView(tile,padding=100){return super.inView(tile,padding+(this.staticPaintingPad||0));}
   setBorderStyle(style){super.setBorderStyle(style);}
-  buildResources(){this.riverlands?.resources.clear();release(this.resourceGroup);populateResources(this);this.resourceRevision=(this.resourceRevision||0)+1;this.dirty=true;}
+  // Three releases a linked program when its last material is disposed.
+  // Let replacement meshes acquire it on their first draw. Only retain
+  // materials already used by the GPU, even across many hidden updates.
+  retireMaterial(material){
+    if(Array.isArray(material)){for(const m of material)this.retireMaterial(m);return;}
+    if(!this.gpu.properties?.has(material)){material.dispose();return;}
+    (this.retiredMaterials??=new Set()).add(material);
+  }
+  flushRetiredMaterials(){
+    const retired=this.retiredMaterials;
+    if(!retired?.size)return;
+    this.scene.traverse(({material})=>{
+      if(Array.isArray(material)){for(const m of material)retired.delete(m);}
+      else if(material)retired.delete(material);
+    });
+    for(const m of retired)m.dispose();
+    retired.clear();
+  }
+  buildResources(){this.riverlands?.resources.clear();release(this.resourceGroup,this);populateResources(this);this.resourceRevision=(this.resourceRevision||0)+1;this.dirty=true;}
   pick(x,y){
     if(!this.game)return null;
     // The landing emblem straddles the near edge of its destination hex.
@@ -454,8 +502,13 @@ export class MapRenderer extends BaseRenderer{
       const radius=10*Math.max(.7,Math.min(1.35,this.zoom));
       for(const o of this.orders){
         if(o.type!=='rebase'||this.targetZone.kind==='air'&&o.tile!==this.hovered)continue;
-        const t=this.game.map.tiles[o.tile],dx=this.screenNear(t,{x}).x-x;
-        if(Math.abs(dx)<=radius&&Math.hypot(dx,this.rangeCorners(t)[2].y-y)<=radius)return t;
+        const t=this.game.map.tiles[o.tile],saved=this.renderOffset;
+        try{
+          const period=R*SQ*this.game.map.width;
+          this.renderOffset=this.wrapWorld?Math.round((this.world(x,y).x-this.position(t).x)/period)*period:0;
+          const front=this.airBaseAnchor(this.rangeCorners(t));
+          if(Math.hypot(front.x-x,front.y-y)<=radius)return t;
+        }finally{this.renderOffset=saved;}
       }
     }
     if(this.placementLabels?.[0]?.buyTile&&this.landLabels===this.placementLabels){
@@ -470,29 +523,37 @@ export class MapRenderer extends BaseRenderer{
     // An elevated silhouette projects north of the flat lookup, including at the map edge.
     // Test only nearby hexes, but use exactly the visible triangles and nearest camera depth.
     const anchorRow=Math.max(0,Math.min(map.height-1,rz)),anchorCol=Math.max(0,Math.min(map.width-1,col)),anchor=guess??map.tiles[anchorRow*map.width+anchorCol];
-    const period=this.wrapWorld?R*SQ*map.width:0,projectedX=this.cam.x+(x-this.width/2)/this.zoom,projectedY=this.cam.y*SY+(y-this.height/2)/this.zoom,visited=new Set();
+    // Shear every candidate onto the horizontal plane along this exact ray.
+    // Barycentric tests stay linear even for a perspective view. The highest
+    // intersection is nearest to the camera, including across the world seam.
+    const one=this.world(x,y,1),sx=one.x-w.x,sz=one.y-w.y;
+    const period=this.wrapWorld?R*SQ*map.width:0,visited=new Set();
     let best=null,depth=-Infinity;
-    for(let dq=-2;dq<=2;dq++)for(let dr=-2;dr<=3;dr++){
+    const span=Math.ceil(80*Math.hypot(sx,sz)/(R*1.5))+2;
+    for(let dq=-span;dq<=span;dq++)for(let dr=-span;dr<=span;dr++){
       const tile=this.index.get(`${anchor.q+dq},${anchor.r+dr}`);
-      if(!tile||tile.hidden||visited.has(tile.id))continue;visited.add(tile.id);
-      const p=this.position(tile),offset=period?Math.round((projectedX-p.x)/period)*period:0,xx=p.x+offset;
-      if(Math.abs(xx-projectedX)>R+.001)continue;
-      const profile=this.reliefProfiles?.get(tile.id),height=this.heightAt(tile),radiusY=R*SY+1;
+      if(!tile||tile.hidden||visited.has(tile.id))continue;
+      visited.add(tile.id);
+      const p=this.position(tile),offset=period?Math.round((w.x-p.x)/period)*period:0,xx=p.x+offset;
+      if(Math.abs(xx-w.x)>R+90*Math.abs(sx)||Math.abs(p.y-w.y)>R+90*Math.abs(sz))continue;
+      const profile=this.reliefProfiles?.get(tile.id),height=this.heightAt(tile);
       const corners=HEX_SECTORS.map(([ax,az])=>this.cornerVertices.get(key(p.x+ax,p.y+az)));
-      const lo=Math.min(height,...corners.map(c=>c.height)),hi=Math.max(height,...corners.map(c=>c.height));
-      if(projectedY<p.y*SY-radiusY-(hi+(profile?.amplitude??0)*1.2)*COS||
-         projectedY>p.y*SY+radiusY-(lo-(profile?.amplitude??0)*.5)*COS)continue;
+      const pad=(profile?.amplitude??0)*1.3;
+      const lo=Math.min(height,...corners.map(c=>c.height))-pad,hi=Math.max(height,...corners.map(c=>c.height),profile?.cliff?21:0)+pad;
+      if(hi<depth||xx<w.x+Math.min(sx*lo,sx*hi)-R||xx>w.x+Math.max(sx*lo,sx*hi)+R||
+         p.y<w.y+Math.min(sz*lo,sz*hi)-R||p.y>w.y+Math.max(sz*lo,sz*hi)+R)continue;
       const triangles=TERRAIN_TRIANGLES[reliefSteps(profile)];
       for(let i=0;i<6;i++){
         const a=corners[i],b=corners[(i+1)%6],samples=new Map();
-        const project=uv=>{
-          let pt=samples.get(uv[0]*17+uv[1]);if(pt)return pt;
-          const [u,v]=uv,z=p.y+(a.z-p.y)*u+(b.z-p.y)*v,h=this.groundVertexHeight(tile,p,a,b,u,v,profile);
-          pt=[xx+(a.x-p.x)*u+(b.x-p.x)*v,z*SY-h*COS,z*COS+h*SY];
-          samples.set(u*17+v,pt);return pt;
+        const project=([u,v])=>{
+          const id=u*17+v;
+          let pt=samples.get(id);if(pt)return pt;
+          const h=this.groundVertexHeight(tile,p,a,b,u,v,profile);
+          pt=[xx+(a.x-p.x)*u+(b.x-p.x)*v-h*sx,p.y+(a.z-p.y)*u+(b.z-p.y)*v-h*sz,h];
+          samples.set(id,pt);return pt;
         };
         for(const cell of triangles){
-          const candidate=triangleDepthAt(projectedX,projectedY,...cell.map(project));
+          const candidate=triangleDepthAt(w.x,w.y,project(cell[0]),project(cell[1]),project(cell[2]));
           if(candidate>depth){depth=candidate;best=tile;}
         }
       }
@@ -540,7 +601,9 @@ export class MapRenderer extends BaseRenderer{
     return !!(clock?.autonomous||clock?.realtime)&&this.game?.visuals?.view===-1;
   }
   updateTerrain(changedTiles,oldTiles,oldDepths){
-    if(!changedTiles||!this.observerView||!this.cornerVertices){
+    // Classify local changes for player views too. Only observers may defer
+    // offscreen work. Flush their backlog before changing perspectives.
+    if(!changedTiles||!oldTiles||!this.cornerVertices||(!this.observerView&&this.pendingTerrainTiles?.size)){
       const deferred=this.pendingTerrainTiles;
       if(changedTiles&&deferred?.size)changedTiles=[...new Set([...changedTiles,...deferred.keys()])];
       deferred?.clear();
@@ -571,7 +634,9 @@ export class MapRenderer extends BaseRenderer{
     if(!pending?.size)return;
     const period=this.game.map.wrapX?R*SQ*this.game.map.width:0;
     const doAll=!this.observerView,changed=[],surfaceScopes=new Map();let scope=0;
-    const halfWidth=this.width/(2*this.zoom)+R*5,halfHeight=this.height/(2*this.zoom*SY)+R*6;
+    const bounds=boardExtents(this,150);
+    const halfWidth=Math.max(this.cam.x-bounds.left,bounds.right-this.cam.x)+R*5;
+    const halfHeight=Math.max(this.cam.y-bounds.top,bounds.bottom-this.cam.y)+R*6;
     for(const [id,changesSurface] of pending){
       const {x,y}=this.position(this.game.map.tiles[id]),dx=x-this.cam.x;
       const localX=period?dx-Math.round(dx/period)*period:dx;
@@ -623,8 +688,8 @@ export class MapRenderer extends BaseRenderer{
         if(replace){this.terrainGroup.remove(mesh);removed.push(mesh);}
       }
       const retainedGeometry=new Set(),retainedMaterial=new Set([this.groundMaterial]);this.terrainGroup.traverse(mesh=>{if(mesh.geometry)retainedGeometry.add(mesh.geometry);if(mesh.material)retainedMaterial.add(mesh.material);});
-      for(const mesh of removed){mesh.dispose?.();if(!retainedGeometry.has(mesh.geometry))mesh.geometry?.dispose();if(!retainedMaterial.has(mesh.material))mesh.material?.dispose();}
-    }else release(this.terrainGroup);
+      for(const mesh of removed){mesh.dispose?.();if(!retainedGeometry.has(mesh.geometry))mesh.geometry?.dispose();if(mesh.material&&!retainedMaterial.has(mesh.material))this.retireMaterial(mesh.material);}
+    }else release(this.terrainGroup,this);
     const tiles=this.game.map.tiles;
     let vertices,climateDetails,shore;
     const completeProfile=(t,p,near,profile)=>{
@@ -688,6 +753,7 @@ export class MapRenderer extends BaseRenderer{
       for(const id of riverCorners){const node=network.vertices.get(id),v=vertices.get(key(node.x*R+75,node.z*R+90));if(v&&!v.water)v.height=Math.max(.35,v.height-2.2);}
       for(const group of seamGroups){const height=Math.min(...group.map(v=>v.height));for(const v of group)v.height=height;}
       this.cornerVertices=vertices;this.shore=shore;this.climateDetails=climateDetails;
+      this.cornerRevision=(this.cornerRevision||0)+1;
       this.surfaceRevision=(this.surfaceRevision||0)+1;
     }
     if(!chunks||!this.lightingCasters)this.lightingCasters={trees:new Map()};
@@ -1069,7 +1135,10 @@ export class MapRenderer extends BaseRenderer{
       camera={...this.cam,width:this.width,height:this.height,zoom:this.zoom,sy:SY,period};
     return {period,point:id=>this.position(game.map.tiles[id]),adjacent:(a,b)=>dist(a,b,game.map)===1,
       isAir:type=>UNITS[type]?.domain==='air',
-      visible:points=>motionInViewport(points,camera),heading:id=>this.unitFacings.get(id),
+      visible:points=>motionInViewport(points,camera)||points.some(point=>{
+        const x=point.x+(period?Math.round((this.cam.x-point.x)/period)*period:0),p=this.project(x,point.y);
+        return p.x>=-36&&p.x<=this.width+36&&p.y>=-36&&p.y<=this.height+36;
+      }),heading:id=>this.unitFacings.get(id),
       finish:(id,heading)=>this.unitFacings.set(id,heading),paused:!!this.simulationClock?.presentationPaused,
       priority:(id,p)=>{
         if(this.selected?.type==='unit'&&this.selected.id===id)return -20;
@@ -1108,7 +1177,8 @@ export class MapRenderer extends BaseRenderer{
       if(!tile||tile.hidden)return false;
       const {x,y}=this.position(tile),dx=x-this.cam.x;
       const localX=period?dx-Math.round(dx/period)*period:dx;
-      return Math.abs(localX)*this.zoom<this.width/2+100&&Math.abs(y-this.cam.y)*this.zoom*SY<this.height/2+160;
+      const q=this.project(this.cam.x+localX,y);
+      return q.x>-100&&q.x<this.width+100&&q.y>-160&&q.y<this.height+160;
     });
   }
   setState(game){
@@ -1330,7 +1400,7 @@ export class MapRenderer extends BaseRenderer{
     const painted=!!this.modernizationReady;
     if(painted!==this._builtPaintedCities){this._builtPaintedCities=painted;if(this.structureKey)this.structureKey=this.structureCacheKey();}
     this.riverlands?.structures.clear();
-    release(this.structureGroup);populateStructures(this);this.structureRevision=(this.structureRevision||0)+1;this.gpu.shadowMap.needsUpdate=true;
+    release(this.structureGroup,this);populateStructures(this);this.structureRevision=(this.structureRevision||0)+1;this.gpu.shadowMap.needsUpdate=true;
   }
   refreshBorders(){
     const {game}=this;
@@ -1342,7 +1412,7 @@ export class MapRenderer extends BaseRenderer{
   buildBorders(){
     // Territory can change without moving a single hex corner.
     const rebuildGrid=!this.gridMesh||this.gridSurface!==this.surfaceRevision;
-    release(this.borderGroup);if(rebuildGrid&&this.gridMesh){this.terrainGroup.remove(this.gridMesh);release(this.gridMesh);}const byOwner=new Map(),grid=[];
+    release(this.borderGroup,this);if(rebuildGrid&&this.gridMesh){this.terrainGroup.remove(this.gridMesh);release(this.gridMesh,this);}const byOwner=new Map(),grid=[];
     this.cityTerritory=new Map();this.cityEdges=[];const citiesByOwner=new Map();for(const city of this.game.cities){if(!citiesByOwner.has(city.owner))citiesByOwner.set(city.owner,[]);citiesByOwner.get(city.owner).push(city);}
     for(const t of this.game.map.tiles){if(t.hidden||t.owner==null)continue;const cities=citiesByOwner.get(t.owner)||[];
       const assigned=cities.find(city=>city.id===t.territoryCity);
@@ -1364,6 +1434,28 @@ export class MapRenderer extends BaseRenderer{
     }
     this.borderRevision=(this.borderRevision||0)+1;
   }
+  async prepareTerrain(){
+    const {gpu,camera,scene,groundMaterial:material}=this;
+    if(!material||this.contextLost||this.disposed||!gpu.extensions.has('KHR_parallel_shader_compile'))return;
+    if(gpu.properties.get(material).currentProgram?.isReady?.())return;
+    const mesh=this.terrainGroup.children.find(o=>o.isMesh&&o.material===material);
+    if(!mesh)return;
+    // Link the actual ground variant while the loading screen can still paint.
+    // The contact pass uses a different output color space from the canvas.
+    this.updateLightingBake();
+    const target=gpu.getRenderTarget();
+    try{
+      gpu.setRenderTarget(this.contactPass.target);
+      gpu.compile(mesh,camera,scene);
+    }finally{gpu.setRenderTarget(target);}
+    const program=gpu.properties.get(material).currentProgram;
+    if(!program?.isReady)return;
+    const deadline=performance.now()+12000;
+    while(!this.disposed&&!this.contextLost&&material===this.groundMaterial&&performance.now()<deadline){
+      if(program.isReady())return;
+      await new Promise(resolve=>setTimeout(resolve,25));
+    }
+  }
   updateLightingBake(){
     if(!this.groundMaterial)return;
     if(!this.reduced&&this.isDragging&&this.lightingBake){
@@ -1372,7 +1464,9 @@ export class MapRenderer extends BaseRenderer{
       return;
     }
     this._lightingDirtyAfterPan=false;
-    const region=this.observerView?lightingViewport(this,this.lightingRegion):null;
+    // A tiny player action on a large world should not rebake a 2K light map.
+    // Small maps keep one shared bake across camera movement.
+    const region=this.observerView||this.game.map.tiles.length>3000?lightingViewport(this,this.lightingRegion):null;
     this.lightingRegion=region;
     const contact=this.mapFx?.contact??0;
     const source=[this.lightingStateKey,this.structureShadowTrial?this.structureShadowStateKey:'',this.terrainRevision,contact,this.structureShadowTrial].join('|');
@@ -1398,20 +1492,40 @@ export class MapRenderer extends BaseRenderer{
     bindWorldLighting(this.groundMaterial,this.lightingBake,this.nearShadows);
   }
   updateCamera(){
-    const halfW=this.width/(2*this.zoom),halfH=this.height/(2*this.zoom);this.camera.left=-halfW;this.camera.right=halfW;this.camera.top=halfH;this.camera.bottom=-halfH;
-    this.camera.position.set(this.cam.x,2400*SY,this.cam.y+2400*COS);this.camera.lookAt(this.cam.x,0,this.cam.y);this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
-    // Stable light cells avoid redrawing the shadow map for every drag pixel.
+    const {c,s,rise,run:horizontal}=this.viewAngle,dist=this.focal/this.zoom,eye=this.camera;
+    eye.fov=2*Math.atan(this.height/(2*this.focal))*180/Math.PI;
+    eye.aspect=this.width/this.height;
+    eye.near=dist*.32;eye.far=dist*1.95;
+    eye.position.set(this.cam.x+s*horizontal*dist,dist*rise,this.cam.y+c*horizontal*dist);
+    eye.lookAt(this.cam.x,0,this.cam.y);
+    eye.updateProjectionMatrix();eye.updateMatrixWorld();
+    const bounds=this.extents||boardExtents(this);
+    const halfW=Math.max(this.cam.x-bounds.left,bounds.right-this.cam.x);
+    const depth=Math.max(this.cam.y-bounds.top,bounds.bottom-this.cam.y);
+    // Fit the orthographic shadow camera to the visible ground in light
+    // space. Quantize its extent and move in whole texel groups so that
+    // foliage stays registered while panning. Keep the same 2048² budget.
     const altitude=this.sky?.altitudeStep??16;
-    const x=Math.round(this.cam.x/96)*96,z=Math.round(this.cam.y/96)*96,lightKey=`${x}:${z}:${altitude}`;if(this.lightKey===lightKey)return;
+    const [sx,sy,sz]=WORLD_LIGHTING.sun,up=sy*altitude/16;
+    const run=Math.hypot(sx,sz),len=Math.hypot(run,up),tilt=up/len;
+    const a=-sz/run,b=-sx/run;
+    const extent=v=>Math.max(160,Math.ceil(v/32)*32);
+    const w=extent(halfW*a+depth*b+48),h=extent((halfW*b+depth*a)*tilt+76);
+    const cellX=w/16,cellZ=h/(16*tilt);
+    const u=Math.round((this.cam.x*a-this.cam.y*b)/cellX)*cellX;
+    const v=Math.round((this.cam.x*b+this.cam.y*a)/cellZ)*cellZ;
+    const x=u*a+v*b,z=v*a-u*b,lightKey=`${u}:${v}:${altitude}:${w}:${h}`;
+    if(this.lightKey===lightKey)return;
     if(!this.reduced&&this.isDragging){this._shadowDirtyAfterPan=true;return;}
     this.lightKey=lightKey;
+    const shadow=this.sun.shadow.camera;Object.assign(shadow,{left:-w,right:w,top:h,bottom:-h});shadow.updateProjectionMatrix();
     this.sun.position.set(x+WORLD_LIGHTING.sun[0],WORLD_LIGHTING.sun[1]*altitude/16,z+WORLD_LIGHTING.sun[2]);this.sun.target.position.set(x,0,z);this.sun.target.updateMatrixWorld();this.gpu.shadowMap.needsUpdate=true;
   }
   // A short-lived offscreen camera never moves the player's view or paints through fog.
   pressPhoto(tile){
     if(!tile||tile.hidden||tile.visible===false||!this.gpu||!this.camera||this.gpu.getContext().isContextLost())return null;
     const gpu=this.gpu,target=new THREE.WebGLRenderTarget(560,280),prior=gpu.getRenderTarget(),shadow=gpu.shadowMap.needsUpdate;
-    const cam=this.camera.clone(),pos=this.position(tile),undo=[];
+    const cam=new THREE.OrthographicCamera(-100,100,50,-50,1,16000),pos=this.position(tile),undo=[];
     target.texture.colorSpace=THREE.SRGBColorSpace;
     try{
       const y=this.heightAt(tile)+4;
@@ -1436,7 +1550,7 @@ export class MapRenderer extends BaseRenderer{
     }
   }
   cullScenery(){
-    const key=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources].join(':');
+    const key=[this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources].join(':');
     if(key===this.cullKey)return;this.cullKey=key;
     cullFrustum.setFromProjectionMatrix(cullMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
     // A small apron retains entering objects and nearby shadow casters.
@@ -1457,7 +1571,7 @@ export class MapRenderer extends BaseRenderer{
       if(next&&detail.stems&&this.zoom>=TREE_ZOOM&&detail.stems.every(key=>this.riverlands?.trees.has(key)))next=false;
       if(next&&mesh.geometry.userData.canopy){
         // Retain the tallest tree and its shadow beyond each screen edge.
-        changed=trimCanopies(mesh,this.cam,this.width/(2*this.zoom)+38,this.height/(2*this.zoom)+38);
+        changed=trimCanopies(mesh,this.cam,this.width/(2*this.zoom)+38,this.height/(2*this.zoom)+38,this);
         const g=mesh.geometry;
         const count=this.zoom<FRINGE_ZOOM&&g.userData.coreCount||Infinity;
         if(g.drawRange.count!==count){g.setDrawRange(0,count);changed=true;}
@@ -1486,7 +1600,15 @@ export class MapRenderer extends BaseRenderer{
     if(this.menuOpen||document.documentElement.classList.contains('b4-codex-open'))return;
     const delta=cameraElapsed(this.renderTime,this.time);this.renderTime=this.time;
 
-    if(this.keys.size&&!document.querySelector('dialog[open]')){const step=16*delta*30/this.zoom;this.cam.x+=((this.keys.has('ArrowRight')||this.keys.has('KeyD')?1:0)-(this.keys.has('ArrowLeft')||this.keys.has('KeyA')?1:0))*step;this.cam.y+=((this.keys.has('ArrowDown')||this.keys.has('KeyS')?1:0)-(this.keys.has('ArrowUp')||this.keys.has('KeyW')?1:0))*step/SY;this.markCameraDirty();}
+    if(this.keys.size&&!document.querySelector('dialog[open]')){
+      const has=key=>this.keys.has(key),step=16*delta*30/this.zoom;
+      const turn=Number(has('KeyE'))-Number(has('KeyQ'));
+      if(turn)this.setViewAngle(this.viewAngle.yaw+turn*delta*1.25,this.viewAngle.pitch);
+      const {c,s,rise}=this.viewAngle;
+      const x=(Number(has('ArrowRight')||has('KeyD'))-Number(has('ArrowLeft')||has('KeyA')))*step;
+      const z=(Number(has('ArrowDown')||has('KeyS'))-Number(has('ArrowUp')||has('KeyW')))*step/rise;
+      this.cam.x+=c*x+s*z;this.cam.y+=c*z-s*x;this.markCameraDirty();
+    }
     const autonomous=this.simulationClock?.autonomous,presentationPaused=this.simulationClock?.presentationPaused;
     this.sky?.tick(this,presentationPaused);
     const actionTime=this.actionTime;
@@ -1528,7 +1650,7 @@ export class MapRenderer extends BaseRenderer{
     if(!this.isDragging&&this._shadowDirtyAfterPan){this._shadowDirtyAfterPan=false;this.gpu.shadowMap.needsUpdate=true;}
     // Unit bodies share scene depth. Water-only ticks reuse their cached paint;
     // reduced motion freezes water and all idle animation.
-    const waterTick=this.reduced?0:Math.floor(this.time*this.waterRate()),groundKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources,this.textureReady,this.biomeReady,this.waterReady,this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version,waterTick,this.sky?.lastFrame].join(':');
+    const waterTick=this.reduced?0:Math.floor(this.time*this.waterRate()),groundKey=[this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources,this.textureReady,this.biomeReady,this.waterReady,this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version,waterTick,this.sky?.lastFrame].join(':');
     const renderWorld=(moving=false)=>{
       this.sky?.portLights(this);
       if(this.groundMaterial?.userData.time)this.groundMaterial.userData.time.value=this.reduced?0:this.time;
@@ -1536,6 +1658,7 @@ export class MapRenderer extends BaseRenderer{
       if(!this.nearShadows||!this.reduced&&this.isDragging)this.gpu.shadowMap.needsUpdate=false;
       this.contactPass.setMoving(!this.reduced&&moving);
       this.worldRenderStats=this.contactPass.render(this.scene,this.camera);
+      this.flushRetiredMaterials();
       this.gpuFrames=(this.gpuFrames||0)+1;
     };
     this.renderedFrames++;
@@ -1547,18 +1670,18 @@ export class MapRenderer extends BaseRenderer{
     drawChartFog(this,c);
     // World paint uses scene depth; information labels stay on the HUD canvas.
     const landMode=!!this.placementLabels?.[0]?.buyTile;
-    const staticKey=[this.staticRevision,landMode,this.mapSurfaceLight?1:0,this.colosseumFacadeTrial?1:0,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
+    const staticKey=[this.viewAngle?.key,this.staticRevision,landMode,this.mapSurfaceLight?1:0,this.colosseumFacadeTrial?1:0,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
     this.staticLayers??=new Map();
     // Extra pixels cover short pans, including HiDPI displays (kept < 160 so boundary invalidations stay sharp).
     const pad=this.width*this.dpr<=4400&&this.height*this.dpr<=2600?128:64;
-    const depthCameraKey=[this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(',')].join(':');
+    const depthCameraKey=[this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(',')].join(':');
     // Reproject only the cached ink and HUD during a gesture. The models,
     // terrain, depth and picking still use the exact camera every frame.
     const prevCamera=this.marksCamera;
-    const camMoved=!!prevCamera&&(prevCamera.x!==this.cam.x||prevCamera.y!==this.cam.y||prevCamera.zoom!==this.zoom);
+    const camMoved=!!prevCamera&&(this.viewAngle?.key!==prevCamera.angle||prevCamera.x!==this.cam.x||prevCamera.y!==this.cam.y||prevCamera.zoom!==this.zoom);
     if(camMoved&&prevCamera.zoom===this.zoom)this.panUntil=performance.now()+135;
     this.movingCamera=this.isDragging||performance.now()<(this.panUntil||0);
-    this.marksCamera={x:this.cam.x,y:this.cam.y,zoom:this.zoom};
+    this.marksCamera={angle:this.viewAngle?.key,x:this.cam.x,y:this.cam.y,zoom:this.zoom};
     if(camMoved){this.marksMovingUntil=performance.now()+135;clearTimeout(this.marksSettle);this.marksSettle=setTimeout(()=>{this.marksMovingUntil=0;this.markCameraDirty();},140);}
     const marksMoving=camMoved||(this.marksMovingUntil||0)>performance.now();
     // Reuse an original raster for a small change in projected size, never
@@ -1568,6 +1691,10 @@ export class MapRenderer extends BaseRenderer{
       !this.placementLabels?.length&&!this.settlementLens?.size&&!this.orders.length&&!this.workshopPreview?.length;
     const outside=(cam,zoom,margin)=>{
       const s=this.zoom/zoom;
+      if(this.viewAngle&&(this.cam.x!==cam.x||this.cam.y!==cam.y)){
+        // Settle onto the precise perspective once movement ends.
+        if(!marksMoving||Math.hypot(this.cam.x-cam.x,this.cam.y-cam.y)*this.zoom>Math.min(60,margin))return true;
+      }
       return (s!==1&&(!flex||zoom<2.4||Math.abs(s-1)>.065))||
         Math.abs((this.cam.x-cam.x)*this.zoom)>margin*s+(s-1)*this.width/2||
         Math.abs((this.cam.y-cam.y)*this.zoom*SY)>margin*s+(s-1)*this.height/2;
@@ -1614,7 +1741,8 @@ export class MapRenderer extends BaseRenderer{
       this.staticPaintingPad=pad;try{this.drawStaticOverlay(sc,this.viewportTiles(pad),villageSites);}finally{this.staticPaintingPad=0;}layer.labels=this.labelBlocks.splice(start);layer.cam={...this.cam};layer.zoom=this.zoom;layer.pad=pad;layer.ready=true;this.staticFrames=(this.staticFrames||0)+1;
     }else{this.unitOnlyFrames=(this.unitOnlyFrames||0)+1;}
     const scale=this.zoom/layer.zoom;
-    const dx=(layer.cam.x-this.cam.x)*this.zoom+(1-scale)*this.width/2,dy=(layer.cam.y-this.cam.y)*this.zoom*SY+(1-scale)*this.height/2;
+    const shift=this.project(layer.cam.x,layer.cam.y);
+    const dx=shift.x-scale*this.width/2,dy=shift.y-scale*this.height/2;
     for(const rect of layer.labels)this.labelBlocks.push({...rect,x:rect.x*scale+dx,y:rect.y*scale+dy,width:rect.width*scale,height:rect.height*scale,scale});
     const left=dx-layer.pad*scale,top=dy-layer.pad*scale;
     c.save();c.setTransform(scale,0,0,scale,Math.round(left*this.dpr),Math.round(top*this.dpr));c.drawImage(layer.canvas,0,0);c.restore();
@@ -1715,19 +1843,16 @@ export class MapRenderer extends BaseRenderer{
       // The texture's V axis runs in the opposite direction to canvas Y.
       const w=this.width+2*source.margin,h=this.height+2*source.margin,s=source.zoom/this.zoom;
       const u=this.width*s/w,v=this.height*s/h;
-      this.contactPass.setGroundMarksTransform((1-u)/2+(this.cam.x-source.cam.x)*source.zoom/w,
-        (1-v)/2-(this.cam.y-source.cam.y)*source.zoom*SY/h,u,v);
+      const offset=this.project(source.cam.x,source.cam.y);
+      this.contactPass.setGroundMarksTransform((1-u)/2-(offset.x-this.width/2)*s/w,
+        (1-v)/2+(offset.y-this.height/2)*s/h,u,v);
     }
     this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);
     if(!landMode){
       const aim=this.combatAim||this.orderPreview?.arrow;
       if(aim){
-        const {tiles,wrapX,width}=this.game.map;
-        const to=this.screen(tiles[aim.to]);
-        if(wrapX){
-          const period=R*SQ*width*this.zoom;
-          to.x+=Math.round((aim.x-to.x)/period)*period;
-        }
+        const {tiles}=this.game.map;
+        const to=this.screenNear(tiles[aim.to],aim);
         const layer=this.combatLayer??=document.getElementById('combat-arrow');
         paintAttackArrow(layer,this.screenNear(tiles[aim.from],to),to,aim,this.dpr,SY);
       }else if(this.combatLayer)this.combatLayer.hidden=true;
@@ -1787,9 +1912,9 @@ export class MapRenderer extends BaseRenderer{
   }
   drawMarchLabels(c){
     const stops=marchStops(this.orderPreview||this.marchOrder);if(!stops.length)return;
-    const period=this.game.map.wrapX?this.cameraBounds.period*this.zoom:0,labels=[];
-    for(const stop of stops){const t=this.game.map.tiles[stop.tile];if(!t||t.hidden)continue;const p=this.screen(t);
-      for(const copy of this.visibleCopies){const x=p.x+copy*period;if(x>=-30&&x<=this.width+30&&p.y>=-20&&p.y<=this.height+20)labels.push({...stop,x,y:p.y});}
+    const period=this.game.map.wrapX?this.cameraBounds.period:0,labels=[];
+    for(const stop of stops){const t=this.game.map.tiles[stop.tile];if(!t||t.hidden)continue;const loc=this.position(t);
+      for(const copy of this.visibleCopies){const p=this.project(loc.x+copy*period,loc.y,this.heightAt(t)),x=p.x;if(x>=-30&&x<=this.width+30&&p.y>=-20&&p.y<=this.height+20)labels.push({...stop,x,y:p.y});}
     }
     drawMarchBadges(c,labels,this.game.turn,this.zoom<.7);
   }
@@ -1801,8 +1926,17 @@ export class MapRenderer extends BaseRenderer{
     c.restore();
     if(selected!==null){if(this.selectedBorderKey!==selected){this.selectedBorderKey=selected;this.selectedBorderPaths=this.traceBorderEdges(this.cityEdges.filter(e=>e.cities.includes(selected)));}this.strokeBorderPaths(c,this.selectedBorderPaths,true);}
   }
-  projectBorderVertex(p){return {x:(p[0]+(this.renderOffset||0)-this.cam.x)*this.zoom+this.width/2,y:(p[2]-this.cam.y)*this.zoom*SY+this.height/2-p[1]*COS*this.zoom};}
-  fillTile(c,id,color){const t=this.game.map.tiles[id],p=this.position(t);c.beginPath();for(let i=0;i<6;i++){const a=(i*60-30)*Math.PI/180,x=p.x+Math.cos(a)*R,z=p.y+Math.sin(a)*R,v=this.cornerVertices.get(key(x,z)),sx=(x+(this.renderOffset||0)-this.cam.x)*this.zoom+this.width/2,sy=(z-this.cam.y)*this.zoom*SY+this.height/2-(v?.height||0)*COS*this.zoom;(i?c.lineTo:c.moveTo).call(c,sx,sy);}c.closePath();c.fillStyle=color;c.fill();}
+  projectBorderVertex([x,h,z]){return this.project(x+(this.renderOffset||0),z,h);}
+  fillTile(c,id,color){
+    const p=this.position(this.game.map.tiles[id]);
+    c.beginPath();
+    for(const [dx,dz] of HEX_SECTORS){
+      const x=p.x+dx,z=p.y+dz,v=this.cornerVertices.get(key(x,z));
+      const q=this.projectBorderVertex([x,v?.height||0,z]);
+      c.lineTo(q.x,q.y);
+    }
+    c.closePath();c.fillStyle=color;c.fill();
+  }
   highlight(c,id,color,width){
     const t=this.game.map.tiles[id];if(!t||t.hidden)return;
     const p=this.position(t),hover=color==='#f1ecd1',gold=hover||color==='#ffe0a0';
@@ -1863,7 +1997,7 @@ export class MapRenderer extends BaseRenderer{
       if(!current||current.hidden||current.visible===false)continue;
 
       for(const cycle of this.visibleCopies){
-        const sx=(wx+cycle*(this.cameraBounds?.period||0)-this.cam.x)*this.zoom+this.width/2,sy=(wy-this.cam.y)*this.zoom*SY+this.height/2;
+        const {x:sx,y:sy}=this.project(wx+cycle*(this.cameraBounds?.period||0),wy);
         if(sx<-48||sx>this.width+48||sy<-48||sy>this.height+48)continue;
         const naval=isWater(tA)||isWater(tB);
         // An assigned merchant is scenery, never a second selectable unit.
@@ -1879,7 +2013,7 @@ export class MapRenderer extends BaseRenderer{
           try{
             const p=this.projectGround(wx,wy);
             const lane=streetOffset(this,wx,wy);
-            p.x+=lane.x*this.zoom;p.y+=lane.z*this.zoom*SY;
+            Object.assign(p,this.project(wx+this.renderOffset+lane.x,wy+lane.z,this.surfaceHeight(wx,wy)));
             if(this.civilians.place(merchant,journey,p,journey.stage,moving?step*1.7:clock*.24,
               null,null,false,unitScaleAt(this.zoom),this.unitGroundShadowTrial&&!window.__noRelight,
               null,null,{ground:position,transport:naval?'wood':null}))continue;
@@ -1921,7 +2055,17 @@ export class MapRenderer extends BaseRenderer{
     }}finally{this.renderOffset=savedOffset;c.restore();}
   }
   drawUnitBadges(c){
-    for(const {unit,x,y,scale,color,active,ready,promotion} of this.unitBadges){
+    // At shallow pitches a badge can cover a city two rows behind it.
+    // Move both the glyph and its hit rectangle off the attackable centre.
+    const cities=this.orders.filter(o=>o.targetCity!=null&&o.tile!=null).map(o=>this.game.map.tiles[o.tile]);
+    for(const entry of this.unitBadges){
+      const {unit,y,scale,color,active,ready,promotion}=entry;
+      let x=entry.x;
+      for(const city of cities){
+        if(!city||unit.tile===city.id)continue;
+        const p=this.screenNear(city,entry);
+        if(Math.abs(p.y-y)<26&&Math.abs(p.x-x)<28)x=p.x+(x<p.x?-36:36);
+      }
       const badgeScale=Math.max(.68,Math.min(active?1.13:.96,scale));
       const badge=drawUnitBadge(c,unit.type,x,y,color,{scale:badgeScale,active,ready,secondary:this.game.players[unit.owner]?.secondaryColor});
       if(unit.formation==='corps'||unit.formation==='army'){
@@ -1979,7 +2123,7 @@ export class MapRenderer extends BaseRenderer{
       const slot=companion?(u.id<companion.id?-1:1)*.5*pairing:index-(units.length-1)/2;
       const side=slot*Math.min(32,spread/this.zoom,48/Math.max(1,units.length-1));
       const lane=spec.domain==='air'||deckHost?{x:side,z:0}:streetOffset(this,ground.x,ground.y,side);
-      p.x+=lane.x*this.zoom;p.y+=lane.z*SY*this.zoom;
+      if(lane.x||lane.z)Object.assign(p,this.project(flightGround.x+this.renderOffset+lane.x,flightGround.y+lane.z,this.surfaceHeight(flightGround.x,flightGround.y)));
       if(deckHost&&!attack){const host=this.projectGround(ground.x,ground.y),hostIndex=units.findIndex(v=>v.id===deckHost.id),slot=units.filter(v=>v.carrierId===deckHost.id).findIndex(v=>v.id===u.id);p.x=host.x+(hostIndex-(units.length-1)/2)*spread+(slot?12:-8)*baseScale;p.y=host.y-15*baseScale;}
       // The mounted mesh advances after projection. Its source tile can be
       // outside the camera while the rider is still fighting on screen.
@@ -2050,6 +2194,10 @@ export class MapRenderer extends BaseRenderer{
       c.restore();
     }
   }
+  airBaseAnchor(vertices){
+    // The nearest corner changes with the bearing. Picking uses the same point as drawing.
+    return vertices.reduce((front,v)=>v.y>front.y?v:front);
+  }
   drawAirBase(c,id){
     const t=this.game.map.tiles[id];
     if(!t||t.hidden||!this.inView(t))return;
@@ -2057,7 +2205,7 @@ export class MapRenderer extends BaseRenderer{
     const path=new Path2D();
     vertices.forEach(({x,y},i)=>i?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
     const p=this.screen(t),size=Math.max(.7,Math.min(1.35,this.zoom));
-    const front=vertices[2];
+    const front=this.airBaseAnchor(vertices);
     c.save();
     const blue=c.createLinearGradient(p.x,p.y-R*this.zoom*SY,p.x,front.y);
     blue.addColorStop(0,'#2b77ed73');blue.addColorStop(1,active?'#059ff7dc':'#197cf1aa');

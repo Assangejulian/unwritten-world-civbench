@@ -157,7 +157,7 @@ export class MapRenderer extends TerrainRenderer {
       if(!current||current.hidden||current.visible===false)continue;
       const pose=traderPose(clock,r.id,this.reduced);
       for(const cycle of this.visibleCopies){
-        const sx=(wx+cycle*(this.cameraBounds?.period||0)-this.cam.x)*this.zoom+this.width/2,sy=this.projectGround(wx,wy).y;
+        const {x:sx,y:sy}=this.project(wx+cycle*(this.cameraBounds?.period||0),wy,this.surfaceHeight(wx,wy));
         if(sx<-48||sx>this.width+48||sy<-48||sy>this.height+48)continue;
         const naval=isWater(tA)||isWater(tB),flip=(pB.x-pA.x)*(phase<=1?1:-1)<0;
         if(!loaded)continue;

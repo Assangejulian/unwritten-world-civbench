@@ -90,6 +90,12 @@ export function loadCompany(type,field=false,{pilot=preview,solo=false}={}){
   return requests.get(key);
 }
 
+function companyMaterial(sky){
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,side:T.DoubleSide,forceSinglePass:true});
+  material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky):shader=>fieldFinish(shader);
+  return material;
+}
+
 // Only geometry and rest transforms are shared. Skeletons and playback belong to one actor.
 export function castCompany(type,source,sky=null,initialPose=true){
   armRider(type,source);
@@ -101,8 +107,7 @@ export function castCompany(type,source,sky=null,initialPose=true){
     if(initialPose)poseCompany(actor,'idle',0);
     return actor;
   }
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,side:T.DoubleSide,forceSinglePass:true});
-  material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky):shader=>fieldFinish(shader);
+  const material=companyMaterial(sky);
   const mesh=new T.SkinnedMesh(source.geometry,material);
   mesh.name=type;mesh.receiveShadow=true;
   mesh.cadence=Array.from(type).reduce((v,c)=>v*7%97+c.charCodeAt(0),0)%71/71*tau;
@@ -1403,17 +1408,21 @@ export class CompanyLayer{
   }
   // Link casualty variants while their opaque counterparts enter the scene.
   // Keep a material per shader layout, never another copy of the meshes.
-  warmFade(m){
+  warmVariant(m,transparent=true){
     const {gpu,camera,scene}=this.r;
     if(!gpu?.compile||!scene||!camera)return;
     m.traverse(part=>{
       if(!part.isSkinnedMesh||part.material.transparent)return;
       const src=part.material;
-      const key=[src.type,src.customProgramCacheKey(),JSON.stringify(src.defines),src.side,
+      // Rigs with identical textures can still have different morph layouts.
+      // Three bakes both the target count and the attribute stride into GLSL.
+      const morph=part.geometry.morphAttributes;
+      const key=[transparent,src.type,src.customProgramCacheKey(),JSON.stringify(src.defines),src.side,
         src.vertexColors,!!src.map,!!src.normalMap,!!src.aoMap,!!src.roughnessMap,!!src.metalnessMap,
-        part.geometry.attributes.color?.itemSize].join('|');
+        part.geometry.attributes.color?.itemSize,!!part.geometry.attributes.tangent,
+        morph.position?.length,morph.normal?.length,morph.color?.length].join('|');
       if(this.fadePrograms.has(key))return;
-      const mat=src.clone();mat.onBeforeCompile=src.onBeforeCompile;mat.transparent=true;
+      const mat=src.clone();mat.onBeforeCompile=src.onBeforeCompile;mat.transparent=transparent;
       // MeshStandardMaterial.copy resets application-specific shader defines.
       mat.defines={...src.defines};
       const keyProgram=src.customProgramCacheKey();
@@ -1462,13 +1471,25 @@ export class CompanyLayer{
     // The first map pose is applied immediately after placement.
     const m=castCompany(type,source,this.r.sky.state,false);
     cacheStandingRig(m);
-    if(!ghost)this.warmFade(m);
+    if(!ghost)this.warmVariant(m);
     if(m.ghostOpacity){if(ghost)m.ghostOpacity(1);}
     else m.material.transparent=!!ghost;
     if(m.operator&&!m.rigSource)m.operator.material.transparent=!!ghost;
     return m;
   }
-  begin(){for(const m of this.live.values())m.visible=false;}
+  begin(){
+    if(!this.basePrepared&&this.r.gpu?.compile&&this.r.contactPass){
+      this.basePrepared=true;
+      // Mounted and earlier troop models use packed RGBA vertex colors. Link
+      // both layouts before first contact, without loading any unseen unit.
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute('color',new T.BufferAttribute(new Uint8Array(0),4,true));
+      const sample=new T.SkinnedMesh(geometry,companyMaterial(this.r.sky.state));
+      this.warmVariant(sample,false);this.warmVariant(sample);
+      sample.material.dispose();geometry.dispose();
+    }
+    for(const m of this.live.values())m.visible=false;
+  }
   end(){
     for(const [key,m] of this.live)if(!m.visible){
       this.retire(m);this.live.delete(key);
@@ -1521,8 +1542,8 @@ export class CompanyLayer{
       pose={...pose,state:ghost?.kind};
       greetClash(r,pose,incoming);
     }
-    const base=r.projectGround(ground.x,ground.y);
-    let x=ground.x+(p.x-base.x)/r.zoom,z=ground.y+(p.y-base.y)/(.6*r.zoom);
+    const placed=r.world(p.x,p.y,r.surfaceHeight(ground.x,ground.y));
+    let x=placed.x-off,z=placed.y;
     if(contact){
       x+=pose.position.x-ground.x;z+=pose.position.y-ground.y;
     }
@@ -1614,15 +1635,13 @@ export class CompanyLayer{
         else {m.launched=attack;m.launchPoint=m.worldToLocal(tip.clone());}
       }
       if(tip){
-        const point=r.projectGround(tip.x-off,tip.z);
-        point.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
+        const point=r.project(tip.x,tip.z,tip.y);
         r.civilians.contacts.set(attack,contact?{...point,events}:{origin:point,events});
       }else if(!contact)r.civilians.contacts.set(attack,{events});
     }
     if(shot){
       const tip=m.localToWorld(new T.Vector3(-shot[0],shot[1],shot[2]));
-      const origin=r.projectGround(tip.x-off,tip.z);
-      origin.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
+      const origin=r.project(tip.x,tip.z,tip.y);
       r.civilians.contacts.set(attack,{origin});
     }
     if(contact&&!ghost&&a.family==='ride'){
@@ -1639,8 +1658,7 @@ export class CompanyLayer{
       const tip=melee?m.joints['clutch-1'].localToWorld(new T.Vector3(0,-.863,.392)):
         contact.strike?m.localToWorld(new T.Vector3(-contact.strike[0],contact.strike[1],contact.front)):
         m.localToWorld(new T.Vector3(0,a.family==='fleet'?2.91:5.93,contact.front));
-      const point=r.projectGround(tip.x-off,tip.z);
-      point.y-=.8*r.zoom*(tip.y-r.surfaceHeight(tip.x-off,tip.z));
+      const point=r.project(tip.x,tip.z,tip.y);
       r.civilians.contacts.set(attack,events?{...point,events}:point);
     }
     if(m.joints.station0){
@@ -1696,7 +1714,7 @@ export class CompanyLayer{
     const sea=a.family==='fleet',air=a.family==='air';
     if(rankShadows&&!deck)r.unitShadows.add(u.id,x,z,!!m.joints.mount,off,a.style==='tracks',
       {kind:air?'air':sea?'sea':'walker',height:air?lift:sea?0:size*a.height,heading,hull:size*a.width*.5});
-    const foot=r.projectGround(x,z),top=foot.y-.8*(lift*r.zoom+a.height*px)-.22*a.width*px-(count?5*r.zoom:0);
+    const foot=r.projectGround(x,z),top=r.project(x+off,z,surface+lift+a.height*size).y-.22*a.width*px-(count?5*r.zoom:0);
     if(!ghost&&(active||u.hp<(u.maxHp||100))){
       const rad=13*px;
       r.worldSprites.draw('dynamic','foot:'+u.id,{x,y:z},{x:foot.x-rad,y:foot.y-rad,width:2*rad,height:2*rad},ctx=>{

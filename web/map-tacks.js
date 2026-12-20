@@ -73,7 +73,7 @@ export function mountMapTacks({root,canvas,renderer,context,cancelOrder}){
     if(menuShown)close();snapshot=game;
   }
   function project(m){
-    const key=[m.cam.x,m.cam.y,m.zoom,m.width,m.height].join(':');if(camera===key)return;camera=key;
+    const key=[m.cam.x,m.cam.y,m.zoom,m.width,m.height,m.viewAngle?.key].join(':');if(camera===key)return;camera=key;
     const center={x:m.width/2,y:m.height/2};
     for(const n of nodes){const tile=m.game?.map.tiles[n.tile];if(!known(tile)){n.el.hidden=true;continue;}
       const p=m.screenNear?m.screenNear(tile,center):m.screen(tile),show=p.x>-25&&p.x<m.width+25&&p.y>0&&p.y<m.height+28;

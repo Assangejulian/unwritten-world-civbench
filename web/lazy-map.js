@@ -18,7 +18,7 @@ export class LazyMapRenderer {
     const previous=this.instance;
     this._mode=mode;
     if(previous){
-      if(previous.game)this.cameraSnapshot={id:previous.game.id,world:this.session?.world,view:previous.game.visuals?.view,cam:{...previous.cam},zoom:previous.zoom};
+      if(previous.game)this.cameraSnapshot={id:previous.game.id,world:this.session?.world,view:previous.game.visuals?.view,cam:{...previous.cam},zoom:previous.zoom,angle:previous.viewAngle};
       this.instance=null;
       previous.dispose();
     }
@@ -49,6 +49,7 @@ export class LazyMapRenderer {
         if(this.yieldPlayer)real.setYieldPlayer(this.yieldPlayer,this.yieldView);
         const snapshot=this.cameraSnapshot;
         if(snapshot&&snapshot.id===this.game?.id&&snapshot.world===this.session?.world&&snapshot.view===this.game?.visuals?.view){
+          if(snapshot.angle)real.setViewAngle?.(snapshot.angle.yaw,snapshot.angle.pitch);
           real.cam=snapshot.cam;real.zoom=snapshot.zoom;real.targetCam=null;real.applyCameraBounds();
         }
         if(this.cameraIntent)real[this.cameraIntent.method](...this.cameraIntent.args);

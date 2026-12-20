@@ -30,3 +30,42 @@ export function visibleWorldCopies(cam,zoom,width,bounds,wrap){
   return Array.from({length:hi-lo+1},(_,i)=>lo+i);
 }
 export function canonicalColumn(col,width){return mod(col,width);}
+
+// Coordinates on the board are X/Z. Elevation is the Three.js Y coordinate.
+// Keep the focal length in CSS pixels, independent of DPR and padded ink canvases.
+export const DEFAULT_PITCH=32;
+export function boardView(angle=0,pitch=DEFAULT_PITCH){
+  const yaw=Math.atan2(Math.sin(angle),Math.cos(angle));
+  pitch=Math.max(26,Math.min(54,pitch));
+  const a=pitch*Math.PI/180;
+  return {yaw,pitch,c:Math.cos(yaw),s:Math.sin(yaw),rise:Math.sin(a),run:Math.cos(a),key:yaw+'|'+pitch};
+}
+const flat={c:1,s:0,rise:.6,run:.8};
+export function projectBoard(r,x,z,h=0){
+  const {c,s,rise,run}=r.viewAngle||flat;
+  const dx=x-r.cam.x,dz=z-r.cam.y,along=s*dx+c*dz;
+  const k=r.zoom/(Math.max(.001,1-(along*run+h*rise)*r.zoom/(r.focal||Infinity)));
+  return {x:r.width/2+(dx*c-dz*s)*k,y:r.height/2+(along*rise-h*run)*k};
+}
+// Intersect the pixel ray with a horizontal plane. Two intersections also
+// supply the exact ray slope for the CPU relief triangle hit test.
+export function boardPoint(r,x,y,h=0){
+  const {c,s,rise,run}=r.viewAngle||flat;
+  const v=(y-r.height/2)/r.zoom,f=r.zoom/(r.focal||Infinity);
+  const along=(v+h*(run-v*rise*f))/Math.max(.06,rise+v*run*f);
+  const across=(x-r.width/2)/r.zoom*(1-(run*along+rise*h)*f);
+  return {x:r.cam.x+c*across+s*along,y:r.cam.y-s*across+c*along};
+}
+export function boardCorners(r,pad=0){
+  const w=r.width+pad,h=r.height+pad;
+  return [boardPoint(r,-pad,-pad),boardPoint(r,w,-pad),boardPoint(r,w,h),boardPoint(r,-pad,h)];
+}
+export function boardExtents(r,pad=0){
+  const points=boardCorners(r,pad),xs=points.map(p=>p.x),zs=points.map(p=>p.y);
+  return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...zs),bottom:Math.max(...zs)};
+}
+export function boardCopies(r,pad=0){
+  if(!r.wrapWorld)return [0];
+  const b=boardExtents(r,pad),w=b.right-b.left;
+  return visibleWorldCopies({x:(b.left+b.right)/2},1,w,r.cameraBounds,true);
+}

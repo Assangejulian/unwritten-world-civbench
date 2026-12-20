@@ -8,12 +8,17 @@ import {driverInfo,readSource,executeDriver,driverEnv,ROOT} from './drivers.mjs'
 // that consume stdin to EOF retain the bounded one-shot protocol.
 export class NativeDriverPool{
   constructor({traceDir=process.env.CIV_AI_TRACE_DIR||null}={}){this.entries=new Map();this.info=new Map();this.disposed=false;this.spawnCount=0;this.traceDir=traceDir?path.resolve(traceDir):null;this.traceWrites=Promise.resolve();this.traceFailures=0;this.tracePending=0;this.traceDropped=0;}
-  async execute(p,obs){
+  generation=0;
+  async prepare(p){
     if(this.disposed)throw new Error('Driver pool is closed.');
-    const file=p.driver.file;let cache=this.info.get(file);
-    if(!cache||Date.now()-cache.checked>3000){const info=await driverInfo(file),source=await readSource(file),stripped=source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'');cache={...info,stream:/\bciv::run\s*\(/.test(stripped),checked:Date.now()};this.info.set(file,cache);}
-    if(cache.status!=='ready'){this.invalidate(file);throw new Error('源码已变更，请重新编译驱动。');}
-    if(!cache.stream)return executeDriver(p,obs);
+    const file=p.driver.file,generation=this.generation;let cache=this.info.get(file);
+    if(!cache||Date.now()-cache.checked>3000){
+      const info=await driverInfo(file),source=await readSource(file),stripped=source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'');
+      if(this.disposed||generation!==this.generation||file!==p.driver.file)throw new Error('Driver session invalidated.');
+      if(info.status!=='ready'){this.closeFile(file);throw new Error('源码已变更，请重新编译驱动。');}
+      cache={...info,stream:/\bciv::run\s*\(/.test(stripped),checked:Date.now()};this.info.set(file,cache);
+    }
+    if(!cache.stream)return null;
     const key=p.id+':'+file;let entry=this.entries.get(key);
     for(const other of [...this.entries.values()])if(other.key.startsWith(p.id+':')&&other.key!==key)this.close(other);
     if(entry&&entry.hash!==cache.hash){this.close(entry);entry=null;}
@@ -31,7 +36,12 @@ export class NativeDriverPool{
       child.stderr.on('data',bytes=>{entry.stderr=(entry.stderr+entry.errDecoder.write(bytes)).slice(-1500);});
       child.on('error',error=>this.close(entry,error));child.on('close',code=>this.close(entry,new Error('C++ 驱动已退出：'+code)));child.stdin.on('error',error=>this.close(entry,error));
     }
-    if(this.disposed){this.close(entry);throw new Error('Driver pool is closed.');}
+    return entry;
+  }
+  async execute(p,obs){
+    const entry=await this.prepare(p);
+    if(this.disposed||entry?.closed)throw new Error('Driver session invalidated.');
+    if(!entry)return executeDriver(p,obs);
     if(entry.pending)throw new Error('Driver already has a pending observation.');
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>this.close(entry,new Error('C++ 决策超过 2000ms 限制。')),2000);
@@ -46,6 +56,7 @@ export class NativeDriverPool{
     this.traceWrites=this.traceWrites.then(async()=>{await mkdir(this.traceDir,{recursive:true});const file=path.join(this.traceDir,'native-decisions.jsonl'),size=await stat(file).then(s=>s.size).catch(()=>0);if(size+Buffer.byteLength(line)>4*1024*1024)await rename(file,path.join(this.traceDir,'native-decisions.previous.jsonl'));await appendFile(file,line);}).catch(()=>{this.traceFailures++;}).finally(()=>{this.tracePending--;});
   }
   close(entry,error=new Error('Driver session invalidated.')){if(entry.closed)return;entry.closed=true;this.entries.delete(entry.key);if(entry.pending){clearTimeout(entry.pending.timer);entry.pending.reject(error);entry.pending=null;}entry.child.kill();}
-  invalidate(file){this.info.delete(file);for(const entry of [...this.entries.values()])if(!file||entry.file===file)this.close(entry);}
+  closeFile(file){if(file)this.info.delete(file);else this.info.clear();for(const entry of [...this.entries.values()])if(!file||entry.file===file)this.close(entry);}
+  invalidate(file){this.generation++;this.closeFile(file);}
   dispose(){this.disposed=true;this.invalidate();}
 }

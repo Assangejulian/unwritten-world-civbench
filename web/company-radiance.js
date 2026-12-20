@@ -126,9 +126,8 @@ export function projectRadiance(r,actor,event,phase){
     radiance(actor,0);
     return;
   }
-  const ref={x:(actor.position.x-r.cam.x)*r.zoom+r.width/2};
-  const point=r.screenNear(tile,ref),land=r.position(tile);
-  const x=(point.x-r.width/2)/r.zoom+r.cam.x;
+  const land=r.position(tile),period=r.game.map.wrapX?r.cameraBounds?.period:0;
+  const x=land.x+(period?Math.round((actor.position.x-land.x)/period)*period:0);
   const elevation=r.surfaceHeight(land.x,land.y)+7;
   radiance(actor,phase,new T.Vector3(x,elevation,land.y));
 }

@@ -70,6 +70,11 @@ class VillageModel{
     this.sites=[];
   }
   inView(r){
+    if(r.viewAngle)return this.sites.some(p=>{
+      if(!p.lit)return false;
+      const q=r.project(p.x,p.z,p.y);
+      return q.x>=-12&&q.x<=r.width+12&&q.y>=-40&&q.y<=r.height+40;
+    });
     return this.sites.some(p=>p.lit&&Math.abs(p.x-r.cam.x)*r.zoom<r.width/2+12&&
       Math.abs((p.z-r.cam.y)*.6-p.y*.8)*r.zoom<r.height/2+40);
   }

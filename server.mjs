@@ -39,7 +39,7 @@ function stateResponse(view,url){
   let entry=snapshotViews.get(view);if(!entry||entry.game!==game.id){entry={game:game.id,revision:0,at:-Infinity,memo:new Map(),memoAt:now,memoTurn:game.turn,epoch:detailEpoch,generation:transport.generation};snapshotViews.set(view,entry);}
   // A paced revision is reusable only while transport still holds its exact history (same generation, not evicted).
   const paceable=entry.revision&&entry.generation===transport.generation&&transport.has(game.id,view,entry.revision);
-  const served=hasSince&&clientGame===game.id&&paceable&&entry.revision!==revision&&now-entry.at<SNAPSHOT_INTERVAL?entry.revision:revision;
+  const served=hasSince&&url.searchParams.get('fresh')!=='1'&&clientGame===game.id&&paceable&&entry.revision!==revision&&now-entry.at<SNAPSHOT_INTERVAL?entry.revision:revision;
   const session={...sessionState(view),revision:served};
   if(hasSince&&since===served&&clientGame===game.id)return {unchanged:true,session};
   const result=transport.response(game.id,served,view,since,clientGame,()=>{
@@ -67,7 +67,17 @@ async function listSaves(){
   for(const file of files){try{const info=await stat(path.join(saveDir,file)),key=info.mtimeMs+':'+info.size;let entry=saveMetadata.get(file);if(entry?.key!==key){const saved=JSON.parse(await readFile(path.join(saveDir,file),'utf8'));entry={key,file,label:saved.saveLabel||(file==='autosave.json'?'自动存档':file.startsWith('env-')?'隔离对局存档':file.startsWith('save-before-world-leaders-')?'重构前保留存档':file.startsWith('before-new-')?'新游戏前保留存档':'手动存档'),turn:saved.turn,seed:saved.seed,time:saved.realtime?.time||0,players:saved.players?.length,updatedAt:new Date(info.mtimeMs).toISOString(),valid:saved.version===1&&Array.isArray(saved.map?.tiles)&&Array.isArray(saved.players)};saveMetadata.set(file,entry);}const {key:_,...metadata}=entry;entries.push(metadata);}catch{entries.push({file,label:'无法读取的存档',valid:false});}}
   entries.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));return {files:entries.map(e=>e.file),entries};
 }
-function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=>pool.execute(p,obs),prepareObservation:(world,p)=>observations.prepare(world,p),observationIsolated:true,onChange:changed,onRejected:recordRejection,onEconomy:before=>{
+async function prepareObservation(world,p){
+  const pending=observations.prepare(world,p);
+  // Start only the current seat's SDK stream while its observation is being
+  // built. Commands and the decision timeout still start in execute().
+  if(world.settings.playMode==='turns'&&!world.settings.nativeTurns){
+    const [obs]=await Promise.all([pending,pool.prepare(p)]);
+    return obs;
+  }
+  return pending;
+}
+function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=>pool.execute(p,obs),prepareObservation,observationIsolated:true,onChange:changed,onRejected:recordRejection,onEconomy:before=>{
   lastRound={turn:world.turn-1,finishedAt:Date.now(),players:before.map(b=>{const p=world.players[b.id];return {id:p.id,gold:p.gold-b.gold,faith:p.faith-b.faith,science:p.scienceTotal-b.science,culture:p.cultureTotal-b.culture,cities:world.cities.filter(c=>c.owner===p.id).length-b.cities,population:world.cities.filter(c=>c.owner===p.id).reduce((n,c)=>n+c.population,0)-b.population,units:world.units.filter(u=>u.owner===p.id).length-b.units,techs:p.techs.filter(k=>!b.techs.includes(k)),civics:p.civics.filter(k=>!b.civics.includes(k))};})};
   if(world.settings.autosaveEnabled!==false&&(world.turn%(world.settings.autosaveEvery||3)===0||world.winner)){const contents=serialize(world);void writeSave('autosave.json',contents).catch(error=>{lastError=error.message;changed();});}
 }});}

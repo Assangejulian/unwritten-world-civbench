@@ -32,7 +32,7 @@ function build(){
   const roster=document.createElement('div');roster.id='b-roster';roster.className='b-layer';
   roster.innerHTML=`<header class="nations-head"><div><span class="nations-kicker" lang="la">ATLAS GENTIUM</span><h2 id="nations-heading">列国</h2></div><small id="b-alive" title="现存文明 / 全部文明"></small><button type="button" data-close-nations aria-label="关闭列国" title="关闭列国 (Esc)">×</button></header><ol id="b-rows" aria-label="本局文明"></ol><footer id="b-roster-foot"><span class="nations-foot-label">观察视角与指挥权</span></footer>`;
   app.append(hud,roster);
-  const mt=document.querySelector('.map-tools');if(mt&&!mt.querySelector('.b-mt-handle')){const h=document.createElement('button');h.className='b-mt-handle';h.dataset.bMaptools='1';h.title='收起 / 展开地图工具';h.textContent='';mt.prepend(h);}
+  const mt=document.querySelector('.map-tools');if(mt&&!mt.querySelector('.b-mt-handle')){const h=document.createElement('button');h.className='b-mt-handle';h.dataset.bMaptools='1';h.title='地图工具 · Q / E 旋转 · 中键拖动调视角 · 0 复位';h.textContent='';mt.prepend(h);}
   // Leaders are optional streamed artwork. Keep a readable coat of arms when an image fails.
   roster.addEventListener('error',e=>{if(e.target.matches?.('.nation-sigil img'))e.target.hidden=true;},true);
   hud.addEventListener('click',forward);roster.addEventListener('click',e=>{const row=e.target.closest('[data-b-player]');if(row){document.querySelector(`#players [data-player="${row.dataset.bPlayer}"]`)?.click();}});

@@ -799,3 +799,6 @@ html[data-ui="b"] .b-rtoggle:hover{filter:brightness(1.12)}
 html[data-ui="b"] #b-rows .b-name{display:flex;align-items:baseline;gap:.25em;min-width:0}
 html[data-ui="b"] #b-rows .b-civ{min-width:0;overflow:hidden;text-overflow:ellipsis}
 html[data-ui="b"] #b-rows .leader-ai-badge{flex:0 0 auto}
+html[data-ui="b"] .map-tools #north-map::before{content:none!important}
+html[data-ui="b"] .map-tools #north-map svg{display:block!important;width:21px!important;height:21px!important;margin:auto;color:#e2c783}
+#north-needle{transform:rotate(var(--north-bearing,0rad))}

@@ -55,9 +55,13 @@ export class PlayerTaskDock{
   document.getElementById('app').classList.toggle('player-controls',human);this.root.hidden=!human||menuShown;
   const identity=[game?.id,session?.world,view,game?.visuals?.epoch].join(':');if(this.identity!==identity){this.identity=identity;this.data=null;this.key='';this.index=0;this.battles=[];this.focusStamp='';this.focusTask=null;this.stamp='';}
   if(!human){this.data=null;this.key='';return;}
+  // The dock is hidden at the title and disabled while AI seats resolve.
+  // Fetch the final revision once control returns to the player.
+  if(menuShown)return;
+  if(session.busy){this.render();return;}
   const key=[game.id,session.world,session.revision,view].join(':');if(this.key!==key&&!this.loading){this.key=key;this.loading=this.ctx.api('tasks?view='+view).then(data=>{const now=this.ctx.state();if(this.key===key&&data.game===now.game.id&&data.world===now.session.world&&data.player===now.view){const currentTask=this.data?.tasks[this.index],current=currentTask?.id,newTurn=this.taskTurn!==now.game.turn,rank=t=>TASK_RANK[t?.kind]??99,urgent=data.tasks.findIndex(t=>(t.kind==='capture'||rank(t)<rank(currentTask))&&!this.data?.tasks.some(old=>old.id===t.id)),same=data.tasks.findIndex(t=>t.id===current);this.taskTurn=now.game.turn;this.data=data;
     // A new turn starts at the most important decision; a newly appeared, more important task takes over the orb.
-    this.index=newTurn?0:urgent>=0?urgent:same>=0?same:Math.min(this.index,Math.max(0,data.tasks.length-1));this.render();this.focusCurrent();}}).catch(()=>{this.key='';}).finally(()=>{this.loading=null;if(this.key!==[this.ctx.state().game.id,this.ctx.state().session.world,this.ctx.state().session.revision,this.ctx.state().view].join(':'))this.sync();});}
+    this.index=newTurn?0:urgent>=0?urgent:same>=0?same:Math.min(this.index,Math.max(0,data.tasks.length-1));this.render();this.focusCurrent();}}).catch(()=>{this.key='';}).finally(()=>{this.loading=null;if(key!==[this.ctx.state().game.id,this.ctx.state().session.world,this.ctx.state().session.revision,this.ctx.state().view].join(':'))this.sync();});}
   this.render();this.focusCurrent();
  }
  focusCurrent(manual=false){

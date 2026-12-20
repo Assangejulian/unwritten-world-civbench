@@ -73,7 +73,8 @@ export function paintFrontier(r,ctx,mask,anchors,scale,hash){
  for(const [t,offset] of anchors){
   const {sea,near}=frontier(map,t.id);
   if(near>50)continue;
-  const p=r.position(t),x=(p.x+offset-r.cam.x)*r.zoom+r.width/2,y=(p.y-r.cam.y)*r.zoom*.6+r.height/2;
+  const p=r.position(t),point=r.project?.(p.x+offset,p.y);
+  const x=point?.x??(p.x+offset-r.cam.x)*r.zoom+r.width/2,y=point?.y??(p.y-r.cam.y)*r.zoom*.6+r.height/2;
   const a=hash(t.id,59),b=hash(t.id,7);
   const size=r.zoom*(.73+b*.25)*Math.min(1,.5+.23*Math.sqrt(near));
   ctx.save();ctx.translate(x,y);ctx.scale(a<.5?-size:size,size);

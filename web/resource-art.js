@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three/three.module.js';
 import {isWater} from '/rules.mjs';
-import {billboardDepthLift} from './facility-art.js';
+import {billboardDepthLift,faceAtlas} from './facility-art.js';
 
 export const RESOURCE_FRAMES=['wheat','cattle','deer','fish','stone','iron','horses','gold','gems','spices','silk','oil','uranium','niter','coal','aluminum'];
 export function resourceSceneryVisible(tile){return !!tile.resource&&!tile.hidden&&tile.cityId==null&&!tile.district&&!tile.fort&&!tile.depot&&!tile.improvement&&(tile.resource!=='fish'||isWater(tile));}
@@ -39,7 +39,7 @@ export function populateResources(renderer){
     buckets.get(chunk).push({tile,p,cell});renderer.resourceFrameCounts[tile.resource]++;
   }
   for(const bucket of buckets.values()){
-    const positions=[],uvs=[],colors=[],geometry=new THREE.BufferGeometry();
+    const positions=[],uvs=[],colors=[],anchors=[],geometry=new THREE.BufferGeometry();
     for(const {tile,p,cell}of bucket){
       const bounds=renderer.resourceBounds[cell],width=['horses','cattle','deer'].includes(tile.resource)?33:28,height=width*(bounds.bottom-bounds.top)/(bounds.right-bounds.left),offset=height*.24;
       const left=(bounds.left+.5)/texture.image.width,right=(bounds.right-.5)/texture.image.width,top=1-(bounds.top+.5)/texture.image.height,bottom=1-(bounds.bottom-.5)/texture.image.height;
@@ -48,10 +48,11 @@ export function populateResources(renderer){
       renderer.tileResourceDepths.set(tile.id,groundY*.6+p.y*cos+depthLift);
       const start=positions.length/3;
       renderer.riverlands?.resources.set(tile.id,{key:tile.resource,width,start,end:start+6,geometry});
-      for(const i of [0,1,2,2,1,3]){const [x,y,u,v]=corners[i],rise=y-offset;positions.push(p.x+x,groundY+rise*cos+depthLift*.6,p.y-rise*.6+depthLift*cos);uvs.push(u,v);colors.push(...(tile.resource==='copper'?[copperTint.r,copperTint.g,copperTint.b]:[1,1,1]));}
+      for(const i of [0,1,2,2,1,3]){const [x,y,u,v]=corners[i],rise=y-offset;anchors.push(p.x,groundY,p.y);positions.push(p.x+x,groundY+rise*cos+depthLift*.6,p.y-rise*.6+depthLift*cos);uvs.push(u,v);colors.push(...(tile.resource==='copper'?[copperTint.r,copperTint.g,copperTint.b]:[1,1,1]));}
     }
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeBoundingSphere();
     const material=new THREE.MeshBasicMaterial({map:texture,vertexColors:true,transparent:true,alphaTest:.15,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false});
+    if(renderer.viewAngle)faceAtlas(geometry,material,anchors);
     const mesh=new THREE.Mesh(geometry,material);mesh.name='resource-atlas';mesh.renderOrder=20;renderer.resourceGroup.add(mesh);
   }
 }

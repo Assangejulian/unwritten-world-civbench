@@ -112,6 +112,25 @@ const mineLighting=`
     }
   }
 `;
+// Atlas quads are authored in the original .6/.8 basis. Rotate their
+// local axes into the live camera plane without rebuilding scenery on a drag.
+// Drape meshes keep their existing world-space positions.
+export function faceAtlas(geometry,material,anchors){
+  if(!anchors?.length)return;
+  geometry.setAttribute('boardAnchor',new THREE.Float32BufferAttribute(anchors,3));
+  const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-board-anchor';
+  material.onBeforeCompile=function(shader,gpu){
+    previous.call(this,shader,gpu);
+    shader.vertexShader='attribute vec3 boardAnchor;\n'+shader.vertexShader.replace('#include <begin_vertex>',[
+      '#include <begin_vertex>',
+      'vec3 localOffset=position-boardAnchor;',
+      'vec3 localFace=vec3(localOffset.x,dot(localOffset.yz,vec2(.8,-.6)),dot(localOffset.yz,vec2(.6,.8)));',
+      'transformed=boardAnchor+transpose(mat3(modelViewMatrix))*localFace;'
+    ].join('\n'));
+  };
+}
+
 // Shared atlas billboards sit in the 3D world and retain terrain depth and shadows.
 export function facilityMeshes(renderer,entries,atlas='base'){
   const park=atlas==='park',expansion=park||atlas==='expansion',modern=atlas===true||atlas==='modern';
@@ -158,6 +177,7 @@ export function facilityMeshes(renderer,entries,atlas='base'){
       material.userData.mapSurfaceBase=(modern||expansion) ? .88 : .93;
       bindPaintedSurface(material,'surfaceUV').value=renderer.mapSurfaceLight?material.userData.mapSurfaceBase:0;
     }
+    if(renderer.viewAngle)faceAtlas(geometry,material,data.anchors);
     const mesh=new THREE.Mesh(geometry,material);mesh.name=park?'waterpark-atlas':expansion?'facility-expansion-atlas':modern?'modernization-atlas':'facility-atlas';mesh.castShadow=castShadow&&!remembered;mesh.renderOrder=order;renderer.structureGroup.add(mesh);
     mesh.userData.remembered=!!remembered;mesh.userData.facilityCondition=condition;mesh.userData.mineLightingTrial=tinted;
     if(expansion)mesh.userData.facilityTiles=data.tiles;
@@ -187,7 +207,7 @@ export function facilityMeshes(renderer,entries,atlas='base'){
       const depthLift=billboardDepthLift(renderer,e.x,e.y,e.z,width,groundOffset);
       if(e.tile!==undefined)renderer.tileStructureDepths.set(e.tile,Math.max(renderer.tileStructureDepths.get(e.tile)??-Infinity,e.y*.6+e.z*cos+depthLift));
       const corners=[[-width/2,0,left,bottom],[width/2,0,right,bottom],[-width/2,height,left,top],[width/2,height,right,top]];
-      for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);up.surfaceUV.push(x/width+.5,h/height);up.mineLighting?.push(x/width+.5,h/height,mode);}
+      for(const i of [0,1,2,2,1,3]){const [x,h,u,v]=corners[i],rise=h-groundOffset;(up.anchors??=[]).push(e.x,e.y,e.z);up.positions.push(e.x+x,e.y+rise*cos+depthLift*.6,e.z-rise*.6+depthLift*cos);up.normals.push(0,.6,cos);up.uvs.push(u,v);up.surfaceUV.push(x/width+.5,h/height);up.mineLighting?.push(x/width+.5,h/height,mode);}
       if(renderer.riverlands)up.runs.push({key:e.frame,tile:e.tile,width,start,end:up.positions.length/3,condition,remembered:e.remembered});
     }
     emit(gnd,bucket[0].remembered,false,10,condition);emit(up,bucket[0].remembered,true,25,condition);

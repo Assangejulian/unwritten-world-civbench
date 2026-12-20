@@ -186,17 +186,43 @@ export class MapRenderer{
     this.refreshOrderHover=()=>{if(latestHover&&!this.pointers.size)scheduleHover(latestHover);};
     const cancelHover=()=>{pendingHover=latestHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
     signal.addEventListener('abort',cancelHover,{once:true});
-    listen(canvas,'pointerdown',e=>{cancelHover();if(e.button!==0&&e.pointerType!=='touch')return;this.targetCam=null;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);this.pointerStart={x:e.clientX,y:e.clientY,cam:{...this.cam},moved:false};if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];this.pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};}canvas.classList.add('dragging');});
+    const leaveHover=()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}};
+    listen(window,'blur',leaveHover);
+    const endOrbit=e=>{
+      const drag=this.orbitDrag;
+      if(!drag||e.pointerId!=null&&e.pointerId!==drag.id)return;
+      this.orbitDrag=null;
+      if(canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id);
+      canvas.classList.remove('dragging');this.markCameraDirty();
+    };
+    listen(canvas,'lostpointercapture',endOrbit);
+    listen(window,'blur',endOrbit);
+    listen(canvas,'auxclick',e=>{if(e.button===1)e.preventDefault();});
+    listen(canvas,'pointerdown',e=>{
+      cancelHover();
+      if(this.orbitDrag)return;
+      if(this.setViewAngle&&!this.pointers.size&&(e.button===1||e.button===0&&e.altKey)){
+        e.preventDefault();leaveHover();this.targetCam=null;
+        this.orbitDrag={id:e.pointerId,x:e.clientX,y:e.clientY,...this.viewAngle};
+        canvas.setPointerCapture(e.pointerId);canvas.classList.add('dragging');return;
+      }
+      if(e.button!==0&&e.pointerType!=='touch')return;this.targetCam=null;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);this.pointerStart={x:e.clientX,y:e.clientY,cam:{...this.cam},moved:false};if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];this.pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};}canvas.classList.add('dragging');});
     listen(canvas,'pointermove',e=>{
+      const drag=this.orbitDrag;
+      if(drag){
+        if(drag.id===e.pointerId)this.setViewAngle(drag.yaw+(e.clientX-drag.x)*.006,drag.pitch+(e.clientY-drag.y)*.1);
+        return;
+      }
       if(this.pointers.has(e.pointerId)){
         cancelHover();
         this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
         if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];const distance=Math.hypot(a.x-b.x,a.y-b.y);if(this.pinch)this.zoom=Math.max(.03,Math.min(this.zoomLimit??2.8,this.pinch.zoom*distance/this.pinch.distance));if(this.pointerStart)this.pointerStart.moved=true;}
-        else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5&&!this.pointerStart.moved){this.pointerStart.moved=true;if(this.combatAim||this.orderPreview?.arrow||this.targetZone)this.onHover(null);}this.cam.x=this.pointerStart.cam.x-dx/this.zoom;this.cam.y=this.pointerStart.cam.y-dy/(this.zoom*SY);}
+        else if(this.pointerStart){const dx=e.clientX-this.pointerStart.x,dy=e.clientY-this.pointerStart.y;if(Math.hypot(dx,dy)>5&&!this.pointerStart.moved){this.pointerStart.moved=true;this.onHover(null);}const start=this.world(this.pointerStart.x,this.pointerStart.y),end=this.world(e.clientX,e.clientY);
+          this.cam.x=this.pointerStart.cam.x+start.x-end.x;this.cam.y=this.pointerStart.cam.y+start.y-end.y;}
         this.markCameraDirty();
       }else{scheduleHover(e);}
     });
-    const end=e=>{cancelHover();if(e.type==='pointerup'&&e.button!==0&&e.pointerType!=='touch')return;const click=e.type!=='pointercancel'&&this.pointerStart&&!this.pointerStart.moved&&this.pointers.size===1;this.pointers.delete(e.pointerId);let selected=false;if(click){const placing=!!this.placementLabels?.length,unit=placing?null:this.hitUnit(e.clientX,e.clientY,true),tile=placing?this.pick(e.clientX,e.clientY):unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY);if(tile){this.onSelect(tile,e,unit);selected=true;}}this.pointerStart=null;this.pinch=null;canvas.classList.remove('dragging');if(selected)this.dirty=true;else this.markCameraDirty();};
+    const end=e=>{cancelHover();if(this.orbitDrag){endOrbit(e);return;}if(e.type==='pointerup'&&e.button!==0&&e.pointerType!=='touch')return;const click=e.type!=='pointercancel'&&this.pointerStart&&!this.pointerStart.moved&&this.pointers.size===1;this.pointers.delete(e.pointerId);let selected=false;if(click){const placing=!!this.placementLabels?.length,unit=placing?null:this.hitUnit(e.clientX,e.clientY,true),tile=placing?this.pick(e.clientX,e.clientY):unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY);if(tile){this.onSelect(tile,e,unit);selected=true;}}this.pointerStart=null;this.pinch=null;canvas.classList.remove('dragging');if(selected)this.dirty=true;else this.markCameraDirty();};
     listen(canvas,'pointerup',end);listen(canvas,'pointercancel',end);listen(canvas,'pointerleave',()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}});
     const miniPan=e=>{if(!this.game)return;this.targetCam=null;const rect=minimap.getBoundingClientRect(),scale=this.miniScale;this.cam={x:((e.clientX-rect.left)*minimap.width/rect.width-this.miniOffset.x)/scale,y:((e.clientY-rect.top)*minimap.height/rect.height-this.miniOffset.y)/(scale*SY)};this.applyCameraBounds();this.markCameraDirty();};
     minimap.style.touchAction='none';minimap.style.cursor='grab';
@@ -204,10 +230,25 @@ export class MapRenderer{
     listen(minimap,'pointermove',e=>{if(this.miniPointer===e.pointerId)miniPan(e);});
     const miniEnd=e=>{if(this.miniPointer!==e.pointerId)return;this.miniPointer=null;minimap.style.cursor='grab';if(minimap.hasPointerCapture(e.pointerId))minimap.releasePointerCapture(e.pointerId);};
     listen(minimap,'pointerup',miniEnd);listen(minimap,'pointercancel',miniEnd);
-    listen(window,'keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(document.querySelector('dialog[open]')||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();this.keys.add(e.code);this.targetCam=null;}});
+    listen(window,'keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(document.querySelector('dialog[open]')||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(this.menuOpen||this.coveredByMission||e.target.isContentEditable)return;
+      if(this.setViewAngle&&e.code==='Digit0'){e.preventDefault();leaveHover();this.setViewAngle();return;}
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code)||this.setViewAngle&&['KeyQ','KeyE'].includes(e.code)){e.preventDefault();if(!this.keys.size)leaveHover();this.keys.add(e.code);this.targetCam=null;}});
     listen(window,'keyup',e=>this.keys.delete(e.code));listen(window,'blur',()=>this.keys.clear());
     listen(document,'visibilitychange',()=>{if(!document.hidden){this.dirty=true;this.lastFrame=0;}});
-    this.tick=timestamp=>{if(signal.aborted)return;if(this.menuOpen||this.coveredByMission||document.hidden||document.documentElement.classList.contains('b4-codex-open')){this.lastFrame=timestamp;this.renderTime=null;}else{const next=frameDeadline(this.lastFrame,timestamp,this.frameInterval?.());if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();this.presentMapTacks?.(this);}}this.tickId=requestAnimationFrame(this.tick);};this.tickId=requestAnimationFrame(this.tick);
+    this.tick=timestamp=>{
+      if(signal.aborted)return;
+      if(this.menuOpen||this.coveredByMission||document.hidden||document.documentElement.classList.contains('b4-codex-open')){
+        this.lastFrame=timestamp;this.renderTime=null;this.lastMapTick=0;
+      }else{
+        // A compositor stall can leave a gap without a JavaScript long task.
+        if(this.lastFrame&&this.lastMapTick&&timestamp-this.lastMapTick>=250)this.onFrameDelay?.('frame-gap',this.lastMapTick,timestamp-this.lastMapTick);
+        this.lastMapTick=timestamp;
+        const next=frameDeadline(this.lastFrame,timestamp,this.frameInterval?.());
+        if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();this.presentMapTacks?.(this);}
+      }
+      this.tickId=requestAnimationFrame(this.tick);
+    };
+    this.tickId=requestAnimationFrame(this.tick);
   }
   dispose(){
     this.inputController.abort();
@@ -221,7 +262,7 @@ export class MapRenderer{
     this.mc.clearRect(0,0,this.mini.width,this.mini.height);
     this.base.width=0;this.miniBase.width=0;
   }
-  get isDragging(){return this.pointers.size>0||this.keys.size>0;}
+  get isDragging(){return !!this.orbitDrag||this.pointers.size>0||this.keys.size>0;}
   resize(){const dpr=Math.min(devicePixelRatio||1,2),rect=this.canvas.getBoundingClientRect();this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this._insets=null;this.dirty=true;}
   position(t){return {x:R*SQ*(t.q+t.r/2)+75,y:R*1.5*t.r+90};}
   screen(t){const w=this.position(t);return {x:(w.x-this.cam.x)*this.zoom+this.width/2,y:(w.y-this.cam.y)*this.zoom*SY+this.height/2};}
@@ -556,7 +597,11 @@ export class MapRenderer{
   drawMarchPath(c,singleChart=false){
     if(this.placementLabels?.length)return;
     const route=this.orderPreview||this.marchOrder;if(!route?.path)return;
-    paintMarch(c,route,id=>{const t=this.game.map.tiles[id];return t&&!t.hidden?this.screen(t):null;},this.game.turn,this.game.map.wrapX?R*SQ*this.game.map.width*this.zoom:0,singleChart,this.zoom<.7,!singleChart);
+    let last;
+    paintMarch(c,route,id=>{
+      const t=this.game.map.tiles[id];if(!t||t.hidden)return null;
+      last=last&&this.viewAngle?this.screenNear(t,last):this.screen(t);return last;
+    },this.game.turn,!this.viewAngle&&this.game.map.wrapX?R*SQ*this.game.map.width*this.zoom:0,singleChart,this.zoom<.7,!singleChart);
   }
   fillTile(c,id,color){const t=this.game.map.tiles[id],p=this.screen(t);c.save();c.translate(p.x,p.y);c.scale(this.zoom,this.zoom*SY);polygon(c,0,0,R);c.fillStyle=color;c.fill();c.restore();}
   drawPlanningBands(c,copies,{behind=false}={}){
@@ -650,9 +695,21 @@ export class MapRenderer{
     c.restore();
   }
   drawMinimap(){
-    const key=[this.minimapRevision,this.cityMemoryKey,this.cam.x,this.cam.y,this.zoom,this.width,this.height].join(':');if(key===this.miniDrawKey)return;
+    const key=[this.viewAngle?.key,this.minimapRevision,this.cityMemoryKey,this.cam.x,this.cam.y,this.zoom,this.width,this.height].join(':');if(key===this.miniDrawKey)return;
     const now=performance.now();if(this.isDragging&&now-(this._miniDrawAt||0)<66)return;
     this._miniDrawAt=now;this.miniDrawKey=key;
-    const c=this.mc,scale=this.miniScale;c.drawImage(this.miniBase,0,0);c.save();c.translate(this.miniOffset.x,this.miniOffset.y);c.scale(scale,scale*SY);for(const city of this.game.rememberedCities||[]){const p=this.position(this.game.map.tiles[city.tile]);c.beginPath();c.arc(chartX(p.x,this.chartBounds),p.y,(city.isCapital?2.5:1.8)/scale,0,Math.PI*2);c.strokeStyle=this.game.players[city.owner]?.color||'#c5bc93';c.lineWidth=1/scale;c.stroke();}c.strokeStyle='#f2e3b7';c.lineWidth=1/scale;c.fillStyle='#f2e3b718';const x=this.cam.x-this.width/(2*this.zoom),y=this.cam.y-this.height/(2*this.zoom*SY),w=this.width/this.zoom,h=this.height/(this.zoom*SY);c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);c.restore();
+    const c=this.mc,scale=this.miniScale;c.drawImage(this.miniBase,0,0);c.save();c.translate(this.miniOffset.x,this.miniOffset.y);c.scale(scale,scale*SY);
+    for(const city of this.game.rememberedCities||[]){const p=this.position(this.game.map.tiles[city.tile]);c.beginPath();c.arc(chartX(p.x,this.chartBounds),p.y,(city.isCapital?2.5:1.8)/scale,0,Math.PI*2);c.strokeStyle=this.game.players[city.owner]?.color||'#c5bc93';c.lineWidth=1/scale;c.stroke();}c.strokeStyle='#f2e3b7';c.lineWidth=1/scale;c.fillStyle='#f2e3b718';
+    if(this.viewCorners){
+      const points=this.viewCorners(),b=this.chartBounds;
+      c.beginPath();c.rect(b.left,b.top,b.right-b.left,b.bottom-b.top);c.clip();
+      for(const copy of this.wrapWorld?[-1,0,1]:[0]){
+        const offset=copy*b.period;
+        c.beginPath();for(const point of points)c.lineTo(point.x+offset,point.y);
+        c.closePath();c.fill();c.stroke();
+      }
+      c.restore();return;
+    }
+    const x=this.cam.x-this.width/(2*this.zoom),y=this.cam.y-this.height/(2*this.zoom*SY),w=this.width/this.zoom,h=this.height/(this.zoom*SY);c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);c.restore();
   }
 }

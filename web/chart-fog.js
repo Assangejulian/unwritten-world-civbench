@@ -28,7 +28,7 @@ export function paintChartPaper(c,w,h){
 }
 const SCALE=.5,SY=.6,SHEET_PAD=.65,MAX_SHEET=2200;
 function sheetSize(viewW,viewH){
- let padX=Math.ceil(viewW*SHEET_PAD),padY=Math.ceil(viewH*SHEET_PAD),sheetW=viewW+padX*2,sheetH=viewH+padY*2;
+ let padX=Math.min(256,Math.ceil(viewW*SHEET_PAD)),padY=Math.min(192,Math.ceil(viewH*SHEET_PAD)),sheetW=viewW+padX*2,sheetH=viewH+padY*2;
  if(sheetW>MAX_SHEET){padX=Math.max(8,Math.floor((MAX_SHEET-viewW)/2));sheetW=viewW+padX*2;}
  if(sheetH>MAX_SHEET){padY=Math.max(8,Math.floor((MAX_SHEET-viewH)/2));sheetH=viewH+padY*2;}
  return {padX,padY,sheetW,sheetH};
@@ -37,8 +37,11 @@ function sheetWindow(cache,r,loose=false){
  const zoomRatio=cache.zoom/r.zoom;
  if(loose?zoomRatio<.5||zoomRatio>2:zoomRatio<.92||zoomRatio>1.08)return null;
  const srcW=cache.viewW*zoomRatio,srcH=cache.viewH*zoomRatio;
- const srcX=cache.sheetW/2+(r.cam.x-cache.camX)*cache.zoom*SCALE-srcW/2;
- const srcY=cache.sheetH/2+(r.cam.y-cache.camY)*cache.zoom*SY*SCALE-srcH/2;
+ const dx=r.cam.x-cache.camX,dz=r.cam.y-cache.camY;
+ const {c,s,rise}=r.viewAngle||{c:1,s:0,rise:SY};
+ if(r.viewAngle&&Math.hypot(dx,dz)*r.zoom>52)return null;
+ const srcX=cache.sheetW/2+(dx*c-dz*s)*cache.zoom*SCALE-srcW/2;
+ const srcY=cache.sheetH/2+(dx*s+dz*c)*cache.zoom*rise*SCALE-srcH/2;
  if(!loose&&(srcX<1||srcY<1||srcX+srcW>cache.sheetW-1||srcY+srcH>cache.sheetH-1))return null;
  return {x:srcX,y:srcY,w:srcW,h:srcH};
 }
@@ -53,13 +56,43 @@ function presentFog(r,c,cache,src){
  p.globalCompositeOperation='destination-in';p.drawImage(cache.soft,src.x,src.y,src.w,src.h,0,0,frame.width,frame.height);p.globalCompositeOperation='source-over';
  c.save();c.drawImage(frame,0,0,r.width,r.height);c.restore();
 }
+// During an orbit, composite the current tile masks directly. Reading two
+// blurred bitmaps back to the CPU per step can cost more than the scene.
+// The normal textured sheet is restored by the camera's settle frame.
+function drawMovingFog(r,c,w,h){
+ const {paper,known,memory}=r.movingFog??={paper:document.createElement('canvas'),known:document.createElement('canvas'),memory:document.createElement('canvas')};
+ for(const canvas of [paper,known,memory]){
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+ }
+ const m=known.getContext('2d'),dim=memory.getContext('2d'),p=paper.getContext('2d');
+ for(const ctx of [m,dim]){
+  ctx.setTransform(SCALE,0,0,SCALE,0,0);ctx.clearRect(0,0,r.width,r.height);
+ }
+ const saved=r.renderOffset;
+ try{
+  for(const copy of r.visibleCopies){
+   r.renderOffset=copy*r.cameraBounds.period;
+   for(const t of r.viewportTiles()){
+    if(t.hidden)continue;
+    r.fillTile(m,t.id,'white');
+    if(t.visible===false)r.fillTile(dim,t.id,'#2431424e');
+   }
+  }
+ }finally{r.renderOffset=saved;}
+ p.clearRect(0,0,w,h);p.drawImage(r.chartCanvas,0,0,w,h);
+ p.globalCompositeOperation='destination-out';
+ p.filter='blur(3px)';p.drawImage(known,0,0);p.filter='none';
+ p.globalCompositeOperation='source-over';p.drawImage(memory,0,0);
+ c.drawImage(paper,0,0,r.width,r.height);
+}
 export function drawChartFog(r,c){
  const tiles=r.game.map.tiles;
  if(!tiles.some(t=>t.hidden||t.visible===false))return;
  const viewW=Math.max(1,Math.ceil(r.width*SCALE)),viewH=Math.max(1,Math.ceil(r.height*SCALE));
+ if(r.viewAngle&&r.chartCanvas&&(r.orbitDrag||r.keys.has('KeyQ')||r.keys.has('KeyE')))return drawMovingFog(r,c,viewW,viewH);
  let cache=r.chartFog;
- const copies=(r.visibleCopies||[0]).join(','),view=r.game.visuals?.view;
- const cacheCompatible=cache&&cache.copies===copies&&cache.view===view&&cache.gameId===r.game.id&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH;
+ const copies=(r.visibleCopies||[0]).join(','),view=r.game.visuals?.view,angle=r.viewAngle?.key;
+ const cacheCompatible=cache&&cache.angle===angle&&cache.copies===copies&&cache.view===view&&cache.gameId===r.game.id&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH;
  // Snapshots can patch visibility in place. A camera move can also add a
  // wrapped copy without replacing the tiles array.
  if(r.chartFogTiles!==tiles||cacheCompatible&&!sheetVisibilityMatches(cache,tiles)){
@@ -123,7 +156,9 @@ export function drawChartFog(r,c){
     const i=(y*size.sheetW+x)*4,alphaByte=d[i+3],memoryAlpha=remembered?(remembered[i+3]*.38+.5)|0:0;
     if(alphaByte===0){d[i+3]=255;continue;}
     if(alphaByte===255){d[i+3]=memoryAlpha;continue;}
-    const a=alphaByte/255,wx=wx0+x*invScaleZoom,n=noise(wx/17,wy17)*.65+noise(wx/6,wy6)*.35;
+    const point=r.viewAngle?r.world(x/SCALE,y/SCALE):null;
+    const a=alphaByte/255,wx=point?.x??wx0+x*invScaleZoom;
+    const n=noise(wx/17,point?point.y/17:wy17)*.65+noise(wx/6,point?point.y/6:wy6)*.35;
     // Fully cover the original polygon boundary; feather entirely into known land.
     const feather=Math.max(0,Math.min(1,(a-(.60+n*.14))/.22));d[i+3]=Math.max(memoryAlpha,Math.round(255*(1-feather*feather*(3-2*feather))));if(d[i+3]>0&&d[i+3]<255)edgePixels++;
    }
@@ -133,6 +168,6 @@ export function drawChartFog(r,c){
   mc.resetTransform();mc.clearRect(0,0,size.sheetW,size.sheetH);
   cache.illustrations=paintFrontier(r,mc,mask,anchors,SCALE,hash);
  }finally{r.width=savedWidth;r.height=savedHeight;r.renderOffset=savedOffset;}
- Object.assign(cache,{copies,view,gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
+ Object.assign(cache,{angle,copies,view,gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
  r.chartFog=cache;presentFog(r,c,cache,{x:size.padX,y:size.padY,w:viewW,h:viewH});
 }

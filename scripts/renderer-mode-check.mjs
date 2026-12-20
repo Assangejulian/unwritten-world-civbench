@@ -23,6 +23,7 @@ const simulation=new GameSimulation(g,{preserveTurnMode:true});
 const web=resolve(import.meta.dirname,'../web'),src=resolve(import.meta.dirname,'../src');
 const types={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.glb':'model/gltf-binary','.ogg':'audio/ogg','.mp3':'audio/mpeg'};
 const mutations=[];
+let pauseRequests=0,fullRequests=0;
 const server=createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://127.0.0.1'),path=decodeURIComponent(url.pathname);
@@ -32,9 +33,11 @@ const server=createServer(async(req,res)=>{
       const view=Number(url.searchParams.get('view')??-1);
       const session={...simulation.state(view),revision:1,world:'renderer-test',busy:false,controllers:[],rate:1};
       if(url.searchParams.get('since')==='1')return json({unchanged:true,session});
+      fullRequests++;
       return json({game:snapshot(g,view,{manualOptionsOnly:true,isolateWorld:true}),session});
     }
     if(path.startsWith('/api/')){
+      if(path==='/api/pause'){pauseRequests++;await new Promise(resolve=>setTimeout(resolve,100));}
       if(req.method==='POST'&&path!=='/api/pause')mutations.push(path);
       return json({drivers:[],files:[]});
     }
@@ -87,6 +90,7 @@ try{
     },mode,{timeout:45000});
     assert.equal(await page.locator('#terrain-3d').count(),1);
     assert.equal(await page.locator('#toggle-map-fx').isVisible(),true);
+    assert.equal(await page.locator('#north-map').isVisible(),true);
     assert(await page.evaluate(mode=>{
       const r=window.__civ.renderer;
       return !!r.gpu&&r.painted===(mode==='2d')&&r.zoomLimit===5.2&&!!r.terrainGroup.children.length&&!!r.waterTexture;
@@ -147,6 +151,37 @@ try{
   });
   assert(Math.abs(await exerciseWheel()-Math.exp(.072))<1e-6);
   console.log('PASS WebGL terrain with painted city and unit, depth picking, zoom and no GLB requests');
+  const pivot=await page.evaluate(()=>({...window.__civ.renderer.cam}));
+  await page.mouse.move(632,384);
+  await page.mouse.down({button:'middle'});
+  await page.mouse.move(817,438,{steps:3});
+  await page.mouse.up({button:'middle'});
+  await page.waitForFunction(()=>window.__civ.renderer.viewAngle.yaw>.95);
+  const rotated=await page.evaluate(id=>{
+    const r=window.__civ.renderer,view=r.viewAngle;
+    r.render();
+    if(!r.camera.isPerspectiveCamera||view.pitch<=32)throw Error('Missing tilt');
+    const center=r.game.map.tiles[r.unitsById.get(id).tile],anchor=r.screen(center);
+    if(r.pick(anchor.x,anchor.y)?.id!==center.id)throw Error('Rotated tile pick');
+    const test=(x,z,h)=>{
+      const screen=r.project(x,z,h),ndc=r.camera.position.clone().set(x,h,z).project(r.camera);
+      if(Math.hypot(screen.x-r.width*(1+ndc.x)/2,screen.y-r.height*(1-ndc.y)/2)>1e-5)throw Error('Overlay drift');
+      const world=r.world(screen.x,screen.y,h);
+      if(Math.hypot(world.x-x,world.y-z)>1e-5)throw Error('Ground inverse');
+    };
+    for(const h of [0,25,68])test(r.cam.x+80,r.cam.y-125,h);
+    const {c,s}=view;
+    const scaleAt=d=>{
+      const x=r.cam.x+d*s,z=r.cam.y+d*c,a=r.project(x,z),b=r.project(x+10*c,z-10*s);
+      return Math.hypot(b.x-a.x,b.y-a.y);
+    };
+    if(scaleAt(160)<=scaleAt(-160))throw Error('Expected perspective foreshortening');
+    return {cam:r.cam,id:window.__civ.selection?.id};
+  },scout.id);
+  assert.deepEqual(rotated,{cam:pivot,id:scout.id});
+  await page.keyboard.press('0');
+  await page.waitForFunction(()=>window.__civ.renderer.viewAngle.yaw===0);
+  console.log('PASS orbit, pitch, perspective, picking, north reset and selection preservation');
   const playback=await page.evaluate(async id=>{
     const r=window.__civ.renderer,u=r.unitsById.get(id),c=document.createElement('canvas').getContext('2d');
     const labels=[],actions=[];
@@ -174,7 +209,10 @@ try{
   assert(playback.labels.includes('回放 2/3'));
   assert.deepEqual(models,[]);
   console.log('PASS painted action sprites and movement replay');
-  await page.evaluate(()=>{window.__old=window.__civ.renderer;return window.__civ.showStartMenu();});
+  const pausesBefore=pauseRequests,snapshotsBefore=fullRequests;
+  await page.evaluate(()=>{window.__old=window.__civ.renderer;return Promise.all([window.__civ.showStartMenu(),window.__hexUi.showStartMenu()]);});
+  assert.equal(pauseRequests-pausesBefore,1,'concurrent autonomous menu opens must share one pause');
+  assert.equal(fullRequests,snapshotsBefore,'pausing for the menu must not fetch a full map');
   await choose('3d');
   assert(await page.evaluate(()=>window.__old.inputController.signal.aborted&&!window.__civ.renderer.initialized));
   assert.deepEqual(models,[]);

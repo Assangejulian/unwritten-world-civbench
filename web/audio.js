@@ -15,7 +15,8 @@ export function encounteredMusicPlayers(game,view){
   return [...new Set(ids)].map(id=>game.players.find(p=>p.id===id)).filter(p=>p&&(p.id===own.id||p.alive!==false));
 }
 export class GameAudio {
-  constructor(){
+  constructor(onDelay){
+    this.onDelay=onDelay;
     this.preferences={music:.25,effects:.55,muted:false,mood:'auto'};
     try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-audio'));if(saved){this.preferences.music=clamp(saved.music);this.preferences.effects=clamp(saved.effects);this.preferences.muted=!!saved.muted;if(['auto','soft','majestic','heroic'].includes(saved.mood))this.preferences.mood=saved.mood;}}catch{}
     this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Set();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
@@ -31,6 +32,13 @@ export class GameAudio {
   }
   makeMusicElement(){
     const media=new Audio();media.preload='none';media.volume=0;
+    let waiting;
+    media.addEventListener('waiting',()=>{if(!this.hidden)waiting??=performance.now();});
+    media.addEventListener('playing',()=>{
+      if(waiting!=null)this.onDelay?.(media===this.titleMusic?'menu-music':'game-music',waiting,performance.now()-waiting);
+      waiting=null;
+    });
+    for(const event of ['pause','emptied','error'])media.addEventListener(event,()=>{waiting=null;});
     media.addEventListener('ended',()=>{if(this.music===media)this.preview?this.stopPreview():this.nextTrack();});
     for(const event of ['timeupdate','loadedmetadata'])media.addEventListener(event,()=>{if(this.music===media&&this.preview)this.onChange?.();});
     media.addEventListener('error',()=>{
@@ -65,8 +73,10 @@ export class GameAudio {
     if(this.unlocking)return this.unlocking;
     this.unlocking=(async()=>{
       try{
-        if(this.preferences.effects>0){const Context=window.AudioContext||window.webkitAudioContext;if(Context){this.context??=new Context({latencyHint:'interactive'});await this.context.resume();}}
-        this.unlocked=true;this.updateMusic();
+        if(this.preferences.effects>0&&this.context?.state!=='running'){const Context=window.AudioContext||window.webkitAudioContext;if(Context){this.context??=new Context({latencyHint:'interactive'});await this.context.resume();}}
+        // Every pointer press and key calls unlock. Retry blocked playback without
+        // overwriting the volume of a playing track halfway through a fade.
+        if(!this.unlocked||this.music.paused){this.unlocked=true;this.updateMusic();}
       }catch{this.unlocked=false;}
     })();
     try{await this.unlocking;}finally{this.unlocking=null;}
@@ -429,14 +439,25 @@ export class GameAudio {
       media.pause();media.loop=false;media.volume=0;this.track=next;media.src='/assets/audio/music/'+next.key+'.ogg';
       this.playMusic({fade:true});this.onChange?.();
     };
+    // A natural end has no audible tail to debounce or fade out.
+    if(this.music.ended){replace();return;}
     this.switchTimer=setTimeout(()=>{
       if(token!==this.transition)return;
       if(this.music===this.titleMusic)replace();else this.fadeTo(0,token,replace);
     },force?180:0);
   }
   fadeTo(target,token,done,outgoing=null){
-    clearInterval(this.fadeTimer);const media=this.music,start=media.volume,from=outgoing?.volume||0,time=performance.now();
-    const timer=setInterval(()=>{if(token!==this.transition){clearInterval(timer);return;}const f=Math.min(1,(performance.now()-time)/250);media.volume=clamp(start+(target-start)*f);if(outgoing)outgoing.volume=clamp(from*(1-f));if(f===1){clearInterval(timer);done?.();}},25);
+    clearInterval(this.fadeTimer);const media=this.music,start=media.volume,from=outgoing?.volume||0;
+    let elapsed=0,last=performance.now();
+    const timer=setInterval(()=>{
+      if(token!==this.transition){clearInterval(timer);return;}
+      // A delayed UI task must not collapse the rest of the crossfade into one step.
+      const now=performance.now();elapsed+=Math.min(32,now-last);last=now;
+      const f=Math.min(1,elapsed/250);
+      media.volume=clamp(start+((target?this.musicLevel:target)-start)*f);
+      if(outgoing)outgoing.volume=clamp(from*(1-f));
+      if(f===1){clearInterval(timer);done?.();}
+    },25);
     this.fadeTimer=timer;
   }
   get diagnostics(){return {uiPlayed:this.uiPlayed,uiVoices:this.uiVoices.size,unlocked:this.unlocked,contextState:this.context?.state||'absent',voices:this.voices.size,pending:this.pending.size,buffers:this.buffers.size,pcmBytes:this.bufferBytes,played:this.played,dropped:this.dropped,track:this.track?.key||null,failed:[...this.failed],limits:AUDIO_LIMITS};}
