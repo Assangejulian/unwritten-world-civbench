@@ -18,7 +18,7 @@ import {committedMilitaryUpkeep} from './military-economy.mjs';
 import {availableStock,stockRules,stockPressure} from './strategic-stock.mjs';
 import {PEACE_RULES,normalizeTerms,initializePeaceRecords,campaignFor,startCampaign,envoyBudget,lendableSupply,recommendedTerms,recommendedAidTerms,validateTerms,peaceAssessment,fulfillTerms,expirePacts,negotiationOptions,effectiveSupplies,jointWarPassage} from './peace-terms.mjs';
 
-export const WAR_RULES={minimumWarSeconds:160,trucePeriods:20,truceSeconds:400,allianceBreakSeconds:80,envoyCooldown:PEACE_RULES.envoyCooldown,envoyLimit:PEACE_RULES.envoyLimit,proposalSeconds:80,agendaSeconds:60};
+export const WAR_RULES={minimumWarSeconds:160,trucePeriods:20,truceSeconds:400,allianceBreakSeconds:80,envoyCooldown:PEACE_RULES.envoyCooldown,proposalSeconds:80,agendaSeconds:60};
 export const ACTION_LIMITS={active:24,moving:16,perNation:4};
 export const timeOf=g=>g.realtime?.time??g.turn*20;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -89,7 +89,7 @@ export function initializeWarfare(g){
 export function retireEliminatedDiplomacy(g){
   const dead=new Set(g.players.filter(p=>!p.alive).map(p=>p.id));if(!dead.size)return;
   for(const p of g.players)for(const [id,r]of Object.entries(p.relations))if((dead.has(p.id)||dead.has(+id))&&(r.status!=='peace'||r.openBorders)){
-    Object.assign(r,{status:'peace',openBorders:false,since:g.turn});p.planRevision++;
+    Object.assign(r,{status:'peace',openBorders:false,since:g.turn});delete r.tradeBorderUntil;p.planRevision++;
   }
   for(const w of g.diplomacy?.wars||[])if(w.status==='active'&&(dead.has(w.from)||dead.has(w.to))){w.status='closed';w.closedAt=timeOf(g);for(const [a,b]of [[w.from,w.to],[w.to,w.from]])g.players[a].relations[b].truceUntil=Math.max(g.players[a].relations[b].truceUntil||0,w.closedAt+WAR_RULES.truceSeconds);}
   for(const o of g.diplomacy?.proposals||[])if(o.status==='pending'&&(dead.has(o.from)||dead.has(o.to)||o.kind==='jointWar'&&dead.has(o.enemy)))o.status='expired';
@@ -98,7 +98,7 @@ export function retireEliminatedDiplomacy(g){
   g.units=g.units.filter(u=>u.type!=='envoy'||!(dead.has(u.owner)||dead.has(u.envoy?.target)||u.envoy.purpose==='jointWar'&&dead.has(u.envoy.enemy)));
   for(const id of dead)if(g.realtime?.queues)g.realtime.queues[id]=[];
 }
-export function publicDiplomacy(g,view=-1){const d=g.diplomacy||{proposals:[],agendas:[]},known=id=>view<0||id===view||g.players[view]?.met.includes(id),treaties=g.players.flatMap(a=>g.players.filter(b=>b.id>a.id&&known(a.id)&&known(b.id)).flatMap(b=>{const r=a.relations[b.id];return r&&(r.status!=='peace'||r.openBorders||truceRemaining(g,a.id,b.id)>0)?[{from:a.id,to:b.id,status:r.status,openBorders:!!r.openBorders,truceUntil:Math.max(r.truceUntil||0,b.relations[a.id]?.truceUntil||0)}]:[];}));const supplies=effectiveSupplies(g);return {rules:WAR_RULES,limits:ACTION_LIMITS,treaties,wars:(d.wars||[]).filter(w=>view<0||w.from===view||w.to===view),pacts:(d.pacts||[]).filter(w=>view<0||w.from===view||w.to===view),negotiators:g.players.filter(p=>view<0||p.id===view).map(p=>{const requests=aidMissionOptions(g,p),recommended=requests.length?recommendedAidTerms(g,p):null;return {...negotiationOptions(g,p,supplies),aidRequests:requests.map(r=>({...r,recommended}))};}),proposals:d.proposals.filter(p=>view<0||p.from===view||p.to===view),agendas:d.agendas.filter(a=>known(a.attacker)&&known(a.defender)).map(a=>({...a,cityName:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.cityName:undefined,tile:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.tile:undefined,emergency:emergencyView(g,a,view,timeOf(g)),votes:view<0?a.votes:Object.fromEntries(Object.entries(a.votes).filter(([id])=>+id===view))}))};}
+export function publicDiplomacy(g,view=-1){const d=g.diplomacy||{proposals:[],agendas:[]},known=id=>view<0||id===view||g.players[view]?.met.includes(id),treaties=g.players.flatMap(a=>g.players.filter(b=>b.id>a.id&&known(a.id)&&known(b.id)).flatMap(b=>{const r=a.relations[b.id],reverse=b.relations[a.id],openBorders=!!(r?.openBorders||reverse?.openBorders);return r&&(r.status!=='peace'||openBorders||truceRemaining(g,a.id,b.id)>0)?[{from:a.id,to:b.id,status:r.status,openBorders,...(openBorders&&(!r.openBorders||!reverse?.openBorders)?{visitor:r.openBorders?a.id:b.id}:{}),truceUntil:Math.max(r.truceUntil||0,b.relations[a.id]?.truceUntil||0)}]:[];}));const supplies=effectiveSupplies(g);return {rules:WAR_RULES,limits:ACTION_LIMITS,treaties,wars:(d.wars||[]).filter(w=>view<0||w.from===view||w.to===view),pacts:(d.pacts||[]).filter(w=>view<0||w.from===view||w.to===view),negotiators:g.players.filter(p=>view<0||p.id===view).map(p=>{const requests=aidMissionOptions(g,p),recommended=requests.length?recommendedAidTerms(g,p):null,options=negotiationOptions(g,p,supplies);for(const budget of options.budgets)budget.blocked=envoyDispatch(g,p,budget.other,undefined,budget).reason;return {...options,aidRequests:requests.map(r=>({...r,recommended}))};}),proposals:d.proposals.filter(p=>view<0||p.from===view||p.to===view),agendas:d.agendas.filter(a=>known(a.attacker)&&known(a.defender)).map(a=>({...a,cityName:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.cityName:undefined,tile:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.tile:undefined,emergency:emergencyView(g,a,view,timeOf(g)),votes:view<0?a.votes:Object.fromEntries(Object.entries(a.votes).filter(([id])=>+id===view))}))};}
 export function diplomaticSummary(g,p,other,context){const r=p.relations[other.id]||{},geo=geopoliticalPressure(g,p,other,context);return {grievances:r.grievances||0,loyaltyPressure:r.loyaltyPressure||0,loyaltyGrievances:r.loyaltyGrievances||0,...geo,discontent:clamp((r.grievances||0)+geo.borderPressure+geo.militaryPressure,0,100),warWeariness:p.warWeariness||0,peaceRemaining:peaceRemaining(g,p.id,other.id),truceRemaining:truceRemaining(g,p.id,other.id),envoyBudget:envoyBudget(g,p.id,other.id),openBorders:r.status==='alliance'||!!r.openBorders};}
 export function changeGrievances(g,victim,against,amount){const r=g.players[victim]?.relations[against];if(r)r.grievances=clamp((r.grievances||0)+amount,0,200);}
 export function cityAttacked(g,attacker,city,emit){
@@ -117,7 +117,7 @@ export function beginWar(g,p,other,emit,{defensive=false,kind='standard'}={}){
   if(!a||a.status!=='peace'||b?.status!=='peace'||!p.met.includes(other.id))throw new Error('此国当前不能宣战。');
   if(!['standard','colonial','religious'].includes(kind)||kind==='colonial'&&technologyEra(p)-technologyEra(other)<3)throw Error('殖民战争需要领先对方至少三个科技时代。');
   if(kind==='religious'&&(!affiliationStatus(g,p)?.canRevolt||p.religionParent!==other.id))throw Error('宗教战争需要支派信徒超过母宗，且双方都未进入现代。');
-  startCampaign(g,p.id,other.id);for(const r of [a,b]){r.status='war';r.since=g.turn;r.warStartedAt=time;r.openBorders=false;r.aggressor=defensive?other.id:p.id;}expirePacts(g);
+  startCampaign(g,p.id,other.id);for(const r of [a,b]){r.status='war';r.since=g.turn;r.warStartedAt=time;r.openBorders=false;delete r.tradeBorderUntil;r.aggressor=defensive?other.id:p.id;}expirePacts(g);
   for(const r of [a,b])r.warKind=kind;
   if(!defensive){changeGrievances(g,other.id,p.id,35);for(const o of g.players)if(o.id!==p.id&&o.id!==other.id&&o.alive&&o.met.includes(p.id))changeGrievances(g,o.id,p.id,6);}
   removeTradeRoutes(g,r=>{const a=g.cities.find(c=>c.id===r.from),b=g.cities.find(c=>c.id===r.to);return a&&b&&((a.owner===p.id&&b.owner===other.id)||(a.owner===other.id&&b.owner===p.id));});
@@ -166,10 +166,24 @@ export function envoyDestination(g,viewer,targetId){
   if(primary&&(!viewer||viewer.knownCities?.[primary.id]))return primary;
   return g.cities.filter(c=>c.owner===targetId&&(!viewer||viewer.knownCities?.[c.id])).sort((a,b)=>b.population-a.population||a.id-b.id)[0]||null;
 }
+// Quotes, AI candidates and actual launches use the same eligibility and spawn test.
+// Keep the deadline separate so a real-time client can count down between snapshots.
+export function envoyDispatch(g,p,target,enemy,budget=envoyBudget(g,p.id,enemy??target)){
+ const joint=enemy!==undefined;
+ if(!budget.warId||!g.players[target]?.alive||!p.met.includes(target)||!(joint?jointWarAllowed(g,p.id,target,enemy,budget.warId):war(g,p.id,target)))return {reason:joint?'求援对象须认识敌国、未参战且不受友谊或停战保护。':'只能向当前交战的文明派遣议和来使。'};
+ if(p.gold<10)return {reason:'派遣来使需要 10 金币。'};
+ if(g.units.some(u=>u.owner===p.id&&u.type==='envoy'&&u.envoy.target===target))return {reason:'已派来使前往该国，可先召回。'};
+ const home=envoyDestination(g,null,p.id),capital=envoyDestination(g,p,target);
+ if(!home||!capital)return {reason:'双方须有城池，且至少发现一座对方城市。'};
+ const spawn=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].find(t=>!isWater(t)&&t.owner===p.id&&!g.units.some(u=>u.hp>0&&(u.tile===t.id||['move','rebase'].includes(u.activity?.action.type)&&u.activity.to===t.id)));
+ if(!spawn)return {reason:'首都附近无来使部署位置。请腾出市中心或相邻的本国陆地。'};
+ return {capital,spawn,reason:null};
+}
 export function aidMissionOptions(g,p){
  const requests=[];
- for(const enemy of p.met.filter(id=>p.relations[id]?.status==='war')){const budget=envoyBudget(g,p.id,enemy);if(!budget.remaining||budget.cooldown>0||p.gold<10)continue;
-  for(const to of p.met)if(jointWarAllowed(g,p.id,to,enemy,budget.warId)&&envoyDestination(g,p,to)&&!g.units.some(u=>u.owner===p.id&&u.type==='envoy'&&u.envoy.target===to)&&!g.diplomacy.proposals.some(o=>o.from===p.id&&o.to===to&&o.kind==='jointWar'&&o.enemy===enemy&&o.status==='pending'))requests.push({to,enemy,...budget});
+ for(const enemy of p.met.filter(id=>p.relations[id]?.status==='war')){
+  const budget=envoyBudget(g,p.id,enemy);if(budget.cooldown>0||p.gold<10)continue;
+  for(const to of p.met)if(!envoyDispatch(g,p,to,enemy,budget).reason&&!g.diplomacy.proposals.some(o=>o.from===p.id&&o.to===to&&o.kind==='jointWar'&&o.enemy===enemy&&o.status==='pending'))requests.push({to,enemy,...budget});
  }
  return requests;
 }
@@ -193,15 +207,18 @@ export function jointWarAssessment(g,p,offer,finance){
 function missionValid(g,offer){if(!offer.envoy)return true;const u=g.units.find(u=>u.id===offer.envoy),c=g.cities.find(c=>c.id===u?.envoy?.capital);return u?.type==='envoy'&&u.owner===offer.from&&u.envoy?.target===offer.to&&u.envoy.state==='arrived'&&c?.owner===offer.to&&u.tile===c.tile&&(offer.kind!=='jointWar'||u.envoy.purpose==='jointWar'&&u.envoy.enemy===offer.enemy&&u.envoy.warId===offer.warId&&jointWarAllowed(g,offer.from,offer.to,offer.enemy,offer.warId));}
 function agreementAllowed(g,offer){const a=g.players[offer.from],b=g.players[offer.to],r=a?.relations[b?.id];if(offer.kind==='jointWar')return missionValid(g,offer)&&jointWarAllowed(g,offer.from,offer.to,offer.enemy,offer.warId);if(offer.kind==='alliance'&&([a,b].some(p=>Object.values(p.relations).filter(r=>r.status==='alliance').length>=5)))return false;return a?.alive&&b?.alive&&missionValid(g,offer)&&(offer.kind==='peace'?r?.status==='war'&&peaceRemaining(g,a.id,b.id)===0:r?.status==='peace'&&(offer.kind!=='alliance'||a.civics.includes('civilservice')&&b.civics.includes('civilservice')));}
 export function answerProposal(g,p,id,accept,emit){const offer=g.diplomacy?.proposals.find(o=>o.id===id&&o.to===p.id&&o.status==='pending');if(!offer||offer.expiresAt<timeOf(g))throw new Error('外交提议已失效。');if(accept&&!agreementAllowed(g,offer))throw new Error('尚未满足和谈或条约条件。');if(accept&&offer.terms)validateTerms(g,offer,{accept:true});offer.status=accept?'accepted':'rejected';offer.answeredAt=timeOf(g);
-  if(accept){if(offer.kind==='jointWar'){beginWar(g,p,g.players[offer.enemy],emit,{defensive:g.players[offer.enemy].relations[offer.from]?.aggressor===offer.enemy});fulfillTerms(g,offer);g.units=g.units.filter(u=>u.id!==offer.envoy);g.players[offer.from].planRevision++;}else if(offer.kind==='peace'){if(offer.terms)fulfillTerms(g,offer);settlePeace(g,offer.from,offer.to,emit);}else for(const [x,y]of [[offer.from,offer.to],[offer.to,offer.from]]){const r=g.players[x].relations[y];r.openBorders=true;if(offer.kind==='alliance'){r.status='alliance';r.since=g.turn;ageRecord(g,g.players[x],['alliance'],`alliance:${y}`);}r.grievances=Math.max(0,r.grievances-8);g.players[x].planRevision++;}}
+  if(accept){if(offer.kind==='jointWar'){beginWar(g,p,g.players[offer.enemy],emit,{defensive:g.players[offer.enemy].relations[offer.from]?.aggressor===offer.enemy});fulfillTerms(g,offer);g.units=g.units.filter(u=>u.id!==offer.envoy);g.players[offer.from].planRevision++;}else if(offer.kind==='peace'){if(offer.terms)fulfillTerms(g,offer);settlePeace(g,offer.from,offer.to,emit);}else for(const [x,y]of [[offer.from,offer.to],[offer.to,offer.from]]){const r=g.players[x].relations[y];r.openBorders=true;if(offer.kind==='openBorders')delete r.tradeBorderUntil;if(offer.kind==='alliance'){r.status='alliance';r.since=g.turn;ageRecord(g,g.players[x],['alliance'],`alliance:${y}`);}r.grievances=Math.max(0,r.grievances-8);g.players[x].planRevision++;}}
   if(!accept&&offer.envoy)g.units=g.units.filter(u=>u.id!==offer.envoy);
   emit(g,'diplomacy',`${p.short} ${accept?'接受':'拒绝'}了 ${g.players[offer.from].short} 的${{peace:'和谈',alliance:'联盟',openBorders:'开放边界',jointWar:'联合战争'}[offer.kind]}提议。`,null);
 }
-export function sendEnvoy(g,p,target,addUnit,emit,input,enemy){initializeWarfare(g);const joint=enemy!==undefined,opponent=joint?enemy:target,other=g.players[target],time=timeOf(g),budget=envoyBudget(g,p.id,opponent);if(!other?.alive||!p.met.includes(target)||!(joint?jointWarAllowed(g,p.id,target,enemy,budget.warId):war(g,p.id,target))||budget.remaining<=0||budget.cooldown>0||p.gold<10||g.units.some(u=>u.owner===p.id&&u.type==='envoy'&&u.envoy.target===target))throw new Error('来使暂不可派遣：求援和议和共用每场战争 3 次来使及 200 秒冷却；派遣需 10 金币，参战须遵守联盟与停战保护。');
+export function sendEnvoy(g,p,target,addUnit,emit,input,enemy){
+  initializeWarfare(g);
+  const joint=enemy!==undefined,opponent=joint?enemy:target,other=g.players[target],time=timeOf(g),budget=envoyBudget(g,p.id,opponent);
+  if(budget.cooldown>0)throw Error('本方来使冷却中，还需 '+(g.settings?.playMode==='turns'?Math.ceil(budget.cooldown/20)+' 回合':Math.ceil(budget.cooldown)+' 游戏秒')+'。');
+  const {reason,capital,spawn}=envoyDispatch(g,p,target,enemy,budget);
+  if(reason)throw Error(reason);
   const terms=validateTerms(g,{from:p.id,to:target,...(joint?{kind:'jointWar'}:{}),terms:input??(joint?recommendedAidTerms(g,p):recommendedTerms(g,p,target))});
-  const home=envoyDestination(g,null,p.id),capital=envoyDestination(g,p,target);if(!home||!capital)throw new Error('双方首都或可派遣城池必须存在，且对方城池已被发现。');
-  const spawn=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].find(t=>!isWater(t)&&t.owner===p.id&&!g.units.some(u=>u.hp>0&&(u.tile===t.id||['move','rebase'].includes(u.activity?.action.type)&&u.activity.to===t.id)));if(!spawn)throw new Error('首都附近无来使部署位置。');
-  const u=addUnit(g,p.id,'envoy',spawn.id);u.envoy={target,capital:capital.id,protected:true,state:'travelling',sentAt:time,warId:budget.warId,terms,...(joint?{purpose:'jointWar',enemy}:{})};const campaign=campaignFor(g,p.id,opponent);campaign.uses++;campaign.nextEnvoyAt=time+WAR_RULES.envoyCooldown;p.gold-=10;emit(g,'diplomacy',`${p.short} 派遣金光来使前往 ${other.short} 首都${joint?'请求联合攻打 '+g.players[enemy].short:'和谈'}。`,p.id,spawn.id);return u;
+  const u=addUnit(g,p.id,'envoy',spawn.id);u.envoy={target,capital:capital.id,protected:true,state:'travelling',sentAt:time,warId:budget.warId,terms,...(joint?{purpose:'jointWar',enemy}:{})};const campaign=campaignFor(g,p.id,opponent);campaign.uses++;campaign.nextEnvoyAt[p.id]=time+WAR_RULES.envoyCooldown;p.gold-=10;emit(g,'diplomacy',`${p.short} 派遣金光来使前往 ${other.short} 首都${joint?'请求联合攻打 '+g.players[enemy].short:'和谈'}。`,p.id,spawn.id);return u;
 }
 function proposeEnvoy(g,u,emit){const e=u.envoy,joint=e.purpose==='jointWar';if(joint?jointWarAllowed(g,u.owner,e.target,e.enemy,e.warId):war(g,u.owner,e.target))e.proposal=propose(g,g.players[u.owner],e.target,joint?'jointWar':'peace',emit,{envoy:u.id,warId:e.warId,terms:e.terms??normalizeTerms(),...(joint?{enemy:e.enemy}:{})}).id;}
 export function envoyArrival(g,u,emit){if(u.type!=='envoy'||!u.envoy?.protected)return;const c=g.cities.find(c=>c.id===u.envoy.capital);if(!c||c.owner!==u.envoy.target||u.envoy.purpose==='jointWar'&&!jointWarAllowed(g,u.owner,u.envoy.target,u.envoy.enemy,u.envoy.warId)){u.envoy.protected=false;u.envoy.state='cancelled';return;}if(u.tile!==c.tile)return;u.envoy.protected=false;u.envoy.state='arrived';u.envoy.arrivedAt=timeOf(g);if(!canEnterTerritory(g,u,g.map.tiles[u.tile]))u.borderExitOwner=u.envoy.target;try{proposeEnvoy(g,u,emit);}catch{}emit(g,'diplomacy',`${g.players[u.owner].short} 的来使已抵达 ${c.name}，金光保护结束。`,null,c.tile);}

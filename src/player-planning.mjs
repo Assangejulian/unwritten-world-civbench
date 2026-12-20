@@ -79,7 +79,7 @@ export function explorationRoute(g,p,u){
  const explored=new Set(p.explored),frontier=id=>neighbors(g.map,g.map.tiles[id]).some(n=>!explored.has(n.id));
  return routeSearch(g,p,u,(tile,w)=>frontier(tile)&&!w.units.some(v=>v.tile===tile&&v.hp>0&&v.id!==u.id)&&w.map.tiles[tile].cityId==null);
 }
-const hostileNear=(g,p,u)=>!protectedEnvoy(u)&&g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&v.hp>0&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&(v.owner<0||E.atWar(g,p.id,v.owner))&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
+const hostileNear=(g,p,u)=>!protectedEnvoy(u)&&g.units.some(v=>v.owner!==p.id&&!UNITS[v.type].civilian&&v.hp>0&&p.visible.includes(v.tile)&&unitDetected(g,v,p.id)&&E.atWar(g,p.id,v.owner)&&dist(g.map.tiles[v.tile],g.map.tiles[u.tile],g.map)<=2);
 // Spends the unit's movement on successive frontier legs; stops (and hands the unit back) when nothing is left to
 // explore, the way is blocked or a hostile unit is close.
 export function advanceExploration(g,p,u,command){

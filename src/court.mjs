@@ -7,19 +7,20 @@ import {workSlots} from './heritage.mjs';
 import {strategicBalance} from './geopolitics.mjs';
 import {stockRules,stockPressure,stockCap,stockOf} from './strategic-stock.mjs';
 
-export const ALLIANCES={military:{name:'军事同盟',icon:'⚔',description:'共同敌人面前 +5 战力；互相开放边界与防御协约。'},research:{name:'科研同盟',icon:'⚗',description:'双方商路每条 +2 科技；升级后额外获得伙伴已研究科技的尤里卡。'},culture:{name:'文化同盟',icon:'♬',description:'双方商路每条 +2 文化；升级后各首都额外 +2/+4 旅游。'},economic:{name:'贸易同盟',icon:'⚖',description:'双方商路每条 +4 金币；升级后各首都额外 +3/+6 金币。'},religious:{name:'宗教同盟',icon:'☼',description:'双方商路每条 +2 信仰；升级后各首都额外 +2/+4 信仰。'}};
+export const ALLIANCES={military:{name:'军事同盟',icon:'⚔',description:'互相开放边界，对共同敌人作战时 +5 战力。'},research:{name:'科研同盟',icon:'⚗',description:'双方商路每条 +2 科技；升级后额外获得伙伴已研究科技的尤里卡。'},culture:{name:'文化同盟',icon:'♬',description:'双方商路每条 +2 文化；升级后各首都额外 +2/+4 旅游。'},economic:{name:'贸易同盟',icon:'⚖',description:'双方商路每条 +4 金币；升级后各首都额外 +3/+6 金币。'},religious:{name:'宗教同盟',icon:'☼',description:'双方商路每条 +2 信仰；升级后各首都额外 +2/+4 信仰。'}};
 export const COURT_RULES={duration:600,renewalWindow:100,proposal:100,cooldown:120,denounce:600,formalWait:100,delegationCost:25,embassyCost:50};
 const now=g=>g.realtime?.time??g.turn*20;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const num=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
-const active=(g,d)=>d.status==='active'&&d.endsAt>now(g)&&g.players[d.from]?.alive&&g.players[d.to]?.alive&&g.players[d.from].relations[d.to]?.status!=='war';
+const peaceDeal=(g,d)=>d.status==='active'&&g.players[d.from]?.alive&&g.players[d.to]?.alive&&g.players[d.from].relations[d.to]?.status!=='war';
+const active=(g,d)=>d.endsAt>now(g)&&peaceDeal(g,d);
 const relation=(g,a,b)=>g.players[a]?.relations?.[b];
 const occupied=(g,id)=>g.cities.find(c=>c.id===id);
 const ownerOf=(g,w)=>occupied(g,w.city)?.owner;
 export function initializeCourt(g){
  g.court??={version:1,nextId:1,offers:[],deals:[],dialogues:[],ready:{}};
  const d=g.court;if(d.version!==1||!num(d.nextId,1e9)||d.nextId<1||!Array.isArray(d.offers)||d.offers.length>64||!Array.isArray(d.deals)||d.deals.length>64||!Array.isArray(d.dialogues)||d.dialogues.length>80||!d.ready||typeof d.ready!=='object'||Array.isArray(d.ready))throw Error('Invalid court state.');
- for(const p of g.players)for(const [id,r] of Object.entries(p.relations)){if(!num(+id,g.players.length-1))throw Error('Invalid court party.');for(const k of ['friendUntil','denouncedUntil','denouncedAt','embassy','delegation','allianceUntil','alliancePoints'])if(r[k]!==undefined&&(!Number.isFinite(r[k])||r[k]<0))throw Error('Invalid diplomatic state.');if(r.allianceResearchTurn!==undefined&&!num(r.allianceResearchTurn,g.turn))throw Error('Invalid alliance research period.');if(r.allianceType!==undefined&&!ALLIANCES[r.allianceType])throw Error('Invalid alliance type.');if(r.status==='alliance'&&!r.allianceType){r.allianceType='military';r.allianceUntil=now(g)+COURT_RULES.duration;r.alliancePoints=0;}}
+ for(const p of g.players)for(const [id,r] of Object.entries(p.relations)){if(!num(+id,g.players.length-1))throw Error('Invalid court party.');for(const k of ['friendUntil','denouncedUntil','denouncedAt','embassy','delegation','allianceUntil','alliancePoints','tradeBorderUntil'])if(r[k]!==undefined&&(!Number.isFinite(r[k])||r[k]<0))throw Error('Invalid diplomatic state.');if(r.allianceResearchTurn!==undefined&&!num(r.allianceResearchTurn,g.turn))throw Error('Invalid alliance research period.');if(r.allianceType!==undefined&&!ALLIANCES[r.allianceType])throw Error('Invalid alliance type.');if(r.status==='alliance'&&!r.allianceType){r.allianceType='military';r.allianceUntil=now(g)+COURT_RULES.duration;r.alliancePoints=0;}}
  for(const o of d.offers){if(!num(o.id,1e9)||!g.players[o.from]||!g.players[o.to]||o.from===o.to||!['friendship','delegation','embassy','typedAlliance','tradeDeal','demand'].includes(o.kind)||!['pending','accepted','rejected','expired'].includes(o.status)||![o.createdAt,o.expiresAt].every(v=>Number.isFinite(v)&&v>=0)||o.expiresAt<o.createdAt)throw Error('Invalid court offer.');if(o.kind==='typedAlliance'&&(!ALLIANCES[o.allianceType]||o.renewal!==undefined&&typeof o.renewal!=='boolean'))throw Error('Invalid alliance offer.');if(['tradeDeal','demand'].includes(o.kind))normalizeDeal(o.deal);}
  for(const d of g.court.deals)if(!g.players[d.from]||!g.players[d.to]||d.from===d.to||!['active','ended'].includes(d.status)||!Number.isFinite(d.endsAt)||!Number.isFinite(d.startsAt)||d.endsAt<=d.startsAt||!num(d.goldPerTurn,500)||!Array.isArray(d.resources)||d.resources.some(r=>!RESOURCES[r.key]||!num(r.amount,3)||!r.amount))throw Error('Invalid trade obligation.');
  for(const v of Object.values(d.ready))if(!Number.isFinite(v)||v<0)throw Error('Invalid court cooldown.');
@@ -65,7 +66,12 @@ function fulfillDeal(g,o){
   for(const id of b.cities){const c=occupied(g,id);c.owner=to;transferCityTerritory(g,c,to);c.production=null;c.activity=null;c.occupation=0;c.loyalty=Math.max(70,c.loyalty);delete c.loyaltyStatus;for(const w of Object.values(g.wonders).filter(w=>w.city===id))w.owner=to;}
   for(const {work:w,slot:s}of works){w.city=s.city;w.slot=s.id;}
   for(const id of b.prisoners){const spy=g.espionage.agents.find(s=>s.id===id);spy.status='idle';spy.city=null;spy.mission=null;spy.readyAt=now(g)+20;delete spy.captor;}
-  if(b.openBorders)q.relations[from].openBorders=true;
+  // Travel permission belongs to the visitor. Do not shorten an existing permanent agreement.
+  if(b.openBorders){
+   const r=q.relations[from];
+   if(!r.openBorders||r.tradeBorderUntil!==undefined||r.status==='alliance')r.tradeBorderUntil=Math.max(r.tradeBorderUntil||0,now(g)+d.durationTurns*20);
+   r.openBorders=true;
+  }
   if(b.goldPerTurn||b.resources.length)g.court.deals.push({id:g.court.nextId++,from,to,goldPerTurn:b.goldPerTurn,resources:b.resources,startsAt:now(g),endsAt:now(g)+d.durationTurns*20,status:'active',paid:0,lastTurn:g.turn});
   p.planRevision++;q.planRevision++;
  }
@@ -117,16 +123,16 @@ function renewableAlliance(g,a,b,key){
  return !!ALLIANCES[key]&&[x,y].every(r=>r?.status==='alliance'&&r.allianceType===key&&r.allianceUntil>at&&r.allianceUntil-at<=COURT_RULES.renewalWindow);
 }
 function permitted(g,a,b,kind,type){if(!a?.alive||!b?.alive||a.id===b.id||!a.met.includes(b.id)||a.relations[b.id]?.status==='war')return false;const r=a.relations[b.id];if(['friendship','typedAlliance','delegation','embassy'].includes(kind)&&(denounced(g,a.id,b.id)||denounced(g,b.id,a.id)))return false;if(kind==='friendship')return r.status==='peace'&&!isFriend(g,a.id,b.id);if(kind==='typedAlliance')return renewableAlliance(g,a,b,type)||r.status==='peace'&&allianceAvailable(g,a,b,type);if(kind==='delegation')return !r.delegation&&!r.embassy&&a.gold>=25;if(kind==='embassy')return !r.embassy&&a.civics.includes('diplomacy')&&a.gold>=50;return true;}
-function assetValue(g,p,b){
+function assetValue(g,p,b,durationTurns){
  const pressure=stockRules(g)&&b.resources.length?stockPressure(g,p,{}):null;
  const resVal=r=>{
   if(pressure&&RESOURCES[r.key]?.category==='strategic')return r.amount*Math.round(18+Math.min(55,(pressure[r.key]||0)*.6));
   return r.amount*(courtLendable(g,p.id,r.key)?22:65);
  };
- return b.gold+b.faith*.65+(b.favor||0)*(p.strategy==='diplomacy'||p.focus==='diplomacy'?4:1.8)+b.goldPerTurn*20+b.cities.reduce((n,id)=>n+250+(p.knownCities?.[id]?.population||occupied(g,id)?.owner===p.id&&occupied(g,id)?.population||1)*35,0)+b.works.length*180+b.prisoners.length*100+b.resources.reduce((n,r)=>n+resVal(r),0)+(b.openBorders?15:0);
+ return b.gold+b.faith*.65+(b.favor||0)*(p.strategy==='diplomacy'||p.focus==='diplomacy'?4:1.8)+b.goldPerTurn*durationTurns+b.cities.reduce((n,id)=>n+250+(p.knownCities?.[id]?.population||occupied(g,id)?.owner===p.id&&occupied(g,id)?.population||1)*35,0)+b.works.length*180+b.prisoners.length*100+b.resources.reduce((n,r)=>n+resVal(r),0)+(b.openBorders?15:0);
 }
 export function courtAssessment(g,p,o){const r=p.relations[o.from],tension=(r.grievances||0)+(r.borderPressure||0)+(r.militaryPressure||0),op=p.attitudes?.[o.from]?.opinion??30-tension;if(!permitted(g,g.players[o.from],p,o.kind,o.allianceType))return {accept:false,utility:-1000};
- if(['tradeDeal','demand'].includes(o.kind)){try{validateDeal(g,o);}catch{return {accept:false,utility:-1000};}const received=assetValue(g,p,o.deal.give),given=assetValue(g,p,o.deal.receive);if(o.kind==='demand'){const power=strategicBalance(g,p,g.players[o.from]);const threatened=power.powerRatio<.65&&g.units.some(u=>u.owner===o.from&&p.visible.includes(u.tile)&&UNITS[u.type]?.strength>0);return {accept:threatened&&given<=Math.max(20,p.gold*.1)&&!o.deal.receive.cities.length&&!o.deal.receive.works.length,utility:threatened?5:-100};}return {accept:received>=given*(tension>60?1.25:1.05),utility:received-given};}
+ if(['tradeDeal','demand'].includes(o.kind)){let deal;try{deal=validateDeal(g,o);}catch{return {accept:false,utility:-1000};}const received=assetValue(g,p,deal.give,deal.durationTurns),given=assetValue(g,p,deal.receive,deal.durationTurns);if(o.kind==='demand'){const power=strategicBalance(g,p,g.players[o.from]);const threatened=power.powerRatio<.65&&g.units.some(u=>u.owner===o.from&&p.visible.includes(u.tile)&&UNITS[u.type]?.strength>0);return {accept:threatened&&given<=Math.max(20,p.gold*.1)&&!deal.receive.cities.length&&!deal.receive.works.length,utility:threatened?5:-100};}return {accept:received>=given*(tension>60?1.25:1.05),utility:received-given};}
  const threshold={friendship:15,typedAlliance:o.renewal?0:28,delegation:-25,embassy:-10}[o.kind]??0;return {accept:op>=threshold&&tension<90,utility:op-threshold};
 }
 export function answerCourt(g,p,id,accept,emit){const o=g.court?.offers.find(o=>o.id===id&&o.to===p.id&&o.status==='pending');if(!o||o.expiresAt<=now(g))throw Error('外交文书已失效。');const a=g.players[o.from],b=p;if(accept&&(!permitted(g,a,b,o.kind,o.allianceType)||o.renewal&&!renewableAlliance(g,a,b,o.allianceType)))throw Error('外交条件已经变化。');if(accept&&['tradeDeal','demand'].includes(o.kind))fulfillDeal(g,o);
@@ -181,8 +187,34 @@ export function applyCourtAction(g,p,a,{emit,beginWar,allowBorderExit}){
  if(offer&&offer.kind===a.type&&!b.manual&&(!b.controller||b.controller.kind==='native'))answerCourt(g,b,offer.id,courtAssessment(g,b,offer).accept,emit);
  g.court.ready[p.id+':'+b.id]=now(g)+120;p.planRevision++;return true;
 }
-export function courtTurn(g,emit,{allowBorderExit,boost}={}){initializeCourt(g);const t=now(g);for(const d of g.court.deals){if(!active(g,d)){d.status='ended';continue;}if(d.lastTurn>=g.turn)continue;d.lastTurn=g.turn;const p=g.players[d.from],paid=Math.min(d.goldPerTurn,Math.max(0,p.gold));p.gold-=paid;g.players[d.to].gold+=paid;d.paid+=paid;if(paid<d.goldPerTurn){d.status='ended';g.players[d.to].relations[d.from].grievances=clamp(g.players[d.to].relations[d.from].grievances+10,0,200);emit(g,'diplomacy',`${p.short} 未能履行分期付款，条约终止。`,d.to);}}
- for(const p of g.players)for(const [id,r]of Object.entries(p.relations)){if(r.status==='alliance'&&r.allianceUntil){if(r.allianceUntil<=t||!g.players[id]?.alive){r.status='peace';r.openBorders=false;r.truceUntil=Math.max(r.truceUntil||0,t+80);allowBorderExit?.(g,p.id,+id);p.planRevision++;}else r.alliancePoints=(r.alliancePoints||0)+(1+g.routes.filter(route=>route.owner===p.id&&occupied(g,route.to)?.owner===+id).length*.5)*(activeGovernor(g,p,'gov_diplomat','a')?1.25:1);}}
+export function courtTurn(g,emit,{allowBorderExit,boost}={}){
+ initializeCourt(g);const t=now(g);
+ // No payment on signing. The final completed period is due at the exact end boundary.
+ for(const d of g.court.deals){
+  if(!peaceDeal(g,d)||d.endsAt<t){d.status='ended';continue;}
+  if(d.lastTurn>=g.turn)continue;
+  d.lastTurn=g.turn;
+  const p=g.players[d.from],paid=Math.min(d.goldPerTurn,Math.max(0,p.gold));
+  p.gold-=paid;g.players[d.to].gold+=paid;d.paid+=paid;
+  if(d.endsAt===t)d.status='ended';
+  if(paid<d.goldPerTurn){
+   d.status='ended';g.players[d.to].relations[d.from].grievances=clamp(g.players[d.to].relations[d.from].grievances+10,0,200);
+   emit(g,'diplomacy',`${p.short} 未能履行分期付款，条约终止。`,d.to);
+  }
+ }
+ for(const p of g.players)for(const [id,r]of Object.entries(p.relations)){
+  if(r.tradeBorderUntil!==undefined&&r.tradeBorderUntil<=t){
+   delete r.tradeBorderUntil;
+   if(r.status==='peace'){r.openBorders=false;allowBorderExit?.(g,p.id,+id);p.planRevision++;g.players[id].planRevision++;}
+  }
+  if(r.status==='alliance'&&r.allianceUntil){
+   if(r.allianceUntil<=t||!g.players[id]?.alive){
+    r.status='peace';r.openBorders=r.tradeBorderUntil>t&&g.players[id].alive;r.truceUntil=Math.max(r.truceUntil||0,t+80);
+    if(!r.openBorders)allowBorderExit?.(g,p.id,+id);
+    p.planRevision++;
+   }else r.alliancePoints=(r.alliancePoints||0)+(1+g.routes.filter(route=>route.owner===p.id&&occupied(g,route.to)?.owner===+id).length*.5)*(activeGovernor(g,p,'gov_diplomat','a')?1.25:1);
+  }
+ }
  // A rolling, per-pair interval survives renewal. Only actually known partner
  // technologies provide a boost, never the other's unrevealed research queue.
  if(boost)for(const p of g.players)for(const [id,r]of Object.entries(p.relations)){

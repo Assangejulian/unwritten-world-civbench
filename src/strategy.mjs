@@ -4,14 +4,15 @@ import {CIVS,dist,isWater,canonicalTileKey,DIRECTIONS,RESOURCES,UNITS,TECHS,GOVE
 
 import {geopoliticalContext,geopoliticalPressure} from './geopolitics.mjs';
 import {personality} from './ai.mjs';
-import {goalAvailable,victoryEnabled} from './victory-rules.mjs';
+import {congressSchedule} from './congress.mjs';
+import {DIPLOMATIC_TARGET,goalAvailable,victoryEnabled} from './victory-rules.mjs';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const cache=new WeakMap();
 const landRoutes=new WeakMap();
 export function developmentPlan(g,p){
   let players=cache.get(g);if(!players){players=new Map();cache.set(g,players);}
-  const time=g.realtime?.time??g.turn*20,cities=g.cities.filter(c=>c.owner===p.id),key=JSON.stringify([g.settings?.aiAlgorithm,g.settings?.victories,p.leaderRulesVersion,p.driver?.file,g.turn,p.planRevision||0,p.leaderKey,p.strategy,p.doctrine,p.government,p.policies,p.techs.length,p.civics.length,p.explored.length,cities.map(c=>[c.id,c.population]),p.spaceStage,p.religion,(p.leaderAbility?.activeUntil||0)>time]);
+  const time=g.realtime?.time??g.turn*20,cities=g.cities.filter(c=>c.owner===p.id),key=JSON.stringify([g.settings?.aiAlgorithm,g.settings?.victories,p.leaderRulesVersion,p.driver?.file,g.turn,p.planRevision||0,p.leaderKey,p.strategy,p.doctrine,p.government,p.policies,p.techs.length,p.civics.length,p.explored.length,cities.map(c=>[c.id,c.population]),p.spaceStage,p.diplomaticPoints,p.met.length,p.religion,(p.leaderAbility?.activeUntil||0)>time]);
   if(players.get(p.id)?.key===key)return players.get(p.id).value;
   const known=[],land=[],owned=[],exploredSet=new Set(p.explored);
   for(const id of p.explored){const t=p.knownTiles?.[id];if(t){known.push(t);if(!isWater(t))land.push(t);if(t.owner===p.id)owned.push(t);}}
@@ -31,7 +32,7 @@ export function developmentPlan(g,p){
   const scienceVictory=victoryEnabled(g,'science');
   weights.growth+=cities.length<3?.5:0;
   if(scienceVictory){weights.science+=p.spaceStage*.35;if(p.spaceStage>=2)weights.science+=1;}
-  if(p.tourism>=(gamePace(g).legacy?1500:4000)*gamePace(g).factor*.65)weights.culture+=1;
+  if(p.met.length&&p.tourism>=(gamePace(g).legacy?1500:4000)*gamePace(g).factor*.65)weights.culture+=1;
   weights.aggression+=Math.min(1,cities.filter(c=>c.isCapital&&c.originalOwner!==p.id).length*.5);
   if(p.religion&&g.cities.some(c=>c.owner!==p.id&&p.visible.includes(c.tile)&&c.religion===p.id))weights.faith+=.4;
   if(p.religion)weights.faith+=.35;
@@ -57,6 +58,20 @@ export function developmentPlan(g,p){
     const alternatives={science:victoryWeights.science,culture:victoryWeights.culture,domination:victoryWeights.aggression,religion:victoryWeights.faith};
     victoryGoal=Object.keys(alternatives).filter(k=>victoryEnabled(g,k)).sort((a,b)=>alternatives[b]-alternatives[a])[0]
       ||(victoryEnabled(g,'diplomacy')?'diplomacy':'economy');
+  }
+  // A viable diplomatic finish should change priorities even for a non-diplomatic leader.
+  // Only count meetings that can actually resolve before a score cutoff, never assume
+  // another nation will vote for us. Keep an expedition already in flight on course.
+  if((!p.strategy||p.strategy==='adaptive')&&victoryEnabled(g,'diplomacy')&&
+     p.diplomaticPoints>=DIPLOMATIC_TARGET-6&&!p.spaceExpedition&&g.congress){
+    const {interval,votingPeriods}=congressSchedule(g);
+    const first=g.congress.current?.closesTurn??g.congress.nextTurn+votingPeriods;
+    const available=victoryEnabled(g,'score')?Math.max(0,1+Math.floor((g.maxTurns+1-first)/interval)):Infinity;
+    if(available*2>=DIPLOMATIC_TARGET-p.diplomaticPoints){
+      victoryGoal='diplomacy';
+      weights.commerce=Math.min(3.5,weights.commerce+.6);
+      weights.culture=Math.min(3.5,weights.culture+.4);
+    }
   }
   const previous=pers&&(!p.strategy||p.strategy==='adaptive')&&p.aiState?.goal;
   const committed=previous&&goalAvailable(g,previous)?previous:victoryGoal;

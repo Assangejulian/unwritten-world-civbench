@@ -77,6 +77,19 @@ await check('All agendas settle before the 20-point check; temporary 20 followed
 await check('Reaching 20 settled points causes an actual diplomatic victory once',()=>{
  const f=world(),{g,p,q,z}=f,c=session(f);V.awardDiplomaticPoints(g,p,19,'test:seed','Test seed');for(const nation of [p,q,z])vote(f,nation,c.agenda[0].topic,'support');g.turn=c.closesTurn-1;E.finishTurn(g,{actions:false});assert.equal(g.winner?.type,'diplomacy');assert.equal(g.winner.player,p.id);const n=g.events.filter(e=>e.type==='victory').length;E.finishTurn(g);assert.equal(g.events.filter(e=>e.type==='victory').length,n);E.restore(E.serialize(g));
 });
+await check('Simultaneous diplomatic finishes use settled points, then the empire score rules',()=>{
+ for(const [a,b,expected] of [[18,19,1],[19,18,0],[18,18,1]]){
+  const f=world(),{g,p,q,z,other}=f,c=session(f);
+  other.population=25;
+  V.awardDiplomaticPoints(g,p,a,'test:first','First');
+  V.awardDiplomaticPoints(g,q,b,'test:second','Second');
+  for(const item of c.agenda)for(const nation of [p,q,z])vote(f,nation,item.topic,'support');
+  g.turn=c.closesTurn-1;E.finishTurn(g,{actions:false});
+  assert.deepEqual([p.diplomaticPoints,q.diplomaticPoints],[a+2,b+2]);
+  assert(E.score(g,q)>E.score(g,p));
+  assert.equal(g.winner?.type,'diplomacy');assert.equal(g.winner.player,expected);
+ }
+});
 await check('Disabling diplomacy removes leadership agendas and suppresses a 20-point victory',()=>{
  const f=world(),{g,p}=f;g.settings.victories=['score'];V.awardDiplomaticPoints(g,p,20,'test:seed','Test seed');session(f,{modern:true});assert.equal(g.congress.current.agenda.length,2);E.finishTurn(g,{actions:false});assert.equal(g.winner,null);
 });
@@ -88,6 +101,14 @@ await check('Legacy string ballots normalize safely without retroactive favor co
 });
 await check('AI recommendations concentrate on a public approaching leader and allocate a real shared favor budget',()=>{
  const f=world(),{g,p,q}=f;session(f,{modern:true});p.strategy='diplomacy';p.diplomaticFavor=100;V.awardDiplomaticPoints(g,q,18,'test:seed','Test seed');const actions=C.congressActions(g,p);assert(actions.reduce((n,a)=>n+a.hint.favorCost,0)<=100);const leader=actions.find(a=>a.topic==='leadership');assert.equal(leader.choice,'lose');assert.equal(leader.target,q.id);for(const a of actions)E.applyAction(g,p,a);assert(p.diplomaticFavor>=0);assert.equal(C.congressActions(g,p).length,0);
+});
+await check('Adaptive diplomats invest like directed diplomats without overriding another explicit plan',()=>{
+ const f=world(),{g,p}=f;session(f,{modern:true});
+ p.diplomaticFavor=300;p.focus='science';p.aiState={...p.aiState,goal:'diplomacy'};
+ p.strategy='diplomacy';const directed=C.congressActions(g,p);
+ p.strategy='adaptive';assert.deepEqual(C.congressActions(g,p),directed);
+ assert.equal(directed.find(a=>a.topic==='leadership').extra,4);
+ p.strategy='science';assert.equal(C.congressActions(g,p).find(a=>a.topic==='leadership').extra,2);
 });
 await check('Score is the sum of real GS-style construction/history parts and stockpiles do not inflate it',()=>{
  const {g,p,home,other}=world();home.population=4;home.buildings=['campus','library','granary'];home.districts=[{item:'campus',tile:home.tile+1}];p.techs=['pottery','writing'];p.civics=['code','state'];p.religion='sky';other.religion=0;g.heritage.recruited.hypatia={owner:0,turn:1,city:home.id};g.wonders.oracle={owner:1,city:home.id,tile:home.tile};p.age.score=7;p.age.history=[{score:5}];p.age.archivedScore=3;const x=scoreBreakdown(g,p);assert.equal(x.total,5+4+2+2+4+6+15+5+10+2+15);const before=E.score(g,p);p.gold=1e6;p.faith=1e6;p.tourism=1e6;assert.equal(E.score(g,p),before);assert.equal(x.parts.find(p=>p.key==='wonders').count,1);

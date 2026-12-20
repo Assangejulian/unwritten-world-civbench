@@ -630,6 +630,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                         const bool mission = war && h["navalTargets"].num() > 0 && (navy < desiredNavy || carrierPlan);
                         const bool peacePatrol = !war && cfg.naval >= 1.2 && navy < std::min(2, desiredNavy) && !h["carrier"].flag() && !h["submarine"].flag();
                         score = mission ? 155 + strength * .3 + cfg.naval * 8 - h["turns"].num() * .6 : peacePatrol ? 55 + strength * .2 + cfg.naval * 8 - h["turns"].num() * .6 : -400;
+                        // One affordable explorer is enough. The observation verifies a real route
+                        // from this port to an unexplored edge, so isolated lakes do not qualify.
+                        if (!war && !navy && h["surveyVoyage"].flag() && !h["obsolete"].flag())
+                            score = std::max(score, 142.0 + cfg.naval * 10 - h["turns"].num() * 2);
                         if (h["submarine"].flag()) {
                             if (subs >= std::max(1, desiredNavy / 3)) score -= 450;
                             else if (mission && navy - subs > 0) score += 85;
@@ -793,6 +797,12 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (type == "fortify") { if (kind == "great_person" || kind == "great_admiral") score = -1000; else if (kind == "builder" && unit["hp"].num() >= unit["maxHp"].num(100) * .7) score = -60; else { const double health = unit["hp"].num() * 100 / std::max(1.0, unit["maxHp"].num(100)); score = health < 70 ? 100 + (100 - health) : -5; if (health < 30) score += 80; if (h["siegeStation"].flag() && health >= 70) score = 85; } }
                 else if (type == "move") {
                     score = h["exploration"].num() * 2.2 + (h["ruin"].flag() ? 60 : 0) + noise(turn, unit["id"].integer(), a["tile"].integer()) * 5;
+                    // Follow explored routes to the edge of known territory even when
+                    // crossing already mapped land reveals nothing this turn.
+                    if (h.contains("surveyProgress") && h["danger"].num() == 0 && h["incomingDamage"].num() == 0) {
+                        const double progress = std::clamp(h["surveyProgress"].num(), -3.0, 3.0);
+                        score += progress * 18 + std::min(8.0, h["exploration"].num()) * 3;
+                    }
                     if (kind == "settler") {
                         const double progress = h["settleProgress"].num();
                         const double distance = h["settleDistance"].num(999);

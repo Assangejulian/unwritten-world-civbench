@@ -3,11 +3,12 @@ import {supplyNetwork,supplyReport,supplyRank,supplyPenalty,settleSupply,fieldUn
 import {victoryOutcomeFor,victoryThreatFor} from './victory-notice.mjs';
 import {matchHistoryView,extraReviewDue,recordExtraReview,validateExtraReview} from './match-history.mjs';
 import {initializeArchaeology,archaeologyAt,battlefieldAt,recordBattlefield,recordCombatLoss} from './archaeology.mjs';
-import {NATURAL_WONDERS,naturalTileBonus,WORLD_RAINFALL,RESOURCE_ABUNDANCE,resourceRevealed,POWER_DEMAND,PLANT_FUEL,tileAppeal,unitRoleClass} from './rules.mjs';
+import {specialtyDistrictSlots,usesSpecialtySlot,NATURAL_WONDERS,naturalTileBonus,WORLD_RAINFALL,RESOURCE_ABUNDANCE,resourceRevealed,POWER_DEMAND,PLANT_FUEL,tileAppeal,unitRoleClass} from './rules.mjs';
 import {initializeNaturalWonders,validateNaturalWonders,discoverNaturalWonders,naturalTileProjection,naturalWonderView,naturalAdjacency,canBuildTransportOn,naturalUnitCombat,naturalUnitMove,naturalUnitHeal,naturalCityBonuses} from './natural-wonders.mjs';
 import {SPACE_RACE_VERSION,validateSpaceRace,hasSpaceRace,launchExpedition,advanceExpeditions,expeditionProgress,scienceComplete,spaceRaceView,canAccelerateExpedition,accelerateExpedition,flightSpeed,remainingSupportSlots,spaceProjects,lastSpaceProject,nextSpaceProject} from './space-race.mjs';
-import {VICTORY_NAMES,VICTORY_TYPES,victoryOptions,victoryEnabled,victoryWindowOpen,initializeVictoryRules,awardDiplomaticPoints,settleDiplomaticMilestones,diplomaticProgress,diplomaticLedger,DIPLOMATIC_RESEARCH} from './victory-rules.mjs';
+import {VICTORY_NAMES,VICTORY_TYPES,victoryOptions,victoryEnabled,victoryWindowOpen,initializeVictoryRules,awardDiplomaticPoints,settleDiplomaticMilestones,diplomaticProgress,diplomaticLedger,DIPLOMATIC_RESEARCH,DIPLOMATIC_TARGET} from './victory-rules.mjs';
 import {unitHasRanged} from './rules.mjs';
+import {contactExploration} from './contact-exploration.mjs';
 import {assignCivPalette,deriveSecondary} from './civ-colours.mjs';
 import {civilianMissionGoals,civilianMissionActions,applyCivilianMission,siegeSupport,hasArtifactRoom} from './civilian-missions.mjs';
 import {initializeGovernors,grantGovernorPlazaTitle,governorTitles,governorAt,governorHas,activeGovernor,governorLoyalty,governorBonus,governorProduction,governorActions,applyGovernorAction,governorsTurn,governorView} from './governors.mjs';
@@ -75,7 +76,7 @@ import {POWER_GRID_VERSION,usesPowerGrid,validatePowerGrid,dispatchPower,POWER_C
 import * as stockMaintenance from './strategic-stock.mjs';
 import {stockOf,stockCap,STOCK_RULES,stockRules,stockCost,stockShortfall,spendStock,settleStock,settleUnitMaintenance,maintenanceResource,stockSummary,stockLedger,stockPressure,cityStateSupplies,availableStock,committedStockMap,STRATEGIC_KEYS} from './strategic-stock.mjs';
 import {envoyBudget,effectiveSupplies,treatyGoldDelta,recommendedAidTerms,recommendedTerms,normalizeTerms,campaignFor} from './peace-terms.mjs';
-import {initializeWarfare,cityAttacked,canEnterTerritory,protectedEnvoy,peaceRemaining,truceRemaining,WAR_RULES,diplomaticSummary,publicDiplomacy,beginWar,propose,answerProposal,sendEnvoy,envoyArrival,envoyKilled,capitalAgenda,diplomacyTurn,fortressStatus,fieldActions,applyFieldAction,roadMultiplier,timeOf,aidAssessment,voteAid,connectRoad,allowBorderExit,aidMissionOptions,jointWarAssessment,jointWarAllowed} from './warfare.mjs';
+import {initializeWarfare,cityAttacked,canEnterTerritory,protectedEnvoy,peaceRemaining,truceRemaining,WAR_RULES,diplomaticSummary,publicDiplomacy,beginWar,propose,answerProposal,sendEnvoy,envoyDispatch,envoyArrival,envoyKilled,capitalAgenda,diplomacyTurn,fortressStatus,fieldActions,applyFieldAction,roadMultiplier,timeOf,aidAssessment,voteAid,connectRoad,allowBorderExit,aidMissionOptions,jointWarAssessment,jointWarAllowed} from './warfare.mjs';
 
 import {disasterReliefActions,applyDisasterRelief} from './disaster-relief.mjs';
 import {initializeClimate,validateClimate,settleClimate,climateView,climateTileState,climateTileYield,climateCityYield,climateBuildReason,climateProductionUtility,climateSitePenalty,climateDanger,recaptureCarbon,recordDeforestation,coastalWorkBlocked} from './climate.mjs';
@@ -277,7 +278,6 @@ function visibleEvents(g,p,visible){
 
 const VETERAN_FORMATION_RULES=1;
 const citySiteRadius=g=>g.settings.cityPlanningRules===1?3:2;
-const specialtyDistrictSlots=(g,c)=>1+Math.floor(Math.max(0,c.population-(g.settings.cityPlanningRules===1?1:0))/3);
 export function createGame(options={}) {
   if(options.playMode!==undefined&&!['turns','realtime'].includes(options.playMode))throw Error('Invalid play mode.');
   if(options.nativeTurns!==undefined&&(typeof options.nativeTurns!=='boolean'||options.nativeTurns&&options.playMode!=='turns'))throw Error('Invalid native turn mode.');
@@ -321,7 +321,7 @@ export function createGame(options={}) {
   if(g.settings.barbarians){for(const t of g.map.tiles.filter(t=>t.camp).slice(0,10))addUnit(g,-1,'warrior',t.id);}
   else for(const t of g.map.tiles)t.camp=false;
   initializeEncounters(g,{populate:true});refreshVisibility(g);event(g,'world',`新的世界已生成。${count} 个文明正走向未知的地平线。`);
-  g.map.roadRules=1;initializeTerritories(g);initializeReligion(g);initializeWarfare(g);initializeCourt(g);for(const p of g.players)initializePolitics(g,p);initializeCongress(g,{eraGate:true});initializeHeritage(g);initializeGovernors(g);initializeTourism(g);initializeEspionage(g);initializeCityStates(g,{seed:true});g.settings.spaceRace=SPACE_RACE_VERSION;g.settings.powerGrid=POWER_GRID_VERSION;initializeVictoryRules(g);initializeNaturalWonders(g,{populate:true});populateLandforms(g.map);initializeArchaeology(g);initializeClimate(g);ensureAges(g);g.settings.epochRules=3;g.settings.veteranFormationRules=VETERAN_FORMATION_RULES;if(options.strategicStock!==false)g.settings.strategicStock=1;if(options.civ6Rules!==false){g.settings.civ6Rules=1;g.settings.traderRules=TRADER_RULES;g.settings.tradeStates=1;}validateEpoch(g);refreshAllEpoch(g);refreshVisibility(g);recordHistory(g);return g;
+  g.map.roadRules=1;initializeTerritories(g);initializeReligion(g);initializeWarfare(g);initializeCourt(g);for(const p of g.players)initializePolitics(g,p);initializeCongress(g,{eraGate:true,paced:true});initializeHeritage(g);initializeGovernors(g);initializeTourism(g);initializeEspionage(g);initializeCityStates(g,{seed:true});g.settings.spaceRace=SPACE_RACE_VERSION;g.settings.powerGrid=POWER_GRID_VERSION;initializeVictoryRules(g);initializeNaturalWonders(g,{populate:true});populateLandforms(g.map);initializeArchaeology(g);initializeClimate(g);ensureAges(g);g.settings.epochRules=3;g.settings.veteranFormationRules=VETERAN_FORMATION_RULES;if(options.strategicStock!==false)g.settings.strategicStock=1;if(options.civ6Rules!==false){g.settings.civ6Rules=1;g.settings.traderRules=TRADER_RULES;g.settings.tradeStates=1;}validateEpoch(g);refreshAllEpoch(g);refreshVisibility(g);recordHistory(g);return g;
 }
 export function addUnit(g,owner,type,tile){
   const spec=UNITS[type],p=g.players[owner];
@@ -484,6 +484,8 @@ export function canMergeCorps(g,p,u,v){
   if(!p?.alive||!u||!v||u.id===v.id||u.owner!==p.id||v.owner!==p.id||u.hp<=0||v.hp<=0)return false;
   if(u.acted||v.acted||u.moves<=0||v.moves<=0||u.activity||v.activity||u.linkedUnit!==undefined||v.linkedUnit!==undefined)return false;
   if(receivingTreatment(g,u)||receivingTreatment(g,v))return false;
+  // The surviving piece carries one return contract, regardless of selection order.
+  if(u.levied?.state!==v.levied?.state||u.levied?.until!==v.levied?.until)return false;
   const su=UNITS[u.type],sv=UNITS[v.type];
   if(!su||!sv||su.civilian||sv.civilian||su.domain==='air'||sv.domain==='air'||su.consumable||baseItem(u.type)!==baseItem(v.type))return false;
   if(distance(g,tileOf(g,u),tileOf(g,v))!==1)return false;
@@ -929,10 +931,10 @@ function itemReady(g,p,c,item){
   if(item==='trader'&&(!usesTraders(g)||traderSlotsUsed(g,p,c.id)>=tradeCapacity(g,p)))return false;
   if((spec.religious||spec.faithOnly)&&c.production?.item!==item)return false;
   if(spec.domain==='sea'&&!cityNavalAccess(g,p,c))return false;
-  if(PROJECTS[item]?.stage&&!readySpaceMilestone(g,p,c,item))return false;
+  if(PROJECTS[item]?.stage&&(!readySpaceMilestone(g,p,c,item)||spaceReservation(g,p,c,item)))return false;
   if(spec.accelerator&&!accelerationSite(g,p,c,item))return false;
   if(WONDERS[item]&&g.wonders[item])return false;
-  if(spec.kind==='district'&&!['aqueduct','spaceport','airport','canal','dam'].includes(baseItem(item))&&c.districts.filter(d=>!['aqueduct','spaceport','airport','canal','dam'].includes(baseItem(d.item))).length>=specialtyDistrictSlots(g,c))return false;
+  if(usesSpecialtySlot(item)&&c.districts.filter(d=>usesSpecialtySlot(d.item)).length>=specialtyDistrictSlots(g,c))return false;
   return true;
 }
 function reservedProdTileOwner(g,tileId){
@@ -1148,6 +1150,11 @@ export function cityPurchases(g,p,c){return evaluate(g,()=>{
 });}
 export function orderCost(g,c,work=c.production){if(work?.item===WALL_REPAIR)return productionCost(g,WALL_REPAIR,null,c);const base=work?.cost??productionCost(g,work?.item);const pen=(work?.item==='atomicbomb'||work?.item==='missilesilo')?(congressEffects(g).nuclearCostPenalty||0):0;return Math.ceil(base*(1+pen));}
 export function operationalSpaceport(g,p,c){return c.owner===p.id&&c.districts.some(d=>d.item==='spaceport'&&g.map.tiles[d.tile]?.owner===p.id&&!g.map.tiles[d.tile].pillaged);}
+// A launch milestone is national. Parallel ground/orbital support remains legal.
+function spaceReservation(g,p,c,item){
+  return ownedCities(g,p).find(other=>other.id!==c.id&&(other.production?.item===item||
+    (other.productionQueue?.owner===p.id&&other.productionQueue.items.some(o=>o.item===item))));
+}
 function readySpaceMilestone(g,p,c,item){
   const site=c.districts.find(d=>d.item==='spaceport'&&g.map.tiles[d.tile]?.owner===p.id&&!g.map.tiles[d.tile].pillaged);
   return c.owner===p.id&&item===nextSpaceProject(g,p)&&!!site&&!coastalWorkBlocked(g,g.map.tiles[site.tile]);
@@ -1202,7 +1209,7 @@ export function resolveCityDisposition(g,p,action){
   const cityState=c.cityStateOrigin&&g.cityStates.states.find(s=>s.id===c.cityStateOrigin);if(cityState)cityState.capturedBy=orig.id;
   for(const w of Object.values(g.wonders).filter(w=>w.city===c.id))w.owner=orig.id;
   for(const u of g.units)if(u.tile===c.tile&&u.owner===p.id){const spot=neighbors(g.map,tileOf(g,c)).find(t=>!isWater(t)&&t.terrain!=='mountain'&&deploymentFree(g,t.id));if(spot)u.tile=spot.id;}
-  if(p.relations[orig.id]){p.relations[orig.id].openBorders=true;orig.relations[p.id].openBorders=true;orig.relations[p.id].grievances=0;}
+  if(p.relations[orig.id]){p.relations[orig.id].openBorders=true;orig.relations[p.id].openBorders=true;delete p.relations[orig.id].tradeBorderUntil;delete orig.relations[p.id].tradeBorderUntil;orig.relations[p.id].grievances=0;}
   p.diplomaticFavor=Math.min(1e7,(p.diplomaticFavor||0)+100);p.planRevision++;orig.planRevision++;
   event(g,'diplomacy',`${p.short} 解放了 ${c.name} 并归还给 ${orig.short}${revived?'（重燃文明之火）':''}，获得 +100 外交支持！`,p.id,c.tile,[orig.id]);
   refreshVisibility(g);return;
@@ -1969,7 +1976,11 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
     for(const city of patrolTargets(g,p,u))if(city.id!==u.airPatrolCity)actions.push({type:'patrol',unit:u.id,targetCity:city.id,hint:{currentlyPatrolling:own.some(c=>c.id===u.airPatrolCity),airThreat:enemies.some(e=>UNITS[e.type].domain==='air'&&distance(g,tileOf(g,e),tileOf(g,city))<=24),capital:city.id===p.capital}});
     const partner=linkedPartner(g,u);
     if(!partner){for(const v of units)if(canLinkUnits(g,u,v))actions.push({type:'linkUnits',unit:u.id,targetUnit:v.id,hint:{escort:true}});}
-    else if(!partner.activity&&!receivingTreatment(g,partner)){if(partner.tile!==u.tile)actions.push({type:'unlinkUnits',unit:u.id});else for(const m of reachable(g,p,u,pathsForUnit===u.id,false).filter(m=>m.tile!==partner.tile))actions.push({type:'separate',unit:u.id,...m});}
+    else if(!partner.activity&&!receivingTreatment(g,partner)){if(partner.tile!==u.tile)actions.push({type:'unlinkUnits',unit:u.id});else for(const m of reachable(g,p,u,pathsForUnit===u.id,false)){
+      if(m.tile===partner.tile||!visible.has(m.tile))continue;
+      const {path,...step}=m;
+      actions.push({type:'separate',unit:u.id,...step,...(path?.every(id=>visible.has(id))?{path}:{})});
+    }}
     actions.push(...fieldActions(g,p,u).map(action=>({...action,hint:{...action.hint,...(action.type==='repair'?{...projectHint(t.id,'repair'),strategicResource:resourceSites.some(site=>site.id===t.id)}:{})}})));
     actions.push(...civilianMissionActions(g,p,u,{buildable}));
     for(const target of healingTargets(g,p,u))actions.push({type:'heal',unit:u.id,targetUnit:target.targetUnit,hint:{healing:target.healing,health:target.health,seconds:2,danger:enemies.filter(e=>distance(g,t,tileOf(g,e))<=1).length}});
@@ -2090,13 +2101,13 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
     const diplomacy=diplomaticSummary(g,p,other,geoContext),hint={...assessment,...diplomacy,...strategicBalance(g,p,other),duration:g.turn-relation.since,turn:g.turn,warPlan:warHint(g,p,other.id),opinion:opinionHint(g,p,other.id),peaceIntent:peaceHint(g,p,other.id)};if(relation.status==='alliance')actions.push({type:'endAlliance',player:other.id,hint});
     if(relation.status==='peace'&&!isFriend(g,p.id,id)&&truceRemaining(g,p.id,id)===0&&(hint.colonialEligible||g.turn-relation.since>=4))actions.push({type:'war',player:id,...(hint.colonialEligible?{warKind:'colonial'}:{declaration:(relation.denouncedUntil||0)>gameTime(g)&&gameTime(g)-(relation.denouncedAt??gameTime(g))>=100?'formalWar':'surpriseWar'}),hint});
     if(relation.status==='war'){
-      if(p.gold>=10&&envoyBudget(g,p.id,id).remaining>0&&envoyBudget(g,p.id,id).cooldown===0&&!g.units.some(u=>u.owner===p.id&&u.type==='envoy'&&u.envoy.target===id)&&envoyDestination(g,p,id))actions.push({type:'sendEnvoy',player:id,hint});
+      if(diplomacy.envoyBudget.cooldown===0&&!envoyDispatch(g,p,id,undefined,diplomacy.envoyBudget).reason)actions.push({type:'sendEnvoy',player:id,hint});
     }
     if(relation.status==='peace'&&!g.diplomacy?.proposals.some(o=>o.from===p.id&&o.to===id&&o.status==='pending')){
       if(!relation.openBorders)actions.push({type:'openBorders',player:id,hint});
 
     }
-    if(relation.openBorders&&relation.status==='peace')actions.push({type:'closeBorders',player:id,hint});
+    if(other.relations[p.id]?.openBorders&&relation.status==='peace')actions.push({type:'closeBorders',player:id,hint});
   }
   const aidRequests=aidMissionOptions(g,p),aidTerms=aidRequests.length?recommendedAidTerms(g,p):null;
   for(const request of aidRequests){const enemy=g.players[request.enemy],helper=g.players[request.to],balance=strategicBalance(g,p,enemy),assistance=strategicBalance(g,p,helper),capital=envoyDestination(g,p,helper.id),aidDistance=own.length&&capital?Math.min(...own.map(c=>distance(g,tileOf(g,c),g.map.tiles[capital.tile]))):99;
@@ -2171,6 +2182,7 @@ function diagnoseMoveFailure(g,p,u,tileId){
 }
 export function applyAction(g,p,action,{presentation=true,nuclearReserved=false}={}){migrateLegacyAges(g);
   if(action?.type==='separate')action={...action,type:'move',detach:true};
+  if(action?.type==='move'&&action.detach&&!p.visible.includes(action.tile))throw Error('编队分离须选择当前可见的目的地。');
   const builderWork=presentation&&['buildRoad','buildFort','repair'].includes(action?.type)&&g.units.some(u=>u.id===action.unit&&u.type==='builder');
   const relevant=builderWork||['activateGreatPerson','excavate','establishPark','concert','theologicalDuel','religiousHeal','report','move','attack','cityAttack','found','improve','chop','plantForest','clearMarsh','harvestResource','removeImprovement','fortify','upgrade','spread','heal'].includes(action?.type);
   const moveActor=action?.type==='move'?g.units.find(u=>u.id===action.unit):null,movePartner=moveActor&&!action.detach?linkedPartner(g,moveActor):null;
@@ -2324,8 +2336,15 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
   if(type==='acceptDiplomacy'||type==='rejectDiplomacy'){answerProposal(g,p,action.proposal,type==='acceptDiplomacy',event);refreshVisibility(g);return;}
   if(applyDisasterRelief(g,p,action,event))return;
   if(type==='voteAid'){voteAid(g,p,action.agenda,action.choice,event);return;}
-  if(type==='endAlliance'){const r=p.relations[action.player],other=g.players[action.player];if(!r||r.status!=='alliance')throw new Error('双方没有联盟。');for(const [a,b]of [[p,other],[other,p]]){Object.assign(a.relations[b.id],{status:'peace',openBorders:false,since:g.turn,truceUntil:Math.max(a.relations[b.id].truceUntil||0,b.relations[a.id].truceUntil||0,gameTime(g)+WAR_RULES.allianceBreakSeconds)});a.planRevision++;allowBorderExit(g,a.id,b.id);}other.relations[p.id].allianceEndedBy=p.id;other.relations[p.id].grievances=Math.min(200,other.relations[p.id].grievances+15);event(g,'diplomacy',p.short+' 解除与 '+other.short+' 的联盟，双方进入 80 秒停战保护。',null);return;}
-  if(type==='closeBorders'){const r=p.relations[action.player];if(!r||r.status!=='peace'||!r.openBorders)throw new Error('没有可撤销的开放边界协议。');r.openBorders=false;g.players[action.player].relations[p.id].openBorders=false;allowBorderExit(g,p.id,action.player);allowBorderExit(g,action.player,p.id);p.planRevision++;g.players[action.player].planRevision++;return;}
+  if(type==='endAlliance'){const r=p.relations[action.player],other=g.players[action.player];if(!r||r.status!=='alliance')throw new Error('双方没有联盟。');for(const [a,b]of [[p,other],[other,p]]){Object.assign(a.relations[b.id],{status:'peace',openBorders:a.relations[b.id].tradeBorderUntil>gameTime(g),since:g.turn,truceUntil:Math.max(a.relations[b.id].truceUntil||0,b.relations[a.id].truceUntil||0,gameTime(g)+WAR_RULES.allianceBreakSeconds)});a.planRevision++;if(!a.relations[b.id].openBorders)allowBorderExit(g,a.id,b.id);}other.relations[p.id].allianceEndedBy=p.id;other.relations[p.id].grievances=Math.min(200,other.relations[p.id].grievances+15);event(g,'diplomacy',p.short+' 解除与 '+other.short+' 的联盟，双方进入 80 秒停战保护。',null);return;}
+  if(type==='closeBorders'){
+    const other=g.players[action.player],own=p.relations[action.player],visitor=other?.relations[p.id];
+    if(own?.status!=='peace'||!visitor?.openBorders)throw Error('没有可撤销的开放边界协议。');
+    // A bilateral treaty closes both directions. Independent one-way grants do not.
+    if(visitor.tradeBorderUntil===undefined&&own.tradeBorderUntil===undefined){own.openBorders=false;allowBorderExit(g,p.id,other.id);}
+    visitor.openBorders=false;delete visitor.tradeBorderUntil;allowBorderExit(g,other.id,p.id);
+    p.planRevision++;other.planRevision++;return;
+  }
   if(type==='leaderAbility'){
     const time=gameTime(g);if((p.leaderAbility?.readyAt||0)>time)throw new Error('领袖技能仍在冷却。');
     const leader=leaderFor(p);p.leaderAbility={activeUntil:time+(leader.duration||40),readyAt:time+(leader.cooldown||120)};
@@ -2357,6 +2376,8 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     if(item==='trader'&&action.queue&&traderSlotsUsed(g,p)>=tradeCapacity(g,p))throw Error('商人名额已满。');
     checkCity();if(!buildable(g,p,c,item,action.tile)){
       if(item===WALL_REPAIR)throw Error(wallRepairStatus(g,c)?.reason||'本城无需修复外防或指令无效。');
+      const launch=PROJECTS[item]?.stage&&spaceReservation(g,p,c,item);
+      if(launch)throw Error('本国的「'+launch.name+'」已预留此航天阶段（在建或已排队）。');
       const holder=rivalCityReservation(g,p,c,item);
       if(holder)throw Error(`本国的「${holder.name}」已预留此奇观（在建或已排队）。`);
       const spec=PRODUCTION[item],reason=spec?.tech&&!has(p,spec.tech)?'需要科技：'+TECHS[spec.tech].name:spec?.civic&&!has(p,spec.civic)?'需要市政：'+CIVICS[spec.civic].name:spec?.building&&!hasBuilding(c,spec.building)?'需要前置建筑：'+(BUILDINGS[spec.building]?.name||spec.building):stockShortfall(g,p,item,c)||climateBuildReason(g,p,c,item)||waterworkReason(g,p,c,item,g.map.tiles[action.tile],true)||'请重新查询该城市的可生产项目与合法选址。';
@@ -2595,7 +2616,13 @@ function completeProduction(g,p,c,work,powerDispatch){
     if(item==='prayer')p.faith+=65;
     if(PROJECTS[item].stage){
       if(!eligible(p,spec)||!readySpaceMilestone(g,p,c,item))return false;
-      p.spaceStage++;ageRecord(g,p,['space'],`space:${p.spaceStage}`);
+      p.spaceStage++;
+      // Repay previously paused copies in other domestic cities without touching other nations.
+      for(const other of ownedCities(g,p)){
+        const invested=takeShelvedProduction(other,item,null);
+        if(invested)other.storedProduction=(other.storedProduction||0)+invested;
+      }
+      ageRecord(g,p,['space'],`space:${p.spaceStage}`);
       const launchTile=c.districts.find(d=>d.item==='spaceport')?.tile??c.tile;
       const flight=item===lastSpaceProject(g)&&launchExpedition(g,p,event);
       const firstLaunch=!p.spaceLaunchDone;
@@ -2645,6 +2672,14 @@ const RESEARCH_QUEUES={research:'researchQueue',civic:'civicQueue'},PRODUCTION_S
 // Both turn production and an instant chop settle the same order once, at the pre-completion quote.
 function finishCurrentProduction(g,p,c,powerDispatch){
   const work=c.production,cost=orderCost(g,c,work);
+  // Old saves can have parallel or already completed milestones and blocked district sites.
+  const stageDone=PROJECTS[work.item]?.stage&&spaceProjects(g).slice(0,p.spaceStage).includes(work.item);
+  const siteLost=PRODUCTION[work.item]?.kind==='district'&&work.tile!=null&&g.map.tiles[work.tile]?.district;
+  if(stageDone||siteLost){
+    advanceCityProduction(g,p,c,work.progress);
+    event(g,'production',c.name+' 的'+PRODUCTION[work.item].name+'已失效，生产投入已返还。',p.id,c.tile);
+    return;
+  }
   if(work.item===WALL_REPAIR){
     const repair=wallRepairStatus(g,c);
     // Another effect may have completed the repairs. Preserve the entire investment.
@@ -2737,13 +2772,16 @@ function checkVictory(g){
   const candidates=g.players.filter(p=>p.alive),completed=Math.max(0,g.turn-1);
   const scienceFinisher=hasSpaceRace(g)?candidates.filter(p=>scienceComplete(g,p)).sort((a,b)=>
     a.spaceExpedition.launchedRound-b.spaceExpedition.launchedRound||compareEmpireScore(g,a,b))[0]:null;
-  // Settle the entire congress first; transient points never trigger a victory.
+  // Rank all eligible diplomats after settlement, including leadership deductions.
+  const diplomaticFinisher=victoryEnabled(g,'diplomacy')&&g.players.length>1
+    ?candidates.filter(p=>p.diplomaticPoints>=DIPLOMATIC_TARGET)
+      .sort((a,b)=>b.diplomaticPoints-a.diplomaticPoints||compareEmpireScore(g,a,b))[0]:null;
   for(const p of candidates){const v=victoryProgress(g,p);let type=null;
     if(victoryEnabled(g,'science')&&(hasSpaceRace(g)?p===scienceFinisher:scienceComplete(g,p)))type='science';
     else if(victoryEnabled(g,'domination')&&g.players.length>1&&g.players.every(o=>(o.originalCapital??o.capital)!==null)&&v.domination.owned===g.players.length)type='domination';
     else if(victoryEnabled(g,'culture')&&victoryWindowOpen('culture',g.turn,gamePace(g).factor)&&g.players.length>1&&v.culture.tourism>=v.culture.target)type='culture';
     else if(victoryEnabled(g,'religion')&&victoryWindowOpen('religion',g.turn,gamePace(g).factor)&&g.players.length>1&&p.religion&&v.religion.total>0&&v.religion.converted===v.religion.total)type='religion';
-    else if(victoryEnabled(g,'diplomacy')&&g.players.length>1&&v.diplomacy.points>=v.diplomacy.target)type='diplomacy';
+    else if(p===diplomaticFinisher)type='diplomacy';
     if(type){g.winner={player:p.id,type,turn:completed,score:score(g,p)};break;}
   }
   if(!g.winner&&victoryEnabled(g,'domination')&&g.players.length>1&&candidates.length===1&&g.turn>4)g.winner={player:candidates[0].id,type:'domination',turn:completed,score:score(g,candidates[0])};
@@ -2894,6 +2932,7 @@ function projectUnit(g,u,view=-1){
 const transportStatus=(g,u)=>{const transport=unitTransport(u,tileOf(g,u));return {embarked:!!transport,transport};};
 export function observation(g,p,options={}){return withObservedEpochSpecs(()=>evaluate(g,()=>{
   const obs=observationInternal(g,p,{nativeRoutes:true,...options});
+  contactExploration(g,p,obs);
   showSupply(g,obs.units,p.id,false);
   // Only the native seat gets its own assignments. Exclude forecasts, enemy records and stale objectives.
   if(!p.manual&&p.aiState?.ops?.length){
@@ -2932,7 +2971,7 @@ function committedDiplomacyGold(g,p){
   for(const {action:a}of g.realtime?.queues?.[p.id]||[]){
     if(!['sendEnvoy','peace'].includes(a.type))continue;
     const other=g.players[a.player],opponent=a.enemy??a.player,budget=envoyBudget(g,p.id,opponent);
-    if(!other?.alive||!budget.remaining||budget.cooldown>0||p.relations[opponent]?.status!=='war'||a.enemy!==undefined&&!jointWarAllowed(g,p.id,a.player,a.enemy,budget.warId))continue;
+    if(!other?.alive||budget.cooldown>0||envoyDispatch(g,p,a.player,a.enemy,budget).reason)continue;
     try{total+=10+quote(normalizeTerms(a.terms??(a.enemy===undefined?recommendedTerms(g,p,a.player):recommendedAidTerms(g,p))));}catch{}
   }
   return total;

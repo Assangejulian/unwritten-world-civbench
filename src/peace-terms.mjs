@@ -9,7 +9,7 @@ import {geopoliticalPressure,strategicBalance} from './geopolitics.mjs';
 import {UNITS,RESOURCES,dist} from './rules.mjs';
 import {committedMilitaryUpkeep} from './military-economy.mjs';
 
-export const PEACE_RULES={envoyLimit:3,envoyCooldown:200,proposalSeconds:200,maxGold:5000,maxCities:3,maxTradeShare:40,maxTotalShare:60,minDuration:10,maxDuration:30};
+export const PEACE_RULES={envoyCooldown:200,proposalSeconds:200,maxGold:5000,maxCities:3,maxTradeShare:40,maxTotalShare:60,minDuration:10,maxDuration:30};
 const time=g=>g.realtime?.time??g.turn*20;
 const pair=(a,b)=>[Math.min(a,b),Math.max(a,b)];
 const active=(g,pact)=>pact.status==='active'&&time(g)>=pact.startsAt&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war'&&(pact.kind!=='jointWar'||g.players[pact.from].relations[pact.enemy]?.status==='war'&&g.players[pact.to].relations[pact.enemy]?.status==='war');
@@ -31,19 +31,29 @@ export function initializePeaceRecords(g){
  const d=g.diplomacy;d.wars??=[];d.pacts??=[];
  if(!Array.isArray(d.wars)||d.wars.length>160||!Array.isArray(d.pacts)||d.pacts.length>64)throw Error('Invalid negotiation records.');
  const keys=new Set(),ids=new Set();
- for(const w of d.wars){const key=w.from+':'+w.to;if(keys.has(key)||!g.players[w.from]||!g.players[w.to]||w.from>=w.to||!validNumber(w.id,1,1e9)||!validNumber(w.uses,0,3)||![w.startedAt,w.nextEnvoyAt].every(n=>Number.isFinite(n)&&n>=0)||w.closedAt!==undefined&&(!Number.isFinite(w.closedAt)||w.closedAt<w.startedAt)||!['active','closed'].includes(w.status))throw Error('Invalid shared envoy campaign.');keys.add(key);}
+ for(const w of d.wars){
+  const key=w.from+':'+w.to;
+  if(keys.has(key)||!g.players[w.from]||!g.players[w.to]||w.from>=w.to||!validNumber(w.id,1,1e9)||!Number.isSafeInteger(w.uses)||w.uses<0||!Number.isFinite(w.startedAt)||w.startedAt<0||w.closedAt!==undefined&&(!Number.isFinite(w.closedAt)||w.closedAt<w.startedAt)||!['active','closed'].includes(w.status))throw Error('Invalid envoy campaign.');
+  // Older saves used one shared deadline. Honor it once, then track senders independently.
+  if(Number.isFinite(w.nextEnvoyAt))w.nextEnvoyAt={[w.from]:w.nextEnvoyAt,[w.to]:w.nextEnvoyAt};
+  if(!w.nextEnvoyAt||typeof w.nextEnvoyAt!=='object'||Array.isArray(w.nextEnvoyAt)||Object.keys(w.nextEnvoyAt).length!==2||![w.from,w.to].every(id=>Number.isFinite(w.nextEnvoyAt[id])&&w.nextEnvoyAt[id]>=0))throw Error('Invalid envoy cooldown.');
+  keys.add(key);
+ }
  for(const p of d.pacts){if(ids.has(p.id)||!validNumber(p.from,0,g.players.length-1)||!validNumber(p.to,0,g.players.length-1)||p.from===p.to||!validNumber(p.id,1,1e9)||![p.startsAt,p.endsAt].every(n=>Number.isFinite(n)&&n>=0)||p.endsAt<=p.startsAt||!validNumber(p.tradeShare,0,40)||!validNumber(p.resourceAmount,0,3)||p.resource!==null&&!RESOURCES[p.resource]||(p.resource===null)!==(p.resourceAmount===0)||typeof p.surrender!=='boolean'||!['active','ended'].includes(p.status))throw Error('Invalid peace obligation.');ids.add(p.id);}
  for(const p of g.players)if(d.pacts.filter(v=>active(g,v)&&v.from===p.id).reduce((n,v)=>n+v.tradeShare,0)>60)throw Error('Peace obligations exceed the outgoing income limit.');
  for(const a of g.players)for(const b of g.players.filter(b=>b.id>a.id))if(a.relations[b.id]?.status==='war'&&!d.wars.some(w=>w.from===a.id&&w.to===b.id&&w.status==='active')){
-  const envoys=g.units.filter(u=>u.type==='envoy'&&[a.id,b.id].includes(u.owner)&&[a.id,b.id].includes(u.envoy?.target));
-  const w={id:d.nextId++,from:a.id,to:b.id,status:'active',startedAt:a.relations[b.id].warStartedAt??time(g),uses:Math.min(3,envoys.length),nextEnvoyAt:Math.max(0,...envoys.map(u=>(u.envoy.sentAt||0)+200))};d.wars=d.wars.filter(old=>old.from!==a.id||old.to!==b.id);d.wars.push(w);for(const u of envoys){u.envoy.warId??=w.id;u.envoy.terms??=normalizeTerms();}
+  const envoys=g.units.filter(u=>u.type==='envoy'&&[a.id,b.id].includes(u.owner)&&(u.envoy?.enemy??u.envoy?.target)===(u.owner===a.id?b.id:a.id));
+  const w={id:d.nextId++,from:a.id,to:b.id,status:'active',startedAt:a.relations[b.id].warStartedAt??time(g),uses:envoys.length,nextEnvoyAt:Object.fromEntries([a.id,b.id].map(id=>[id,Math.max(0,...envoys.filter(u=>u.owner===id).map(u=>(u.envoy.sentAt||0)+PEACE_RULES.envoyCooldown))]))};d.wars=d.wars.filter(old=>old.from!==a.id||old.to!==b.id);d.wars.push(w);for(const u of envoys){u.envoy.warId??=w.id;u.envoy.terms??=normalizeTerms();}
  }
  for(const o of d.proposals)if(o.terms){if(!['peace','jointWar'].includes(o.kind))throw Error('Non-negotiation proposal carries terms.');normalizeTerms(o.terms);if(o.kind==='jointWar'&&o.terms.mode!=='concession')throw Error('Invalid joint war compensation.');}
  for(const u of g.units)if(u.type==='envoy'&&u.envoy?.terms)normalizeTerms(u.envoy.terms);
 }
 export function campaignFor(g,a,b){const [from,to]=pair(a,b);return g.diplomacy?.wars?.find(w=>w.from===from&&w.to===to&&w.status==='active');}
-export function startCampaign(g,a,b){const [from,to]=pair(a,b),d=g.diplomacy;d.wars=d.wars.filter(w=>w.from!==from||w.to!==to);const record={id:d.nextId++,from,to,status:'active',startedAt:time(g),uses:0,nextEnvoyAt:time(g)};d.wars.push(record);return record;}
-export function envoyBudget(g,a,b){const w=campaignFor(g,a,b);return {warId:w?.id??null,used:w?.uses??0,remaining:w?3-w.uses:0,readyAt:w?.nextEnvoyAt??0,cooldown:Math.max(0,(w?.nextEnvoyAt||0)-time(g))};}
+export function startCampaign(g,a,b){const [from,to]=pair(a,b),d=g.diplomacy;d.wars=d.wars.filter(w=>w.from!==from||w.to!==to);const record={id:d.nextId++,from,to,status:'active',startedAt:time(g),uses:0,nextEnvoyAt:{[from]:time(g),[to]:time(g)}};d.wars.push(record);return record;}
+export function envoyBudget(g,a,b){
+ const w=campaignFor(g,a,b),readyAt=w?.nextEnvoyAt?.[a]??0;
+ return {warId:w?.id??null,used:w?.uses??0,unlimited:true,readyAt,cooldown:Math.max(0,readyAt-time(g))};
+}
 
 function depositSupply(g,t,citiesById,cityBonus){
  const r=RESOURCES[t.resource];if(r?.category!=='strategic')return 1;
