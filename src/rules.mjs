@@ -430,7 +430,7 @@ Object.assign(UNITS,{
   stealthbomber:{name:'隐身轰炸机',cost:400,moves:1,strength:86,ranged:115,range:16,rebaseRange:24,domain:'air',siege:true,siegeTier:4,stealth:true,tech:'robotics',building:'airport',resource:'aluminum',icon:'✈'},
   antiair:{name:'高射炮',cost:140,moves:2,strength:45,ranged:72,range:4,antiAir:true,airOnly:true,tech:'flight',icon:'⊕'},
   sam:{name:'防空导弹',cost:220,moves:3,strength:65,ranged:105,range:6,antiAir:true,airOnly:true,missileDefense:true,tech:'guidance',icon:'⊕'},
-  aircraftcarrier:{name:'航空母舰',cost:360,moves:4,strength:70,domain:'sea',tech:'combinedarms',resource:'oil',airCapacity:2,icon:'⚓',description:'联合作战解锁，可搭载两架飞机。与主力舰、护航舰、潜艇及舰载机在三格内组成战斗群：攻防 +20、射程 +2，重叠射程共享。'}
+  aircraftcarrier:{name:'航空母舰',cost:360,moves:4,strength:70,domain:'sea',tech:'combinedarms',resource:'oil',airCapacity:2,icon:'⚓',description:'联合作战解锁，初始 2 个机位，依次晋升飞行甲板、机库甲板、折翼后可达 5 个。与主力舰、护航舰、潜艇及舰载机在三格内组成战斗群：攻防 +20、射程 +2，重叠射程共享。'}
 });
 UNITS.missionary.religious=true;UNITS.missionary.conversion=100;
 for(const [k,v]of Object.entries(NEW_UNITS))UNITS[k]={...v};
@@ -631,6 +631,9 @@ export const VETERAN_TRAITS={
   expert_crew:{name:'精锐炮组',roles:['siege'],description:'防御战斗力 +4，抵消部分对部队近战短板。'},
   caparison:{name:'重甲马铠',roles:['cavalry'],description:'对反骑兵与远程防御战斗力 +5。'},
   depredation:{name:'铁骑劫掠',roles:['cavalry'],description:'掠夺仅消耗 1 移动力且战利品收益 +40%。'},
+  flightDeck:{name:'飞行甲板',roles:['naval'],deckSlot:true,description:'航母机位 +1，共 3 个。'},
+  hangarDeck:{name:'机库甲板',roles:['naval'],deckSlot:true,requires:'flightDeck',description:'航母机位 +1，共 4 个。'},
+  foldingWings:{name:'折翼',roles:['naval'],deckSlot:true,requires:'hangarDeck',description:'航母机位 +1，共 5 个。'},
   helmsman:{name:'老练舵手',roles:['naval'],description:'海上移动力 +1。'},
   bombardment_sea:{name:'舰炮齐射',roles:['naval'],description:'对沿海城市与敌舰攻击战斗力 +5。'},
   dogfight:{name:'空战王牌',roles:['air'],description:'制空与对空战斗力 +6。'},
@@ -648,14 +651,28 @@ export function unitRoleClass(type){
   return 'melee';
 }
 export const VETERAN_TRAINING_SECONDS=6;
-export function veteranCapacity(unit){const free=new Set([...(unit.innateTraits||UNITS[unit.type]?.initialTraits||[]),...(unit.trainedTrait?[unit.trainedTrait]:[])]).size;return !UNITS[unit.type]?.civilian&&unit.owner>=0?Math.min(3,free+Math.max(0,Math.ceil((unit.level||0)/2))):0;}
+export function carrierCapacity(unit){
+  const base=UNITS[unit.type]?.airCapacity;
+  if(!base)return 0;
+  let slots=base;
+  for(const key of ['flightDeck','hangarDeck','foldingWings']){
+    if(!unit.veteranTraits?.includes(key))break;
+    slots++;
+  }
+  return slots;
+}
+export function veteranCapacity(unit){
+  if(UNITS[unit.type]?.airCapacity&&unit.owner>=0)return Math.max(0,Math.min(3,unit.level||0));
+  const free=new Set([...(unit.innateTraits||UNITS[unit.type]?.initialTraits||[]),...(unit.trainedTrait?[unit.trainedTrait]:[])]).size;return !UNITS[unit.type]?.civilian&&unit.owner>=0?Math.min(3,free+Math.max(0,Math.ceil((unit.level||0)/2))):0;}
 export function veteranChoices(unit){
   if((unit.veteranTraits?.length||0)>=veteranCapacity(unit))return [];
   const role=unitRoleClass(unit.type),dom=UNITS[unit.type]?.domain||'land';
   return Object.keys(VETERAN_TRAITS).filter(key=>{
     if(unit.veteranTraits?.includes(key))return false;
     if(key==='terrain'&&(dom==='sea'||dom==='air'))return false;
-    const roles=VETERAN_TRAITS[key].roles;
+    const trait=VETERAN_TRAITS[key];
+    if(trait.deckSlot)return !!UNITS[unit.type].airCapacity&&(!trait.requires||unit.veteranTraits?.includes(trait.requires));
+    const roles=trait.roles;
     return !roles||roles.includes(role);
   });
 }

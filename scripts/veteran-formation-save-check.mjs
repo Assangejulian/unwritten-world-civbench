@@ -68,7 +68,20 @@ test('carrier consolidation retains both legal aircraft under the surviving carr
   const after=mergeThroughPlayer(t,f,u,v),survivor=byId(after,u.id);
   const deck=deckAircraft(after,survivor).sort((x,y)=>x.id-y.id);
   assert.deepEqual(deck.map(a=>[a.id,a.carrierId,a.tile]),[[uPlane.id,u.id,u.tile],[vPlane.id,u.id,u.tile]]);
-  assert.deepEqual(survivor.veteranTraits,['helmsman']);
+  assert.deepEqual(survivor.veteranTraits,['helmsman','bombardment_sea']);
+});
+test('carrier consolidation checks retained deck promotions, not the sum of both capacities',t=>{
+  const {f,u,v,plane}=carrierFixture();
+  u.veteranTraits=['flightDeck'];
+  v.veteranTraits=['flightDeck','hangarDeck'];
+  plane(u);plane(v);
+  assert(E.canMergeCorps(f.g,f.p,u,v));
+  const extra=plane(v);
+  assert(!E.canMergeCorps(f.g,f.p,u,v));
+  f.g.units=f.g.units.filter(x=>x!==extra);
+  const after=mergeThroughPlayer(t,f,u,v),ship=byId(after,u.id);
+  assert.deepEqual(ship.veteranTraits,['flightDeck','hangarDeck']);
+  assert.equal(deckAircraft(after,ship).length,4);
 });
 test('carrier merger refuses excess aircraft and active service without altering state',t=>{
   const {f,u,v,plane,vPlane}=carrierFixture();

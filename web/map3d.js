@@ -1645,9 +1645,10 @@ export class MapRenderer extends BaseRenderer{
     for(const tile of unitTiles){
       let units=this.unitIndex.get(tile);
       if(!units)continue;
-      if(units.length>1&&this.game.map.tiles[tile].district?.item==='airport'){
-        const parked=units.filter(u=>UNITS[u.type].domain==='air'&&!u.activity&&!this.unitJourneys.has(u.id)&&!this.effectsByUnit.has(u.id)&&!this.spectatorMotion.tracks.has(u.id));
-        if(parked.length>1){
+      const airport=this.game.map.tiles[tile].district?.item==='airport';
+      if(units.length>1&&(airport||units.some(u=>u.carrierId!==undefined))){
+        const parked=units.filter(u=>(airport||u.carrierId!==undefined)&&UNITS[u.type].domain==='air'&&!u.activity&&!this.unitJourneys.has(u.id)&&!this.effectsByUnit.has(u.id)&&!this.spectatorMotion.tracks.has(u.id));
+        if(parked.length>(airport?1:2)){
           const lead=parked.find(u=>this.selected?.type==='unit'&&u.id===this.selected.id)||parked.find(u=>!u.acted&&u.moves>0)||parked[0];
           this.parkedCounts.set(lead.id,parked.length);
           units=units.filter(u=>u===lead||!parked.includes(u));

@@ -474,8 +474,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             // enter if it needs to escape immediate danger.
             if (type == "move" && h["blocksIncomingEnvoy"].flag() && h["danger"].num() >= currentDanger) { veto("envoy_arrival"); continue; }
             if (type == "rebase") {
-                if (a.contains("carrier")) { const int cid = a["carrier"].integer(), cap = unitAt(cid)["airCapacity"].integer(2); if (carrierUsed[cid] >= cap) { veto("carrier_capacity"); continue; } }
-                else if (airportUsed[a["tile"].integer()] >= 1) { veto("airport_capacity"); continue; }
+                if (a.contains("carrier")) { const int cid = a["carrier"].integer(), cap = unitAt(cid)["airCapacity"].integer(2); if (carrierUsed[cid] >= std::min(cap, static_cast<int>(unitAt(cid)["deck"].array.size()) + h["slots"].integer(cap))) { veto("carrier_capacity"); continue; } }
+                else if (airportUsed[a["tile"].integer()] >= h["capacity"].integer(1)) { veto("airport_capacity"); continue; }
             }
             if (type == "found" && std::any_of(reservedCities.begin(), reservedCities.end(), [&](int tile) { return hexDistance(tile, positions[a["unit"].integer()]) < 4; })) { veto("settlement_spacing"); continue; }
             if (type == "produce" && item == "trader" && traderBudget <= 0) { veto("trader_capacity"); continue; }
@@ -747,6 +747,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 else if (type == "found") score = h["first"].flag() ? 1000 : h["settlement"].num() + 45;
                 else if (type == "trainVeteran") {
                     score = h["danger"].flag() ? -200 : 170;
+                    if (item == "flightDeck" || item == "hangarDeck" || item == "foldingWings") score += 80;
                     if (item == "assault") score += h["ranged"].flag() || h["siege"].flag() ? 25 : cfg.aggression * 12;
                     if (item == "bastion") score += h["homeDefense"].flag() ? 40 : 8;
                     if (item == "terrain") score += h["terrain"].flag() ? 35 : kind == "scout" ? 30 : 10;

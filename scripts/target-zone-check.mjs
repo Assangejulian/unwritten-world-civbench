@@ -7,7 +7,7 @@ import {GameSimulation} from '../src/turns.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
 import {fleetReach,fleetRange} from '../src/carrier-groups.mjs';
 import {airDefenders} from '../src/air-warfare.mjs';
-import {dist,inNuclearCore} from '../src/rules.mjs';
+import {dist,inNuclearCore,carrierCapacity,veteranChoices} from '../src/rules.mjs';
 import {arrowGeometry} from '../web/unit-orders.js';
 
 function base(){
@@ -256,5 +256,38 @@ test('Airport landing reservations share the available slots with production',()
     planes[0].tile=home.tile;
     assert.equal(free(),1);
     start.pillaged=true;assert.equal(free(),undefined);
+  }finally{sim.dispose();}
+});
+
+test('Carrier promotions add one real slot each, reserve the fifth landing and survive reload',()=>{
+  const {g,p,tile,start}=base();
+  const sea=tile(14,10);sea.terrain='coast';sea.owner=p.id;
+  const ship=E.addUnit(g,p.id,'aircraftcarrier',sea.id);
+  const traits=['flightDeck','hangarDeck','foldingWings'];
+  const scout=E.addUnit(g,p.id,'fighter',start.id);
+  const available=()=>E.rebaseTargets(g,p,scout).find(o=>o.carrier===ship.id);
+  assert.equal(available().capacity,2);
+  assert(!veteranChoices({...ship,type:'destroyer',level:3}).some(t=>traits.includes(t)));
+  for(const [i,item] of traits.entries()){
+    Object.assign(ship,{level:i+1,xp:25*(i+1),moves:4,acted:false});
+    assert.equal(carrierCapacity(ship),2+i);
+    assert.deepEqual(veteranChoices(ship).filter(t=>traits.includes(t)),[item]);
+    if(i===0)assert.throws(()=>E.applyAction(g,p,{type:'trainVeteran',unit:ship.id,item:'foldingWings'}));
+    E.applyAction(g,p,{type:'trainVeteran',unit:ship.id,item});
+    assert.equal(available().capacity,3+i);
+  }
+  assert.equal(E.snapshot(g,p.id).units.find(u=>u.id===ship.id).airCapacity,5);
+  for(let i=0;i<4;i++)E.addUnit(g,p.id,'fighter',sea.id).carrierId=ship.id;
+  assert.equal(available().slots,1);
+  const extra=E.addUnit(g,p.id,'bomber',start.id),sim=new RealtimeSimulation(g);
+  try{
+    const fly=u=>sim.start(p,{type:'rebase',unit:u.id,tile:sea.id,carrier:ship.id});
+    assert(fly(extra));assert.equal(available(),undefined);assert.throws(()=>fly(scout));
+    sim.tick(8);
+    assert.equal(extra.carrierId,ship.id);
+    const save=E.serialize(g),copy=E.restore(save);
+    assert.equal(copy.units.filter(u=>u.carrierId===ship.id).length,5);
+    const broken=JSON.parse(save);broken.units.find(u=>u.id===ship.id).veteranTraits.pop();
+    assert.throws(()=>E.restore(JSON.stringify(broken)),/capacity/);
   }finally{sim.dispose();}
 });

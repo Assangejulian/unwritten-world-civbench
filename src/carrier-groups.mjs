@@ -1,6 +1,6 @@
 import {unitDetected} from './movement-rules.mjs';
 import {heritageRangeBonus} from './heritage.mjs';
-import {UNITS,dist,isWater,unitTransport} from './rules.mjs';
+import {UNITS,carrierCapacity,dist,isWater,unitTransport} from './rules.mjs';
 
 export const FLEET_RULES={radius:3,strength:20,range:2};
 const caches=new WeakMap();
@@ -12,7 +12,7 @@ export function freeDeckSlots(g,c,except=-1){
  if(!c||c.hp<=0||!UNITS[c.type]?.airCapacity||c.activity||!isWater(g.map.tiles[c.tile]))return 0;
  const parked=deckAircraft(g,c).filter(u=>u.id!==except).length;
  const inbound=g.units.filter(u=>u.id!==except&&u.hp>0&&u.activity?.action.type==='rebase'&&u.activity.action.carrier===c.id).length;
- return Math.max(0,UNITS[c.type].airCapacity-parked-inbound);
+ return Math.max(0,carrierCapacity(c)-parked-inbound);
 }
 export function deckAvailable(g,c,except=-1){return freeDeckSlots(g,c,except)>0;}
 export function fleetGroups(g,viewer=null){
@@ -63,5 +63,5 @@ export function fleetReach(g,u,target,viewer=null){
 export function fleetStatus(g,u,viewer=null){const group=groupFor(g,u,viewer);return group?{carrier:group.carrier,members:group.members,strength:FLEET_RULES.strength,range:FLEET_RULES.range,radius:FLEET_RULES.radius}:null;}
 export function validateDecks(g){
  for(const u of g.units)if(u.carrierId!==undefined&&(!Number.isInteger(u.carrierId)||UNITS[u.type]?.domain!=='air'||!carrierFor(g,u)))throw Error('Invalid aircraft carrier assignment.');
- for(const c of g.units.filter(u=>UNITS[u.type]?.airCapacity))if(deckAircraft(g,c).length>UNITS[c.type].airCapacity)throw Error('Aircraft carrier deck is over capacity.');
+ for(const c of g.units.filter(u=>UNITS[u.type]?.airCapacity))if(deckAircraft(g,c).length+g.units.filter(u=>u.hp>0&&u.activity?.action.type==='rebase'&&u.activity.action.carrier===c.id).length>carrierCapacity(c))throw Error('Aircraft carrier deck is over capacity.');
 }
