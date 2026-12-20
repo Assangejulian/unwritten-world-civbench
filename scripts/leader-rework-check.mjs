@@ -12,7 +12,7 @@ import {fieldActions} from '../src/warfare.mjs';
 import {neighbors,tilesInRange} from '../src/world.mjs';
 const report=[],pass=name=>{report.push(name);console.log('PASS '+name);};
 function field(key='qin',version=2){
- const g=createGame({seed:'LEADER-REWORK',players:2,size:'small',barbarians:false,leaderRulesVersion:version,leaders:[key,key==='sejong'?'qin':'sejong']});
+ const g=createGame({seed:'LEADER-REWORK',players:2,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false,leaderRulesVersion:version,leaders:[key,key==='sejong'?'qin':'sejong']});
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,river:false,resource:null,owner:null,cityId:null,district:null,improvement:null,fort:null});
  g.realtime={version:1,time:0,period:20,nextEconomy:20,queues:{},sequence:0};
  const p=g.players[0],q=g.players[1];let a=g.units.find(u=>u.owner===0&&u.type==='settler'),b=g.units.find(u=>u.owner===1&&u.type==='settler');a.tile=20*g.map.width+20;b.tile=20*g.map.width+28;
@@ -25,6 +25,8 @@ for(const leader of LEADERS){const {g,p}=field(leader.key);const resolved=leader
 pass('All 25 normalized leaders and 50 registered replacements retain versioned save identities');
 for(const [key,spec]of Object.entries(UNIQUE_UNITS)){
  const {g,p,q,c}=field(spec.leader);p.techs=[UNITS[key].tech,'ironwork','horseback','mining','animal','bronze'].filter(Boolean);p.civics=[UNITS[key].civic].filter(Boolean);
+ // Legacy base queues may still require stock even when their unique replacement is exempt.
+ for(const id of [key,spec.replaces])if(UNITS[id].resource)(p.strategicStock??={})[UNITS[id].resource]=50;
  const plots=neighbors(g.map,g.map.tiles[c.tile]);Object.assign(plots[0],{resource:'iron',improvement:'mine'});Object.assign(plots[1],{resource:'horses',improvement:'pasture'});if(UNITS[key].domain==='sea')plots[2].terrain='coast';
  assert(buildable(g,p,c,key),key+' should build for its owner');assert(!buildable(g,q,c,key),key+' must remain exclusive');assert(!buildable(g,p,c,spec.replaces),key+' should replace the base');
  const u=addUnit(g,p.id,key,c.tile);assert(restore(serialize(g)).units.some(v=>v.type===key));assert.equal(baseItem(key),spec.replaces);
@@ -34,6 +36,8 @@ for(const [key,spec]of Object.entries(UNIQUE_UNITS)){
 pass('All 25 unique units enforce owner eligibility, inherited resources, scoped upgrade entrances and existing queues');
 for(const [key,spec]of Object.entries(UNIQUE_UNITS)){
  const {g,p,c}=field(spec.leader),u=UNITS[key];p.techs=[u.tech,'ironwork','horseback','mining','animal','bronze'].filter(Boolean);p.civics=[u.civic].filter(Boolean);
+ // Legacy base queues may still require stock even when their unique replacement is exempt.
+ for(const id of [key,spec.replaces])if(UNITS[id].resource)(p.strategicStock??={})[UNITS[id].resource]=50;
  const plots=neighbors(g.map,g.map.tiles[c.tile]);Object.assign(plots[0],{resource:'iron',improvement:'mine'});Object.assign(plots[1],{resource:'horses',improvement:'pasture'});if(u.domain==='sea')plots[2].terrain='coast';
  applyAction(g,p,{type:'produce',city:c.id,item:key});c.production.progress=orderCost(g,c);finishTurn(g,{actions:false});
  const recruit=g.units.find(x=>x.owner===p.id&&x.type===key);assert(recruit,key+' completes through authoritative production');assert(!c.production);
@@ -124,7 +128,7 @@ pass('All 25 structures complete production and preserve saves; district-based s
 }
 {
  for(const mode of ['queued','active']){
-  const {g,p,c}=field('han-wudi');p.techs=Object.keys(TECHS);p.manual=true;Object.assign(neighbors(g.map,g.map.tiles[c.tile])[0],{resource:'horses',improvement:'pasture'});const rider=addUnit(g,p.id,'han_cavalry',c.tile),option=unitUpgradeOptions(g,p,rider).find(o=>o.available);assert(option);
+  const {g,p,c}=field('han-wudi');p.techs=Object.keys(TECHS);p.manual=true;Object.assign(p.strategicStock??={},{horses:50,oil:50,iron:50});Object.assign(neighbors(g.map,g.map.tiles[c.tile])[0],{resource:'horses',improvement:'pasture'});const rider=addUnit(g,p.id,'han_cavalry',c.tile),option=unitUpgradeOptions(g,p,rider).find(o=>o.available);assert(option);
   assert(option.goldCost<unitUpgradeCost(g,rider.type,option.item));assert.equal(option.goldCost,unitUpgradeCost(g,rider.type,option.item,p));
   const sim=new RealtimeSimulation(g);if(mode==='queued')rider.cooldownUntil=10;sim.ready();sim.enqueue(p,[{type:'upgrade',unit:rider.id,item:option.item,expectedCost:option.goldCost}],{manual:true});if(mode==='active')sim.tick(.05);
   assert.equal(observation(g,p).player.committedGold,option.goldCost,mode+' reserves the same discounted amount as its authoritative quote');

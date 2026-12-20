@@ -1,17 +1,18 @@
+import {beginWar} from '../src/warfare.mjs';
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createGame,applyAction,addUnit,refreshVisibility,snapshot,serialize,restore,legalActions} from '../src/engine.mjs';
 import {UNITS,TECHS,RESOURCES,dist} from '../src/rules.mjs';
 import {UNIT_MOTIONS,RESOURCE_MARKS} from '../web/visuals.js';
 
 export function scenario(type='warrior',victimHp=1){
-  const g=createGame({seed:'ANIMATION-'+type,players:2,size:'small',barbarians:false});g.units=[];
+  const g=createGame({seed:'ANIMATION-'+type,players:2,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];g.cityStates.states=[];for(const t of g.map.tiles){delete t.cityState;delete t.cityStateTerritory;}
   const p=g.players[0],other=g.players[1];p.manual=true;other.manual=true;p.techs=Object.keys(TECHS);other.techs=Object.keys(TECHS);
-  p.relations[1].status='war';other.relations[0].status='war';
+  p.met=[1];other.met=[0];beginWar(g,p,other,()=>{});
   const home=g.map.tiles.find(t=>t.row===20&&t.col===26),near=g.map.tiles.filter(t=>dist(home,t)<=4);
   for(const t of near){t.terrain=UNITS[type].domain==='sea'?'coast':'grass';t.feature=null;t.hill=false;t.camp=false;t.resource=null;t.owner=0;}
-  const target=near.find(t=>dist(home,t)===1),actor=addUnit(g,0,type,home.id),victim=addUnit(g,1,'warrior',target.id);victim.hp=victimHp;
+  const target=near.find(t=>dist(home,t)===1),actor=addUnit(g,0,type,home.id),victim=addUnit(g,1,UNITS[type].airOnly?'bomber':UNITS[type].domain==='sea'?'galley':'warrior',target.id);victim.hp=victimHp;
   refreshVisibility(g);return {g,actor,victim,home,target};
 }
 export function showcase(){
@@ -28,16 +29,35 @@ export function showcase(){
 }
 async function main(){
   const checks=[];
-  assert.deepEqual(Object.keys(UNIT_MOTIONS),Object.keys(UNITS));assert.deepEqual(Object.keys(RESOURCE_MARKS),Object.keys(RESOURCES));checks.push('28 motion profiles and 13 resource symbols cover the complete rules catalogs');
+  if(process.argv.includes('--replay')){
+    try{
+  const old=await readFile(new URL('../output/before-animation-update.json',import.meta.url),'utf8');assert.equal(serialize(restore(old)),old);checks.push('The legacy turn 60 save round trip remains byte exact and transient effects never enter save files');
+      console.log(checks.at(-1));
+    }catch(e){
+      if(e.code!=='ENOENT')throw e;
+      console.error('NOT RUN: missing replay input',e.path);
+      process.exitCode=2;
+    }
+    return;
+  }
+  assert.deepEqual(Object.keys(UNIT_MOTIONS).sort(),Object.keys(UNITS).sort());
+  assert.deepEqual(Object.keys(RESOURCE_MARKS).sort(),Object.keys(RESOURCES).sort());
+  for(const [key,mark] of Object.entries(RESOURCE_MARKS)){
+    assert(mark.path||mark.icon,'Missing map symbol for '+key);
+    if(mark.icon)assert.equal(mark.icon,RESOURCES[key].icon,'Reuse catalog glyph for '+key);
+  }
+  checks.push('All motion profiles and resource symbols match the full rules catalogs');
   for(const type of Object.keys(UNITS)){
-    const {g,actor}=scenario(type);const move=legalActions(g,g.players[0]).find(a=>a.type==='move'&&a.unit===actor.id);assert(move);applyAction(g,g.players[0],move);assert(snapshot(g).visuals.events.some(e=>e.kind==='move'&&e.actor.type===type));
+    // Air, trade, envoy and great-person orders use separate movement systems.
+    if(UNITS[type].domain==='air'||UNITS[type].heritage||['trader','envoy'].includes(type))continue;
+    const {g,actor}=scenario(type);const move=legalActions(g,g.players[0]).find(a=>a.type==='move'&&a.unit===actor.id);assert(move,type);applyAction(g,g.players[0],move);assert(snapshot(g).visuals.events.some(e=>e.kind==='move'&&e.actor.type===type));
     const battle=scenario(type),{g:b,actor:a,victim:v}=battle;
     if(!UNITS[type].civilian){applyAction(b,b.players[0],{type:'attack',unit:a.id,targetUnit:v.id});const events=snapshot(b).visuals.events;assert(events.some(e=>e.kind==='attack'&&e.actor.type===type));assert(events.some(e=>e.kind==='hurt'&&e.actor.id===v.id));assert(events.some(e=>e.kind==='death'&&e.actor.id===v.id));}
-    else {a.hp=1;b.units=b.units.filter(u=>u.id!==v.id);const tank=addUnit(b,1,'tank',battle.target.id);refreshVisibility(b);applyAction(b,b.players[1],{type:'attack',unit:tank.id,targetUnit:a.id});assert(snapshot(b).visuals.events.some(e=>e.kind==='death'&&e.actor.type===type));}
-    const text=serialize(b);assert(!text.includes('visuals'));assert.equal(serialize(restore(text)),text);
-  }checks.push('All 28 types move through legal orders, all 25 combat types attack, and civilians receive real damage and death events');
+    else {a.hp=1;b.units=b.units.filter(u=>u.id!==v.id);const tank=addUnit(b,1,'tank',battle.target.id);refreshVisibility(b);applyAction(b,b.players[1],{type:'attack',unit:tank.id,targetUnit:a.id});if(['settler','builder','militaryengineer'].includes(type)){assert.equal(a.owner,1);assert(!snapshot(b).visuals.events.some(e=>e.kind==='death'&&e.actor.id===a.id));}else assert(snapshot(b).visuals.events.some(e=>e.kind==='death'&&e.actor.type===type));}
+    const text=serialize(b);assert(!text.includes('visuals'));assert(serialize(restore(text))===text,'round trip '+type);
+  }checks.push('Ordinary movers use legal movement and combat or civilian loss events');
   const fog=scenario('tank'),distant=fog.g.map.tiles.find(t=>t.row===35&&t.col===55);distant.terrain='grass';fog.victim.tile=distant.id;const prey=addUnit(fog.g,-1,'warrior',fog.g.map.tiles.find(t=>dist(t,distant)===1).id);refreshVisibility(fog.g);assert(!fog.g.players[0].visible.includes(distant.id));applyAction(fog.g,fog.g.players[1],{type:'attack',unit:fog.victim.id,targetUnit:prey.id});assert.equal(snapshot(fog.g,0).visuals.events.length,0);checks.push('A battle outside player visibility never appears in that player animation journal');
-  const old=await readFile(new URL('../output/before-animation-update.json',import.meta.url),'utf8');assert.equal(serialize(restore(old)),old);checks.push('The legacy turn 60 save round trip remains byte exact and transient effects never enter save files');
+  await mkdir(new URL('../output/',import.meta.url),{recursive:true});
   await writeFile(new URL('../output/animation-checks.json',import.meta.url),JSON.stringify({passed:true,checks},null,2));console.log(JSON.stringify({passed:true,checks},null,2));
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))await main();

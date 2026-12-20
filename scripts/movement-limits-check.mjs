@@ -15,11 +15,17 @@ function field(type='warrior',{roads=false,sea=false}={}){
  if(type==='envoy')u.envoy={state:'travelling',capital:999};
  return {g,p,u};
 }
-check('Every ground/naval model has a distinct existing mobility limit; aircraft use transfer range',()=>{
+check('Ground and naval movement respects model limits, traders use dedicated orders',()=>{
  assert.equal(movementStepLimit('warrior'),2);assert.equal(movementStepLimit('scout'),3);assert.equal(movementStepLimit('tank'),4);assert.equal(movementStepLimit('modernarmor'),5);assert.equal(movementStepLimit('fighter'),0);
  for(const [type,spec]of Object.entries(UNITS)){
   if(spec.domain==='air')continue;
-  const {g,p,u}=field(type,{roads:true,sea:spec.domain==='sea'}),moves=reachable(g,p,u,true);assert(moves.length,type);
+  const {g,p,u}=field(type,{roads:true,sea:spec.domain==='sea'}),moves=reachable(g,p,u,true);
+  if(type==='trader'){
+   assert.deepEqual(moves,[],'Traders may only relocate or establish routes');
+   assert.throws(()=>applyAction(g,p,{type:'move',unit:u.id,tile:u.tile+1}),/商人只能/);
+   continue;
+  }
+  assert(moves.length,type);
   assert.equal(Math.max(...moves.map(m=>m.path.length-1)),spec.moves,type);
   for(const move of moves){assert(move.cost<=spec.moves+1e-9);assert.equal(move.path[0],u.tile);assert.equal(move.path.at(-1),move.tile);for(let i=1;i<move.path.length;i++)assert.equal(dist(g.map.tiles[move.path[i-1]],g.map.tiles[move.path[i]],g.map),1);}
  }

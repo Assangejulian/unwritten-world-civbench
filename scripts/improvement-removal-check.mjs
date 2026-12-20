@@ -46,7 +46,15 @@ for(const kind of ['road','fort','district','engineer']){
   if(kind==='road')Object.assign(t,{road:false,railroad:false,roadPillaged:false});
   if(kind==='fort')t.fort={hp:80,owner:p.id};
   if(kind==='district')Object.assign(t,{district:{item:'campus'},improvement:null,pillaged:true});
-  if(kind==='engineer')u.type='militaryengineer';
+  if(kind==='engineer'){
+    u.type='militaryengineer';
+    const road=scenario();
+    road.u.type='militaryengineer';
+    E.applyAction(road.g,road.p,{type:'repair',unit:road.u.id});
+    assert(!road.t.roadPillaged&&road.g.units.includes(road.u));
+    assert.equal(road.u.charges,1,'road-only repair is free for engineers');
+    t.pillaged=true;
+  }
   E.applyAction(g,p,{type:kind==='road'?'buildRoad':'repair',unit:u.id});
   assert.equal(u.charges,0,kind);
   assert(!g.units.includes(u),kind);

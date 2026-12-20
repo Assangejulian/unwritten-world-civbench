@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
@@ -12,8 +12,8 @@ import {executeDriver} from '../src/drivers.mjs';
 const checks=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
 const save=new URL('../saves/autosave.json',import.meta.url),hash=buffer=>createHash('sha256').update(buffer).digest('hex'),before=hash(await readFile(save));
 function field(){
- const g=E.createGame({players:2,size:'small',seed:'WONDER-LIFECYCLE',barbarians:false});g.units=[];g.cities=[];
- g.archaeology={version:1,sites:{}};g.map=indexMap({width:24,height:18,wrapX:false,roadRules:1,tiles:Array.from({length:432},(_,id)=>({id,col:id%24,row:Math.floor(id/24),q:id%24-Math.floor(Math.floor(id/24)/2),r:Math.floor(id/24),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]}))});
+ const g=E.createGame({players:2,size:'small',seed:'WONDER-LIFECYCLE',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];g.cities=[];g.cityStates={version:1,seeded:true,states:[]};
+ delete g.climate;g.archaeology={version:1,sites:{}};g.map=indexMap({width:24,height:18,wrapX:false,roadRules:1,tiles:Array.from({length:432},(_,id)=>({id,col:id%24,row:Math.floor(id/24),q:id%24-Math.floor(Math.floor(id/24)/2),r:Math.floor(id/24),terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]}))});
  for(const p of g.players){p.gold=10000;p.faith=10000;p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.manual=true;E.foundCity(g,p,E.addUnit(g,p.id,'settler',p.id?230:125));}g.units=[];E.refreshVisibility(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0],d:g.cities[1]};
 }
 {
@@ -69,7 +69,7 @@ function field(){
  pass('Pantheon utility follows actual holy-site adjacency and wonder utility reads the real catalogue');
 }
 for(const algorithm of ['A','B']){
- const {g,p,c}=field();g.settings.aiAlgorithm=algorithm;p.religion='wisdom';c.buildings.push('holy','shrine','temple');
+ const {g,p,c}=field();g.settings.aiAlgorithm=algorithm;p.religion='wisdom';c.religion=p.id;c.buildings.push('holy','shrine','temple');
  let obs=E.observation(g,p);const recruit=obs.legalActions.find(a=>a.type==='recruitFaith'&&a.item==='missionary');assert(recruit);
  obs.player.plan={...obs.player.plan,goal:'religion'};obs.legalActions=[recruit];obs.player.faith=recruit.hint.faithCost;obs.player.committedFaith=obs.player.faith;
  assert(!(await executeDriver(p,obs)).orders.some(a=>a.type==='recruitFaith'));
@@ -79,4 +79,5 @@ for(const algorithm of ['A','B']){
  pass(algorithm+' native executable honors committed faith and actual wonder suitability hints');
 }
 assert.equal(hash(await readFile(save)),before);
+await mkdir(new URL('../output/wonder-lifecycle-ai-20261016/',import.meta.url),{recursive:true});
 await writeFile(new URL('../output/wonder-lifecycle-ai-20261016/focused-checks.json',import.meta.url),JSON.stringify({checks,activeSaveHash:before,activeSaveWritten:false},null,2));

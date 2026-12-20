@@ -29,7 +29,7 @@ metrics.dronePath=chain;metrics.postFlightNodes=chain.length-1;
 pass('Drone admission requires five successive post-flight nodes and advanced aviation, across modern, atomic and information eras');
 
 {
-  const {g,p,home,tile}=battlefield();p.techs=completedThrough('flight');see(g);
+  const {g,p,home,tile}=battlefield();p.techs=completedThrough('flight');Object.assign(tile(8,14),{owner:0,resource:'aluminum',improvement:'mine'});see(g);
   assert(E.buildable(g,p,home,'fighter'));assert(E.buildable(g,p,home,'bomber'));assert(E.buildable(g,p,home,'antiair'));
   assert(!E.buildable(g,p,home,'jetfighter'));assert(!E.buildable(g,p,home,'drone'));
   const old=E.addUnit(g,0,'fighter',tile(10,16).id);
@@ -49,7 +49,7 @@ pass('Drone admission requires five successive post-flight nodes and advanced av
   const industrial=ancestors('industrial');assert(!industrial.has('stirrups'));assert(!industrial.has('gunpowder'));assert(!industrial.has('shipbuilding'));
   p.techs=[...ancestors('radio')];assert(!p.techs.includes('flight'));E.applyAction(g,p,{type:'research',item:'radio'});
   p.techs=[...ancestors('nuclearfission')];assert(!p.techs.includes('combinedarms'));E.applyAction(g,p,{type:'research',item:'nuclearfission'});
-  p.techs=[...ancestors('flight')].filter(k=>k!=='combustion');assert.throws(()=>E.applyAction(g,p,{type:'research',item:'flight'}));
+  p.techs=[...ancestors('flight')].filter(k=>k!=='combustion');E.applyAction(g,p,{type:'research',item:'flight'});assert.equal(p.research,'combustion');assert(p.researchQueue.includes('flight'));
   assert(!ancestors('atomic').has('ballistics'));
   pass('Banking unlocks banks, manufacturing avoids cavalry/shipbuilding, radio avoids flight, nuclear physics avoids ballistics/combined arms and aviation requires engines');
 }
@@ -67,7 +67,7 @@ pass('Drone admission requires five successive post-flight nodes and advanced av
 }
 
 {
-  const {g,p,home,tile}=battlefield();p.techs=['flight','robotics','combustion'];
+  const {g,p,home,tile}=battlefield();p.techs=completedThrough(droneTech);Object.assign(tile(8,14),{owner:0,resource:'aluminum',improvement:'mine'});
   const drone=E.addUnit(g,p.id,'drone',tile(10,16).id);p.research='telecommunications';p.researchProgress.telecommunications=R.researchCost(g,'telecommunications')-1;
   const text=E.serialize(g),copy=E.restore(text);assert.deepEqual(copy.players[0].techs,p.techs);assert.equal(copy.players[0].research,p.research);assert.deepEqual(copy.players[0].researchProgress,p.researchProgress);
   assert(E.buildable(copy,copy.players[0],copy.cities.find(c=>c.id===home.id),'drone'));assert(copy.units.some(u=>u.id===drone.id));
@@ -79,7 +79,7 @@ const pool=new NativeDriverPool();
 try{
   metrics.drivers=[];
   for(const civ of R.CIVS){
-    const {g,p}=battlefield();p.driver.file=civ.file;p.techs=completedThrough('flight');p.research=null;p.manual=false;
+    const {g,p,tile}=battlefield();Object.assign(tile(8,14),{owner:0,resource:'aluminum',improvement:'mine'});p.driver.file=civ.file;p.techs=completedThrough('flight');p.research=null;p.manual=false;
     const needed=new Set([...ancestors(droneTech),droneTech]);let calls=0;
     while(!p.techs.includes(droneTech)){
       const obs=E.observation(g,p);obs.legalActions=obs.legalActions.filter(a=>a.type==='research'&&needed.has(a.item));

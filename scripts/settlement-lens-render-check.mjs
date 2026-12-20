@@ -27,7 +27,7 @@ const r=Object.assign(Object.create(Physical.prototype),{game:{map:{tiles,width:
 const tiers=['recommended','legal','unscored','blocked','legal','blocked'];
 r.settlementLens=new Map(tiles.slice(0,6).map(t=>[t.id,{tile:t.id,tier:tiers[t.id]}]));
 const out=ink();r.drawPlanningBands(out,[{cycle:0,tiles},{cycle:1,tiles}]);
-assert.equal(out.paints.length,4);assert.equal(new Set(out.paints.map(p=>p.fill)).size,4);
+assert.equal(out.paints.length,1,'only recommended settlement tiles get a band');
 for(const p of out.paints){assert.equal(p.path.length,2);assert.ok(p.path.every(x=>x.length===6));assert.ok(Math.abs(p.path[1][0][0]-p.path[0][0][0]-period)<.001);}
 r.placementLabels=[{tile:0,text:'+2',best:true},{tile:1,blocked:true},{tile:2},{tile:4,text:'hidden'},{tile:5,blocked:true}];
 const placement=ink();r.drawPlanning(placement,tiles);
@@ -43,8 +43,7 @@ r.placementLabels=null;r.settlementLens=null;const empty=ink();r.drawPlanning(em
 const subdivisions=out=>out.outlines.filter(x=>!x.style.startsWith('rgba')).reduce((sum,x)=>sum+x.path.length,0);
 const dividers=out=>out.outlines.filter(x=>x.style.startsWith('rgba')&&x.width<1.1&&x.dash.length===2);
 const countDividers=out=>dividers(out).reduce((sum,x)=>sum+x.path.length,0);
-const opacity=mark=>Number(mark.style.match(/,([.\d]+)\)$/)[1]);
-function checkBand(a,b,{tier='blocked',otherTier=tier,delta=0,copies=[{cycle:0,tiles:[a,b]}],expected,fillCount=1,inside=0}){
+function checkBand(a,b,{tier='recommended',otherTier=tier,delta=0,copies=[{cycle:0,tiles:[a,b]}],expected,fillCount=1,inside=0}){
  r.settlementLens=new Map([[a.id,{tier}],[b.id,{tier:otherTier}]]);
  r.heightAt=t=>t.id===a.id?3:3+delta;
  const c=ink();r.drawPlanningBands(c,copies,{behind:true});
@@ -64,10 +63,9 @@ function checkBand(a,b,{tier='blocked',otherTier=tier,delta=0,copies=[{cycle:0,t
 }
 const [a,b]=tiles;
 const regular=checkBand(a,b,{expected:10,inside:1}); // Both cell outlines are replaced by a single divider.
-const pale=checkBand(a,b,{tier:'unscored',expected:10,inside:1});
-assert(opacity(dividers(pale)[0])<opacity(dividers(regular)[0]),'unscored regions get a quieter grid');
-checkBand(a,b,{tier:'legal',delta:12,expected:10,inside:1}); // Ordinary rolling hills still join.
-checkBand(a,b,{tier:'legal',otherTier:'recommended',fillCount:2,expected:11});
+for(const tier of ['blocked','unscored','legal'])checkBand(a,b,{tier,expected:0,fillCount:0});
+checkBand(a,b,{tier:'recommended',delta:12,expected:10,inside:1}); // Ordinary rolling hills still join.
+checkBand(a,b,{tier:'legal',otherTier:'recommended',fillCount:1,expected:6});
 checkBand(a,{...b,terrain:'coast'},{expected:11});
 checkBand(a,{...b,terrain:'mountain'},{delta:38,expected:11});
 checkBand(a,{...b,visible:false},{expected:6});
@@ -96,7 +94,7 @@ const candidates=[0,1,2,3,6,7];r.visibleCopies=[0];r.heightAt=()=>0;
 r.placementLabels=keys.map((yieldKey,i)=>({tile:candidates[i],yieldKey,adjacency:i-1,best:i===5}));
 const badges=ink();r.drawPlacementLabels(badges);
 assert.deepEqual(badges.labels.map(l=>l[0]),['−1','+0','+1','+2','+3','+4']);
-assert.equal(badges.icons.length,6);assert.match(badges.icons[0][0],/M9 3h6/);assert.match(badges.icons[1][0],/m3 19/);
+assert.equal(badges.icons.length,6);assert.match(badges.icons[0][0],/M9 3h6/);assert.match(badges.icons[1][0],/M10 2H14/);
 assert.ok(badges.icons[3].includes('circle'));
 const P=globalThis.Path2D;globalThis.Path2D=undefined;
 const fallback=ink();r.drawPlacementLabels(fallback);
@@ -106,7 +104,7 @@ console.log('PASS all six existing HUD symbols, positive/zero/negative number, r
 
 const frame=new Map();let serial=0;
 globalThis.requestAnimationFrame=fn=>{frame.set(++serial,fn);return serial;};globalThis.cancelAnimationFrame=id=>frame.delete(id);
-globalThis.matchMedia=()=>({matches:false});globalThis.devicePixelRatio=1;globalThis.addEventListener=()=>{};
+globalThis.window=globalThis;globalThis.matchMedia=()=>({matches:false});globalThis.devicePixelRatio=1;globalThis.addEventListener=()=>{};
 globalThis.ResizeObserver=class{observe(){}};
 function target(){const events=new Map();return {style:{},classList:{add(){},remove(){}},getContext:()=>({}),setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:400,height:250}),addEventListener(k,fn){events.set(k,fn);},fire(type,e){events.get(type)?.({type,...e});}};}
 globalThis.document={createElement:()=>target(),addEventListener(){}};

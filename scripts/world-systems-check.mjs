@@ -1,6 +1,7 @@
 import {ALLIANCES} from '../src/court.mjs';
 import {initializeGovernors} from '../src/governors.mjs';
 import {congressTurn} from '../src/congress.mjs';
+import {initializeClimate} from '../src/climate.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -18,10 +19,10 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],metrics={},pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(n=2){
- const g=E.createGame({players:n,size:'small',seed:'WORLD-SYSTEMS',barbarians:false});g.units=[];g.cities=[];g.cityStates={version:1,seeded:true,states:[]};
- const width=36,height=24;g.archaeology={version:1,sites:{}};g.map=indexMap({width,height,wrapX:false,roadRules:1,tiles:Array.from({length:width*height},(_,id)=>{const row=Math.floor(id/width),col=id%width;return {id,col,row,q:col-Math.floor(row/2),r:row,terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]};})});
+ const g=E.createGame({players:n,size:'small',seed:'WORLD-SYSTEMS',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];g.cities=[];g.cityStates={version:1,seeded:true,states:[]};
+ const width=36,height=24;delete g.climate;g.archaeology={version:1,sites:{}};g.map=indexMap({width,height,wrapX:false,roadRules:1,tiles:Array.from({length:width*height},(_,id)=>{const row=Math.floor(id/width),col=id%width;return {id,col,row,q:col-Math.floor(row/2),r:row,terrain:'grass',hill:false,feature:null,resource:null,owner:null,cityId:null,district:null,improvement:null,river:false,riverEdges:[]};})});
  for(const p of g.players){p.manual=true;p.gold=100000;p.faith=5000;p.techs=Object.keys(R.TECHS);p.civics=Object.keys(R.CIVICS);p.met=g.players.filter(o=>o!==p).map(o=>o.id);p.capital=null;E.foundCity(g,p,E.addUnit(g,p.id,'settler',(5+Math.floor(p.id/4)*7)*width+6+(p.id%4)*6));g.map.tiles[g.cities.at(-1).tile].territoryCity=g.cities.at(-1).id;}
- g.units=[];see(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0],enemy:g.cities[1]};
+ initializeClimate(g);g.units=[];see(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0],enemy:g.cities[1]};
 }
 function see(g){initializeGovernors(g);E.refreshVisibility(g);for(const p of g.players){p.visible=g.map.tiles.map(t=>t.id);p.explored=[...p.visible];p.knownTiles=Object.fromEntries(g.map.tiles.map(t=>[t.id,structuredClone(t)]));p.knownCities=Object.fromEntries(g.cities.map(c=>[c.id,{id:c.id,name:c.name,owner:c.owner,tile:c.tile}]));}}
 function ready(g,u){delete u.activity;u.moves=R.UNITS[u.type].moves;u.acted=false;u.attackUntil=u.moveUntil=u.cooldownUntil=0;}
@@ -43,7 +44,10 @@ try{
  }
  {
   const {g,p,enemy}=field(),center=g.map.tiles[enemy.tile],shore=neighbors(g.map,center)[0];shore.terrain='coast';W.beginWar(g,p,g.players[1],E.event);const ship=E.addUnit(g,0,'assaultship',shore.id);enemy.hp=0;see(g);assert(E.attackTargets(g,p,ship).some(a=>a.targetCity===enemy.id));E.applyAction(g,p,{type:'attack',unit:ship.id,targetCity:enemy.id});assert.equal(enemy.owner,0);assert.equal(ship.tile,enemy.tile);
-  const opponent=E.addUnit(g,1,'warrior',shore.id);shore.terrain='grass';ready(g,ship);see(g);assert(!E.attackTargets(g,p,ship).some(a=>a.targetUnit===opponent.id));opponent.type='archer';assert(E.attackTargets(g,g.players[1],opponent).some(a=>a.targetUnit===ship.id));
+  const opponent=E.addUnit(g,1,'warrior',shore.id);shore.terrain='grass';ready(g,ship);see(g);assert(!E.attackTargets(g,p,ship).some(a=>a.targetUnit===opponent.id));opponent.type='archer';assert(!E.attackTargets(g,g.players[1],opponent).some(a=>a.targetUnit===ship.id),'the captured city shelters its garrison');
+  const offshore=neighbors(g.map,shore).find(t=>t.cityId==null&&t.id!==shore.id);
+  offshore.terrain='coast';ship.tile=offshore.id;see(g);
+  assert(E.attackTargets(g,g.players[1],opponent).some(a=>a.targetUnit===ship.id));
   pass('Naval melee really occupies a land coastal city and remains a sea combatant there; only land ranged can hit it');
  }
  {
@@ -63,7 +67,7 @@ try{
   pass('An actual native C++ decision spends surplus treasury on a real city order');
  }
  {
-  const {g,p,c}=field();const oil=neighbors(g.map,g.map.tiles[c.tile])[0];oil.resource='oil';oil.improvement='well';oil.owner=0;const horses=neighbors(g.map,g.map.tiles[c.tile])[1];horses.owner=0;horses.resource='horses';horses.improvement='pasture';const obs=E.observation(g,p);const options=obs.legalActions.filter(a=>a.type==='produce'&&a.city===c.id&&['cuirassier','cavalry','modernarmor'].includes(a.hint.baseItem||a.item));assert(options.some(a=>(a.hint.baseItem||a.item)==='modernarmor'));assert(options.every(a=>(a.hint.baseItem||a.item)==='modernarmor'),'retired cavalry stays unavailable under the existing retirement rule');obs.legalActions=options;const response=await pool.execute(p,obs);assert(response.orders.some(a=>a.item==='modernarmor'));
+  const {g,p,c}=field();const oil=neighbors(g.map,g.map.tiles[c.tile])[0];oil.resource='oil';oil.improvement='well';oil.owner=0;const horses=neighbors(g.map,g.map.tiles[c.tile])[1];horses.owner=0;horses.resource='horses';horses.improvement='pasture';p.strategicStock={horses:50,oil:50};const obs=E.observation(g,p);const options=obs.legalActions.filter(a=>a.type==='produce'&&a.city===c.id&&['cuirassier','cavalry','modernarmor'].includes(a.hint.baseItem||a.item));assert(options.some(a=>(a.hint.baseItem||a.item)==='modernarmor'));assert(options.every(a=>(a.hint.baseItem||a.item)==='modernarmor'),'retired cavalry stays unavailable under the existing retirement rule');obs.legalActions=options;const response=await pool.execute(p,obs);assert(response.orders.some(a=>a.item==='modernarmor'));
   pass('With modern technology and oil the real native driver selects a main battle tank instead of obsolete cavalry');
  }
  {
@@ -101,7 +105,7 @@ try{
   pass('Actual city damage triggers throttled condemnation, strong allied grievances, native coalition intervention and real gold/strategic resource aid');
  }
  {
-  const g=E.createGame({size:'massive',seed:'SIXTEEN-COUNCIL',barbarians:false});for(const p of g.players){E.foundCity(g,p,g.units.find(u=>u.owner===p.id&&u.type==='settler'));p.manual=false;}g.units=[];g.turn=41;congressTurn(g,E.event);assert.equal(g.congress.current.participants.length,16);assert.equal(E.restore(E.serialize(g)).congress.current.participants.length,16);g.turn=45;congressTurn(g,E.event);assert.equal(g.congress.history[0].participants.length,16);assert.equal(E.restore(E.serialize(g)).congress.history[0].participants.length,16);
+  const g=E.createGame({size:'massive',seed:'SIXTEEN-COUNCIL',barbarians:false});for(const p of g.players){E.foundCity(g,p,g.units.find(u=>u.owner===p.id&&u.type==='settler'));p.manual=false;}g.units=[];g.turn=g.congress.nextTurn;congressTurn(g,E.event);assert.equal(g.congress.current,null);g.players[0].techs=Object.keys(R.TECHS);g.turn=g.congress.nextTurn;congressTurn(g,E.event);assert.equal(g.congress.current.participants.length,16);assert.equal(E.restore(E.serialize(g)).congress.current.participants.length,16);g.turn=g.congress.current.closesTurn;congressTurn(g,E.event);assert.equal(g.congress.history[0].participants.length,16);assert.equal(E.restore(E.serialize(g)).congress.history[0].participants.length,16);
   pass('All sixteen nations participate in live and resolved congresses that validate and resume from saves');
  }
  {
@@ -118,6 +122,6 @@ try{
   const g=E.restore(before.toString());assert.equal(g.turn,JSON.parse(before).turn);assert.equal(g.players.length,JSON.parse(before).players.length);assert.equal(g.maxTurns,JSON.parse(before).maxTurns);assert(g.players.every(p=>Object.values(p.relations).filter(r=>r.status==='alliance').length<=5));assert.equal(g.units.length,JSON.parse(before).units.length);assert.equal(g.map.tiles.length,JSON.parse(before).map.tiles.length);assert.equal(E.serialize(E.restore(E.serialize(g))),E.serialize(g));const bad=JSON.parse(E.serialize(g));bad.players[0].spaceLaunchDone='yes';assert.throws(()=>E.restore(JSON.stringify(bad)));bad.players[0].spaceLaunchDone=false;bad.cities[0].faithPressure={secular:-1};assert.throws(()=>E.restore(JSON.stringify(bad)));bad.cities[0].faithPressure={secular:0};bad.players[0].religion='invalid';assert.throws(()=>E.restore(JSON.stringify(bad)));
   pass('Current saved world migrates in memory without losing entities or progress; invalid religion and launch states are rejected');
  }
- assert((await readFile(new URL('../saves/autosave.json',import.meta.url))).equals(before));pass('Current active save remains byte-identical; no desktop or actual game server was launched');
+ assert((await readFile(new URL('../saves/autosave.json',import.meta.url))).equals(before));pass('Supplied save remains byte-identical; no desktop or actual game server was launched');
  await writeFile(new URL('../output/world-systems-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics,units:Object.keys(R.UNITS).length,techs:Object.keys(R.TECHS).length,activeSaveSha256:createHash('sha256').update(before).digest('hex'),activeSaveWritten:false,gameLaunched:false},null,2)+'\n');
 }finally{pool.dispose();}

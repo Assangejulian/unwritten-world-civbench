@@ -58,7 +58,15 @@ const hangFile=path.join(dir,'owned-hang.mjs'),pidFile=path.join(dir,'owned-hang
 await writeFile(hangFile,"import {spawn} from 'node:child_process'; import {writeFileSync} from 'node:fs'; const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{windowsHide:true,stdio:'ignore'}); writeFileSync(process.argv[2],JSON.stringify({worker:process.pid,child:child.pid})); setInterval(()=>{},1000);\n");
 await assert.rejects(()=>runWorker(hangFile,[pidFile],{timeoutSeconds:1}),error=>error.kind==='worker-timeout');
 const ownedPids=JSON.parse(await readFile(pidFile,'utf8'));
-for(const pid of Object.values(ownedPids))assert.throws(()=>process.kill(pid,0),'Owned worker tree must exit after timeout');
+// A child may still be awaiting reaping when the controller exits.
+for(const pid of Object.values(ownedPids)){
+  const end=Date.now()+3000;
+  for(;;){
+    try{process.kill(pid,0);}catch(e){if(e.code==='ESRCH')break;throw e;}
+    assert(Date.now()<end,'Owned worker tree must exit after timeout');
+    await new Promise(resolve=>setTimeout(resolve,40));
+  }
+}
 checks.push('Controller timeout terminates only its own deliberately hung worker and nested child');
 const result={passed:true,checks,comparisonDirectory:path.join(dir,'comparison'),comparisonHash:digest(await readFile(path.join(dir,'comparison/comparison.json')))};
 await writeFile(new URL('../output/p3-compare-check.json',import.meta.url),JSON.stringify(result,null,2));

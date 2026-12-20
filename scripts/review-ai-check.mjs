@@ -1,5 +1,6 @@
+import {initializeGovernors} from '../src/governors.mjs';
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
@@ -12,13 +13,14 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 const pool=new NativeDriverPool(),checks=[],metrics={defense:[],quotes:[]},pass=s=>{checks.push(s);console.log('PASS '+s);};
 function see(g){E.refreshVisibility(g);for(const p of g.players){p.visible=g.map.tiles.map(t=>t.id);p.explored=[...p.visible];p.knownTiles=Object.fromEntries(g.map.tiles.map(t=>[t.id,structuredClone(t)]));p.knownCities=Object.fromEntries(g.cities.map(c=>[c.id,{id:c.id,name:c.name,owner:c.owner,tile:c.tile,isCapital:!!c.isCapital}]));}}
 function field(){
- const g=E.createGame({players:3,size:'small',seed:'AIR-RECRUITMENT',barbarians:false});g.units=[];
+ const g=E.createGame({players:3,size:'small',seed:'AIR-RECRUITMENT',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
  const tile=(x,y)=>g.map.tiles[y*g.map.width+x];for(const p of g.players)Object.assign(p,{manual:true,gold:10000,met:g.players.filter(o=>o!==p).map(o=>o.id),techs:Object.keys(R.TECHS),civics:['empire','training','civilservice'],strategy:'science',spaceStage:1});
  const p=g.players[0],q=g.players[1],cities=[10,26,42].map(x=>E.foundCity(g,p,E.addUnit(g,0,'settler',tile(x,12).id)));
  for(const [i,c]of cities.entries()){c.population=8;for(const [j,item]of ['airport','spaceport'].entries()){const t=tile(11+i*16,12+j);t.owner=0;t.territoryCity=c.id;t.district={item,city:c.id,kind:'district'};c.districts.push({item,tile:t.id});c.buildings.push(item);}c.buildings.push('campus');}
  const enemy=E.foundCity(g,q,E.addUnit(g,1,'settler',tile(17,12).id));enemy.population=8;enemy.buildings=['walls','medievalwalls','renaissancewalls','steelwalls'];enemy.walls=450;E.foundCity(g,g.players[2],E.addUnit(g,2,'settler',tile(50,30).id));g.units=[];g.turn=120;
  Object.assign(tile(9,12),{owner:0,resource:'oil',improvement:'well'});for(let i=0;i<18;i++)E.addUnit(g,0,'rocketartillery',tile(8+i,30).id);
+ initializeGovernors(g);
  const sim=new RealtimeSimulation(g);beginWar(g,p,q,E.event);see(g);return {g,p,q,cities,enemy,tile,sim};
 }
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -59,5 +61,6 @@ try{
  {const f=recovered();try{const helper=f.g.players[2],home=f.g.cities.find(c=>c.owner===helper.id);f.g.routes.push({id:f.g.nextId++,owner:helper.id,from:home.id,to:f.cities[0].id});f.g.diplomacy.pacts.push({id:f.g.diplomacy.nextId++,from:2,to:0,tradeShare:40,resource:null,resourceAmount:0,surrender:false,startsAt:0,endsAt:20,status:'active'});const finance=E.militaryFinance(f.g,f.p);assert(finance.grossGold>finance.domesticGold);const domestic=finance.domesticGold;f.g.realtime.time=21;f.g.realtime.nextEconomy=40;P.expirePacts(f.g);assert.equal(E.militaryFinance(f.g,f.p).domesticGold,domestic);assert.equal(E.militaryFinance(f.g,f.p).grossGold,domestic);}finally{f.sim.dispose();}}
  pass('Temporary incoming treaty money is excluded from defense funding before and after actual expiry');
  const sources=Object.fromEntries(await Promise.all(['src/engine.mjs','src/warfare.mjs','src/peace-terms.mjs','src/military-economy.mjs','src/rules.mjs','sdk/civ.hpp','scripts/review-ai-check.mjs'].map(async file=>[file,createHash('sha256').update(await readFile(new URL('../'+file,import.meta.url))).digest('hex')])));
+ await mkdir(new URL('../output/',import.meta.url),{recursive:true});
  await writeFile(new URL('../output/review-ai-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics,sources,activeSaveWritten:false,gameLaunched:false},null,2));
 }finally{pool.dispose();}

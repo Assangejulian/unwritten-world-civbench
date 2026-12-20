@@ -301,7 +301,11 @@ function field({stock = true, playMode = 'turns'} = {}) {
   m1.moves = 2; m1.acted = false;
   E.applyAction(g, p, {type: 'mergeCorps', unit: m1.id, targetUnit: m3.id});
   assert.equal(m1.formation, 'army');
-  assert.equal(E.unitStrength(g, m1), baseStr + 17);
+  const army = E.unitCombatProfile(g, m1);
+  assert.equal(army.modifiers.find(m => m.key === 'formation').value, 17);
+  // Experience + epoch + army = 28. Four points over the 24-point threshold lose 1.3.
+  assert.equal(army.modifiers.find(m => m.key === 'combinedLimit').value, -1.3);
+  assert.equal(army.strength, baseStr + 17 - 1.3);
   assert.equal(E.restore(E.serialize(g)).units.find(x => x.id === m1.id).formation, 'army');
 
   // Military Engineer Railroad & Mountain Tunnel

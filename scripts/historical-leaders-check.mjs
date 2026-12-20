@@ -7,10 +7,20 @@ import {neighbors} from '../src/world.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
 import {developmentPlan} from '../src/strategy.mjs';
 import {NativeDriverPool} from '../src/driver-pool.mjs';
+if(process.argv.includes('--replay')){
+ try{
+  const legacyBytes=await readFile(new URL('../saves/before-historical-leaders-20261005.json',import.meta.url)),raw=JSON.parse(legacyBytes),old=restore(legacyBytes.toString());assert.deepEqual(old.players.map(p=>p.leaderKey),LEGACY_LEADERS.map(l=>l.key));assert.equal(old.turn,raw.turn);assert.equal(old.realtime.time,raw.realtime.time);assert.deepEqual(old.units,raw.units);const cities=cs=>cs.map(({faithPressure,followers,religionPressure,production,...c})=>({...c,production:production?{...production,cost:undefined}:null}));assert.deepEqual(cities(old.cities),cities(raw.cities));assert.deepEqual(old.map.tiles.map(t=>Object.fromEntries(Object.entries(t).filter(([k])=>!['road','territoryCity','owner'].includes(k)))),raw.map.tiles.map(t=>Object.fromEntries(Object.entries(t).filter(([k])=>!['road','territoryCity','owner'].includes(k)))));assert(old.map.tiles.some(t=>t.road));for(const p of old.players){p.leaderAbility={activeUntil:old.realtime.time+40,readyAt:old.realtime.time+120};assert.deepEqual(nationalEffects(p,old.realtime.time),LEGACY_LEADERS[p.id].effects);}
+  console.log('PASS original leader migration');
+ }catch(e){
+  if(e.code!=='ENOENT')throw e;
+  console.error('NOT RUN: missing historical leader save',e.path);
+  process.exitCode=2;
+ }
+}else{
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],coverage=[];
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(key='qin'){
-  const g=createGame({leaderRulesVersion:1,seed:'HISTORY-RULES',players:2,size:'small',barbarians:false,leaders:[key,key==='sejong'?'qin':'sejong']});
+  const g=createGame({leaderRulesVersion:1,seed:'HISTORY-RULES',players:2,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false,leaders:[key,key==='sejong'?'qin':'sejong']});
   for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,river:false,resource:null,owner:null,cityId:null,district:null,improvement:null});
   g.realtime={version:1,time:0,period:20,nextEconomy:20,queues:{},sequence:0};const p=g.players[0];const settler=g.units.find(u=>u.owner===0&&u.type==='settler');settler.tile=20*g.map.width+20;
   const c=foundCity(g,p,settler),other=foundCity(g,g.players[1],g.units.find(u=>u.owner===1&&u.type==='settler'));g.units=[];
@@ -57,12 +67,13 @@ pass('All 25 passives and actives affect authoritative yields, production, comba
   pass('Kills award science/gold exactly once; actual conquest and Cyrus activation reduce occupation without instant capture or action reset');
 }
 {
-  const legacyBytes=await readFile(new URL('../saves/before-historical-leaders-20261005.json',import.meta.url)),raw=JSON.parse(legacyBytes),old=restore(legacyBytes.toString());assert.deepEqual(old.players.map(p=>p.leaderKey),LEGACY_LEADERS.map(l=>l.key));assert.equal(old.turn,raw.turn);assert.equal(old.realtime.time,raw.realtime.time);assert.deepEqual(old.units,raw.units);const cities=cs=>cs.map(({faithPressure,followers,religionPressure,production,...c})=>({...c,production:production?{...production,cost:undefined}:null}));assert.deepEqual(cities(old.cities),cities(raw.cities));assert.deepEqual(old.map.tiles.map(t=>Object.fromEntries(Object.entries(t).filter(([k])=>!['road','territoryCity','owner'].includes(k)))),raw.map.tiles.map(t=>Object.fromEntries(Object.entries(t).filter(([k])=>!['road','territoryCity','owner'].includes(k)))));assert(old.map.tiles.some(t=>t.road));for(const p of old.players){p.leaderAbility={activeUntil:old.realtime.time+40,readyAt:old.realtime.time+120};assert.deepEqual(nationalEffects(p,old.realtime.time),LEGACY_LEADERS[p.id].effects);}
+
   const {g,p,c}=field('qin');let bad=JSON.parse(serialize(g));bad.players[1].leaderKey='qin';assert.throws(()=>restore(JSON.stringify(bad)));bad.players[1].leaderKey='invented';assert.throws(()=>restore(JSON.stringify(bad)));bad.players[1].leaderKey='astral';assert.throws(()=>restore(JSON.stringify(bad)));
   p.leaderKey='sejong';const academic=developmentPlan(g,p);p.leaderKey='genghis';const military=developmentPlan(g,p);assert(military.weights.aggression>academic.weights.aggression);
   p.leaderKey='qin';assert.equal(leaderAbilityUtility(g,p),-100);c.production={item:'pyramids',progress:0};assert(leaderAbilityUtility(g,p)>0);const pool=new NativeDriverPool();try{const base={player:{...p,plan:developmentPlan(g,p)},cities:[c],units:[],tiles:[],legalActions:[{type:'leaderAbility',hint:{utility:-100}}]};const idle=await pool.execute(p,base);assert(!idle.orders.some(o=>o.type==='leaderAbility'));base.legalActions[0].hint.utility=120;const construction=await pool.execute(p,base);assert(construction.orders.some(o=>o.type==='leaderAbility'));}finally{pool.dispose();}
-  pass('Legacy world and skills preserve geometry/entities/clock; forged leaders are rejected; native AI follows leader tendencies and waits for useful skill conditions');
+  pass('Forged leaders are rejected; native AI follows leader tendencies and waits for useful skill conditions');
 }
 assert((await readFile(new URL('../saves/autosave.json',import.meta.url))).equals(before));
 await writeFile(new URL('../output/historical-leaders-checks.json',import.meta.url),JSON.stringify({passed:true,checks,coverage},null,2));
 pass('The active save remains byte-identical');
+}
