@@ -413,7 +413,7 @@ Object.assign(UNITS,{
   ironclad:{name:'铁甲舰',cost:145,moves:4,strength:66,domain:'sea',tech:'steam',resource:'coal',icon:'⚓',description:'工业蒸汽装甲近战舰，升级为驱逐舰。'},
   batteringram:{name:'攻城锤',cost:45,moves:2,strength:0,civilian:true,support:'ram',tech:'masonry',icon:'♜',description:'紧邻敌城时，己方近战步兵和反骑兵对远古城墙造成完整伤害，不叠加。'},
   siegetower:{name:'攻城塔',cost:75,moves:2,strength:0,civilian:true,support:'tower',tech:'construction',icon:'♜',description:'紧邻敌城时，己方近战步兵和反骑兵可绕过远古和中世纪城墙，直接攻打并占领城市。'},
-  trader:{name:'商人',cost:40,moves:2,strength:0,civilian:true,tech:'trade',icon:'¤',description:'在所属城市建立商路，或先更换所属城市。完成往返可在目的地建立贸易站。'},
+  trader:{name:'商人',cost:40,moves:2,strength:0,civilian:true,civic:'trade',icon:'¤',description:'在所属城市建立商路，或先更换所属城市。完成往返可在目的地建立贸易站。'},
   militaryengineer:{name:'军工兵',cost:85,moves:2,strength:0,civilian:true,engineer:true,charges:3,tech:'apprenticeship',building:'barracks',icon:'⚒',description:'有三次工务。启用前线补给时，普通筑路与抢修道路只消耗行动。35 金和一次工务可在己方或无主空地建立补给站。城市运距 24 内的站点可节省最多 12 运距，不叠加。蒸汽科技解锁铁路，铺轨另耗 1 煤（旧制 15 金）。相邻铁路移动消耗为基础的 ¼。商路经铁路每回合 +2 金，连续三段 +3 金，三段以上全线贯通 +5 金，取最高档。'},
   balloon:{name:'观察气球',cost:120,moves:2,strength:0,civilian:true,support:'spotter',vision:3,tech:'flight',icon:'⌖',description:'一格内己方陆地攻城炮兵 +1 射程，取最高不叠加。'},
   observationdrone:{name:'侦察无人机',cost:180,moves:3,strength:0,civilian:true,support:'spotter',vision:4,tech:'robotics',icon:'⌖',description:'数字化炮兵侦校：一格内陆地攻城炮兵 +1 射程，视野 4；与攻击无人机分属不同单位。'},
