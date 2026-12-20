@@ -1641,7 +1641,20 @@ export class MapRenderer extends BaseRenderer{
     // destination lies outside it. Keep these moving groups as candidates.
     for(const id of this.unitJourneys.keys()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
     for(const id of this.spectatorMotion.ids()){const u=this.unitsById.get(id);if(u)unitTiles.add(u.tile);}
-    for(const tile of unitTiles){const units=this.unitIndex.get(tile);if(units){candidates+=units.length;this.drawUnits(c,tile,units);}}
+    this.parkedCounts??=new Map();this.parkedCounts.clear();
+    for(const tile of unitTiles){
+      let units=this.unitIndex.get(tile);
+      if(!units)continue;
+      if(units.length>1&&this.game.map.tiles[tile].district?.item==='airport'){
+        const parked=units.filter(u=>UNITS[u.type].domain==='air'&&!u.activity&&!this.unitJourneys.has(u.id)&&!this.effectsByUnit.has(u.id)&&!this.spectatorMotion.tracks.has(u.id));
+        if(parked.length>1){
+          const lead=parked.find(u=>this.selected?.type==='unit'&&u.id===this.selected.id)||parked.find(u=>!u.acted&&u.moves>0)||parked[0];
+          this.parkedCounts.set(lead.id,parked.length);
+          units=units.filter(u=>u===lead||!parked.includes(u));
+        }
+      }
+      candidates+=units.length;this.drawUnits(c,tile,units);
+    }
     for(const effect of this.effects){
       if(autonomous&&effect.started>actionTime&&!effect.holdUntilHit)continue;
       if(effect.kind==='death'||effect.kind==='work'&&effect.retired)
@@ -1915,6 +1928,13 @@ export class MapRenderer extends BaseRenderer{
         c.save();c.font=`700 ${Math.round(9*badgeScale)}px Georgia,serif`;c.textAlign='center';
         c.fillStyle='#14181c';c.fillText(stars,x+1,y-14*badgeScale+1);
         c.fillStyle='#f5d98a';c.fillText(stars,x,y-14*badgeScale);c.restore();
+      }
+      const count=this.parkedCounts?.get(unit.id);
+      if(count){
+        c.save();c.translate(x-12*badgeScale,y+12*badgeScale);c.scale(badgeScale,badgeScale);
+        c.fillStyle='#123052';c.strokeStyle='#ecd49c';c.lineWidth=1.2;
+        c.beginPath();c.arc(0,0,9,0,2*Math.PI);c.fill();c.stroke();
+        c.fillStyle='#ffedbf';c.font='bold 13px Georgia,serif';c.textAlign='center';c.textBaseline='middle';c.fillText(String(count),0,1);c.restore();
       }
       const hit={...badge,unit,kind:'badge'};
       this.unitHits.push(hit);this.labelBlocks.push(hit);

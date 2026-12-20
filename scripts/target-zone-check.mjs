@@ -203,3 +203,58 @@ test('An inbound aircraft reserves the city air slot without blocking ground mov
     assert(airDefenders(g,q.id,tile(3,3),{visibleOnly:true}).every(u=>q.visible.includes(u.tile)));
   }finally{sim.dispose();}
 });
+
+test('Airports grow from four to six to eight slots, with separate city parking',()=>{
+  const {g,p,home,start}=base();
+  const visitor=E.addUnit(g,p.id,'fighter',home.tile);
+  const target=()=>E.rebaseTargets(g,p,visitor).find(o=>o.tile===start.id);
+  const build=item=>{
+    assert(E.buildable(g,p,home,item));
+    E.applyAction(g,p,{type:'produce',city:home.id,item});
+    home.production.progress=E.orderCost(g,home);
+    E.finishTurn(g,{actions:false});
+    assert(home.buildings.includes(item));
+  };
+  assert(!E.buildable(g,p,home,'hangar'));
+  p.techs.push('flight');
+  for(const capacity of [4,6,8]){
+    if(capacity===6){
+      build('hangar');
+      assert(!E.buildable(g,p,home,'terminal'));
+    }
+    if(capacity===8){
+      p.techs.push('advflight');
+      build('terminal');
+    }
+    assert.equal(target().capacity,capacity);
+    while(target()){
+      assert.equal(E.unitDeployment(g,p,home,'fighter').id,start.id);
+      E.addUnit(g,p.id,'fighter',start.id);
+    }
+    assert.equal(g.units.filter(u=>u.tile===start.id).length,capacity);
+    assert(!E.unitDeployment(g,p,home,'fighter'));
+    assert.throws(()=>E.applyAction(g,p,{type:'rebase',unit:visitor.id,tile:start.id}));
+  }
+  const saved=E.restore(E.serialize(g));
+  assert.equal(saved.units.filter(u=>u.tile===start.id).length,8);
+});
+
+test('Airport landing reservations share the available slots with production',()=>{
+  const {g,p,tile,start,home}=base();
+  for(let i=0;i<2;i++)E.addUnit(g,p.id,'fighter',start.id);
+  const planes=[home.tile,tile(8,9).id,tile(7,9).id].map(id=>E.addUnit(g,p.id,'bomber',id));
+  const sim=new RealtimeSimulation(g);
+  try{
+    const fly=u=>sim.start(p,{type:'rebase',unit:u.id,tile:start.id});
+    const free=()=>E.rebaseTargets(g,p,planes[2]).find(o=>o.tile===start.id)?.slots;
+    assert.equal(free(),2);
+    assert(fly(planes[0]));assert.equal(free(),1);
+    assert(fly(planes[1]));assert.equal(free(),undefined);
+    assert(!E.unitDeployment(g,p,home,'fighter'));assert.throws(()=>fly(planes[2]));
+    sim.tick(8);
+    assert.equal(g.units.filter(u=>u.tile===start.id).length,4);
+    planes[0].tile=home.tile;
+    assert.equal(free(),1);
+    start.pillaged=true;assert.equal(free(),undefined);
+  }finally{sim.dispose();}
+});

@@ -105,6 +105,8 @@ const building={
  industrial:'<path d="M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17z"/><path d="M7 18h2M12 18h2"/>',
  aqueduct:'<path d="M2 6h20M2 9h20"/><path d="M5 21v-6a2 2 0 0 1 4 0v6M10 21v-6a2 2 0 0 1 4 0v6M15 21v-6a2 2 0 0 1 4 0v6"/><path d="M3 9v12M21 9v12"/>',
  spaceport:'<path d="M14 2c2 2 3 5 3 9l-3 3h-4l-3-3c0-4 1-7 3-9z"/><path d="M10 14l-2 4M14 14l2 4M12 14v6"/><path d="M3 21V5M3 9h3M3 14h3M2 21h20"/>',
+ hangar:'<path d="M2 21V9Q12 -2 22 9V21ZM5 21V11H19V21M12 13V19M7 16L12 15L17 16M10 19H14"/>',
+ terminal:'<path d="M2 21H22M3 21V12H21V21M3 16H21M7 12V21M17 12V21M10 21V18H14V21M10 12V8H14V12M9 8L7 4H17L15 8ZM12 4V2"/>',
  airport:'<path d="M5 21V10h4v11"/><path d="M4 10l3-4 3 4"/><path d="M11 16l10-4-1-1.5-4.5 1-3-3h-1.5l1 4-3 1z"/><path d="M2 21h20"/>',
  university:'<path d="M2 8l10-5 10 5z"/><path d="M5 8v9M9.5 8v9M14.5 8v9M19 8v9"/><path d="M3 17h18M2 20h20"/>',
  lab:'<path d="M9 3h6M10 3v6l-5 10a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/><circle cx="11" cy="18" r=".6"/><circle cx="14" cy="17" r=".6"/>',

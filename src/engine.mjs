@@ -144,6 +144,25 @@ function citySlotFree(g,p,t){
     (v.tile===t.id||v.activity?.action.type==='rebase'&&v.activity.to===t.id));
 }
 export function operationalAirport(g,p,t){return !!t&&t.owner===p.id&&t.district?.item==='airport'&&!t.pillaged&&g.cities.some(c=>c.id===t.district.city&&c.owner===p.id&&hasBuilding(c,'airport'));}
+// Air missions keep their home slot until the aircraft actually leaves.
+function airportSpace(g,p,t){
+  if(!operationalAirport(g,p,t))return null;
+  const city=g.cities.find(c=>c.id===t.district.city);
+  let capacity=BUILDINGS.airport.airSlots;
+  for(const key of ['hangar','terminal']){
+    if(!hasBuilding(city,key))break;
+    capacity+=BUILDINGS[key].airSlots;
+  }
+  let slots=capacity;
+  for(const v of g.units){
+    if(v.hp<=0)continue;
+    if(v.tile===t.id||v.activity?.to===t.id&&['move','rebase'].includes(v.activity.action.type)){
+      if(v.owner!==p.id||UNITS[v.type].domain!=='air')return null;
+      if(--slots===0)return null;
+    }
+  }
+  return {slots,capacity};
+}
 export function operationalAirBase(g,p,u){const carrier=carrierFor(g,u);return carrier?!carrier.activity:cityAirBase(g,p.id,tileOf(g,u))||operationalAirport(g,p,tileOf(g,u));}
 // Air missions cross terrain but still respect neutral airspace and cylindrical seams.
 export function flightAllowed(g,p,u,target,knownOnly=false){
@@ -155,13 +174,17 @@ export function flightAllowed(g,p,u,target,knownOnly=false){
 export function rebaseTargets(g,p,u){
  if(UNITS[u.type]?.domain!=='air'||u.owner!==p.id||u.acted||u.moves<=0||g.realtime&&(u.moveUntil||0)>gameTime(g)||carrierFor(g,u)?.activity)return [];
  const targets=[],from=tileOf(g,u);
- const add=(tile,slots=1,carrier=null)=>{
+ const add=(tile,slots=1,carrier=null,capacity=1)=>{
    if(!slots||tile.id===u.tile)return;
    const d=distance(g,from,tile);
    if(d>UNITS[u.type].rebaseRange||!flightAllowed(g,p,u,tile,true))return;
-   targets.push({tile:tile.id,...(carrier?{carrier:carrier.id}:{}),slots,capacity:carrier?UNITS[carrier.type].airCapacity:1,distance:d,seconds:Math.max(2,d*.4)});
+   targets.push({tile:tile.id,...(carrier?{carrier:carrier.id}:{}),slots,capacity:carrier?UNITS[carrier.type].airCapacity:capacity,distance:d,seconds:Math.max(2,d*.4)});
  };
- for(const t of g.map.tiles)if(operationalAirport(g,p,t)&&deploymentFree(g,t.id))add(t);
+ for(const t of g.map.tiles){
+   if(t.district?.item!=='airport'||t.id===u.tile)continue;
+   const space=airportSpace(g,p,t);
+   if(space)add(t,space.slots,null,space.capacity);
+ }
  for(const city of ownedCities(g,p)){
    const t=tileOf(g,city);
    if(citySlotFree(g,p,t))add(t);
@@ -944,11 +967,12 @@ function itemReady(g,p,c,item){
   if(UNITS[item]&&retiredUnit(p,item)&&!(uniqueEnabled(p)&&replacementFor(p,item)!==item&&c.production?.item===item))return false;
   if(item==='atomicbomb'&&nuclearStock(p)>=3)return false;
   if(!hasProductionBuilding(c,item,spec.building))return false;
+  if(spec.airSlots&&spec.kind==='building'&&!operationalBuilding(g,c,spec.building))return false;
   if(item==='waterpark'&&hasBuilding(c,'entertainment')||item==='entertainment'&&hasBuilding(c,'waterpark'))return false;
   if(item==='museum'&&hasBuilding(c,'archaeological_museum')||item==='archaeological_museum'&&hasBuilding(c,'museum'))return false;
   if(climateBuildReason(g,p,c,item))return false;
   if(spec.resource&&(stockRules(g)&&stockCost(item)?!stockGateOff&&!!stockShortfall(g,p,item,c,cachedCommittedStock(g,p)):!playerResources(g,p)[spec.resource]))return false;
-  if(spec.domain==='air'&&!c.districts.some(d=>operationalAirport(g,p,g.map.tiles[d.tile])&&deploymentFree(g,d.tile)))return false;
+  if(spec.domain==='air'&&!c.districts.some(d=>airportSpace(g,p,g.map.tiles[d.tile])))return false;
   if(BUILDINGS[item]?.nationalLimit&&ownedCities(g,p).some(other=>hasBuilding(other,item)||other.id!==c.id&&other.production?.item===item))return false;
   if(BUILDINGS[item]&&hasBuilding(c,item))return false;
   if(POWER_PLANTS.includes(item)){const idx=POWER_PLANTS.indexOf(item);if(POWER_PLANTS.some((key,ki)=>ki>idx&&hasBuilding(c,key)))return false;}
@@ -1130,7 +1154,7 @@ function cityNavalAccess(g,p,c){
 export function unitDeployment(g,p,c,item,work={}){
   const spec=UNITS[item];if(!spec||g.units.length>=2000)return null;
   const center=work.fortress!==undefined&&operationalFortress(g,c,work.fortress)?g.map.tiles[work.fortress]:tileOf(g,c);
-  if(spec.domain==='air')return c.districts.map(d=>g.map.tiles[d.tile]).find(t=>operationalAirport(g,p,t)&&deploymentFree(g,t.id));
+  if(spec.domain==='air')return c.districts.map(d=>g.map.tiles[d.tile]).find(t=>airportSpace(g,p,t));
   if(spec.domain==='sea'){
     const harbors=operationalHarborSites(g,p,c),coast=neighbors(g.map,center).filter(isWater);
     const shore=tilesInRange(g.map,center,2).filter(t=>isWater(t)&&coast.some(water=>distance(g,water,t)<=1));
@@ -1153,7 +1177,7 @@ export function cityPurchases(g,p,c){return evaluate(g,()=>{
     {const short=stockRules(g)&&stockCost(item)?stockShortfall(g,p,item,null,cachedCommittedStock(g,p)):spec.resource&&!supplies[spec.resource]?'需要'+RESOURCES[spec.resource].name+'供应':'';if(short)reasons.push(short);}
     if(item==='settler'&&(c.population<2||ownedCount>=10))reasons.push(c.population<2?'需要至少 2 人口':'已达城市上限');
     if(item==='trader'&&(!usesTraders(g)||traderSlotsUsed(g,p,c.id)>=tradeCapacity(g,p)))reasons.push('商人名额已满');
-    if(UNITS[item]&&!canDeploy(item))reasons.push(spec.domain==='air'?'需要完好且空闲的机场':'没有合法部署空间');
+    if(UNITS[item]&&!canDeploy(item))reasons.push(spec.domain==='air'?'需要完好且有空余机位的机场':'没有合法部署空间');
     if(!reasons.length&&!buildable(g,p,c,item))continue;
     if(p.gold<cost)reasons.push('金币不足：还差 '+Math.ceil(cost-p.gold));
     rows.push({item,currency:'gold',cost,...(rushFee?{rushFee}:{}),...(stockRules(g)&&stockCost(item)?{stockCost:stockCost(item),stockResource:spec.resource}:{}),available:!reasons.length,reasons,action:{type:'purchase',city:c.id,item}});
@@ -1885,7 +1909,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,includeNeutra
   const spaceCandidates=own.filter(c=>!operationalSpaceport(g,p,c)&&spaceSites.get(c.id).length).sort((a,b)=>Number(safeSpace(b))-Number(safeSpace(a))||spaceCapacity.get(b.id)-spaceCapacity.get(a.id)||a.id-b.id);
   // Aircraft fill a bounded independent role only when an actual visible mission is reachable.
   const fleetCarriers=units.filter(u=>UNITS[u.type].airCapacity),freeDecks=fleetCarriers.filter(c=>deckAvailable(g,c));
-  const airBases=[...own.map(c=>tileOf(g,c)).filter(t=>citySlotFree(g,p,t)),...own.flatMap(c=>c.districts.filter(d=>operationalAirport(g,p,g.map.tiles[d.tile])&&deploymentFree(g,d.tile)).map(d=>g.map.tiles[d.tile])),...freeDecks.map(c=>g.map.tiles[c.tile])];
+  const airBases=[...own.map(c=>tileOf(g,c)).filter(t=>citySlotFree(g,p,t)),...own.flatMap(c=>c.districts.filter(d=>airportSpace(g,p,g.map.tiles[d.tile])).map(d=>g.map.tiles[d.tile])),...freeDecks.map(c=>g.map.tiles[c.tile])];
   const airMissions=[...g.units.filter(u=>u.hp>0&&u.owner!==p.id&&atWar(g,p.id,u.owner)&&visible.has(u.tile)&&unitDetected(g,u,p.id)&&!UNITS[u.type].civilian).map(u=>g.map.tiles[u.tile]),...g.cities.filter(c=>c.owner!==p.id&&atWar(g,p.id,c.owner)&&visible.has(c.tile)&&(c.hp>0||c.walls>0)).map(c=>g.map.tiles[c.tile]),...Object.values(p.knownCities||{}).filter(c=>c.owner!==p.id&&atWar(g,p.id,c.owner)&&!visible.has(c.tile)).map(c=>g.map.tiles[c.tile]).filter(Boolean)];
   const airReach=new Map();
   const airTargetsFor=(type,c)=>{
@@ -2321,7 +2345,7 @@ function recordVoyage(g,p,u,dest){
 function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
   if(!p.alive||g.winner)throw new Error('本局已结束或文明已覆灭。');
   if(!action||typeof action!=='object'||typeof action.type!=='string')throw new Error('行动格式无效。');
-  const heritageContext={addUnit,event,boost,inspire,updateFollowers,refreshVisibility};
+  const heritageContext={addUnit,airportSpace,event,boost,inspire,updateFollowers,refreshVisibility};
   if(['keepCity','razeCity','liberateCity'].includes(action.type))return resolveCityDisposition(g,p,action);
   if(action.type==='governCity')return governCity(g,p,action);
   if(action.type==='ageBonus')return chooseAgeBonus(g,p,action.items);
@@ -2761,7 +2785,7 @@ function completeProduction(g,p,c,work,powerDispatch){
     if(UNITS[item])creditCityStateQuest(g,p,{kind:'train',item},event);
     else if(BUILDINGS[item])creditCityStateQuest(g,p,{kind:'build',item},event);
   }
-  productionCompleted(g,p,c,item);heritageCompleted(g,p,c,item,{addUnit,event,boost,inspire});
+  productionCompleted(g,p,c,item);heritageCompleted(g,p,c,item,{addUnit,airportSpace,event,boost,inspire});
   if(WONDERS[item]){refreshEpoch(g,p);epochEvent(g,p,'wonderBuilt',{city:c,item},epochCtx);}else if(BUILDINGS[item])epochEvent(g,p,spec.kind==='district'?'districtBuilt':'buildingBuilt',{city:c,item},epochCtx);
   if(!WONDERS[item]&&!PROJECTS[item]?.stage)event(g,'production',`${c.name} 完成 ${spec.name}。`,p.id,c.tile);return true;
 }
@@ -2903,7 +2927,7 @@ function evictFreeCityOccupants(g,c,owner){
     const spec=UNITS[u.type],p=g.players[u.owner],domain=spec.domain||'land';
     if(domain==='air'){
       if(carrierFor(g,u))continue;
-      const base=p&&g.map.tiles.filter(t=>(citySlotFree(g,p,t)||operationalAirport(g,p,t)&&deploymentFree(g,t.id))&&flightAllowed(g,p,u,t)).sort((a,b)=>distance(g,center,a)-distance(g,center,b)||a.id-b.id)[0];
+      const base=p&&g.map.tiles.filter(t=>(citySlotFree(g,p,t)||airportSpace(g,p,t))&&flightAllowed(g,p,u,t)).sort((a,b)=>distance(g,center,a)-distance(g,center,b)||a.id-b.id)[0];
       if(!base){u.hp=0;continue;}
       u.tile=base.id;delete u.airPatrolCity;
     }else {
@@ -2928,7 +2952,7 @@ const freeCityContext={event,updateFollowers,knowledgeChanged:routeKnowledgeChan
 };
 export function finishTurn(g,{actions=true}={}){migrateLegacyAges(g);
   if(g.winner)return;
-  reconcileHeritagePolicies(g);heritagePeriod(g,{addUnit});evacuateGreatPeople(g);
+  reconcileHeritagePolicies(g);heritagePeriod(g,{addUnit,airportSpace});evacuateGreatPeople(g);
   if(actions)barbarianTurn(g);else spawnBarbarians(g);
   const settlements=evaluate(g,()=>new Map(g.players.filter(p=>p.alive).map(p=>[p.id,empireYields(g,p)])));
   const stockSupplies=stockRules(g)?evaluate(g,()=>new Map(g.players.filter(p=>p.alive).map(p=>[p.id,{...playerResources(g,p)}]))):null;

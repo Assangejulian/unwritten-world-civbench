@@ -473,7 +473,9 @@ export const BUILDINGS = {
   industrial:district('工业区',68,{production:3},{tech:'apprenticeship'},'矿山、采石场相邻 +1 生产力。'),
   aqueduct:district('水渠',54,{food:1},{tech:'engineering',housing:4},'紧贴市中心，另一侧接河、淡水湖、绿洲或山脉。已有淡水时 +2 住房；否则把基础住房补到 6。'),
   spaceport:district('航天中心',160,{science:3},{tech:'rocketry'},'建造太空任务的必备区域。'),
-  airport:district('机场',105,{tourism:6},{tech:'flight'},'每经济周期 +6 旅游；可驻扎一架轰炸机，训练、转场和出击需要未被掠夺的机场。'),
+  airport:district('机场',105,{tourism:6},{tech:'flight',airSlots:4},'4 个机位，可训练飞机。每经济周期 +6 旅游。'),
+  hangar:building('机库',95,{production:2},{tech:'flight',building:'airport',airSlots:2},'机场增加 2 个机位，共 6 个。+2 生产力。'),
+  terminal:building('航站楼',125,{production:4},{tech:'advflight',building:'hangar',airSlots:2},'机场增加 2 个机位，共 8 个。+4 生产力。'),
   library:building('图书馆',36,{science:3},{building:'campus'},'学院建筑，+3 科技。'),
   university:building('大学',62,{science:5},{tech:'education',building:'library'},'+5 科技，+1 住房。'),
   lab:building('研究实验室',100,{science:8},{tech:'electricity',building:'university'},'+8 科技。'),
@@ -675,7 +677,7 @@ export function districtStage(item,city){
 }
 // Completed stages are independent of technology availability; power choices share a tier.
 export const POWER_PLANTS=['coalplant','oilplant','powerplant','hydroplant','windplant','solarplant'];
-export const DISTRICT_LEVELS={campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
+export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
 for(const [key,spec]of Object.entries(UNIQUE_BUILDINGS))for(const levels of Object.values(DISTRICT_LEVELS))for(const group of levels)if(group.includes(spec.replaces))group.push(key);
 export function districtStatus(item,city,district){
   const levels=DISTRICT_LEVELS[item],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
