@@ -23,7 +23,7 @@ async function withTradeDialog(g,p,dir,exercise){
   "import {ruleHelp,mountRuleHelp} from '/rule-help.js';mountRuleHelp();",
   "import {UNITS,YIELD_LABELS} from '/rules.mjs';",
   app.split('\n').find(s=>s.startsWith('const $=id=>')),
-  "let game,activeModal,selectedPlayer=0,selection,orderRequest=0;const control=true,inactive=false,api=()=>window.observe(),act=order=>window.dispatchOrder(order),toast=msg=>{throw Error(msg);},closeModal=()=>$('modal').close();",
+  "let game,activeModal,selectedPlayer=0,selection,orderRequest=0,tradeRequest=0;const clearCombatHover=()=>{},dismissHover=()=>{},canControl=()=>true,control=true,inactive=false,api=()=>window.observe(),act=order=>window.dispatchOrder(order),toast=msg=>{throw Error(msg);},closeModal=()=>$('modal').close();",
   dialog,unitCommand,
   "window.mount=async(world,id)=>{game=world;selection={id};const u=game.units.find(v=>v.id===id);$('inspector').innerHTML='<div class=\"inspector-body\"></div>';",
   button,

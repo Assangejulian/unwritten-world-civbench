@@ -1053,12 +1053,24 @@ function cancelOrder(){
   renderer.targetZone=null;$('combat-arrow').hidden=true;
   if(orderMode?.land)for(const b of $('inspector').querySelectorAll('[data-buy-land],[data-citizens]'))b.setAttribute('aria-pressed','false');
   dismissConstructionConsent();planner.cancelPreview();orderRequest++;orderMode=null;renderer.orders=[];renderer.placementLabels=null;renderer.workshopPreview=null;renderer.orderPreview=null;renderer.dirty=true;$('map').classList.remove('order-mode','production-placement');$('order-hint').hidden=true;$('order-hint').classList.remove('combat-preview');$('order-hint').replaceChildren();}
-async function tradeDialog(c,u=null,bead=null){try{
- const owner=selectedPlayer,world=game.id,prior=activeModal,obs=await api('observation?player='+owner);
- if(owner!==selectedPlayer||world!==game.id||prior!==activeModal)return;
- const origin=u?.tradeHome??obs.legalActions.find(a=>a.type==='trade')?.city;
- const home=c||game.cities.find(v=>v.id===origin&&v.owner===owner);if(!home)return toast('暂无可通达的新目的地');
- const p=obs.player,states=obs.cityStates||game.cityStates;
+let tradeRequest=0;
+async function tradeDialog(c,u=null,bead=null,national=false){try{
+ const seat=()=>national&&view>=0?view:selectedPlayer;
+ const owner=seat(),world=game.id,prior=activeModal,request=++tradeRequest;
+ const current=()=>request===tradeRequest&&owner===seat()&&world===game.id;
+ const obs=canControl(owner)?await api('observation?player='+owner):null;
+ if(!current()||prior!==activeModal)return;
+ const editable=!!obs&&canControl(owner);
+ const p=editable?obs.player:game.players[owner],states=obs?.cityStates||game.cityStates;
+ if(!p)return;
+ const available=editable?obs.legalActions.filter(a=>a.type==='trade'||a.type==='relocateTrader'):[];
+ if(national&&game.settings?.traderRules&&!u&&!bead?.route){
+   const first=available.find(a=>a.type==='trade')||available[0];
+   if(first)u=game.units.find(v=>v.owner===owner&&v.id===first.unit);
+ }
+ const origin=u?.tradeHome??available.find(a=>a.type==='trade')?.city;
+ const home=c||game.cities.find(v=>v.id===origin&&v.owner===owner);
+ if(!national&&!home)return toast('暂无可通达的新目的地');
  const name=id=>{
    if(id<0){
      const s=states?.states.find(v=>-v.id-1===id);
@@ -1066,25 +1078,32 @@ async function tradeDialog(c,u=null,bead=null){try{
    }
    return (game.cities.find(v=>v.id===id)||game.rememberedCities?.find(v=>v.id===id))?.name||'目标城市';
  };
- const routes=(p.routes||game.tradeRoutes||game.routes||[]).filter(r=>r.owner===owner);
- const occupied=routes.filter(r=>r.from===home.id),routeCount=p.tradeRoutes??routes.length;
+ const routes=(p.routes||game.routes||game.tradeRoutes||[]).filter(r=>r.owner===owner);
+ const occupied=national?routes:routes.filter(r=>r.from===home.id),routeCount=routes.length;
  const amount=y=>Object.entries(y||{}).filter(([,v])=>v).map(([key,v])=>(v>0?'+':'')+fmt(v)+YIELD_LABELS[key]).join(' ');
  const details=(quote,heading)=>[heading,...quote.sources.map(s=>s.label+'  '+amount(s.yields)),
    '每回合合计  '+amount(quote.yields),'按已知设施估算，城市修正另计。'].join('\n');
- const local=obs.legalActions.filter(a=>a.type==='trade'&&a.city===home.id);
- // The city shortcut dispatches one available merchant, with one row per destination.
- const actions=u?obs.legalActions.filter(a=>a.unit===u.id&&['trade','relocateTrader'].includes(a.type)):local.filter(a=>a.unit===local[0].unit);
- const empty=routeCount>=p.tradeCapacity?'商路容量已满':!game.settings?.traderRules?'需要对外贸易和已知线路':!u&&!game.units.some(v=>v.tradeHome===home.id&&!v.acted&&v.moves>0)?'需要驻在本城的空闲商人':'暂无可通达的新目的地';
- if(!actions.length&&!occupied.length){toast(empty);return;}
- activeModal='trade';$('modal').dataset.page='trade';$('modal').classList.remove('research-modal');delete $('modal').dataset.workshop;$('modal-title').textContent=home.name+' · '+(u?'商路与驻地':'商路');$('modal-kicker').textContent='THE GOLDEN ROAD';
+ const local=available.filter(a=>a.type==='trade'&&a.city===home?.id);
+ // Older saves dispatch by city. In the national ledger each such offer identifies its origin.
+ const byCity=national&&!game.settings?.traderRules;
+ const actions=byCity?available.filter(a=>a.type==='trade'):u?available.filter(a=>a.unit===u.id):
+   national?[]:local.filter(a=>a.unit===local[0].unit);
+ const empty=!editable?'仅供查看':routeCount>=p.tradeCapacity&&p.tradeCapacity>0?'商路容量已满':
+   !game.settings?.traderRules?'需要对外贸易和已知线路':!u&&national?'暂无可调度的商人':
+   !u&&!game.units.some(v=>v.tradeHome===home?.id&&!v.acted&&v.moves>0)?'需要驻在本城的空闲商人':'暂无可通达的新目的地';
+ if(!national&&!actions.length&&!occupied.length){toast(empty);return;}
+ activeModal='trade';$('modal').dataset.page='trade';$('modal').classList.remove('research-modal');delete $('modal').dataset.workshop;
+ $('modal-title').textContent=national?'贸易路线':home.name+' · '+(u?'商路与驻地':'商路');
+ $('modal-kicker').textContent='THE GOLDEN ROAD';
  const help=game.settings?.traderRules?'每名商人经营一条线。同城可通往多个城市，同向起讫不可重复。完整往返结束后建立贸易站，改驻后下回合行动。商人名额含待命、在途、返程及生产队列。':'每城可开通一条商路。';
- const counts='全国商路 '+routeCount+'/'+p.tradeCapacity+(p.traderSlots!=null?' · 商人 '+p.traderSlots:'');
+ const counts='全国商路 '+routeCount+'/'+(p.tradeCapacity??'未知')+(p.traderSlots!=null?' · 商人 '+p.traderSlots:'');
  const markets=game.settings?.tradeStates?' 可与已探明、未交战的城邦通商。贸易站延长可达距离，再次运往该地每回合多得 1 金币。':'';
- $('modal-body').innerHTML='<section class="ledger-rack'+(bead?' pocket':'')+'">'+abacus(game,p)+'</section><div class="trade-overview">'+counts+ruleHelp('商路说明',help+markets)+'</div>'+
- occupied.map(r=>`<div class="workshop-controls market-line in-transit"><div class="trade-running market-body">${marketCrest(r.to,states)}<span class="market-name">${esc(name(r.to))}<small>剩余 ${r.remaining} 回合</small></span><span class="market-income">${yieldAmounts(r.yields,fmt)}</span></div>${r.sources?ruleHelp('查看在途收益',details(r,home.name+' → '+name(r.to))):''}</div>`).join('')+
- (actions.some(a=>a.type==='trade')?'':'<p class="inspector-note">'+empty+'</p>')+actions.map((a,i)=>{
+ $('modal-body').innerHTML='<section class="ledger-rack'+(bead&&!national?' pocket':'')+'">'+abacus(game,p)+'</section><div class="trade-overview">'+counts+ruleHelp('商路说明',help+markets)+'</div>'+
+ occupied.map(r=>`<div class="workshop-controls market-line in-transit"><div class="trade-running market-body">${marketCrest(r.to,states)}<span class="market-name">${esc((national?name(r.from)+' → ':'')+name(r.to))}<small>剩余 ${r.remaining} 回合</small></span><span class="market-income">${yieldAmounts(r.yields,fmt)}</span></div>${r.sources?ruleHelp('查看在途收益',details(r,name(r.from)+' → '+name(r.to))):''}</div>`).join('')+
+ (national&&u?'<p class="inspector-note" data-current-merchant="'+u.id+'">'+esc(name(u.tradeHome))+' · 商人 #'+u.id+'　拨动算珠切换商人</p>':'')+
+ (actions.some(a=>a.type==='trade')||national&&bead?.route?'':'<p class="inspector-note">'+empty+'</p>')+actions.map((a,i)=>{
    const move=a.type==='relocateTrader',id=move?a.city:a.targetCity;
-   const title=(move?'迁往 · ':'')+name(id);
+   const title=(move?'迁往 · ':byCity?name(a.city)+' → ':'')+name(id);
    const income=yieldAmounts(a.hint.yields,fmt);
    const summary=move?(a.hint.tradeOpportunity?'有可用线路':'暂无可用线路'):(a.hint.domain==='sea'?'海路':'陆路')+(a.hint.turns?' · '+a.hint.turns+' 回合':'');
    const heading=(a.hint.state?'城邦贸易':a.hint.foreign?'国际贸易':'国内贸易')+(a.hint.distance?' · 单程 '+a.hint.distance+' 格':'');
@@ -1092,12 +1111,14 @@ async function tradeDialog(c,u=null,bead=null){try{
    return `<div class="workshop-controls market-line"><button class="market-body" data-trade="${i}">${marketCrest(id,states)}<span class="market-name">${esc(title)}<small>${summary}</small></span><span class="market-income">${income}</span></button>${ruleHelp('查看'+title,detail)}</div>`;
  }).join('');
  const rack=$('modal-body').querySelector('.ledger-rack');
- if(bead&&!bead.route)rack.querySelectorAll('[data-bead]')[bead.index]?.classList.add('preview');
+ if(national&&u)rack.querySelector('[data-merchant="'+u.id+'"]')?.classList.add('preview');
+ else if(bead&&!bead.route)rack.querySelectorAll('[data-bead]')[bead.index]?.classList.add('preview');
+ if(!editable)rack.querySelectorAll('button').forEach(b=>b.disabled=true);
  wireBeads(rack,game,p,async next=>{
-   if(dispatching||world!==game.id||owner!==selectedPlayer)return;
+   if(dispatching||!current()||!editable||!canControl(owner))return;
    if(!next.home&&!next.unit&&game.settings?.traderRules){toast('需要一名待命商人');return;}
    if(typeof audio!=='undefined')void audio.feedback('bead');
-   await tradeDialog(next.home||null,next.unit||null,next);
+   await tradeDialog(next.home||null,next.unit||null,next,national);
  });
  if(bead?.route){
    const line=$('modal-body').querySelectorAll('.in-transit')[occupied.findIndex(r=>r.id===bead.route.id)];
@@ -1106,11 +1127,15 @@ async function tradeDialog(c,u=null,bead=null){try{
  let dispatching=false;
  $('modal-body').querySelectorAll('[data-trade]').forEach(b=>b.onclick=async()=>{
    if(dispatching)return;
-   if(owner!==selectedPlayer||world!==game.id)return closeModal();
+   if(!current()||!canControl(owner))return closeModal();
    const {hint,...order}=actions[+b.dataset.trade];
    dispatching=true;b.disabled=true;
-   try{await act(order,owner,{rethrow:true});if(b.isConnected)closeModal();}
-   catch{dispatching=false;b.disabled=false;}
+   try{
+     await act(order,owner,{rethrow:true});
+     if(!current()||!b.isConnected)return;
+     if(national)await tradeDialog(null,null,null,true);
+     else closeModal();
+   }catch{dispatching=false;b.disabled=false;}
  });
  if(!$('modal').open)$('modal').showModal();
 }catch(e){toast(e.message,true);}}
@@ -1213,6 +1238,7 @@ async function openModal(name,opts){
   disposeEndgameModal();
   activeUpdaterDispose?.();activeUpdaterDispose=null;
   if(isEndgameModal(name))endgameViewKey=resultViewKey(game,session);
+  if(name==='tradeCenter')return tradeDialog(null,null,null,true);
   delete $('modal').dataset.workshop;
   activeModal=name;$('modal').dataset.page=name;$('modal').scrollTop=0;$('modal').classList.toggle('research-modal',['tech','civic'].includes(name));if(name==='diplomacy')modalTab='relations';
   if(['setup','drivers','saves','round'].includes(name)&&session?.running)await api('pause');
