@@ -171,6 +171,7 @@ ${without.length ? `<p class="ws-hint wide">尚无专家岗位：${without.map(c
 /* ------------------------------------------------ page ------------------------------------------------ */
 export function mountWorldSystems(root, g, p, ctx) {
   const {control, act, redraw, focus} = ctx;
+  if (ctx.task?.kind === 'envoy') { tab = 'states'; picked = ctx.task.state; }
   if (!TABS.some(([k]) => k === tab)) tab = 'states';
   const spyScope = JSON.stringify([g.id, p.id]);
   const previousPane = root.firstElementChild;

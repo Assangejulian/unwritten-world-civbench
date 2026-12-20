@@ -1,4 +1,4 @@
-// Isolated WebGL frame checks and a real match ending. No external server or saves.
+// Photo montages, painted sequences, optional models and a turn-limit victory.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -9,7 +9,8 @@ import * as E from '../src/engine.mjs';
 import {VICTORY_TYPES} from '../src/victory-rules.mjs';
 import rt from './browser-runtime.cjs';
 
-const out=new URL('../output/playwright/finale/',import.meta.url);
+const models=process.argv.includes('--models');
+const out=new URL(models?'../output/playwright/finale/':'../output/playwright/archives/',import.meta.url);
 await mkdir(out,{recursive:true});
 const match=await MatchRuntime.create({players:2,size:'small',seats:[0,1].map(seat=>({seat,kind:'human'}))});
 const g=E.createGame({players:2,seed:'CHORUS-57',playMode:'turns',size:'small',autosaveEnabled:false,barbarians:false});
@@ -31,31 +32,51 @@ try{
   page.on('console',e=>{if(e.type()==='error'||/unavailable|Shader Error/.test(e.text())){errors.push(e.text());console.log(e.text().slice(0,300));}});
   await page.route('**/favicon.ico',r=>r.fulfill({status:204}));
   await page.goto(host.url+'/rules.mjs');
-  await page.evaluate(async()=>{
-    const {makeFinale}=await import('/victory-cinema.js');
+  await page.evaluate(async models=>{
+    const mod=await import(models?'/victory-cinema.js':'/victory-chronicle.js');
     document.body.replaceChildren();document.body.style.margin='0';
-    window.startScene=kind=>{
+    window.startScene=async kind=>{
       const canvas=document.createElement('canvas');
       canvas.style.cssText='width:100vw;height:100vh;display:block';
       document.body.replaceChildren(canvas);
-      const film=makeFinale(canvas,kind,{name:'Orchid',turn:256,score:1572,color:'#ac361d'});
+      const film=models?mod.makeFinale(canvas,kind,{name:'Orchid',turn:256,score:1572,color:'#ac361d'}):
+        await mod.makeChronicle(canvas,kind,new AbortController().signal);
       window.frameAt=t=>{film.draw(t);return canvas.toDataURL('image/jpeg',.92).split(',')[1];};
       window.release=()=>film.dispose();
+      return film.duration;
     };
-  });
+  },models);
   if(!process.argv.includes('--game-only'))for(const kind of VICTORY_TYPES){
-    await page.evaluate(k=>startScene(k),kind);
-    let first;
-    for(const t of [.65,4.5,8.6,9.3]){
-      if(t===9.3)await page.setViewportSize({width:390,height:844});
+    const duration=await page.evaluate(k=>startScene(k),kind);
+    assert.equal(duration,kind==='domination'?18:kind==='religion'?15:10);
+    const samples=models?[.65,duration*.45,duration*.86]:kind==='domination'?[.8,3.3,5.1,6.5,7.4,8.2,8.8,10.35,12.2,14.4,16.8]:
+      kind==='religion'?[.7,3.3,5.7,8.3,10.2,11.8,13.3,14.65]:
+      kind==='culture'||kind==='diplomacy'?[.7,1.6,2.6,4.1,6.1,6.75,8.6]:
+      kind==='score'?[.7,3.15,4.5,6.55,8.6]:[.7,1.55,2.5,5.4,6.55,8.6];
+    const seen=new Set();
+    let previous;
+    for(const t of [...samples,duration-.4]){
+      if(t===duration-.4)await page.setViewportSize({width:390,height:844});
       const data=await page.evaluate(t=>frameAt(t),t);
-      assert(data?.length>6000,'Empty frame for '+kind);assert.notEqual(first,data);
-      first??=data;
+      assert(data?.length>6000,'Empty frame for '+kind);assert(data!==previous,'Repeated frame for '+kind+' '+t);
+      previous=data;
+      if(!models)seen.add(await page.locator('canvas').getAttribute('data-shot'));
       await writeFile(new URL(kind+'-'+t+'.jpg',out),Buffer.from(data,'base64'));
+    }
+    if(!models){
+      const expected={science:4,culture:5,diplomacy:5,score:3,religion:5,domination:10};
+      assert.deepEqual([...seen],Array.from({length:expected[kind]},(_,i)=>String(i)));
+      if(['culture','science','diplomacy','religion'].includes(kind)){
+        for(const t of samples.slice(0,-1)){
+          const data=await page.evaluate(t=>frameAt(t),t);
+          assert(data?.length>6000,'Empty portrait frame for '+kind);
+          await writeFile(new URL(kind+'-portrait-'+t+'.jpg',out),Buffer.from(data,'base64'));
+        }
+      }
     }
     await page.evaluate(()=>release());
     await page.setViewportSize({width:960,height:540});
-    console.log('PASS',kind,'moving camera and portrait rendering');
+    console.log('PASS',kind,duration,'seconds, wide and portrait',models?'models':seen.size+' scenes');
   }
   if(!process.argv.includes('--frames-only')){
     await page.addInitScript(()=>{
@@ -71,6 +92,7 @@ try{
     await page.evaluate(()=>__civ.refresh(true));
     const film=page.locator('#space-mission[data-victory="score"]');
     await page.locator('#space-mission.ready.success').waitFor();
+    assert.equal(await film.locator('canvas').getAttribute('data-chronicle'),'score');
     assert.match(await film.locator('div').innerText(),/分数胜利/);
     assert.equal(await page.locator('#modal[open]').count(),0);
     await page.waitForTimeout(880);
@@ -80,6 +102,20 @@ try{
     await page.screenshot({path:fileURLToPath(new URL('game-results.jpg',out)),quality:90});
     await button.click();await film.waitFor();await page.keyboard.press('Escape');
     await button.waitFor();assert.equal(await film.count(),0);
+    // Simulate an unhydrated asset while keeping the real player and score.
+    let intercepted=0;
+    await page.route('**/assets/chronicles/score.webp',route=>{
+      intercepted++;
+      return route.fulfill({status:200,contentType:'image/webp',body:'invalid bitmap'});
+    });
+    await button.click();
+    await page.locator('#space-mission.ready[data-victory="score"]').waitFor();
+    assert.equal(intercepted,1);
+    assert.equal(await film.locator('canvas').getAttribute('data-chronicle'),null);
+    assert(await film.locator('canvas').evaluate(c=>!!c.getContext('webgl2')));
+    await film.locator('button').click();
+    await button.waitFor();
+    console.log('PASS missing painting falls back to the model scene and can be skipped');
     await page.locator('#victory-inspect').click();
     await page.evaluate(()=>__civ.refresh(true));
     assert.equal(await film.count(),0);assert.equal(await page.evaluate(()=>!!__civ.renderer.coveredByMission),false);

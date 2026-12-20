@@ -314,6 +314,9 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
       & .pt-main.k-research { --o1: #9fd2ff; --o2: #2f73bd; --o3: #0b2a55; --orb-art: url("/assets/ui/annals/orb-research.webp"); }
       & .pt-main.k-civic { --o1: #c9a0f0; --o2: #6c3ca8; --o3: #26103f; --orb-art: url("/assets/ui/annals/orb-civic.webp"); }
       & .pt-main.k-congress { --o1: #8fd6cf; --o2: #2a7b80; --o3: #0b3034; --orb-art: url("/assets/ui/annals/orb-congress.webp"); }
+      & .pt-main.k-governor { --o1: #c3b3fc; --o2: #644692; --o3: #251634; --orb-art: url("/assets/ui/annals/orb-governor.webp"); }
+      & .pt-main.k-envoy { --o1: #91c6ee; --o2: #245683; --o3: #0b243e; --orb-art: url("/assets/ui/annals/orb-envoy.webp"); }
+      & .pt-main.k-trade { --o1: #ffe9a6; --o2: #a26125; --o3: #432108; --orb-art: url("/assets/ui/annals/ic-route.webp"); }
       & .pt-main.k-pantheon { --o1: #ffe7ad; --o2: #8a6bc4; --o3: #22163f; --orb-art: url("/assets/ui/annals/orb-faith.webp"); }
       & .pt-main.k-defense { --o1: #aab6c6; --o2: #4a5466; --o3: #161b24; --orb-art: url("/assets/ui/annals/orb-defense.webp"); }
       & .pt-main.k-capture { --o1: #f3d79a; --o2: #a0712c; --o3: #3e270b; --orb-art: url("/assets/ui/annals/orb-capture.webp"); }
@@ -746,9 +749,19 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #b4-codex {
 
 /* ============================== 10. round two: orb hint, city card, workshop list, governors, policies, wonders, court ============================== */
 html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
-  /* the task name is the orb itself; its words appear only on hover or keyboard focus */
-  & #app .pt-dock:not([hidden]) .pt-main span { visibility: hidden !important; opacity: 0 !important; transform: translateY(4px) !important; pointer-events: none !important; transition: opacity .18s, transform .2s var(--an-ease), visibility 0s .2s !important; width: auto !important; min-width: 0 !important; padding: 0 14px !important; right: 0 !important; bottom: calc(100% + 10px) !important; }
-  & #app .pt-dock:not([hidden]):is(:hover, :focus-within) .pt-main span { visibility: visible !important; opacity: 1 !important; transform: none !important; transition: opacity .18s, transform .2s var(--an-ease), visibility 0s !important; }
+  /* Only the main orb owns the hint. Leaving it cancels the delay immediately. */
+  & #app .pt-dock:not([hidden]) .pt-main {
+    & > span {
+      visibility: hidden !important; pointer-events: none !important; transition: none !important;
+      width: auto !important; min-width: 0 !important; padding: 0 14px !important; right: 0 !important; bottom: calc(100% + 10px) !important;
+    }
+    &:hover > span {
+      visibility: visible !important; transition: visibility 0s .5s !important;
+      /* A new task can replace the button under a stationary pointer. */
+      @starting-style { visibility: hidden !important; }
+    }
+    &:focus-visible > span { visibility: visible !important; transition: none !important; }
+  }
   & #app .pt-dock:not([hidden]) .pt-cycle { top: -4px !important; bottom: auto !important; }
   & #app .pt-dock:not([hidden]) .pt-cycle[data-pt-cycle="-1"] { left: -8px !important; right: auto !important; }
   & #app .pt-dock:not([hidden]) .pt-cycle[data-pt-cycle="1"] { right: -8px !important; left: auto !important; }
@@ -764,7 +777,7 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
     & .pt-quick button { min-width: 0 !important; flex: 0 0 31px; height:31px !important; width:31px !important; }
     & :is(.pt-battle, .pt-choices) { bottom: calc(100% + 138px) !important; }
     & .pt-main span { bottom: calc(100% + 104px) !important; pointer-events:none !important; }
-    &:not(:has(.pt-main:is(:hover,:focus-visible))) .pt-main span { visibility:hidden !important; opacity:0 !important; }
+    & .pt-quick:empty ~ .pt-mainrow .pt-main span { bottom: calc(100% + 58px) !important; }
   }
   & #app .pt-dock:not([hidden]) :is(.pt-battle, .pt-choices) { bottom: calc(100% + 46px) !important; }
 

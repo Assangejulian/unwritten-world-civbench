@@ -1,5 +1,6 @@
 import * as T from './vendor/three/three.module.js';
 import {launchTerrain} from './launch-terrain.js';
+import {surface,riverLight} from './launch-waters.js';
 
 const tau=2*Math.PI;
 export const clamp=x=>Math.max(0,Math.min(1,x));
@@ -187,11 +188,11 @@ export function landscape(scene,field,world,site){
     }
     return h-.017+(!coast?(at(x*1.22,z*1.22)-.5)*.128*smooth(2,flat,r):0);
   }
-  const size=224,mesh=new T.PlaneGeometry(2,2,size,size),pos=mesh.getAttribute('position'),colors=[];
+  const size=local?336:224,mesh=new T.PlaneGeometry(2,2,size,size),pos=mesh.getAttribute('position'),colors=[],fetch=[];
   const curve=f=>local?f*(380+Math.abs(f)*(extent-380)):f*(12+Math.pow(Math.abs(f),2.13)*(extent-12));
   const color=new T.Color(),base=new T.Color(moon?0x96949a:mars?0xba633d:0x72734c);
   for(let i=0;i<pos.count;i++){
-    const x=curve(pos.getX(i)),z=curve(-pos.getY(i)),y=local?local.sample(x,z,base):height(x,z);
+    const x=curve(pos.getX(i)),z=curve(-pos.getY(i)),y=local?local.sample(x,z,base,fetch):height(x,z);
     pos.setXYZ(i,x,y,z);
     const k=.53+.22*at(x*1.2,z*1.2)+.64*at(x*.16,z*.16)+.27*at(x*.04,z*.04);
     color.copy(base).multiplyScalar(k);
@@ -203,34 +204,29 @@ export function landscape(scene,field,world,site){
   ground.onBeforeCompile=s=>{
     s.uniforms.grain={value:field.tex};
     s.vertexShader='varying vec3 groundP;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundP=position;');
-    s.fragmentShader=noise+'\nvarying vec3 groundP;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    if(local){
+      s.uniforms.channels={value:local.waters.river};
+      s.uniforms.tide=local.waters.time;
+      s.uniforms.sea={value:local.sea};
+    }
+    s.fragmentShader=noise+(local?riverLight:'')+'\nvarying vec3 groundP;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 p=groundP.xz;
       float dist=length(cameraPosition-groundP);
       float f=fbm(p*1.2)+n(p*22.)*.28*(1.-smoothstep(15.,80.,dist));
       diffuseColor.rgb*=.57+.73*f;
       diffuseColor.rgb*=1.-.33*(1.-smoothstep(1.,${(flat*1.22).toFixed(2)},length(p)));
+      ${local?'diffuseColor.rgb=riverColor(diffuseColor.rgb,groundP);':''}
     `);
   };
   const floor=new T.Mesh(mesh,ground);floor.receiveShadow=true;scene.add(floor);
   scene.fog=new T.FogExp2(moon?0x363645:mars?0xe09163:0xfadaba,moon?.0027:mars?.0076:.00245);
   if(coast){
-    const water=new T.Mesh(new T.PlaneGeometry(1900,1900),new T.MeshStandardMaterial({color:0x246277,roughness:.48}));
-    water.rotation.x=-Math.PI/2;water.position.y=local?.sea??-1;scene.add(water);
     if(local){
       scene.fog.density=.00104;
-      const time={value:0};
-      local.update=t=>{time.value=t;};
-      water.material.onBeforeCompile=s=>{
-        s.uniforms.grain={value:field.tex};s.uniforms.time=time;
-        s.vertexShader='varying vec2 waterXY;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwaterXY=position.xy;');
-        s.fragmentShader=noise+'\nuniform float time;varying vec2 waterXY;\n'+s.fragmentShader.replace('#include <color_fragment>',`
-          #include <color_fragment>
-          vec2 wave=waterXY*vec2(.32,.13);
-          float light=fbm(wave+time*.31);
-          diffuseColor.rgb*=.38+light*1.23;
-          diffuseColor.rgb+=vec3(.08,.11,.12)*smoothstep(.58,.83,light);
-        `);
-      };
+      surface(scene,mesh,local,fetch,field,noise);
+    }else{
+      const water=new T.Mesh(new T.PlaneGeometry(1900,1900),new T.MeshStandardMaterial({color:0x246277,roughness:.48}));
+      water.rotation.x=-Math.PI/2;water.position.y=-1;scene.add(water);
     }
     launchSite(scene,next,local);return local;
   }

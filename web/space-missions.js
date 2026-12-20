@@ -45,6 +45,7 @@ export function createMissionTheater(renderer,audio){
     cancelAnimationFrame(frame);
     if(!current)return;
     uncover();
+    current.load?.abort();
     current.stopSound?.();
     current.film?.dispose();
     current.panel.remove();
@@ -103,10 +104,26 @@ export function createMissionTheater(renderer,audio){
     };
     if(reduced)return compact();
     canvas.addEventListener('webglcontextlost',()=>{if(current===show&&show.film){cancelAnimationFrame(frame);compact();}},{once:true});
-    const source=entry.type?import('./victory-cinema.js'):import('./space-cinema.js');
+    const source=entry.type?import('./victory-chronicle.js'):import('./space-cinema.js');
     source.then(async module=>{
       if(current!==show)return;
-      const film=show.film=entry.type?module.makeFinale(canvas,entry.type,entry.info):module.makeCinema(canvas,item,entry.site);
+      if(entry.type){
+        const load=show.load=new AbortController();
+        const timeout=setTimeout(()=>load.abort(),5500);
+        try{
+          show.film=await module.makeChronicle(canvas,entry.type,load.signal);
+        }catch(error){
+          if(current!==show)return;
+          console.warn('Falling back to the model scene',error);
+        }finally{clearTimeout(timeout);}
+        if(current!==show){show.film?.dispose();return;}
+        if(!show.film){
+          const fallback=await import('./victory-cinema.js');
+          if(current!==show)return;
+          show.film=fallback.makeFinale(canvas,entry.type,entry.info);
+        }
+      }else show.film=module.makeCinema(canvas,item,entry.site);
+      const film=show.film;
       if(film.ready)await Promise.race([film.ready,new Promise(resolve=>setTimeout(resolve,1000))]);
       if(current!==show||!show.film)return;
       let start;
@@ -117,7 +134,7 @@ export function createMissionTheater(renderer,audio){
         if(time>=film.duration)return finish();
         try{film.draw(time);}
         catch(error){console.warn('Mission view unavailable',error);return compact();}
-        panel.classList.toggle('success',time>=film.duration-3.2);
+        panel.classList.toggle('success',time>=(film.titleAt??film.duration-3.2));
         panel.style.opacity=String(Math.min(1,(film.duration-time)*2));
         frame=requestAnimationFrame(tick);
       };

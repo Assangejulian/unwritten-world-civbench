@@ -1,0 +1,134 @@
+#combat-forecast button{
+  flex:auto;min-width:0;min-height:27px;height:auto;margin:0;padding:4px 7px;
+  border:1px solid #c7a870aa;border-radius:5px;background:linear-gradient(#304150,#17232d);
+  color:#ffe2a4;font:600 12px/1.3 system-ui;letter-spacing:0;cursor:pointer
+}
+#combat-forecast button:hover{border-color:#ffe2a4;filter:brightness(1.3)}
+/* A single matched pair for hover and confirmation. The hover surface never eats map input. */
+#app #order-hint.combat-preview:not([hidden]){display:contents!important;pointer-events:none!important}
+#combat-forecast,#combat-hover{
+  --duel-gold:#efcd89;--duel-line:#deb36561;--duel-bg:#171a20;
+  position:fixed;left:min(50vw,calc(100vw - 664px));transform:translateX(-50%);bottom:clamp(52px,7.6vh,84px);z-index:135;
+  width:min(440px,calc(100vw - 20px));max-height:calc(100dvh - 158px);box-sizing:border-box;
+  padding:5px;border:1px solid #ffe19d;border-radius:18px 18px 9px 9px;
+  color:#fff1d3;text-align:left;white-space:normal;font:13px/1.25 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;
+  background:linear-gradient(90deg,#522724 0%,#241b1d 34%,#1c1a1e 50%,#142328 66%,#144046 100%);
+  box-shadow:0 0 0 2px #20160e,0 0 0 3px #be985997,0 8px 22px 3px #140c0b8c,inset 0 0 0 3px #0e1015,inset 0 0 0 4px #c0985260;
+  isolation:isolate;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#combat-hover{pointer-events:none;overflow:hidden}
+#combat-forecast.duel-above,#combat-hover.duel-above{bottom:auto;top:86px}
+.duel,.duel *{box-sizing:border-box}
+.duel svg{display:block;width:16px;height:16px;flex:none}
+.duel .duel-pair{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;
+  background:linear-gradient(180deg,#19131b11,#0e1319e8 68%),url('/assets/ui/archival-linen-v1.webp') center/512px;
+  background-blend-mode:normal,multiply;background-color:#302829;border-radius:15px 15px 0 0;
+}
+.duel .duel-pair::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:linear-gradient(transparent,#ecc377 25%,#a28047 78%,#a2804722)}
+.duel article{--tint:#ffa794;--pale:#ff7866;--deep:#ae3228;--wash:#a2302d73;--stripe:#ffbe70;
+  min-width:0;padding:0 12px 5px;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,var(--wash),#100e0d22 81%,transparent);border-radius:15px 0 0;
+}
+.duel article[data-side="own"]{
+  --tint:#8fe7de;--pale:#56d7c0;--deep:#197c75;--wash:#0e686b80;--stripe:#ffd274;border-radius:0 15px 0 0;
+}
+.duel .duel-head{display:flex;align-items:center;gap:7px;min-height:60px;padding:4px 14px 4px 0}
+.duel [data-side="own"] .duel-head{flex-direction:row-reverse;text-align:right;padding:4px 0 4px 14px}
+.duel .duel-bust,.duel .duel-seal{
+  flex:none;width:45px;aspect-ratio:1;position:relative;display:grid;place-items:center;
+  border:2px solid var(--duel-gold);border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 44% 34%,var(--wash,#584632),#101014 70%);color:var(--duel-gold);
+  box-shadow:0 0 0 2px #120d0b,0 0 0 3px #bc905c96,0 4px 11px #07050384,inset 0 0 0 2px #f5ce832d;
+}
+.duel .duel-bust img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.duel .duel-bust:has(img) svg{visibility:hidden}
+.duel .duel-bust svg{width:58%;height:58%;stroke-width:1.3}
+.duel .duel-name{flex:1;min-width:0}
+.duel .duel-name small,.duel .duel-name strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.duel .duel-name small{color:var(--tint);font-size:12px;font-weight:600;letter-spacing:.04em}
+.duel .duel-name strong{margin-top:1px;font:700 15px/1.25 Georgia,"Microsoft YaHei",serif;color:#fff3df}
+.duel .duel-strength{display:grid;justify-items:center;align-items:center;min-width:34px;color:var(--duel-gold)}
+.duel .duel-strength b{font:700 28px/1 Georgia,serif;text-shadow:0 2px 1px #170b09}
+.duel .duel-strength small{font-size:11px;letter-spacing:.1em;margin-top:1px}
+.duel .duel-seal{position:absolute;left:50%;top:13px;transform:translateX(-50%);width:34px;border-width:1px;background:radial-gradient(ellipse at 30% 20%,#554333,#191717 80%)}
+.duel .duel-seal svg{width:21px;height:21px;color:#ffe1a3}
+.duel .duel-meter{color:var(--tint);margin-bottom:5px}
+.duel .duel-meter>div:first-child{display:flex;align-items:center;gap:6px;font:bold 14px/18px Georgia,serif}
+.duel .duel-meter svg{width:15px;height:15px;fill:currentColor;stroke-width:1}
+.duel .duel-meter b{color:#fff8e6}
+.duel .duel-meter em{font:700 17px/18px Georgia,serif;color:#ffd291;margin-left:auto}
+.duel .duel-meter[data-before="0"] em{color:#dbd2c4}
+.duel [data-side="own"] .duel-meter>div:first-child{flex-direction:row-reverse}
+.duel [data-side="own"] .duel-meter em{margin:0 auto 0 0}
+.duel .duel-bar{margin-top:3px;height:10px;border-radius:3px;display:flex;background:#070c12;border:1px solid #090a0c;box-shadow:0 0 0 1px #e8c39163,0 1px 2px #000;overflow:hidden}
+.duel [data-side="own"] .duel-bar{flex-direction:row-reverse}
+.duel .duel-bar i{background:linear-gradient(var(--pale),var(--deep));box-shadow:inset 0 1px #fff8}
+.duel .duel-bar s{background:repeating-linear-gradient(120deg,#ffe1a4 0 2px,#883e20 2px 5px);box-shadow:inset 1px 0 #ffd478,inset -1px 0 #ffd478}
+.duel .wall{--pale:#d7e6ee;--deep:#53738d;color:#cbdce9}
+.duel .wall .duel-bar{height:8px}
+.duel .wall svg{fill:none;stroke-width:1.8}
+.duel .fatal .duel-meter em{color:#ff9e7f}
+.duel .duel-mods{padding-top:3px;border-top:1px solid var(--duel-line)}
+.duel .duel-mod{display:flex;align-items:center;gap:5px;min-height:17px;color:#f3e9d4;font-size:12px}
+.duel .duel-mod svg{width:14px;height:14px;color:#d0b281}
+.duel .duel-mod b{margin-left:auto;font:700 14px/1.1 Georgia,serif}
+.duel .duel-mod .gain{color:#a9e8b7}
+.duel .duel-mod .cost{color:#ff9786}
+.duel .duel-mod.base{color:#ddc9a6}
+.duel [data-side="own"] .duel-mod{flex-direction:row-reverse;text-align:right}
+.duel [data-side="own"] .duel-mod b{margin:0 auto 0 0}
+.duel .duel-result{
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:29px;
+  color:#ffdb8d;border-top:1px solid var(--duel-line);background:linear-gradient(90deg,#110d10aa,#282225,#110d10aa);padding:4px;
+}
+.duel .duel-result.up{color:#a6eed1}
+.duel .duel-result.down{color:#ffab95}
+.duel .duel-result svg{width:19px;height:19px;stroke-width:2}
+.duel .duel-result b{font:700 15px/1.2 Georgia,"Microsoft YaHei",serif;letter-spacing:.08em}
+.duel .duel-result small,.duel .duel-result span{font-size:12px;color:#dfc9a4}
+.duel .duel-result span{padding-left:9px;border-left:1px solid var(--duel-line)}
+.duel .duel-result::before,.duel .duel-result::after{content:"";height:1px;width:52px;max-width:10%;background:linear-gradient(to right,transparent,#d2ab68)}
+.duel .duel-result::after{transform:scaleX(-1)}
+#combat-forecast footer{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;padding:5px 10px 7px;background:#100f12da}
+#combat-forecast button{display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;min-height:34px}
+#combat-forecast [data-engage]{background:linear-gradient(#984733,#5b2118);border-color:#e7b673;color:#ffefc9}
+body:has(#combat-forecast) #order-hint{display:none!important}
+@media(max-width:1250px){
+  #combat-forecast,#combat-hover{left:50%;bottom:158px}
+}
+@media(max-width:760px){
+  #combat-forecast,#combat-hover{left:50%;bottom:68px}
+  #combat-forecast.duel-above,#combat-hover.duel-above{top:76px}
+  body:has(.duel) #civ-unit-dock{visibility:hidden}
+}
+@media(max-width:520px){
+  .duel article{padding:0 9px 4px}
+  .duel .duel-head,.duel [data-side="own"] .duel-head{gap:6px;min-height:58px}
+  .duel .duel-head{padding-right:11px}
+  .duel [data-side="own"] .duel-head{padding-left:11px}
+  .duel .duel-bust{width:38px}
+  .duel .duel-name small{font-size:10px}
+  .duel .duel-name strong{font-size:13px}
+  .duel .duel-strength{min-width:26px}
+  .duel .duel-strength b{font-size:23px}
+  .duel .duel-strength small{font-size:10px}
+  .duel .duel-seal{width:25px;top:16px}
+  .duel .duel-seal svg{width:16px;height:16px}
+  .duel .duel-mod{font-size:11px;min-height:17px}
+  .duel .duel-meter>div:first-child{gap:3px;font-size:12px}
+  .duel .duel-meter em{font-size:14px}
+  .duel .duel-bar{height:9px}
+  .duel .duel-result::before,.duel .duel-result::after{display:none}
+  .duel .duel-result{flex-wrap:wrap;gap:4px}
+  .duel .duel-result b{font-size:14px}
+}
+@media(max-height:610px){
+  #combat-forecast,#combat-hover{bottom:13px;max-height:calc(100dvh - 90px)}
+  #combat-forecast.duel-above,#combat-hover.duel-above{top:66px}
+  .duel .duel-mods{max-height:80px;overflow:auto}
+  .duel .duel-head{min-height:58px}
+  .duel .duel-bust{width:40px}
+  .duel .duel-seal{top:8px}
+}

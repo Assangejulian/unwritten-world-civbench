@@ -51,7 +51,7 @@ html[data-ui="b"]:not(#r4-a):not(#r4-b):not(#r4-c):not(#r4-d):not(#r4-e):not(#r4
 
   /* ============================== B. leader council as an open book ============================== */
   & #modal[data-page="leaders"] {
-    --r4-ink: #efe6d2; --r4-ink-2: #c8bca3; --r4-ink-3: #8e836d; --r4-gold: #d9b56d; --r4-rule: rgba(217, 181, 109, .2); --r4-red: #b4553e;
+    --r4-ink: #efe6d2; --r4-ink-2: #c8bca3; --r4-ink-3: #ad9f84; --r4-gold: #d9b56d; --r4-rule: rgba(217, 181, 109, .2); --r4-red: #b4553e;
     --r4-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .86 0 0 0 0 .76 0 0 0 0 .58 0 0 0 .055 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
     & .leader-toolbar { position: relative; z-index: 3; border-bottom: 0 !important; padding: 0 22px 0 0 !important; margin: 0 0 -7px !important; pointer-events: none; }
     & .leader-toolbar > * { pointer-events: auto; }
@@ -84,7 +84,13 @@ html[data-ui="b"]:not(#r4-a):not(#r4-b):not(#r4-c):not(#r4-d):not(#r4-e):not(#r4
         font: 600 10.5px/1 var(--r2-display, serif); letter-spacing: .3em; color: var(--r4-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
       &::after { content: attr(data-folio); position: absolute; top: 9px; right: 30px; min-width: 34px; text-align: right; font: italic 700 13px/1 Georgia, var(--r2-display, serif); color: var(--r4-gold); letter-spacing: .08em; pointer-events: none; }
     }
-    & .r4-book .leader-info > .eyebrow { color: var(--r4-red) !important; }
+    /* This spread uses dark pages. Keep the parchment skin's ink off the text. */
+    & .r4-book .leader-info > .eyebrow { color: #e49077 !important; }
+    & .r4-book :is(.r4-toc-head,.r4-chap,.r2-gov,.r2-agenda) small { color: var(--r4-gold) !important; }
+    & .r4-book #national-description span { color: var(--r4-ink-2) !important; }
+    & .r4-book #leader-activate span { color: #fff5dc !important; }
+    & .r4-book :is(#national-description span,#leader-activate span,#national-apply) { -webkit-text-fill-color: currentColor !important; }
+    & .r4-book :is(#leader-activate,#national-apply):disabled { color: var(--r4-ink-2) !important; opacity: .78 !important; }
     & .r4-book :is(.leader-info > h3, #historical-profile h3) { font-family: var(--r2-display, serif) !important; color: var(--r4-ink) !important; -webkit-text-fill-color: var(--r4-ink) !important; border-bottom: 0 !important; position: relative; padding-bottom: 10px !important; }
     & .r4-book :is(.leader-info > h3, #historical-profile h3)::after { content: ""; position: absolute; left: 0; bottom: 0; width: min(260px, 70%); height: 7px;
       background: linear-gradient(90deg, var(--r4-gold), rgba(217, 181, 109, .15) 70%, transparent) center/100% 1px no-repeat, radial-gradient(circle, var(--r4-gold) 0 2px, transparent 2.5px) 0 50%/7px 7px no-repeat; }

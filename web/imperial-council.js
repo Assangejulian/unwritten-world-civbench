@@ -101,9 +101,12 @@ ${outgoing?'<p class="lm-pending" role="status">文书已送达 · 等待对方�
 // per nation and then patched in place, so selecting a card (or re-clicking the selected one) never rebuilds
 // the page or reloads a portrait.
 const GOV_ACCENT={gov_agrarian:'#86c06c',gov_engineer:'#d39a5a',gov_merchant:'#4fa3d1',gov_warlord:'#d9774a',gov_educator:'#8a9cf0',gov_curator:'#c27ac6',gov_theologian:'#5fc4c0',gov_diplomat:'#46b39a'};
-export function mountGovernors(root,g,p,{control,act,redraw}){const state=g.governors?.players.find(o=>o.player===p.id),catalogue=g.governors?.catalogue||[];if(!state||!catalogue.length){root.innerHTML='<p>总督档案尚未载入</p>';return;}
+export function mountGovernors(root,g,p,{control,act,redraw,task}){const state=g.governors?.players.find(o=>o.player===p.id),catalogue=g.governors?.catalogue||[];if(!state||!catalogue.length){root.innerHTML='<p>总督档案尚未载入</p>';return;}
+ if(task?.kind==='governor'){selectedGovernor=task.governor;govPanel=null;}
  if(!catalogue.some(d=>d.key===selectedGovernor))selectedGovernor=catalogue[0].key;
  const cities=g.cities.filter(c=>c.owner===p.id);
+ const occupied=new Set(Object.values(state.roster).map(r=>r.city));
+ cities.sort((a,b)=>Number(occupied.has(a.id))-Number(occupied.has(b.id)));
  const status=d=>{const s=state.roster[d.key],city=s&&cities.find(c=>c.id===s.city),wait=s?Math.max(0,Math.ceil((s.establishedAt-time(g))/20)):0;return !s?'未招募':city?esc(city.name)+(wait?' · 就职 '+wait+' 周期':''):'待命';};
  let section=root.querySelector(':scope > .ic-governors');
  if(!section||section.dataset.player!==String(p.id)||section.querySelectorAll('[data-governor-select]').length!==catalogue.length){

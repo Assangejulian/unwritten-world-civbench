@@ -6,7 +6,7 @@ import {estimateResearch} from '../research-estimate.mjs';
 import {congressPlayerActions} from '../congress.mjs';
 
 const SECTIONS = ['summary', 'tasks', 'empire', 'map', 'units', 'cities', 'research', 'religion', 'diplomacy', 'world', 'heritage', 'congress', 'climate', 'natural_wonders', 'city_states', 'events', 'full'];
-const SUMMARY_TASK_PRIORITY = {capture: 0, research: 1, civic: 2, production: 3, congress: 4, pantheon: 5, defense: 6, unit: 7};
+const SUMMARY_TASK_PRIORITY = {capture: 0, research: 1, civic: 2, production: 3, congress: 4, pantheon: 5, defense: 6, governor: 7, envoy: 8, trade: 9, unit: 10};
 
 export function prioritizeSummary(summary) {
   const {id, turn, tasks, ...rest} = summary;
@@ -30,11 +30,11 @@ export const HUMAN_PREVIEW_KEYS = new Set([
   'healingGain', 'free', 'slots', 'reason', 'wallMatch', 'oldWallMatch', 'unit', 'civilian', 'city', 'tourism',
   'religionOwner', 'religionParent', 'effects', 'baseLost', 'currentlyPatrolling', 'jointWar', 'unblocksImprovement',
   'targetPlayer', 'tile', 'legal', 'score', 'arrivals', 'destination', 'knownOnly', 'name', 'label', 'description',
-  'food', 'science', 'culture', 'faith', 'gold', 'yields', 'sources', 'state', 'newPost', 'railGold', 'hp', 'strength', 'damage', 'cityDamage', 'wallDamage',
+  'food', 'science', 'culture', 'faith', 'gold', 'yields', 'sources', 'state', 'newPost', 'tradeOpportunity', 'railGold', 'hp', 'strength', 'damage', 'cityDamage', 'wallDamage',
   'blocked', 'message', 'domain', 'military', 'fortressBonus', 'baseItem', 'type', 'item', 'targetUnit', 'targetCity',
   'hazardDamage', 'supplyState', 'supplyChange', 'guardRelief', 'frontRole', 'frontGain', 'atPost', 'holdsPost',
   'engineerPriority', 'openCityDamage', 'category', 'player', 'enemy', 'zoc', 'terrain', 'feature', 'hill', 'defense',
-  'attackModifiers', 'defenseModifiers', 'expectedDamage', 'retaliation', 'ranged', 'cityDamageMultiplier',
+  'attackModifiers', 'defenseModifiers', 'expectedDamage', 'retaliation', 'ranged', 'cityDamageMultiplier', 'civilianCapture',
   'wallMultiplier', 'wallTier', 'walls', 'wallRepair', 'capacity', 'ready', 'underSiege', 'cityHp', 'siegeAid', 'occupationEligible', 'captureNow', 'key', 'value',
   'site', 'museum', 'themeProgress',
   'stockResource', 'stockCost', 'stockUpkeep', 'stockAvailable', 'stockHeld', 'immediate', 'loyalty', 'yieldRate'

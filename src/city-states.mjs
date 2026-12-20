@@ -37,7 +37,7 @@ export function ownersAtWar(g,a,b){
 }
 // City-states have no civic tree; their existing population progression is the gate.
 export const cityStateBordersClosed=s=>s.population>=3;
-const stateDefense=g=>{let maxEra=0;for(const p of g.players)if(p.alive)for(const k of p.techs||[]){const era=TECHS[k]?.era||0;if(era>maxEra)maxEra=era;}return Math.max(28+Math.floor(g.turn/30),22+maxEra*9);};
+export const stateDefense=g=>{let maxEra=0;for(const p of g.players)if(p.alive)for(const k of p.techs||[]){const era=TECHS[k]?.era||0;if(era>maxEra)maxEra=era;}return Math.max(28+Math.floor(g.turn/30),22+maxEra*9);};
 function statePlayer(g,s){
  const leader=g.players.filter(p=>p.alive).sort((a,b)=>b.techs.length-a.techs.length||a.id-b.id)[0];
  // Enumerate the same radius-four hexes in tile-id order, rather than

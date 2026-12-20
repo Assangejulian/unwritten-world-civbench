@@ -330,6 +330,7 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
 html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
   & #modal[data-page="governors"] { --r2-acc: #5fb3a6; --r2-acc-2: rgba(95, 179, 166, .16); }
   & #modal-body .r2-gov {
+    & .ic-title > span { color: var(--r2-text-2) !important; }
     & .ic-title { display: flex !important; align-items: center !important; justify-content: space-between !important; margin: 0 0 12px !important; color: var(--r2-text-3) !important; letter-spacing: .3em !important; font-size: 11px !important; }
     & .an-titles { color: var(--r2-text-2) !important; font: 600 12px/1 var(--r2-display) !important; letter-spacing: .14em !important; }
     & .an-titles b { display: inline-grid !important; place-items: center !important; min-width: 26px !important; height: 26px !important; margin-left: 6px !important; border-radius: 50% !important; color: #0b1512 !important; background: radial-gradient(circle at 36% 30%, #b8f0e2, #5fb3a6 70%) !important; box-shadow: 0 0 12px rgba(95, 179, 166, .45) !important; font: 800 13px/1 var(--r2-num) !important; }
@@ -366,6 +367,7 @@ html[data-ui="b"]:not(#r2-a):not(#r2-b):not(#r2-c):not(#r2-d):not(#r2-e) {
     & .an-gov-who > small { color: var(--r2-text-2) !important; }
     & .an-gov-cmds .ic-action { height: 36px !important; border-radius: 999px !important; padding: 0 18px !important; color: var(--r2-text) !important; background: rgba(255, 255, 255, .05) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2) !important; font: 600 13px/1 var(--r2-display) !important; letter-spacing: .12em !important; }
     & .an-gov-cmds .ic-action:hover:not(:disabled) { background: rgba(255, 255, 255, .1) !important; }
+    & .an-gov-cmds .ic-action:disabled { -webkit-text-fill-color: currentColor !important; opacity: .75 !important; }
     & .an-gov-cmds :is([data-imperial-action*="appointGovernor"], #ic-governor-assign, .an-gov-promote.ready) { color: #08130f !important; background: linear-gradient(180deg, #9fe2d0, #5fb3a6) !important; box-shadow: 0 4px 14px rgba(95, 179, 166, .3) !important; }
     & .an-gov-city select { height: 36px !important; border-radius: 999px !important; padding: 0 14px !important; }
     & .an-gov-pop { position: absolute !important; inset: -6px !important; background: rgba(4, 6, 9, .62) !important; backdrop-filter: blur(4px) !important; border-radius: 12px !important; }

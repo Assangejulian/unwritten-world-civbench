@@ -6,6 +6,7 @@ import {figures} from './figure-profiles.js';
 import {companies,visitors,passages} from './company-catalog.js';
 import {militaryDistrict,fortStyle,fortificationModel,depotModel} from './fortification-models.js';
 import {DIRECTIONS,cityEraStyle} from '/rules.mjs';
+import {waterBodies,riverSystem} from './launch-waters.js';
 
 const models=new Map(INVENTORY.map(({id,key})=>[key,'/assets/map-3d/'+id+'-'+key+'.glb']));
 models.set('village','/assets/map-3d/016-village.glb');
@@ -28,23 +29,36 @@ export function launchTerrain(scene,site,field,next){
   }
   const center=byId.get(site.tile),base=center.hill?12:0,sea=-5-base;
   const sand=new T.Color(0xd2b885),snow=new T.Color(0xe3e2d8);
-  function sample(x,z,color){
+  const rivers=riverSystem();
+  function sample(x,z,color,fetch){
     const r=z/(radius*1.5),q=x/step-r*.5;
     const i=Math.round(q),j=Math.round(r),dist=Math.sqrt(x*x+z*z);
     const noise=at(x*.019,z*.019)-.5,detail=at(x*.068,z*.068)-.5;
-    let sum=0,height=0,red=0,green=0,blue=0;
+    let sum=0,height=0,red=0,green=0,blue=0,open=0,wet=0;
     for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++){
       const cell=cells.get(index(u,v));
       if(!cell)continue;
       const dx=x-cell.x,dz=z-cell.z,d=Math.sqrt(dx*dx+dz*dz);
       if(d>=step)continue;
       const w=(1-smooth(10,step,d))**2;
-      let h=cell.water?-13:cell.hill?12:0;
-      if(cell.terrain==='mountain')h=9+Math.max(0,1-d/91)*(76+noise*73+detail*26);
-      if(cell.water)h+=noise*13+detail*4;
+      let h=cell.hill?12:0;
+      if(cell.terrain==='mountain'){
+        const ridge=Math.abs(Math.sin(Math.atan2(dx,dz)*3+noise*1.37+cell.id));
+        const mass=Math.max(0,1-d/101);
+        h=9+mass*(63+noise*62+detail*18+ridge*19)+mass**2*14;
+      }
+      if(cell.water){
+        open+=cell.swell*w;wet+=w;
+        h=-12.3-cell.swell*(cell.terrain==='ocean'?10:4.8)+noise*11+detail*6;
+        h-=Math.max(0,h+9)*(1-smooth(14,38,d));
+      }
       height+=w*h;red+=w*cell.color.r;green+=w*cell.color.g;blue+=w*cell.color.b;sum+=w;
     }
-    const y=((sum?height/sum:0)-base+noise*2.3+detail*.9)*smooth(54,89,dist)-.02;
+    if(fetch)fetch.push(wet>.00001?open/wet:0);
+    const fraction=sum?wet/sum:0;
+    const shore=fraction*(1-fraction)*4;
+    const irregular=shore*(at(x*.039,z*.039)-.5)*6.5;
+    const y=((sum?height/sum:0)-base+noise*2.3+detail*.9+irregular)*smooth(54,89,dist)-.02;
     if(color){
       if(sum)color.setRGB(red/sum,green/sum,blue/sum);else color.setHex(0x817d68);
       if(y<sea+3)color.lerp(sand,.86*(1-smooth(sea,sea+3,y)));
@@ -53,20 +67,17 @@ export function launchTerrain(scene,site,field,next){
     return y;
   }
   const ribbons=[],trees=[],stands={forest:[],jungle:[]},jobs=[],loaded=new Map(),stats={tile:site.tile,roads:0,rivers:0,models:[],units:[]};
+  waterBodies([...cells.values()],stats);
   let closed=false;
-  function strip(a,b,width,rgb,lift,river=false){
+  function strip(a,b,width,rgb,lift){
     const side=V(b.z-a.z,0,a.x-b.x).normalize(),steps=32;
     const points=[],indices=[],cols=[],c=new T.Color(rgb);
     for(let i=0;i<=steps;i++){
       const t=i/steps,p=a.clone().lerp(b,t);
-      if(river){
-        p.addScaledVector(side,Math.sin(t*Math.PI)*(Math.sin(t*8+a.x)*4+Math.cos(t*14+a.z)*2));
-        p.addScaledVector(b.clone().sub(a).normalize(),(2*t-1)*2);
-      }
       for(const s of [-1,1]){
         const x=p.x+s*side.x*width,z=p.z+s*side.z*width;
         const h=sample(x,z);
-        points.push(x,(river?h:Math.max(sea,h))+lift,z);cols.push(c.r,c.g,c.b);
+        points.push(x,Math.max(sea,h)+lift,z);cols.push(c.r,c.g,c.b);
       }
       const n=i*2;
       if(i)indices.push(n-2,n-1,n,n-1,n+1,n);
@@ -116,11 +127,11 @@ export function launchTerrain(scene,site,field,next){
       if(!t.water&&!n?.water&&(t.riverEdges.includes(j)||n?.riverEdges.includes((j+3)%6))){
         const corner=i=>V(x+radius*Math.cos(i),0,z+radius*Math.sin(i)),angle=-j*tau/6;
         const a=corner(angle-tau/12),b=corner(angle+tau/12);
-        for(const [end,dir]of [[a,(j+1)%6],[b,(j+5)%6]]){
+        const outlet=dir=>{
           const [u,v]=DIRECTIONS[dir],bank=cells.get(index(q+u,r+v));
-          if(bank?.water)end.lerp(V(bank.x,0,bank.z),.53);
-        }
-        strip(a,b,4.8,0x86865b,.35,true);strip(a,b,3.1,0x337387,.74,true);stats.rivers++;
+          return bank?.water?bank:null;
+        };
+        rivers.reach(a,b,outlet((j+1)%6),outlet((j+5)%6));stats.rivers++;
       }
       if(n&&(t.road||t.city)&&(n.road||n.city)){
         const a=V(x,0,z),b=V(n.x,0,n.z);
@@ -187,7 +198,8 @@ export function launchTerrain(scene,site,field,next){
     const roads=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}));
     roads.receiveShadow=true;scene.add(roads);
   }
-  return {sample,sea,stats,ready:Promise.allSettled(jobs).then(results=>{
+  const waters=rivers.draw(scene,sample,sea,field,cells.values(),stats);
+  return {sample,sea,stats,waters,update(t){waters.time.value=t;},ready:Promise.allSettled(jobs).then(results=>{
     for(const r of results)if(r.status==='rejected')console.warn('Launch model unavailable',r.reason);
-  }),close(){closed=true;}};
+  }),close(){closed=true;waters.close();}};
 }

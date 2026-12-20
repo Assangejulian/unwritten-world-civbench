@@ -12,7 +12,7 @@ import {assignCivPalette,deriveSecondary} from './civ-colours.mjs';
 import {civilianMissionGoals,civilianMissionActions,applyCivilianMission,siegeSupport,hasArtifactRoom} from './civilian-missions.mjs';
 import {initializeGovernors,grantGovernorPlazaTitle,governorTitles,governorAt,governorHas,activeGovernor,governorLoyalty,governorBonus,governorProduction,governorActions,applyGovernorAction,governorsTurn,governorView} from './governors.mjs';
 import {CITY_WORK_FOCUS,validWorkFocus,workWeights,focusScore,SPECIALISTS,specialistSlots,assignSpecialists,setSpecialists,initializeTourism,tourismTurn,tourismView,visitingTourists,domesticTourists} from './citizens-tourism.mjs';
-import {ownersAtWar,cityStateOwner,stateForOwner,initializeCityStates,discoverCityStates,suzerain,suzerainUniqueBonus,suzerainNationalEffects,cityStateBonuses,cityStateActions,applyCityStateAction,cityStatesTurn,cityStatesView} from './city-states.mjs';
+import {ownersAtWar,cityStateOwner,stateForOwner,initializeCityStates,discoverCityStates,suzerain,suzerainUniqueBonus,suzerainNationalEffects,cityStateBonuses,cityStateActions,stateDefense,applyCityStateAction,cityStatesTurn,cityStatesView} from './city-states.mjs';
 import {creditCityStateQuest,cityStateQuestHints} from './city-state-quests.mjs';
 import {emergencyLiberationRecipient} from './emergencies.mjs';
 import {FREE_CITY_OWNER,FREE_CITY_FACTION,isFreeCity} from './free-city-owner.mjs';
@@ -2109,6 +2109,15 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false}={}){
     if(option.goldCost<=p.gold)actions.push({type:'governCity',city:c.id,item:option.item,expectedCost:option.goldCost,hint:option});
   }
   actions.push(...courtActions(g,p),...governorActions(g,p),...cityStateActions(g,p,playerResources(g,p)),...spyActions(g,p),...cyberActions(g,p));
+  if(pathsForUnit!==undefined)for(const action of actions){
+    if(action.type!=='attackCityState'||action.unit!==pathsForUnit)continue;
+    const u=g.units.find(u=>u.id===pathsForUnit),state=g.cityStates.states.find(s=>s.id===action.state);
+    const ranged=!unitTransport(u,tileOf(g,u))&&unitHasRanged(p,u.type);
+    const profile=unitCombatProfile(g,u,false,null,{ranged,viewer:p.id}),defense=stateDefense(g);
+    const strength=profile.strength*(UNITS[u.type].consumable?1.5:1);
+    const attackModifiers=strength===profile.strength?profile.modifiers:[...profile.modifiers,{key:'consumable',value:strength-profile.strength}];
+    Object.assign(action.hint,{strength,defense,ranged,attackModifiers,expectedDamage:combatDamage(strength,defense),retaliation:ranged?0:combatDamage(defense,strength),cityHp:state.hp,occupationEligible:!ranged});
+  }
   for(const unit of units)actions.push(...plunderOptions(g,p,unit));
   for(const offer of g.court?.offers||[])if(offer.to===p.id&&offer.status==='pending'&&offer.expiresAt>gameTime(g))for(const type of ['acceptCourt','rejectCourt'])actions.push({type,offer:offer.id});
   for(const offer of g.diplomacy?.proposals||[])if(offer.to===p.id&&offer.status==='pending'&&offer.expiresAt>=gameTime(g)){const hint=offer.kind==='jointWar'?jointWarAssessment(g,p,offer,militaryFinance(g,p)):undefined;actions.push({type:'rejectDiplomacy',proposal:offer.id,hint});if(offer.kind==='jointWar'?jointWarAllowed(g,offer.from,p.id,offer.enemy,offer.warId):offer.kind!=='peace'||peaceRemaining(g,p.id,offer.from)===0)actions.push({type:'acceptDiplomacy',proposal:offer.id,hint});}

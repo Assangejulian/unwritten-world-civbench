@@ -1,21 +1,59 @@
 import {maxUnitHp} from './air-warfare.mjs';
 import {unitDetected,movementBlocked} from './movement-rules.mjs';
-import {governorHas} from './governors.mjs';
+import {governorActions,governorHas} from './governors.mjs';
+import {tradeDestinations} from './trade-destinations.mjs';
+import {usesTraders} from './traders.mjs';
 import {coastalWorkBlocked} from './climate.mjs';
 import * as E from './engine.mjs';
-import {UNITS,RESOURCES,IMPROVEMENTS,dist,isWater,unitTransport,veteranChoices,improvementFor,improvementName,canChop} from './rules.mjs';
+import {cityStateEnvoyBlock,UNITS,RESOURCES,IMPROVEMENTS,dist,isWater,unitTransport,veteranChoices,improvementFor,improvementName,canChop} from './rules.mjs';
 import {religionActions,religionTargets} from './religion.mjs';
 import {fieldActions} from './warfare.mjs';
 import {civilianMissionActions} from './civilian-missions.mjs';
 
 // Owner-scoped, derived UI work. There is no saved task queue and no foreign army scan.
-export const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,unit:7};
+export const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,governor:7,envoy:8,trade:9,unit:10};
+
+// One reminder per decision, not per potential office, city-state or market.
+function councilTasks(g,p,tasks){
+ const options=governorActions(g,p);
+ const assign=options.find(a=>a.type==='assignGovernor');
+ const appoint=options.find(a=>a.type==='appointGovernor');
+ const promote=options.find(a=>a.type==='promoteGovernor');
+ const choice=assign||appoint||promote;
+ if(choice)tasks.push({id:'governor',kind:'governor',modal:'governors',governor:choice.governor,
+  title:assign?'派驻总督':appoint&&promote?'使用总督头衔':appoint?'任命总督':'晋升总督'});
+ const state=g.cityStates?.states.find(s=>s.capturedBy===null&&s.met.includes(p.id)&&!cityStateEnvoyBlock(s,p.id,p.envoys));
+ if(state)tasks.push({id:'envoy',kind:'envoy',modal:'worldsystems',state:state.id,title:'派遣使节'});
+}
+
+function tradeTasks(g,p,cities,traders,tasks){
+ const staffed=usesTraders(g);
+ if(staffed&&!traders.length||!p.techs.includes('trade')&&!p.civics.includes('trade')||
+    g.routes.filter(r=>r.owner===p.id).length>=E.tradeCapacity(g,p))return;
+ const markets=tradeDestinations(g,p),known=new Set(p.explored),viable=new Map();
+ const hasRoute=c=>{
+  if(!viable.has(c.id))viable.set(c.id,markets.some(target=>E.tradeQuote(g,p,c,target,known,true)));
+  return viable.get(c.id);
+ };
+ if(!staffed){
+  for(const c of cities)if(hasRoute(c))tasks.push({id:'trade:city:'+c.id,kind:'trade',city:c.id,tile:c.tile,title:'建立贸易路线',subtitle:c.name});
+  return;
+ }
+ for(const u of traders){
+  const home=cities.find(c=>c.id===u.tradeHome);
+  if(!home)continue;
+  const direct=hasRoute(home);
+  if(!direct&&!cities.some(c=>c!==home&&E.unitDeployment(g,p,c,'trader')&&hasRoute(c)))continue;
+  tasks.push({id:'trade:'+u.id,kind:'trade',unit:u.id,tile:u.tile,title:direct?'建立贸易路线':'商人改驻',subtitle:home.name});
+ }
+}
 export function playerTasks(g,view){
  return (E.evaluate||((_,fn)=>fn()))(g,()=>{
  const p=g.players[view],time=g.realtime?.time??g.turn*20;
  const active=!!p?.manual&&p.alive&&(!g.turnOrder||g.turnOrder.order[g.turnOrder.index]===view);
  const result={player:view,active,tasks:[],unitActions:{}};if(!active||g.winner)return result;
- const own=g.cities.filter(c=>c.owner===view),visible=new Set(p.visible);
+ const own=g.cities.filter(c=>c.owner===view),visible=new Set(p.visible),traders=[];
+ councilTasks(g,p,result.tasks);
  for(const c of E.cityDispositionOptions(g,p))result.tasks.push({id:'capture:'+c.city,kind:'capture',city:c.city,tile:c.tile,title:'城市占领处置',subtitle:c.name,choices:[{label:'占领城市',action:{type:'keepCity',city:c.city}},...(c.canLiberate?[{label:'解放归还 '+c.originalName,action:{type:'liberateCity',city:c.city}}]:[]),{label:'摧毁城市',disabled:!c.canRaze,reason:c.reason||'摧毁城市及其中的建筑、巨作，原有领土恢复无主。',action:{type:'razeCity',city:c.city}}]});
  if(religionActions(g,p).some(a=>a.type==='pantheon'))result.tasks.push({id:'pantheon',kind:'pantheon',title:'选择万神殿',subtitle:'信仰已足够',modal:'religion'});
  for(const c of own){
@@ -26,8 +64,7 @@ export function playerTasks(g,view){
  for(const u of g.units.filter(u=>u.owner===view&&u.hp>0)){
   const s=UNITS[u.type],t=g.map.tiles[u.tile],ready=!u.activity&&!u.acted&&u.moves>0&&(u.cooldownUntil||0)<=time&&!movementBlocked(g,u),actions=[];
   if(u.type==='trader'){
-   if(ready){actions.push({label:'商路与驻地',icon:'trade',command:'trader'});
-      result.tasks.push({id:'unit:'+u.id,kind:'unit',unit:u.id,tile:u.tile,title:'商人待命',subtitle:'建立贸易路线',moves:u.moves,actions});}
+   if(ready){traders.push(u);actions.push({label:'商路与驻地',icon:'trade',command:'trader'});}
    result.unitActions[u.id]=actions;continue;
   }
   if(ready&&!u.moveOrder){
@@ -56,11 +93,12 @@ export function playerTasks(g,view){
   }
   if(u.moveOrder)actions.push({label:'取消行军',icon:'unit',action:{type:'cancelRoute',unit:u.id}});if(['alert','sleep','recover','explore'].includes(u.stance))actions.push({label:u.stance==='recover'?'停止休整':u.stance==='sleep'?'唤醒单位':u.stance==='explore'?'停止探索':'解除警戒',icon:'unit',action:{type:'wake',unit:u.id}});result.unitActions[u.id]=actions;
  }
+ tradeTasks(g,p,own,traders,result.tasks);
  if(!p.research)result.tasks.push({id:'research',kind:'research',title:'选择科技',modal:'tech'});
  if(!p.civic)result.tasks.push({id:'civic',kind:'civic',title:'选择市政',modal:'civic'});
  const congress=g.congress?.current;if(congress?.participants.includes(view)&&congress.agenda.some(a=>a.ballots[view]===undefined))result.tasks.push({id:'congress:'+congress.id,kind:'congress',title:'大会等待投票',subtitle:'第 '+congress.closesTurn+' 回合截止',modal:'congress'});
  // Decisions that block the empire come before ordinary idle units (stable within each kind).
- result.tasks=result.tasks.map((t,i)=>[TASK_RANK[t.kind]??9,i,t]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(e=>e[2]);
+ result.tasks.sort((a,b)=>(TASK_RANK[a.kind]??99)-(TASK_RANK[b.kind]??99));
  return result;
  });
 }

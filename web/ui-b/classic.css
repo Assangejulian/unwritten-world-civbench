@@ -286,7 +286,7 @@ html[data-ui="b"][data-skin="classic"] .b4-cx-detail h3,html[data-ui="b"][data-s
 html[data-ui="b"][data-skin="classic"] .b4-civstrip{background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,.15))!important;border-top:1px solid rgba(201,162,78,.22)!important}
 html[data-ui="b"][data-skin="classic"] .b4-civstrip small b{font-family:var(--cx-display);letter-spacing:.2em;color:var(--cx-gold-hi)!important}
 html[data-ui="b"][data-skin="classic"] .b6-seg span{font-family:var(--cx-display);letter-spacing:.16em;color:var(--cx-ivory-3)!important}
-html[data-ui="b"][data-skin="classic"] .b6-seg span i{font-family:var(--cx-latin);font-style:normal;color:var(--cx-gold-lo)!important}
+html[data-ui="b"][data-skin="classic"] .b6-seg span i{font-family:var(--cx-latin);font-style:normal;color:var(--cx-gold-hi)!important}
 
 /* buttons on dark surfaces: gold leaf primary, engraved outline secondary */
 html[data-ui="b"][data-skin="classic"] .b5-btn,html[data-ui="b"][data-skin="classic"] .b4-btn.gold,html[data-ui="b"][data-skin="classic"] .b4-btn:not(.ghost){
@@ -445,7 +445,7 @@ html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-section-
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-section-title::before{font-family:var(--cx-latin);font-weight:700;font-size:12px;letter-spacing:.3em;color:var(--cx-gold-lo)}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-world .setup-section-title::before{content:"I · MUNDUS"}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-roster-panel .setup-section-title::before{content:"II · GENTES"}
-html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .field>span,html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-victories legend{font-family:var(--cx-display)!important;font-weight:700;letter-spacing:.2em!important;color:var(--cx-ink-3)!important;font-size:12px!important}
+html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .field>span,html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-victories legend{font-family:var(--cx-display)!important;font-weight:700;letter-spacing:.2em!important;color:var(--cx-ink-2)!important;font-size:12px!important}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] select,html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] input:not([type="checkbox"]){min-height:32px;font-size:13px!important;padding-top:4px!important;padding-bottom:4px!important;background:linear-gradient(180deg,rgba(255,250,232,.55),rgba(236,223,190,.35))!important;box-shadow:inset 0 0 0 1px rgba(90,62,24,.25)!important;border-bottom:1px solid rgba(90,62,24,.55)!important}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] select:hover,html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] input:not([type="checkbox"]):hover{box-shadow:inset 0 0 0 1px rgba(141,107,45,.6)!important}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-note{font-size:12px!important;color:var(--cx-ink-3)!important;font-style:italic}
@@ -479,7 +479,9 @@ html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-roster-r
   clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%);background:linear-gradient(180deg,color-mix(in srgb,var(--civ) 85%,#fff 15%),color-mix(in srgb,var(--civ) 70%,#000 30%));box-shadow:inset 0 0 0 2px rgba(255,248,222,.5)}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-roster-row>.symbol .random-leader{border:0!important;background:none!important;color:#fff8e4!important;font-family:var(--cx-latin)!important;font-weight:700;font-size:18px!important;text-shadow:0 1px 1px rgba(0,0,0,.5);margin-top:-6px}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-roster-row>.symbol img{width:100%;height:100%;object-fit:cover}
-html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-extra summary{font-family:var(--cx-display);letter-spacing:.14em;color:var(--cx-gold-lo)!important}
+html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .symbol:has(.random-leader){box-shadow:inset 0 0 0 2px #fff8de80,inset 0 0 0 40px #15131c80}
+html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-extra summary{font-family:var(--cx-display);letter-spacing:.14em;color:var(--cx-gold-deep)!important}
+html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] #setup-prepare:disabled{color:#c4b597!important;-webkit-text-fill-color:currentColor!important}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] .setup-agent-quick .button-primary{font-family:var(--cx-display)!important;letter-spacing:.2em;color:var(--cx-ink)!important;background:linear-gradient(180deg,#f8e8b8,#e2c27a)!important;border:0!important;box-shadow:inset 0 0 0 1px #8d6b2d!important}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] #setup-random-all{font-family:var(--cx-display)!important;letter-spacing:.2em;color:var(--cx-ink-2)!important;border:0!important;box-shadow:inset 0 0 0 1px rgba(90,62,24,.4)!important;padding:6px 14px!important;background:none!important}
 html[data-ui="b"][data-skin="classic"] #modal[data-page="setup"] #setup-random-all::before{content:"⚄ ";color:var(--cx-gold-lo)}

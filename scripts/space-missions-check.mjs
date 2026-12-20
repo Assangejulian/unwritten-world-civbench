@@ -119,6 +119,7 @@ async function render(){
       if(item==='arrival'&&!reduced){
         const finale=page.locator('#space-mission.ready[data-victory="science"]');
         await finale.waitFor({timeout:15000});
+        assert.equal(await finale.locator('canvas').getAttribute('data-chronicle'),'science');
         assert.equal(await page.locator('#modal[open]').count(),0);
         await finale.locator('button').click();
         await finale.waitFor({state:'detached'});

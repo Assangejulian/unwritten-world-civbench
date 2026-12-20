@@ -2,6 +2,7 @@
 import * as T from './vendor/three/three.module.js';
 import {noiseField,planet,random,sky,smooth} from './space-landscapes.js';
 import {buildHall} from './victory-halls.js';
+import {timelineFor} from './victory-chronicle.js';
 
 const {sin,cos,PI}=Math,TAU=2*PI;
 const V=(...v)=>new T.Vector3(...v);
@@ -295,6 +296,7 @@ function triumph(scene,camera,info){
 }
 
 export function makeFinale(canvas,kind,info){
+  const {duration,titleAt}=timelineFor(kind);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,1,.08,3000);
   function dispose(){
@@ -323,9 +325,10 @@ export function makeFinale(canvas,kind,info){
       const width=Math.round(w*scale),height=Math.round(h*scale);
       if(width!==canvas.width||height!==canvas.height)renderer.setSize(width,height,false);
       camera.aspect=w/h;
-      tick(t);camera.updateProjectionMatrix();
+      // The fallback rigs use ten local seconds. Keep audio at its native speed.
+      tick(t*10/duration);camera.updateProjectionMatrix();
       renderer.render(scene,camera);
     }
-    return {duration:10,draw,dispose};
+    return {duration,titleAt,draw,dispose};
   }catch(e){dispose();throw e;}
 }

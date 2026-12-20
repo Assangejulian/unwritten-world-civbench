@@ -1,6 +1,6 @@
 // The test owns its world, HTTP listener and browser context. No save files.
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import * as E from '../src/engine.mjs';
 import {TECHS,CIVICS,isWater} from '../src/rules.mjs';
@@ -64,7 +64,12 @@ assert.equal(captureLaunchSite(hidden,0,'satellite'),null);
 assert.equal(captureLaunchSite(null,0,'satellite'),null);
 console.log('PASS projected launch, legacy journal, city, unit, road, fog and seat boundaries',site.tile,site.units);
 if(process.argv.includes('--render')){
-  const out=new URL('../output/playwright/site/',import.meta.url);
+  const input=process.argv.indexOf('--projection');
+  const projected=input<0?site:JSON.parse(await readFile(process.argv[input+1],'utf8'));
+  assert(Number.isSafeInteger(projected.tile)&&projected.tile>=0,'Expected a projected launch tile ID');
+  const waters=input>=0||process.argv.includes('--waters');
+  const stage=process.argv.includes('--baseline')?'before':'after';
+  const out=new URL('../output/playwright/'+(waters?'waters/'+projected.tile+'/'+stage:'site')+'/',import.meta.url);
   await mkdir(out,{recursive:true});
   const match=await MatchRuntime.create({players:2,size:'small',autosaveEnabled:false});
   const host=await listen(match,{port:0});
@@ -79,6 +84,17 @@ if(process.argv.includes('--render')){
     page.on('console',e=>{if(e.type()==='error'||e.text().includes('unavailable'))errors.push(e.text().slice(0,240));});
     await page.goto(host.url+'/rules.mjs');
     const stats=await page.evaluate(async site=>{
+      const gl=WebGL2RenderingContext.prototype,loc=gl.getUniformLocation,set=gl.uniform1f;
+      const time=new WeakSet();window.waterFrames=[];
+      gl.getUniformLocation=function(program,name){
+        const at=loc.call(this,program,name);
+        if(at&&name==='tide')time.add(at);
+        return at;
+      };
+      gl.uniform1f=function(at,value){
+        if(time.has(at))waterFrames.push(value);
+        return set.call(this,at,value);
+      };
       const {makeCinema}=await import('/space-cinema.js');
       const canvas=document.createElement('canvas');
       document.body.replaceChildren(canvas);document.body.style.margin=0;
@@ -86,16 +102,23 @@ if(process.argv.includes('--render')){
       const t=performance.now();window.film=makeCinema(canvas,'satellite',site);
       await film.ready;
       return {...film.siteStats,loadMs:performance.now()-t};
-    },site);
+    },projected);
     console.log(stats,errors);
     for(const [name,t]of [['overview',0],['approach',2.1],['ignition',4.1],['ascent',7.1]]){
       await page.evaluate(t=>film.draw(t),t);
       await page.screenshot({path:fileURLToPath(new URL(name+'.jpg',out)),quality:94});
     }
-    await page.evaluate(()=>film.dispose());
+    const frames=await page.evaluate(()=>{film.dispose();return waterFrames;});
     assert.deepEqual(errors,[]);
+    assert.equal(stats.tile,projected.tile);
+    if(stage==='after'){
+      assert(stats.lakes+stats.seas>0&&stats.waterFaces>0&&stats.waterFaces<336*336*2);
+      assert(stats.reeds&&stats.boulders&&stats.sources&&stats.mouths);
+      assert.equal(stats.openMouths,stats.mouths);
+      assert(new Set(frames).size>=3,'The river and wave shaders must advance with the flight');
+    }
     assert(stats.roads&&stats.rivers&&stats.units.some(([,key])=>key==='tank'));
-    assert(stats.models.some(([id])=>id===home.id));
+    assert(stats.models.some(([id])=>projected.tiles.some(t=>t.city&&id===t.id)));
     console.log('PASS launch site frames and models');
   }finally{await browser?.close();host.server.closeAllConnections();await new Promise(resolve=>host.server.close(resolve));match.simulation.dispose();}
 }

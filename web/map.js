@@ -169,18 +169,20 @@ export class MapRenderer{
     this.resizeObserver.observe(canvas);
     this.resize();
     listen(canvas,'wheel',e=>{e.preventDefault();this.zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0012));},{passive:false});
-    let pendingHover=null,hoverRaf=0;
+    let pendingHover=null,latestHover=null,hoverRaf=0;
     const runHover=()=>{
       hoverRaf=0;const e=pendingHover;pendingHover=null;
       if(!e||this.pointers.size||!this.game)return;
       const placing=!!this.placementLabels?.length,growth=placing?null:this.hitCityLabel(e.clientX,e.clientY,'growth');
-      const unit=placing||growth?null:this.hitUnit(e.clientX,e.clientY,false,{asyncDepth:true,onDepthReady:()=>scheduleHover(e)});
+      // The badge may be drawn above its hex. Preview the same target as a right click.
+      const targeting=this.orders.some(a=>a.type==='attack'||a.type==='attackCityState');
+      const unit=placing||growth?null:this.hitUnit(e.clientX,e.clientY,targeting,{asyncDepth:true,onDepthReady:()=>{if(latestHover===e)scheduleHover(e);}});
       const t=placing?this.pick(e.clientX,e.clientY):growth||(unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY));
       this.setHover(t,unit);
       this.onHover(t,e,unit);
     };
-    const scheduleHover=e=>{if(signal.aborted)return;pendingHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
-    const cancelHover=()=>{pendingHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
+    const scheduleHover=e=>{if(signal.aborted)return;pendingHover=latestHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
+    const cancelHover=()=>{pendingHover=latestHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
     signal.addEventListener('abort',cancelHover,{once:true});
     listen(canvas,'pointerdown',e=>{cancelHover();if(e.button!==0&&e.pointerType!=='touch')return;this.targetCam=null;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);this.pointerStart={x:e.clientX,y:e.clientY,cam:{...this.cam},moved:false};if(this.pointers.size===2){const [a,b]=[...this.pointers.values()];this.pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:this.zoom};}canvas.classList.add('dragging');});
     listen(canvas,'pointermove',e=>{

@@ -11,6 +11,7 @@ Apache-2.0 permits use, modification, redistribution and commercial reuse subjec
 | Three.js | `web/vendor/three/LICENSE` |
 | Walk cycle in `web/field-stride.js` | [CMU motion capture credit and usage terms](#walk-cycle) |
 | Music and sound | `web/assets/audio/CREDITS.md` and referenced notices |
+| Victory montages | [Image credits and permissions](../web/assets/chronicles/CREDITS.md), including archival photographs, documents, museum images and NASA/JPL-Caltech illustrations |
 | Water texture | `web/assets/WATER-LICENSE.txt` |
 | Model kits | License files within `web/assets/castle-kit-source/` and `web/assets/fantasy-town-source/` |
 | Node.js | `tools/NODE-LICENSE.txt` |

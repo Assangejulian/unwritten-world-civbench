@@ -77,12 +77,19 @@ export class GameAudio {
     const moodChanged=next.mood&&next.mood!==this.preferences.mood;
     if(['auto','soft','majestic','heroic'].includes(next.mood))this.preferences.mood=next.mood;
     try{localStorage.setItem('hex-civilizations-audio',JSON.stringify(this.preferences));}catch{}
-    if(this.effectsBus)this.effectsBus.gain.setTargetAtTime(this.preferences.muted?0:this.preferences.effects,this.context.currentTime,.012);
+    if(this.effectsBus){
+      const volume=this.effectsBus.gain,now=this.context.currentTime;
+      volume.cancelScheduledValues(now);
+      if(this.preferences.muted||!this.preferences.effects)volume.setValueAtTime(0,now);
+      else volume.setTargetAtTime(this.preferences.effects,now,.012);
+    }
     if(this.film){
-      if(this.preferences.muted||!this.preferences[this.film.music?'music':'effects'])this.film.stop();
+      if(this.preferences.muted||!this.preferences.effects&&!(this.film.music&&this.preferences.music))this.film.stop();
       else if(this.film.music){
         const level=this.film.gain.gain,now=this.context.currentTime;
-        level.cancelScheduledValues(now);level.setTargetAtTime(this.preferences.music,now,.022);
+        level.cancelScheduledValues(now);
+        if(this.preferences.music)level.setTargetAtTime(this.preferences.music,now,.022);
+        else level.setValueAtTime(0,now);
       }
     }
     if(this.preferences.muted||this.preferences.effects===0){
@@ -164,24 +171,26 @@ export class GameAudio {
     if(!/^(satellite|victory-(science|culture|domination|score|diplomacy|religion))$/.test(kind)||!(duration>0&&Number.isFinite(duration)))return inert;
     if(this.film?.kind===kind)return this.film.stop;
     this.film?.stop();
-    const music=kind!=='satellite',level=music?this.preferences.music:this.preferences.effects;
-    if(!this.unlocked||this.hidden||this.preferences.muted||!level)return inert;
+    const music=kind!=='satellite';
+    if(!this.unlocked||this.hidden||this.preferences.muted||!this.preferences.effects&&!(music&&this.preferences.music))return inert;
     const Context=window.AudioContext||window.webkitAudioContext;
     if(!this.context&&!Context)return inert;
     try{this.context??=new Context({latencyHint:'interactive'});}catch{return inert;}
     const ctx=this.context,gain=ctx.createGain(),controller=new AbortController(),started=performance.now();
-    const film=this.film={kind,music,gain,controller};
+    const film=this.film={kind,music,gain,controller,layers:new Map()};
     const stop=film.stop=()=>{
       if(this.film!==film)return;
       this.film=null;controller.abort();clearTimeout(film.deadline);
-      const source=film.source;
-      if(source&&ctx.state==='running'&&!this.preferences.muted&&!this.hidden){
-        gain.gain.cancelScheduledValues(ctx.currentTime);
-        gain.gain.setTargetAtTime(0,ctx.currentTime,.01);
-        try{source.stop(ctx.currentTime+.055);}catch{}
-      }else{
-        try{source?.stop();}catch{}
-        source?.disconnect();gain.disconnect();
+      for(const {source,output} of film.layers.values()){
+        const audible=output===gain&&music?this.preferences.music:this.preferences.effects;
+        if(audible&&ctx.state==='running'&&!this.preferences.muted&&!this.hidden){
+          output.gain.cancelScheduledValues(ctx.currentTime);
+          output.gain.setTargetAtTime(0,ctx.currentTime,.01);
+          try{source.stop(ctx.currentTime+.055);}catch{}
+        }else{
+          try{source.stop();}catch{}
+          source.disconnect();output.disconnect();
+        }
       }
       if(!this.hidden&&!this.preferences.muted&&!this.music.paused)this.music.volume=this.musicLevel;
     };
@@ -191,26 +200,41 @@ export class GameAudio {
       try{this.eventLaunch.source.stop(ctx.currentTime+.06);}catch{}
     }
     film.deadline=setTimeout(stop,duration*1000+75);
-    const request=fetch('/assets/film-score/'+kind+'.ogg',{cache:'force-cache',signal:controller.signal});
-    void Promise.all([ctx.resume(),request]).then(async ([,response])=>{
+    // Both stems start on one audio clock. A zero slider stays silent and can
+    // be raised mid-film without restarting the cue or losing synchronization.
+    const load=async suffix=>{
+      const version=suffix&&['victory-science','victory-culture','victory-diplomacy'].includes(kind)?3:2;
+      const url='/assets/film-score/'+kind+suffix+'.ogg'+(music?'?score='+version:'');
+      const response=await fetch(url,{cache:'force-cache',signal:controller.signal});
       if(!response.ok)throw Error('Film sound unavailable');
       const bytes=await response.arrayBuffer();
+      if(this.film===film)return ctx.decodeAudioData(bytes);
+    };
+    const parts=music?['','-fx']:[''];
+    void Promise.all([ctx.resume(),Promise.allSettled(parts.map(load))]).then(([,results])=>{
       if(this.film!==film)return;
-      const buffer=await ctx.decodeAudioData(bytes);
-      if(this.film!==film)return;
-      // Decode latency never shifts the ignition or the last chord.
-      const elapsed=(performance.now()-started)/1000;
+      const when=ctx.currentTime+.012,elapsed=(performance.now()-started)/1000+.012;
       if(elapsed>=duration||ctx.state!=='running')return stop();
-      const source=film.source=ctx.createBufferSource(),rate=buffer.duration/duration;
-      source.buffer=buffer;source.playbackRate.value=rate;
-      gain.gain.value=0;
-      gain.gain.linearRampToValueAtTime(music?this.preferences.music:1,ctx.currentTime+.025);
-      source.connect(gain);
       const bus=this.output();
-      gain.connect(music?this.limiter:bus);
-      source.onended=()=>{source.disconnect();gain.disconnect();if(this.film===film)stop();};
+      results.forEach(({value:buffer},index)=>{
+        if(!buffer)return;
+        const score=music&&index===0,channel=score?'music':'effects';
+        const source=ctx.createBufferSource(),rate=buffer.duration/duration;
+        const output=index===0?gain:ctx.createGain();
+        source.buffer=buffer;source.playbackRate.value=rate;
+        output.gain.setValueAtTime(0,when);
+        output.gain.linearRampToValueAtTime(score?this.preferences.music:1,when+.025);
+        source.connect(output);output.connect(score?this.limiter:bus);
+        film.layers.set(channel,{source,output});
+        film.source??=source;
+        source.onended=()=>{
+          source.disconnect();output.disconnect();film.layers.delete(channel);
+          if(!film.layers.size&&this.film===film)stop();
+        };
+        source.start(when,elapsed*rate);
+      });
+      if(!film.layers.size)return stop();
       if(!this.music.paused)this.music.volume=this.musicLevel;
-      source.start(0,elapsed*rate);
     }).catch(stop);
     return stop;
   }

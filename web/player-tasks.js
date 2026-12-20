@@ -15,6 +15,9 @@ const paths={
  jump:'M2 21Q12-14 22 21 M16 16l6 5 1-8',
  research:'M8 2h8 M10 2v8L3 22h18l-7-12V2 M7 16h10',
  congress:'M2 21h20 M4 10h16 M5 10v9 M12 10v9 M19 10v9 M2 7l10-5 10 5',
+ governor:'M6 13V4Q12 0 18 4V13M3 10H5L7 15H17L19 10H21M5 15H19M6 15L17 22M18 15L7 22M9 7Q9 10 12 11Q15 10 15 7',
+ envoy:'M2 5H22V18H16M8 18H2ZM2 5L10 12M22 5L14 12M12 11a3 3 0 1 1 0 6a3 3 0 1 1 0-6M10 17L9 22L12 20L15 22L14 17',
+ trade:'M2 4H5L8 16H19L22 8H6M10 21a2 2 0 1 1 0-4a2 2 0 1 1 0 4M18 21a2 2 0 1 1 0-4a2 2 0 1 1 0 4M10 5H19L16 2M11 11V14M16 11V14',
  civic:'M3 8l9-6 9 6 M3 10h18 M5 10v11 M12 10v11 M19 10v11 M2 22h20',
  end:'M6 2h12 M6 22h12 M7 2c0 5 5 6 5 10s-5 5-5 10 M17 2c0 5-5 6-5 10s5 5 5 10 M9.5 19h5',
  battle:'M3 3l18 18 M4 1l-3 3 5 5 3-3 M21 3L3 21 M20 1l3 3-5 5-3-3'
@@ -40,11 +43,11 @@ export function incomingBattles(previous,game,view){
 // Cycle buttons and the task button pass manual=true.
 export function shouldMoveCameraToTask(previous,task,manual){
  if(manual||!previous)return true;
- return task.kind!=='unit';
+ return task.kind!=='unit'&&task.kind!=='trade';
 }
 // End-turn summary of unresolved decisions, most important first (the player may still end the turn).
-const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,unit:7},TASK_NAMES={capture:'城市处置',defense:'城防威胁',pantheon:'万神殿',production:'城市生产',research:'选择科技',civic:'选择市政',congress:'大会投票',unit:'单位待命'};
-export function pendingSummary(tasks){const counts=new Map();for(const t of tasks)counts.set(t.kind,(counts.get(t.kind)||0)+1);return '结束回合 · 未处理：'+[...counts].sort((a,b)=>(TASK_RANK[a[0]]??9)-(TASK_RANK[b[0]]??9)).map(([k,n])=>(TASK_NAMES[k]||k)+(n>1?' ×'+n:'')).join('、');}
+const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,governor:7,envoy:8,trade:9,unit:10},TASK_NAMES={capture:'城市处置',defense:'城防威胁',pantheon:'万神殿',production:'城市生产',research:'选择科技',civic:'选择市政',congress:'大会投票',governor:'总督',envoy:'派遣使节',trade:'贸易路线',unit:'单位待命'};
+export function pendingSummary(tasks){const counts=new Map();for(const t of tasks)counts.set(t.kind,(counts.get(t.kind)||0)+1);return '结束回合 · 未处理：'+[...counts].sort((a,b)=>(TASK_RANK[a[0]]??99)-(TASK_RANK[b[0]]??99)).map(([k,n])=>(TASK_NAMES[k]||k)+(n>1?' ×'+n:'')).join('、');}
 export class PlayerTaskDock{
  constructor(root,ctx){this.ctx=ctx;this.root=root;this.data=null;this.key='';this.loading=null;this.index=0;this.stamp='';this.battles=[];root.className='pt-dock';root.id='player-task-dock';root.hidden=true;}
  sync(){
@@ -52,13 +55,16 @@ export class PlayerTaskDock{
   document.getElementById('app').classList.toggle('player-controls',human);this.root.hidden=!human||menuShown;
   const identity=[game?.id,session?.world,view,game?.visuals?.epoch].join(':');if(this.identity!==identity){this.identity=identity;this.data=null;this.key='';this.index=0;this.battles=[];this.focusStamp='';this.focusTask=null;this.stamp='';}
   if(!human){this.data=null;this.key='';return;}
-  const key=[game.id,session.world,session.revision,view].join(':');if(this.key!==key&&!this.loading){this.key=key;this.loading=this.ctx.api('tasks?view='+view).then(data=>{const now=this.ctx.state();if(data.game===now.game.id&&data.world===now.session.world&&data.player===now.view){const currentTask=this.data?.tasks[this.index],current=currentTask?.id,newTurn=this.taskTurn!==now.game.turn,rank=t=>TASK_RANK[t?.kind]??9,urgent=data.tasks.findIndex(t=>(t.kind==='capture'||rank(t)<rank(currentTask))&&!this.data?.tasks.some(old=>old.id===t.id)),same=data.tasks.findIndex(t=>t.id===current);this.taskTurn=now.game.turn;this.data=data;
+  const key=[game.id,session.world,session.revision,view].join(':');if(this.key!==key&&!this.loading){this.key=key;this.loading=this.ctx.api('tasks?view='+view).then(data=>{const now=this.ctx.state();if(this.key===key&&data.game===now.game.id&&data.world===now.session.world&&data.player===now.view){const currentTask=this.data?.tasks[this.index],current=currentTask?.id,newTurn=this.taskTurn!==now.game.turn,rank=t=>TASK_RANK[t?.kind]??99,urgent=data.tasks.findIndex(t=>(t.kind==='capture'||rank(t)<rank(currentTask))&&!this.data?.tasks.some(old=>old.id===t.id)),same=data.tasks.findIndex(t=>t.id===current);this.taskTurn=now.game.turn;this.data=data;
     // A new turn starts at the most important decision; a newly appeared, more important task takes over the orb.
-    this.index=newTurn?0:urgent>=0?urgent:same>=0?same:Math.min(this.index,Math.max(0,data.tasks.length-1));this.stamp='';this.render();this.focusCurrent();}}).catch(()=>{this.key='';}).finally(()=>{this.loading=null;if(this.key!==[this.ctx.state().game.id,this.ctx.state().session.world,this.ctx.state().session.revision,this.ctx.state().view].join(':'))this.sync();});}
+    this.index=newTurn?0:urgent>=0?urgent:same>=0?same:Math.min(this.index,Math.max(0,data.tasks.length-1));this.render();this.focusCurrent();}}).catch(()=>{this.key='';}).finally(()=>{this.loading=null;if(this.key!==[this.ctx.state().game.id,this.ctx.state().session.world,this.ctx.state().session.revision,this.ctx.state().view].join(':'))this.sync();});}
   this.render();this.focusCurrent();
  }
  focusCurrent(manual=false){
-  const {game,session,menuShown}=this.ctx.state();if(menuShown||!this.data?.active||session.busy||document.querySelector("dialog[open]"))return;const tasks=this.data.tasks,task=tasks[this.index]?.tile!==undefined?tasks[this.index]:tasks.find(t=>t.tile!==undefined);if(!task)return;const stamp=[game.id,game.turn,task.id].join(":");
+  const {game,session,menuShown}=this.ctx.state();if(menuShown||!this.data?.active||session.busy||document.querySelector("dialog[open]"))return;
+  const tasks=this.data.tasks,current=tasks[this.index];
+  if(current?.kind==='governor'||current?.kind==='envoy')return;
+  const task=current?.tile!==undefined?current:tasks.find(t=>t.tile!==undefined);if(!task)return;const stamp=[game.id,game.turn,task.id].join(":");
   if(!shouldMoveCameraToTask(this.focusTask,task,manual)){this.focusStamp=stamp;this.focusTask={id:task.id,kind:task.kind};return;}
   if(this.focusStamp===stamp&&!manual)return;this.focusStamp=stamp;this.focusTask={id:task.id,kind:task.kind};this.ctx.focusTask(task);
  }
@@ -78,9 +84,10 @@ export class PlayerTaskDock{
  }
  async perform(unit,item){this.ctx.selectUnit(unit.id);if(item.action)await this.ctx.act(item.action);else if(item.command==='trainVeteran')this.ctx.promote(unit);else await this.ctx.command(unit,item.command,item.item);}
  open(task){
-  if(task.modal){this.ctx.modal(task.modal);return;}
+  if(task.modal){this.ctx.modal(task.modal,task);return;}
   if(task.city)this.ctx.selectCity(task.city);else if(task.unit)this.ctx.selectUnit(task.unit);
-  if(task.kind==='production')this.ctx.workshop(task.city);
+  if(task.kind==='trade')this.ctx.trade(task);
+  else if(task.kind==='production')this.ctx.workshop(task.city);
   else if(task.kind==='defense'){if(task.targets.length)this.ctx.cityAttack(task.city);else this.ctx.defenseWarning();}
   else if(task.kind==='unit'){
    const unit=this.ctx.state().game.units.find(u=>u.id===task.unit);if(!unit)return;
