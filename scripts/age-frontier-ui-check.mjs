@@ -47,8 +47,14 @@ try{
   await page.waitForTimeout(900);
   await match.read(()=>E.applyAction(match.game,match.game.players[0],{type:'move',unit:unit.id,tile:t.id}));
   await page.evaluate(()=>__civ.refresh(true));
-  await page.waitForFunction(()=>__civ.renderer.villageNotices?.length===1,null,{timeout:10000});
-  const notice=await page.evaluate(()=>__civ.renderer.villageNotices[0]);
+  // Capture the notice in the same browser task that observes it. Under load
+  // the animation may finish before another round trip can read the array.
+  const captured=await page.waitForFunction(()=>{
+    const notices=__civ.renderer.villageNotices;
+    return notices?.length===1&&notices[0];
+  },null,{timeout:10000});
+  const notice=await captured.jsonValue();
+  await captured.dispose();
   await page.waitForTimeout(740);
   await shot('village');
   assert.equal(notice.actor.tile,t.id);assert.equal(notice.points,1);
