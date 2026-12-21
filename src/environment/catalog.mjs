@@ -116,7 +116,7 @@ export const PLAYER_ACTIONS = [
   {type: 'spyMission', fields: ['spy', 'mission', 'city'], group: 'world', test: 'T12'},
   {type: 'recallSpy', fields: ['spy'], group: 'world', test: 'T12'},
   {type: 'cyberOp', fields: ['op', 'player', 'city'], group: 'world', test: 'T12'},
-  {type: 'voteCongress', fields: ['congress', 'topic', 'choice', 'extra', 'target'], group: 'congress', test: 'T12'},
+  {type: 'voteCongress', fields: ['congress', 'topic', 'choice', 'extra', 'target', 'votes'], group: 'congress', test: 'T12'},
   {type: 'ageBonus', fields: ['items'], group: 'congress', test: 'T12'},
   {type: 'setStrategy', fields: ['doctrine', 'strategy', 'supplyOrder'], group: 'diplomacy', test: 'T12'}
 ];

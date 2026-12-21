@@ -556,6 +556,7 @@ export const BUILDINGS = {
   canal:district('运河',110,{gold:2},{tech:'steam',industrialAdjacency:2},'在平地连接两片水域，或连接水域和市中心；船只可从两端通行。相邻工业区 +2 生产力。')
 };
 export const POWER_DEMAND={factory:2,lab:2,nuclear:2,exchange:2,broadcast:2,stadium:2,aquaticscenter:3,seaport:2,airport:2,spaceport:3};
+export const CITY_STATE_TYPES={science:{color:'#8db9db',name:'学术',yield:'science',district:'campus'},culture:{color:'#c5a0db',name:'文化',yield:'culture',district:'theater'},religion:{color:'#e1d8bc',name:'宗教',yield:'faith',district:'holy'},trade:{color:'#e1c268',name:'商业',yield:'gold',district:'commercial'},industry:{color:'#d6a16c',name:'工业',yield:'production',district:'industrial'},military:{color:'#d69391',name:'军事',yield:'production',district:'barracks'}};
 export const PLANT_FUEL={coalplant:'coal',oilplant:'oil',powerplant:'uranium'};
 export function tileAppeal(g,t){
   if(!t||t.hidden||isWater(t))return 0;

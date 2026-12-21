@@ -1,5 +1,5 @@
 import {activeGovernor} from './governor-data.mjs';
-import {POLICIES,UNITS,BUILDINGS,RELIGIONS,RESOURCES,removeTradeRoutes,unitRoleClass,leaderFor,nationalEffects,civilizationEra,gamePace} from './rules.mjs';
+import {POLICIES,UNITS,BUILDINGS,RELIGIONS,RESOURCES,PLANT_FUEL,CITY_STATE_TYPES,DISTRICT_LEVELS,usesSpecialtySlot,resourceRevealed,removeTradeRoutes,unitRoleClass,leaderFor,nationalEffects,civilizationEra,gamePace} from './rules.mjs';
 import {GREAT_PERSON_CLASSES} from './heritage-data.mjs';
 import {awardDiplomaticPoints,victoryEnabled} from './victory-rules.mjs';
 
@@ -42,31 +42,33 @@ const motions={
  leadership:motion('世界领袖决议','civ',5,'授予该国 2 点外交胜利积分。','扣除该国 2 点外交胜利积分。')
 };
 export const CONGRESS_TOPICS={...legacyTopics,...motions};
+const names=catalogue=>Object.fromEntries(Object.entries(catalogue).map(([k,v])=>[k,v.name]));
+const roleNames={melee:'近战',cavalry:'骑兵',ranged:'远程',siege:'攻城',naval:'海军',air:'空军'};
+const roles=new Set(Object.keys(UNITS).filter(k=>!UNITS[k].civilian).map(unitRoleClass));
+const arm=Object.fromEntries(Object.entries(roleNames).filter(([k])=>roles.has(k)));
 const labels={
- arm:{melee:'近战',cavalry:'骑兵',ranged:'远程',siege:'攻城',naval:'海军'},
- force:{land:'陆军',naval:'海军',siege:'攻城',air:'空军'},
- state:{science:'学术',culture:'文化',religion:'宗教',trade:'商业',industry:'工业',military:'军事'},
+ arm,force:{...arm,land:'陆军'}, // Older sessions used a single land service.
+ state:names(CITY_STATE_TYPES),
  person:Object.fromEntries(GREAT_PERSON_CLASSES.map(c=>[c.key,c.name])),
- fuel:{coal:'煤炭',oil:'石油'},
- district:Object.fromEntries(['campus','holy','theater','commercial','harbor','industrial','barracks'].map(k=>[k,BUILDINGS[k].name])),
- religion:Object.fromEntries(Object.entries(RELIGIONS).map(([k,v])=>[k,v.name])),
- luxury:Object.fromEntries(Object.entries(RESOURCES).filter(([,r])=>r.category==='luxury').map(([k,v])=>[k,v.name]))
+ fuel:Object.fromEntries(Object.values(PLANT_FUEL).filter(k=>k!=='uranium').map(k=>[k,RESOURCES[k].name])),
+ district:Object.fromEntries(Object.keys(DISTRICT_LEVELS).filter(usesSpecialtySlot).map(k=>[k,BUILDINGS[k].name])),
+ religion:names(RELIGIONS),
+ luxury:names(Object.fromEntries(Object.entries(RESOURCES).filter(([,r])=>r.category==='luxury')))
 };
 export function congressTargetName(topic,target){
- const key=motions[topic]?.targetType;
- return labels[key]?.[target]??'';
+ return labels[motions[topic]?.targetType]?.[target]??'';
 }
 function targets(g,topic,participants){
  const type=motions[topic].targetType;
  if(type==='civ')return participants.slice();
- if(type==='religion')return Object.keys(labels.religion).filter(k=>g.players.some(p=>p.religion===k));
- if(type==='luxury'){
-  const found=new Set();
-  for(const t of g.map.tiles)if(t.owner!=null&&t.owner>=0&&!t.pillaged&&t.resource&&labels.luxury[t.resource]&&
-     (t.improvement===RESOURCES[t.resource].improvement||t.cityId!=null))found.add(t.resource);
-  return Object.keys(labels.luxury).filter(k=>found.has(k));
+ const keys=Object.keys(labels[type]);
+ if(type==='religion')return keys.filter(k=>g.players.some(p=>p.religion===k));
+ if(type==='fuel')return keys.filter(k=>participants.some(id=>resourceRevealed(k,g.players[id])));
+ if(type==='arm'||type==='force'){
+  const modern=participants.some(id=>civilizationEra(g.players[id])>=5);
+  return keys.filter(k=>k!=='land'&&(k!=='air'||modern));
  }
- return Object.keys(labels[type]);
+ return keys;
 }
 export const extraVoteCost=n=>5*n*(n+1);
 const ballot=v=>typeof v==='string'?{choice:v,extra:0,cost:0}:v;
@@ -118,7 +120,7 @@ function selectTarget(g,p,a){
   const owned=k=>g.map.tiles.some(t=>t.owner===p.id&&t.resource===k&&!t.pillaged&&t.improvement);
   target=t.find(owned)??t[0];if(!owned(target))choice='oppose';
  }else if(a.topic==='arms'||a.topic==='forces'){
-  target=best(k=>g.units.filter(u=>u.owner===p.id&&!UNITS[u.type].civilian&&service(u.type,a.topic)===k).length);
+  target=best(k=>g.units.filter(u=>u.owner===p.id&&!UNITS[u.type].civilian&&service(u.type,t)===k).length);
  }else if(a.topic==='patronage'){
   target=({science:'campus',culture:'theater',gold:'commercial',naval:'harbor',industry:'industrial',faith:'holy',military:'barracks'})[goal]||best(k=>own.filter(c=>c.production?.item===k).length);
  }else if(a.topic==='fuel'){
@@ -131,9 +133,9 @@ function selectTarget(g,p,a){
  }
  return [choice,target];
 }
-function service(item,topic){
+function service(item,choices){
  const role=unitRoleClass(item);
- return topic==='forces'&&!['air','naval','siege'].includes(role)?'land':role;
+ return choices.includes('land')&&!['air','naval','siege'].includes(role)?'land':role;
 }
 function recommend(g,p,c,a,budget){
  let [choice,target]=a.targets&&a.topic!=='leadership'?selectTarget(g,p,a):[votePreference(g,p,a.topic),undefined];
@@ -164,19 +166,39 @@ export function congressPlayerActions(g,p){
  }
  return actions;
 }
-function commit(g,p,c,agenda,a){
+function checkedBallot(g,p,c,agenda,a){
  const extra=a.extra??0,choices=agenda.topic==='leadership'?['gain','lose','abstain']:['support','oppose','abstain'];
  if(!choices.includes(a.choice)||!Number.isInteger(extra)||extra<0||extra>CONGRESS_RULES.maxExtraVotes||a.choice==='abstain'&&extra!==0||agenda.topic==='leadership'&&a.choice!=='abstain'&&(!Number.isInteger(a.target)||!c.participants.includes(a.target)||!g.players[a.target].alive))throw Error('大会投票选项无效。');
  if(agenda.targets&&(a.choice==='abstain'?a.target!==undefined:
     !agenda.targets.includes(a.target)||motions[agenda.topic].targetType==='civ'&&!g.players[a.target]?.alive))throw Error('本议题需要有效的表决对象。');
  if(agenda.ballots[p.id]!==undefined)throw Error('本项议题已经投票。');
- const cost=extraVoteCost(extra);if(cost>(p.diplomaticFavor||0))throw Error('外交支持不足。');
- p.diplomaticFavor-=cost;agenda.ballots[p.id]={choice:a.choice,extra,cost,...((agenda.targets||agenda.topic==='leadership')&&a.choice!=='abstain'?{target:a.target}:{})};
+ return {choice:a.choice,extra,cost:extraVoteCost(extra),...((agenda.targets||agenda.topic==='leadership')&&a.choice!=='abstain'?{target:a.target}:{})};
+}
+function commit(g,p,c,agenda,a){
+ const v=checkedBallot(g,p,c,agenda,a);
+ if(v.cost>(p.diplomaticFavor||0))throw Error('外交支持不足。');
+ p.diplomaticFavor-=v.cost;agenda.ballots[p.id]=v;
 }
 export function castCongressVote(g,p,a){
- const c=g.congress?.current,agenda=c?.agenda.find(x=>x.topic===a.topic);
- if(!c||c.id!==a.congress||!c.participants.includes(p.id)||!p.alive||g.turn>=c.closesTurn||!agenda)throw Error('大会投票无效或已经截止。');
- commit(g,p,c,agenda,a);
+ const c=g.congress?.current;
+ if(!c||c.id!==a.congress||!c.participants.includes(p.id)||!p.alive||g.turn>=c.closesTurn)throw Error('大会投票无效或已经截止。');
+ // Native players can still file one motion at a time. A signed slate is atomic.
+ if(a.votes===undefined){
+  const agenda=c.agenda.find(x=>x.topic===a.topic);
+  if(!agenda)throw Error('大会议题无效。');
+  return commit(g,p,c,agenda,a);
+ }
+ const open=c.agenda.filter(x=>x.ballots[p.id]===undefined);
+ if(!Array.isArray(a.votes)||!open.length||a.votes.length!==open.length)throw Error('待投议题已变化，请核对选票。');
+ const pending=open.map(x=>{
+  const entry=a.votes.find(v=>v?.topic===x.topic);
+  if(!entry)throw Error('请为每项议题表决或选择弃权。');
+  return [x,checkedBallot(g,p,c,x,entry)];
+ });
+ const cost=pending.reduce((n,[,v])=>n+v.cost,0);
+ if(cost>(p.diplomaticFavor||0))throw Error('外交支持不足。');
+ p.diplomaticFavor-=cost;
+ for(const [x,v] of pending)x.ballots[p.id]=v;
 }
 function enact(g,r){
  if(r.choice!=='oppose')return;
@@ -191,10 +213,23 @@ function enact(g,r){
   p.thermonuclearStockpile=h-hydrogen;p.nuclearStockpile=n-(count-hydrogen);
  }
 }
+function aggregateTargets(c,a,eligible){
+ const options=a.targets??(a.topic==='leadership'?c.participants:null);
+ if(!options)return;
+ const counts=Object.fromEntries(options.map(k=>[k,[0,0]]));
+ for(const id of eligible){
+  const v=ballot(a.ballots[id]);
+  if(!v||v.choice==='abstain'||!Object.hasOwn(counts,v.target))continue;
+  counts[v.target][v.choice==='gain'||v.choice==='support'?0:1]+=c.weights[id]+v.extra;
+ }
+ return counts;
+}
 function resolveAgenda(g,c,a,event,effectPeriods,record){
  const eligible=c.participants.filter(id=>g.players[id].alive),lead=a.topic==='leadership',sides=lead?['gain','lose']:['support','oppose'],tally=Object.fromEntries([...sides,'abstain'].map(k=>[k,0]));
  let total=0;
  for(const id of eligible){const v=ballot(a.ballots[id]),weight=c.weights[id]+(v?.extra||0);total+=weight;tally[v?.choice||'abstain']+=weight;}
+ const counts=aggregateTargets(c,a,eligible);
+ if(counts)a.targetTally=counts;
  const cast=tally[sides[0]]+tally[sides[1]],quorum=total>0&&cast>=Math.ceil(total/2);
  let choice=quorum&&tally[sides[0]]!==tally[sides[1]]?(tally[sides[0]]>tally[sides[1]]?sides[0]:sides[1]):null;
  let target=null;
@@ -218,8 +253,12 @@ function resolveAgenda(g,c,a,event,effectPeriods,record){
  }
  for(const id of eligible){const v=ballot(a.ballots[id]);if(!v||v.choice==='abstain')continue;const won=choice!==null&&v.choice===choice&&(!(a.targets||lead)||v.target===target);
   if(won)record?.(g,g.players[id],['resolution'],'resolution:'+c.id+':'+a.topic);
-  if(won)awardDiplomaticPoints(g,g.players[id],1,'congress:'+c.id+':'+a.topic+':'+id,'大会同案投票');
-  else if(v.cost){const refund=(lead||a.targets)&&target!==null&&v.choice===choice?Math.floor(v.cost/2):v.cost;g.players[id].diplomaticFavor=g.players[id].ageEffects?.fallout?0:Math.min(1e7,g.players[id].diplomaticFavor+refund);v.refund=refund;}
+  if(won){
+   const p=g.players[id],before=p.diplomaticPoints;
+   awardDiplomaticPoints(g,p,1,'congress:'+c.id+':'+a.topic+':'+id,'大会同案投票');
+   v.points=p.diplomaticPoints-before;
+  }
+  else if(v.cost){const refund=(lead||a.targets)&&target!==null&&v.choice===choice?Math.floor(v.cost/2):v.cost;const p=g.players[id],before=p.diplomaticFavor;p.diplomaticFavor=p.ageEffects?.fallout?0:Math.min(1e7,before+refund);v.refund=Math.max(0,p.diplomaticFavor-before);}
  }
  if(a.targets&&!lead){
   const what=motions[a.topic].targetType==='civ'?'代表团 #'+(target+1):congressTargetName(a.topic,target);
@@ -242,16 +281,15 @@ function weight(g,id){
   +(g.wonders.potala_palace&&g.cities.some(c=>c.id===g.wonders.potala_palace.city&&c.owner===id)?1:0)
   +p.policies.reduce((s,k)=>s+(POLICIES[k]?.congressVotes||0),0));
 }
-function agendaFor(g,s,id,participants,preview=false){
+function agendaFor(g,s,id,participants){
  const era=Math.max(2,...participants.map(k=>civilizationEra(g.players[k]))),v3=s.version===3;
  let topics=[];
  if(v3){
   const pool=era>=6?['nonproliferation','digital']:era>=4?['scholars','borders','forces','fuel','protection']:['charter','luxuries','patronage','arms','doctrine'];
-  // Rotate legislation deterministically. A religion or luxury needs a real target
-  // when the chamber opens. The recess preview does not scan hidden map resources.
+  // Rotate deterministically and skip motions with no valid targets at opening.
   for(let i=0;i<pool.length&&topics.length<2;i++){
    const topic=pool[((id-1)*2+i)%pool.length];
-   if(preview||targets(g,topic,participants).length)topics.push(topic);
+   if(targets(g,topic,participants).length)topics.push(topic);
   }
  }else{
   const keys=Object.keys(legacyTopics),start=((id-1)*2)%keys.length;
@@ -279,19 +317,58 @@ export function congressTurn(g,event,record){
   event(g,'congress',`第 ${id} 届国际大会召开，${participants.length} 国代表出席，第 ${state.current.closesTurn} 回合投票截止。`,null);
  }
 }
-export function congressView(g,view=-1){
+// Return aggregate facts only. A target can be public without revealing its owners.
+function motionFacts(g,a,view,fuelUse){
+ const type=motions[a.topic]?.targetType;
+ if(type==='luxury'){
+  const developed=new Set(),count=Object.keys(labels.luxury).length;
+  for(const t of g.map.tiles){
+   if(t.resource&&t.owner>=0&&t.owner!=null&&!t.pillaged&&labels.luxury[t.resource]&&
+     (t.improvement===RESOURCES[t.resource].improvement||t.cityId!=null))developed.add(t.resource);
+   if(developed.size===count)break;
+  }
+  return {developed:[...developed]};
+ }
+ if(type==='state'){
+  const counts={};
+  for(const s of g.cityStates?.states||[])if(!s.razed&&s.capturedBy===null)counts[s.type]=(counts[s.type]||0)+1;
+  return {stateCounts:counts};
+ }
+ if(type==='fuel'&&view>=0){
+  const operating={};
+  for(const {fuel,units} of fuelUse?.()?.values()||[])if(units>0)operating[fuel]=(operating[fuel]||0)+1;
+  return {operating};
+ }
+ if(type==='religion'&&view>=0){
+  const cities=g.cities.filter(c=>c.owner===view);
+  return {majority:a.targets?.find(k=>cities.filter(c=>g.players[c.religion]?.religion===k).length>cities.length/2)};
+ }
+ return {};
+}
+export function congressView(g,view=-1,fuelUse){
  const s=g.congress||{version:1,sequence:0,nextTurn:g.turn+CONGRESS_RULES.interval,current:null,resolutions:[],history:[]};
- const c=s.current,ids=c?.participants||congressParticipants(g).map(p=>p.id);
+ const c=s.current,ids=(c?.participants||congressParticipants(g).map(p=>p.id)).filter(id=>g.players[id].alive);
  const known=id=>view<0||id===view||g.players[view]?.met?.includes(id);
- const seats=ids.map(id=>({id,known:known(id),points:known(id)?g.players[id].diplomaticPoints||0:null,
-  weight:known(id)?c?.weights[id]??weight(g,id):null,
-  submitted:c?c.agenda.filter(a=>a.ballots[id]!==undefined).length:0}));
- const privateAgenda=a=>({...a,ballots:view<0?{...a.ballots}:a.ballots[view]===undefined?{}:{[view]:ballot(a.ballots[view])},submitted:Object.keys(a.ballots).length});
- const visible=o=>view<0?o:Object.fromEntries(Object.entries(o).filter(([id])=>known(+id)));
- return {...s,seats,modern:g.players.some(p=>p.alive&&civilizationEra(p)>=4),upcoming:agendaFor(g,s,s.sequence+1,ids,true),
+ const seats=ids.map(id=>({id,known:known(id),points:known(id)?g.players[id].diplomaticPoints||0:null}));
+ // Do not forward raw voter records, including to spectators. Only the owner
+ // may see a receipt. The resolver freezes aggregates before anyone is eliminated.
+ function session(x,finished){
+  const participants=finished?x.participants:ids;
+  const weights=view>=0&&x.weights[view]!=null?{[view]:x.weights[view]}:{};
+  const agenda=x.agenda.map(a=>{
+   const own=view>=0?ballot(a.ballots[view]):null;
+   const targets=!finished&&motions[a.topic]?.targetType==='civ'&&a.targets?participants:a.targets;
+   const row={topic:a.topic,...(targets?{targets}:{}),ballots:own?{[view]:{...own}}:{}};
+   if(!finished)return {...row,...motionFacts(g,a,view,fuelUse)};
+   return {...row,tally:a.tally,result:a.result,passed:a.passed,targetTally:a.targetTally??aggregateTargets(x,a,x.participants)};
+  });
+  return {id:x.id,openedTurn:x.openedTurn,closesTurn:x.closesTurn,participants,weights,agenda,
+   ...(finished?{finishedTurn:x.finishedTurn}:{standings:Object.fromEntries(seats.filter(d=>d.known).map(d=>[d.id,d.points]))})};
+ }
+ return {version:s.version,sequence:s.sequence,nextTurn:s.nextTurn,eraGate:s.eraGate,resolutions:s.resolutions,seats,
+  modern:g.players.some(p=>p.alive&&civilizationEra(p)>=4),upcoming:agendaFor(g,s,s.sequence+1,ids),
   ...(firstCongressWaiting(g,s)?{waitingForMedieval:true}:{}),
-  current:c?{...c,weights:visible(c.weights),standings:Object.fromEntries(seats.filter(d=>d.known).map(d=>[d.id,d.points])),agenda:c.agenda.map(privateAgenda)}:null,
-  history:view<0?s.history:s.history.map(x=>({...x,weights:visible(x.weights),agenda:x.agenda.map(privateAgenda)}))};
+  current:c?session(c,false):null,history:s.history.map(x=>session(x,true))};
 }
 export function validateCongress(g){
  const s=g.congress;if(s===undefined)return;
@@ -301,7 +378,7 @@ export function validateCongress(g){
  const validTarget=(topic,target,ids)=>motions[topic]?.targetType==='civ'?ids.includes(target):
   typeof target==='string'&&Object.hasOwn(labels[motions[topic]?.targetType]||{},target);
  const validTargets=(a,c)=>v3?Object.hasOwn(motions,a.topic)&&Array.isArray(a.targets)&&a.targets.length>0&&
-   a.targets.length<=16&&new Set(a.targets).size===a.targets.length&&a.targets.every(t=>validTarget(a.topic,t,c.participants)):
+   new Set(a.targets).size===a.targets.length&&a.targets.every(t=>validTarget(a.topic,t,c.participants)):
    (Object.hasOwn(legacyTopics,a.topic)||a.topic==='leadership')&&a.targets===undefined;
  const validResolution=r=>!!r&&(v3?Object.hasOwn(motions,r.topic)&&r.topic!=='leadership'&&
    ['support','oppose'].includes(r.choice)&&validTarget(r.topic,r.target,g.players.map(p=>p.id))&&
@@ -312,6 +389,7 @@ export function validateCongress(g){
   if(!c.participants.includes(+id)||String(+id)!==id||!v||typeof v!=='object')return false;
   const options=lead?['gain','lose','abstain']:['support','oppose','abstain'];
   if(!options.includes(v.choice)||!Number.isInteger(v.extra)||v.extra<0||v.extra>CONGRESS_RULES.maxExtraVotes||v.cost!==extraVoteCost(v.extra))return false;
+  if(v.points!==undefined&&v.points!==0&&v.points!==1)return false;
   if(v.refund!==undefined&&(!Number.isInteger(v.refund)||v.refund<0||v.refund>v.cost))return false;
   if(v.choice==='abstain')return v.extra===0&&(!v3||v.target===undefined);
   return v3?a.targets.includes(v.target):!lead||c.participants.includes(v.target);
@@ -325,10 +403,19 @@ export function validateCongress(g){
   for(const a of c.agenda){
    if(!a||!validTargets(a,c)||!a.ballots||typeof a.ballots!=='object'||Array.isArray(a.ballots))return false;
    if(!Object.entries(a.ballots).every(([id,v])=>validVote(a,id,v,c)))return false;
+   if(a.targetTally!==undefined){
+    const options=a.targets??(a.topic==='leadership'?c.participants:null);
+    if(!finished||!options||!a.targetTally||Object.keys(a.targetTally).length!==options.length)return false;
+    for(const k of options){
+     const counts=a.targetTally[k];
+     if(!Array.isArray(counts)||counts.length!==2||!counts.every(n=>Number.isInteger(n)&&n>=0))return false;
+    }
+   }
    if(v3){
     const type=motions[a.topic].targetType;
     if(type==='civ'&&a.targets.length!==c.participants.length)return false;
-    if(!['civ','luxury','religion'].includes(type)&&a.targets.length!==Object.keys(labels[type]).length)return false;
+    // Targets are frozen at opening. Retain pre-expansion lists in saves.
+    if(['state','person'].includes(type)&&a.targets.length!==Object.keys(labels[type]).length)return false;
     if(finished&&(!a.result||a.result.target!==null&&!a.targets.includes(a.result.target)))return false;
    }
   }

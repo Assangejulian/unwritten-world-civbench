@@ -10,7 +10,8 @@ import {neighbors,tilesInRange} from './world.mjs';
 import {activeGovernor} from './governors.mjs';
 import {stockRules,stockPressure} from './strategic-stock.mjs';
 import {maintainCityStateQuest,projectedCityStateQuest,validateQuests} from './city-state-quests.mjs';
-export const CITY_STATE_TYPES={science:{color:'#8db9db',name:'学术',yield:'science',district:'campus'},culture:{color:'#c5a0db',name:'文化',yield:'culture',district:'theater'},religion:{color:'#e1d8bc',name:'宗教',yield:'faith',district:'holy'},trade:{color:'#e1c268',name:'商业',yield:'gold',district:'commercial'},industry:{color:'#d6a16c',name:'工业',yield:'production',district:'industrial'},military:{color:'#d69391',name:'军事',yield:'production',district:'barracks'}};
+import {CITY_STATE_TYPES} from './rules.mjs';
+export {CITY_STATE_TYPES};
 export const SUZERAIN_BONUSES={
  日内瓦:{title:'和平学府',description:'和平时期全国所有城市科技 +12%。'},
  桑给巴尔:{title:'香料贸易港',description:'全国所有城市宜居度 +2。'},

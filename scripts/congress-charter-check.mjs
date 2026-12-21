@@ -98,6 +98,58 @@ check('Target validation, sealed ballots, aggregate A/B tally, refund tiers, sec
  const saved=E.restore(E.serialize(g));turn(saved);assert.deepEqual(saved.congress,g.congress);
  assert.deepEqual(Object.keys(C.congressView(g,p.id).history[0].agenda[0].ballots),['0']);
 });
+check('Signed slates are all-or-nothing and private through observation, spectator snapshots, history and reload',()=>{
+ const {g,p,q,z}=world(),c=open(g),[first,second]=c.agenda;
+ assert.equal(second.topic,'luxuries');
+ assert.deepEqual(second.targets,Object.keys(R.RESOURCES).filter(k=>R.RESOURCES[k].category==='luxury'));
+ const submit=votes=>E.applyAction(g,p,{type:'voteCongress',congress:c.id,votes});
+ const one={topic:first.topic,choice:'support',target:q.id,extra:2};
+ const two={topic:second.topic,choice:'oppose',target:'silk',extra:1};
+ assert.throws(()=>submit([one]));assert.throws(()=>submit([one,one]));
+ assert.throws(()=>submit([one,{...two,target:'wheat'}]));
+ p.diplomaticFavor=39;assert.throws(()=>submit([one,two]));
+ assert.equal(p.diplomaticFavor,39);assert.deepEqual(first.ballots,{});assert.deepEqual(second.ballots,{});
+ p.diplomaticFavor=40;submit([two,one]);assert.equal(p.diplomaticFavor,0);assert.throws(()=>submit([two,one]));
+ for(const x of [q,z]){cast(g,x,first,'oppose',z.id,2);cast(g,x,second,'oppose','silk');}
+ for(const [view,state] of [[-1,E.snapshot(g,-1)],[p.id,E.snapshot(g,p.id)],[q.id,E.observation(g,q)]]){
+  const s=state.congress||state.world?.congress;
+  assert(s);assert(!s.seats.some(x=>'submitted' in x||'weight' in x));
+  const visible=view<0?[]:[String(view)];
+  assert.deepEqual(Object.keys(s.current.weights),visible);
+  for(const a of s.current.agenda){
+   assert.deepEqual(Object.keys(a.ballots),visible);
+   for(const k of ['submitted','targetTally','result','tally'])assert(!(k in a));
+  }
+ }
+ close(g);
+ const saved=E.restore(E.serialize(g));
+ const [a,b]=C.congressView(saved,p.id).history[0].agenda;
+ assert.deepEqual(a.targetTally[q.id],[3,0]);assert.deepEqual(a.targetTally[z.id],[0,6]);
+ assert.equal(a.ballots[p.id].refund,30);assert.equal(b.ballots[p.id].points,1);
+ assert.deepEqual(b.targetTally.silk,[0,4]);
+ assert.deepEqual(Object.keys(a.ballots),['0']);
+ const observer=E.snapshot(saved,-1);
+ assert(observer.congress.history[0].agenda.every(a=>!Object.keys(a.ballots).length));
+ assert(observer.players.every(o=>o.diplomaticLedger.every(x=>!x.source.startsWith('congress:'))));
+});
+check('Complete target sets include undeveloped luxuries, specialty districts, every city-state and great person class, revealed fuels and era-specific forces',()=>{
+ for(const era of [2,4,5]){
+  const {g,p,q}=world(era);p.religion='wisdom';q.religion='sea';
+  const lists={};
+  for(let i=0;i<5;i++){
+   for(const a of open(g).agenda)lists[a.topic]=a.targets;
+   close(g);
+  }
+  if(era===2){
+   assert.deepEqual(new Set(lists.doctrine),new Set(['sea','wisdom']));
+   for(const key of ['campus','theater','holy','commercial','barracks','harbor','industrial','waterpark','entertainment','preserve'])assert(lists.patronage.includes(key));
+  }else{
+   assert.deepEqual(lists.protection,Object.keys(R.CITY_STATE_TYPES));assert.equal(lists.scholars.length,9);
+   assert.deepEqual(lists.fuel,era===4?['coal']:['coal','oil']);
+  }
+  assert.deepEqual(lists.arms||lists.forces,['melee','cavalry','ranged','siege','naval',...(era>=5?['air']:[])]);
+ }
+});
 check('Trade charter increases capacity and pays both ends, embargo cancels routes and returns merchants',()=>{
  const {g,p,q,home,other}=world(),cap=E.tradeCapacity(g,q);
  g.routes=[{owner:p.id,from:home.id,to:other.id,destinationOwner:q.id,trader:234,path:[home.tile,other.tile]}];
@@ -169,8 +221,13 @@ check('Borders change growth and land buying, and service treaties change combat
  enact(g,'borders','oppose',p.id);assert(!E.canBuyTile(g,p,home,site));expire(g);
  const u=E.addUnit(g,p.id,'warrior',home.tile);
  const strength=()=>E.unitStrength(g,u),base=strength();
- enact(g,'forces','support','land');assert.equal(strength(),base+4);expire(g);
- enact(g,'forces','oppose','land');assert.equal(strength(),base-4);
+ enact(g,'forces','support','melee');assert.equal(strength(),base+4);
+ const archer=E.addUnit(g,p.id,'archer',g.map.tiles.find(t=>t.terrain===g.map.tiles[home.tile].terrain&&!g.units.some(v=>v.tile===t.id)).id);
+ const unaffected=E.unitStrength(g,archer);
+ R.resolution(g,'forces').target='land';
+ assert.equal(strength(),base+4);assert.equal(E.unitStrength(g,archer),unaffected+4);
+ expire(g);
+ enact(g,'forces','oppose','melee');assert.equal(strength(),base-4);
 });
 check('Fossil subsidies and sanctions change actual power dispatch, not only the tooltip',()=>{
  const {g,home}=world(4);home.buildings.push('factory','lab','coalplant');

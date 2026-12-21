@@ -249,7 +249,7 @@ async function refresh(force=false,afterTurn=false){
     if(changed)desk.sync(game,currentPlayer(),view,oldGame,!menuShown&&view>=0);
     if(changed&&!menuShown){const stopped=markMarchStop(oldGame,game,view);if(stopped)toast(stopped.text,true);}
     if(oldGame&&oldGame.id===game.id&&game.congress?.current&&oldGame.congress?.current?.id!==game.congress.current.id&&!menuShown)toast('国际大会召开，点击顶部「大会」查看议题和投票。');
-    if((changed||!oldGame)&&activeModal==='congress'&&oldGame&&JSON.stringify(oldGame.congress)!==JSON.stringify(game.congress))renderCongress();
+    if((changed||!oldGame)&&activeModal==='congress'&&(oldGame?.turn!==game.turn||oldGame?.players[view]?.diplomaticFavor!==game.players[view]?.diplomaticFavor||JSON.stringify(oldGame?.congress)!==JSON.stringify(game.congress)))renderCongress();
     if((changed||!oldGame)&&activeModal==='diplomacy'&&modalTab==='victories'&&(!oldGame||JSON.stringify(oldGame.players.map(o=>[o.id,o.victory,o.score,o.diplomaticFavor,o.diplomaticFavorIncome,o.diplomaticLedger]))!==JSON.stringify(game.players.map(o=>[o.id,o.victory,o.score,o.diplomaticFavor,o.diplomaticFavorIncome,o.diplomaticLedger]))))renderDiplomacy();
     if(changed||!oldGame)refreshRankings(rankingsContext());
     if(['audience','governors','worldsystems'].includes(activeModal)&&(changed||!oldGame||imperialView!==view)){imperialView=view;const stamp=JSON.stringify([game.turn,game.court?.offers,game.court?.dialogues?.[0]?.id,game.governors,game.cityStates,game.espionage?.reports?.[0]?.id,game.espionage?.rocketryTargets,view]);if(stamp!==imperialStamp&&!$('modal-body').contains(document.activeElement)){imperialStamp=stamp;renderImperial();}}

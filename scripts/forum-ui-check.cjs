@@ -88,9 +88,20 @@ const checks=[],errors=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
   await page.locator('#civ-rule-help').waitFor({state:'visible'});
   assert((await page.locator('#civ-rule-help').innerText()).includes('占领他国首都'));
   await page.locator('.wc-head h2').click();
-  assert.equal(await page.locator('.wc-seat').count(),7);
-  assert.equal(await page.locator('.wc-seat img').count(),6);
-  assert.equal(await page.locator('.wc-recess li').count(),6);
+  assert.equal(await page.locator('.wc-seat,.wc-chamber').count(),0);
+  assert.equal(await page.locator('.wc-ranking li').count(),6);
+  const submit=page.locator('[data-submit-slate]'),stream=page.locator('.wc-scroll');
+  const scroll=async y=>stream.evaluate((el,y)=>{el.scrollTop=y;},y);
+  const layout=async()=>{
+   const dims=await page.locator('.wc').evaluate(root=>{
+    const frame=root.querySelector('.wc-scroll'),button=root.querySelector('[data-submit-slate]'),rows=[...root.querySelectorAll('article')];
+    const rect=el=>el.getBoundingClientRect(),last=rect(button);
+    return {full:Math.abs(rect(root).width-innerWidth)<=1&&Math.abs(rect(root).height-innerHeight)<=1,width:rect(root).width,height:rect(root).height,scroll:frame.scrollWidth,client:frame.clientWidth,bottom:last.bottom,flow:rows.every((el,i)=>!i||rect(el).top>=rect(rows[i-1]).bottom-1),
+     fit:frame.scrollWidth<=frame.clientWidth+1&&last.bottom<=innerHeight+1&&last.right<=innerWidth+1&&last.top>=rect(frame).bottom-1,
+     backdrop:getComputedStyle(root).backgroundImage.includes('assembly-')};
+   });
+   assert(dims.full&&dims.flow&&dims.fit&&dims.backdrop,JSON.stringify(dims));
+  };
   assert.equal(await page.locator('.wc img[src*="/qin-"]').count(),0);
   await close();
   g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);
@@ -101,38 +112,108 @@ const checks=[],errors=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
     if(target!==null)await row.locator('[data-congress-target="'+target+'"]').click();
     for(let i=0;i<extra;i++)await row.locator('[data-step="1"]').click();
   };
+  assert.equal(await page.locator('.wc-targets .wc-unknown').count(),1);
+  assert.equal(await page.locator('.wc img[src*="/qin-"]').count(),0);
+  assert.equal(await page.locator('[data-congress-topic=luxuries] [data-congress-target]').count(),5);
   await cast(first,'support',0,2);
+  assert(await submit.isDisabled());
+  const second=page.locator('.wc-agenda article').nth(1);
+  await cast(second,'oppose',2);
+  await scroll(0);
   await shot(page,'assembly');
+  await layout();
   assert.equal(await page.locator('[data-balance]').textContent(),'133');
-  await first.locator('[data-congress-vote]').click();
-  await first.locator('.wc-record').waitFor();
+  assert.equal(p.diplomaticFavor,163);
+  await cast(second,'abstain',null);
+  await submit.click();
+  await page.locator('.wc-record').nth(1).waitFor();
   assert.equal(p.diplomaticFavor,133);
   assert.equal(g.congress.current.agenda[0].ballots[p.id].target,p.id);
-  await cast(page.locator('.wc-agenda article').nth(1),'abstain',null);
-  await page.locator('.wc-agenda article').nth(1).locator('[data-congress-vote]').click();
-  await page.locator('.wc-record').nth(1).waitFor();
+  assert.equal(g.congress.current.agenda[1].ballots[p.id].choice,'abstain');
+  assert.equal(requests.filter(r=>r.action.type==='voteCongress').length,1);
+  assert(!(await stream.innerText()).includes('国已投'));
   await close();
   g.turn=g.congress.current.closesTurn;C.congressTurn(g,E.event);
-  await show();await page.locator('.wc-history summary').click();
-  assert.equal(await page.locator('.wc-history>div').count(),2);
-  await shot(page,'archive');await close();
-  check('Recess, hidden seats, real budget, sealed ballot, abstention and published tally');
+  await show();await page.locator('.wc-history summary').first().click();
+  assert.equal(await page.locator('.wc-minutes').count(),2);
+  assert((await page.locator('.wc-minutes').first().innerText()).includes('退还'));
+  await scroll(1000);await shot(page,'archive');await close();
+  check('Recess, hidden seats, real budget, sealed slate, abstention and anonymous results');
   era(6);g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);
   await show();assert.equal(await page.locator('.wc-agenda article').count(),3);
   const third=page.locator('.wc-agenda article').nth(2);
-  await cast(third,'gain',0,1);
+
   await cast(first,'oppose',1,1);
   await cast(page.locator('.wc-agenda article').nth(1),'support',2);
-  await shot(page,'assembly-modern');
-  await page.setViewportSize({width:1280,height:720});await shot(page,'assembly-720');
-  assert(await page.locator('.wc-agenda').evaluate(n=>n.getBoundingClientRect().bottom<=n.closest('#modal-body').getBoundingClientRect().bottom+1),'Commit buttons fit at 720p');
-  await page.setViewportSize({width:390,height:844});await shot(page,'assembly-390');
+  await page.locator('[data-next-motion="leadership"]').click();
+  await page.waitForFunction(()=>document.querySelector('.wc-scroll').scrollTop>0);
+  await cast(third,'gain',0,1);
+  await scroll(0);await layout();await shot(page,'assembly-modern');
+  await page.setViewportSize({width:1280,height:720});await layout();await shot(page,'assembly-720');
+  assert(await stream.evaluate(n=>n.scrollHeight>n.clientHeight));
+  await scroll(9999);await shot(page,'assembly-vote');
+  await page.setViewportSize({width:390,height:844});await scroll(0);await shot(page,'assembly-390');await layout();
   assert(await page.locator('#modal-body').evaluate(n=>n.scrollWidth<=n.clientWidth+2));
-  await third.locator('[data-congress-vote]').click();await third.locator('.wc-record').waitFor();
+  await scroll(9999);await submit.click();await third.locator('.wc-record').waitFor();
+  assert.equal(requests.at(-1).action.votes.length,3);
   assert.equal(g.congress.current.agenda[2].ballots[p.id].target,p.id);
   assert.equal(await first.locator('[data-choice="oppose"]').getAttribute('aria-pressed'),'true');
   await close();
   check('Modern chamber, new targets, three concurrent drafts, compact viewport and leadership ballot');
+  await page.setViewportSize({width:1440,height:900});
+  g.turn=g.congress.current.closesTurn;C.congressTurn(g,E.event);
+  p.techs=Object.keys(R.TECHS).filter(k=>R.TECHS[k].era<=4);
+  g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);
+  await show();
+  assert.equal(await page.locator('[data-congress-topic=protection] [data-congress-target]').count(),6);
+  assert.equal(await page.locator('[data-congress-topic=scholars] [data-congress-target]').count(),9);
+  await cast(first,'support',0);await cast(second,'oppose',2);
+  await scroll(0);await shot(page,'assembly-states');
   assert.deepEqual(errors,[]);await page.close();sim.dispose();
+
+  // Exercise the real browser adapter and its field allow-list, not just applyAction.
+  const {MatchRuntime}=await import('../src/environment/match.mjs');
+  const {assignController}=await import('../src/environment/controllers.mjs');
+  const {listen}=await import('../src/environment/http.mjs');
+  const match=await MatchRuntime.create({players:2,size:'small',seats:[0,1].map(seat=>({seat,kind:'human'}))});
+  let host,client;
+  try{
+   const world=E.createGame({seed:'SEALED-SLATE',players:2,size:'small',playMode:'turns',autosaveEnabled:false,barbarians:false});
+   for(const player of world.players){
+    assignController(player,'human');
+    E.applyAction(world,player,{type:'found',unit:world.units.find(u=>u.owner===player.id&&u.type==='settler').id});
+   }
+   const voter=world.players[0];
+   voter.techs=Object.keys(R.TECHS).filter(k=>R.TECHS[k].era<=2);
+   voter.research=null;voter.diplomaticFavor=40;world.congress.nextTurn=world.turn;
+   E.refreshVisibility(world);C.congressTurn(world,E.event);
+   await match.hostLoad(match.hostToken,E.serialize(world),{record:false});
+   const {token}=await match.reassign(match.hostToken,0,{kind:'human'},{record:false});
+   host=await listen(match,{port:0});
+   client=await browser.newPage({viewport:{width:1366,height:768}});
+   client.setDefaultTimeout(12000);
+   client.on('pageerror',e=>errors.push(e.message));
+   await client.addInitScript(()=>{localStorage.setItem('hex-civilizations-renderer','2d');localStorage.setItem('hex-civilizations-audio',JSON.stringify({muted:true}));});
+   await client.goto(host.url+'/?access='+token,{waitUntil:'domcontentloaded'});
+   await client.waitForFunction(()=>window.__appBooted&&window.__civ?.game&&!window.__civ.menuShown);
+   await client.evaluate(()=>window.__civ.openModal('congress'));
+   const rows=client.locator('.wc-agenda article');
+   await cast(rows.first(),'support',0,1);
+   await cast(rows.nth(1),'oppose',4,2);
+   assert.equal(await client.locator('[data-balance]').innerText(),'0');
+   const response=client.waitForResponse(r=>new URL(r.url()).pathname==='/api/action');
+   await client.locator('[data-submit-slate]').click();
+   const res=await response;
+   assert.equal(res.status(),200,(await res.text()).slice(0,200));
+   await client.locator('.wc-signed').waitFor();
+   assert.equal(match.game.players[0].diplomaticFavor,0);
+   assert(!client.isClosed()&&match.game.congress.current.agenda.every(a=>a.ballots[0]!==undefined));
+   assert.deepEqual(errors,[]);
+   check('Real seat submits two ballots through the turn server in one authorized action');
+  }finally{
+   await client?.close();
+   if(host){host.server.closeAllConnections();await new Promise(resolve=>host.server.close(resolve));}
+   match.simulation.dispose();
+  }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
