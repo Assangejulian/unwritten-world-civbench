@@ -122,7 +122,7 @@ function build(){
   const codexEl=document.createElement('section');codexEl.id='b4-codex';codexEl.hidden=true;codexEl.setAttribute('role','dialog');codexEl.setAttribute('aria-modal','true');
   const menu=document.createElement('dialog');menu.id='b4-mainmenu-dlg';
   menu.innerHTML=`<div class="b4-dlg"><i class="b4-orn-top"></i><small>THE GRAND COUNCIL</small><h2>返回主菜单？</h2><p>对局将暂停。快速保存会写入一个新的手动存档，不覆盖自动存档。</p><div class="b4-dlg-actions"><button data-b4-menu="back" class="b4-btn">返回游戏</button><button data-b4-menu="save" class="b4-btn gold">快速保存并回到菜单</button><button data-b4-menu="leave" class="b4-btn ghost">回到菜单</button></div><p class="b4-dlg-msg" role="status"></p></div>`;
-  const age=document.createElement('dialog');age.id='b4-age';age.addEventListener('close',()=>{if(!age.open)stopDial();});
+  const age=document.createElement('dialog');age.id='b4-age';age.addEventListener('close',()=>{if(!age.open)stopAgeSound();});
   const mms=document.createElement('div');mms.id='b4-mmsearch';mms.className='b-layer';mms.innerHTML=`<label>${ic('search')}<input id="b4-mm-input" placeholder="搜索单位、资源、地形、城市" autocomplete="off" aria-label="小地图搜索"></label><ul id="b4-mm-results" role="listbox"></ul>`;
   const pulse=document.createElement('div');pulse.id='b4-pulse';pulse.hidden=true;const tip=document.createElement('div');tip.id='b4-tip';tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(tip);const rp=document.createElement('aside');rp.id='b4-rpanel';rp.className='b-layer';rp.setAttribute('aria-labelledby','nations-heading');rp.hidden=true;
   const ageDock=document.createElement('aside');ageDock.id='b4-age-dock';ageDock.className='b-layer';ageDock.setAttribute('aria-label','时代进度');
@@ -399,22 +399,22 @@ function agCard(c,i,t,m){const on=agePick.includes(c.key),tier=c.tier||t,art=AGE
 <span class="ag-more" id="${did}" role="tooltip"><b>${esc(c.name)}</b>${esc(c.description)}${c.eraMin!=null?`<small>适用：${esc(ERAS[c.eraMin]||c.eraMin)}${c.eraMax!=null&&c.eraMax!==c.eraMin?' – '+esc(ERAS[c.eraMax]||c.eraMax):''}</small>`:''}</span></button>`;}
 // test/preview only: renders arbitrary card keys with the production card markup (no state, no actions)
 export function ages2CardSheet(keys){const keep=agePick;agePick=[];try{return keys.map((k,i)=>{const c=ageChoiceModel({age:{pending:{tier:'normal',count:1,options:[k]}}},AGE_BONUSES,AGE_TIERS).cards[0];return c?agCard(c,100+i,c.tier||'normal',{semantic:c.semantic,semanticLabel:''}):'';}).join('');}finally{agePick=keep;}}
-let agePick=[],dialSound;
+let agePick=[],ageSound;
 const offerKey=me=>[S.game.id,me.id,me.age?.pending?.index].join(':');
 const historyKey=me=>[S.game.id,me.id,S.game.turn,me.era,me.age?.tier,me.age?.score,me.age?.pending?.index,me.age?.bonuses?.join(),language()].join('/');
-function stopDial(){
-  dialSound?.abort();
-  dialSound=null;
+function stopAgeSound(){
+  ageSound?.abort();
+  ageSound=null;
 }
-async function soundDial(d,era){
-  stopDial();
+async function playAgeSound(d,cue){
+  stopAgeSound();
   const audio=window.__civ?.audio;
   if(!audio||audio.hidden||audio.preferences?.muted||!audio.preferences?.effects)return;
-  dialSound=new AbortController();
-  const {signal}=dialSound;
+  ageSound=new AbortController();
+  const {signal}=ageSound;
   await audio.unlock();
-  if(signal.aborted||!d.open||!d.classList.contains('t-hist'))return;
-  await audio.play(era>=4?'era-gears':'era-stars',{ui:true,signal});
+  if(signal.aborted||!d.open)return;
+  await audio.play(cue,{ui:true,signal});
 }
 function cardPainting(key,era,position){
   const b=AGE_BONUSES[key],file=dedicationPainting(b,era);
@@ -428,11 +428,12 @@ function ageDialog(me,mode){
   const g=S.game,a=me.age,A=g.ages;
   const prior=d.open&&d.classList.contains('t-hist');
   d.dataset.historyKey=historyKey(me);
+  let cue;
   if(mode==='pick'&&a.pending){
-    stopDial();
     const m=ageChoiceModel(me,AGE_BONUSES,AGE_TIERS),t=m.tier,keys=m.cards.map(c=>c.key);
     const deal=offerKey(me);
     const replay=!d.open||prior||d.dataset.deal!==deal;
+    if(replay)cue='era-deal';
     agePick=d.dataset.deal===deal?agePick.filter(k=>keys.includes(k)):[];
     const era=m.era??me.era??0,err=selectionError(m,agePick);
     d.dataset.deal=deal;
@@ -486,9 +487,10 @@ function ageDialog(me,mode){
       for(const attr of ['aria-label','aria-valuenow'])d.querySelector('.era-dial').setAttribute(attr,find('.era-dial').getAttribute(attr));
       d.querySelector('.b4-timeline').scrollTop=scroll;
     }
-    if(showMotion)void soundDial(d,era);
+    if(showMotion)cue=era>=4?'era-gears':'era-stars';
   }
   if(!d.open)d.showModal();
+  if(cue)void playAgeSound(d,cue);
 }
 /* ---------------- events ---------------- */
 // A click makes one explicit choice: ready research starts now, locked research uses the normal queue.

@@ -7,6 +7,7 @@ const index=new URL('../web/assets/audio/manifest.json',import.meta.url);
 const catalogue=JSON.parse(readFileSync(index,'utf8'));
 const rate=44100,tau=2*Math.PI,sin=Math.sin;
 function render(name,duration,score){
+  if(process.argv.includes('--deal-only')&&name!=='deal')return;
   const frames=Math.round(duration*rate),pcm=new Float32Array(frames*2);
   let seed=120703;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -90,9 +91,9 @@ function instrument(name){
   for(let i=0;i<a.length;i++)a[i]/=peak;
   return a;
 }
-const samples=Object.fromEntries(Object.keys(parts).map(name=>[name,instrument(name)]));
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 render('stars',5.85,(add,bell,rand)=>{
+  const samples=Object.fromEntries(Object.keys(parts).map(name=>[name,instrument(name)]));
   function note(part,key,at,duration,level,pan,attack=.02,release=.38){
     const sample=samples[part],step=rate*2**((key-roots[part])/12);
     const length=Math.min(duration,(sample.length-2)/step);
@@ -187,5 +188,31 @@ render('gears',2.86,(add,bell,rand)=>{
   seat(1.84,.62);seat(2.08,.41);
   click(1.84,.74,-.12);click(2.08,.45,.12);click(2.25,1,0);click(2.29,.58,.23);
   bell(2.25,1318.51,.24,.16,0,.001);bell(2.25,329.63,.46,.08,0,.003);
+});
+// One voice for the whole hand. Follow the 110 ms stagger and the
+// 72% settling point of each 620 ms slide in era-clock.css.
+render('deal',1.22,(add,bell,rand)=>{
+  for(let i=0;i<4;i++){
+    const at=i*.11,pan=(i-1.5)*.43,land=at+.62*.72;
+    let soft=0,rough=0,friction=0;
+    const body=184+rand()*45;
+    add(at,.36,.46+pan*.32,t=>{
+      const x=rand()*2-1;
+      soft+=.041*(x-soft);rough+=.48*(x-rough);
+      const edge=(rough-soft)*(.55+.45*sin(tau*t*(37+23*t)));
+      const snap=Math.exp(-t*59);
+      return smooth(t/.007)*(.63*edge*snap+.27*soft*sin(Math.PI*t/.36)**2+
+        .24*sin(tau*t*(body-140*t))*Math.exp(-t*30));
+    });
+    add(at+.075,.388,pan,t=>{
+      friction+=.18*(rand()*2-1-friction);
+      return .32*friction*sin(Math.PI*t/.388)**2;
+    });
+    add(land,.135,pan,t=>{
+      const tap=.39*sin(tau*(body*.73*t+.23*(1-Math.exp(-100*t))))+.2*sin(tau*body*1.79*t);
+      return smooth(t/.0015)*(tap*Math.exp(-t*39)+.43*(rand()*2-1)*Math.exp(-t*126));
+    });
+    bell(land+.004,[880,1108.73,1318.51,1760][i],.075,i===3 ? .108 : .059,pan,.004);
+  }
 });
 writeFileSync(index,JSON.stringify(catalogue,null,2)+'\n');

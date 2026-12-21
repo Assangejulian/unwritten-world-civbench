@@ -141,3 +141,9 @@ Bold 1940s American regionalist mural, high oblique view into a powerful enormou
 ### 喷气时代 (`jet.webp`)
 
 An original early 1960s aviation magazine cover illustration in opaque gouache, absolutely no print. A sweeping dramatic three-quarter underside view of a single polished silver early jet aircraft arcing above a deep navy bank of cumulus clouds across the center. Sun glints along the wing edge. Two distant companions leave delicate contrails. An exquisite desaturated petrol blue and a single orange tip on the tail, no military emblems, no weapons, no markings.
+
+## Turn reminder
+
+Built-in ImageGen with transparency. The turn orb uses [orb-age.webp](../web/assets/ui/annals/orb-age.webp).
+
+Single isolated transparent item icon for the corner action button of a grand historical strategy game. A tightly fanned hand of THREE imperial tarot card BACKS, the central one upright in front, left and right backs angled outward. Each card has an elegant tall round arch top and straight sides ending in a flat base with rounded bottom corners. Thick tactile engraved polished yellow-gold rim with chased baroque ornaments. Rich saturated dark lapis royal blue enamel inlay, a large luminous sculpted golden sun with serene gentle human face, slender flames and tiny silver stars in the center of the upright card. The back two cards in dark teal and purple with thin gold filigree and a small crescent on each. Bold silhouette, front-facing, near-square cluster, visual like a jewel-box artifact, symmetrically composed, hand-painted game inventory art with sharp painterly 3D material highlights, warm dimensional bevels, shadows only on the objects. Graphic and readable at 90 pixels. Full cluster shown edge to edge, small transparent padding, no crop. No hands, no body, no typography, no numbers, no letters, no title, no decorative objects outside cards, no UI, NO circular badge, no backdrop, no floor, isolated RGBA transparent background.

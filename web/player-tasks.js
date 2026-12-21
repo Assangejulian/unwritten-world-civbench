@@ -15,6 +15,7 @@ const paths={
  jump:'M2 21Q12-14 22 21 M16 16l6 5 1-8',
  research:'M8 2h8 M10 2v8L3 22h18l-7-12V2 M7 16h10',
  congress:'M2 21h20 M4 10h16 M5 10v9 M12 10v9 M19 10v9 M2 7l10-5 10 5',
+ age:'M6 21V8a6 6 0 0 1 12 0v13z M6 7l-5 2 4 12 M18 7l5 2-4 12 M12 7l1 3 3 1-3 1-1 3-1-3-3-1 3-1z',
  governor:'M6 13V4Q12 0 18 4V13M3 10H5L7 15H17L19 10H21M5 15H19M6 15L17 22M18 15L7 22M9 7Q9 10 12 11Q15 10 15 7',
  envoy:'M2 5H22V18H16M8 18H2ZM2 5L10 12M22 5L14 12M12 11a3 3 0 1 1 0 6a3 3 0 1 1 0-6M10 17L9 22L12 20L15 22L14 17',
  trade:'M2 4H5L8 16H19L22 8H6M10 21a2 2 0 1 1 0-4a2 2 0 1 1 0 4M18 21a2 2 0 1 1 0-4a2 2 0 1 1 0 4M10 5H19L16 2M11 11V14M16 11V14',
@@ -46,7 +47,7 @@ export function shouldMoveCameraToTask(previous,task,manual){
  return task.kind!=='unit'&&task.kind!=='trade';
 }
 // End-turn summary of unresolved decisions, most important first (the player may still end the turn).
-const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,governor:7,envoy:8,trade:9,unit:10},TASK_NAMES={capture:'城市处置',defense:'城防威胁',pantheon:'万神殿',production:'城市生产',research:'选择科技',civic:'选择市政',congress:'大会投票',governor:'总督',envoy:'派遣使节',trade:'贸易路线',unit:'单位待命'};
+const TASK_RANK={capture:0,defense:1,age:2,pantheon:3,production:4,research:5,civic:6,congress:7,governor:8,envoy:9,trade:10,unit:11},TASK_NAMES={capture:'城市处置',defense:'城防威胁',age:'时代献礼',pantheon:'万神殿',production:'城市生产',research:'选择科技',civic:'选择市政',congress:'大会投票',governor:'总督',envoy:'派遣使节',trade:'贸易路线',unit:'单位待命'};
 export function pendingSummary(tasks){const counts=new Map();for(const t of tasks)counts.set(t.kind,(counts.get(t.kind)||0)+1);return '结束回合 · 未处理：'+[...counts].sort((a,b)=>(TASK_RANK[a[0]]??99)-(TASK_RANK[b[0]]??99)).map(([k,n])=>(TASK_NAMES[k]||k)+(n>1?' ×'+n:'')).join('、');}
 export class PlayerTaskDock{
  constructor(root,ctx){this.ctx=ctx;this.root=root;this.data=null;this.key='';this.loading=null;this.index=0;this.stamp='';this.battles=[];root.className='pt-dock';root.id='player-task-dock';root.hidden=true;}
@@ -67,7 +68,7 @@ export class PlayerTaskDock{
  focusCurrent(manual=false){
   const {game,session,menuShown}=this.ctx.state();if(menuShown||!this.data?.active||session.busy||document.querySelector("dialog[open]"))return;
   const tasks=this.data.tasks,current=tasks[this.index];
-  if(current?.kind==='governor'||current?.kind==='envoy')return;
+  if(['age','governor','envoy'].includes(current?.kind))return;
   const task=current?.tile!==undefined?current:tasks.find(t=>t.tile!==undefined);if(!task)return;const stamp=[game.id,game.turn,task.id].join(":");
   if(!shouldMoveCameraToTask(this.focusTask,task,manual)){this.focusStamp=stamp;this.focusTask={id:task.id,kind:task.kind};return;}
   if(this.focusStamp===stamp&&!manual)return;this.focusStamp=stamp;this.focusTask={id:task.id,kind:task.kind};this.ctx.focusTask(task);

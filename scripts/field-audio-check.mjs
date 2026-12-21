@@ -191,7 +191,7 @@ try{
       decoded++;
       check(a.bufferBytes<=AUDIO_LIMITS.pcmBytes&&a.buffers.size<=AUDIO_LIMITS.buffers,'cache');
     }
-    for(const id of ['era-stars','era-gears']){
+    for(const id of ['era-stars','era-gears','era-deal']){
       const dialog=new AbortController(),options={ui:true,signal:dialog.signal};
       check(await a.play(id,options)&&a.uiVoices.size===1,'chronicle playback '+id);
       dialog.abort();

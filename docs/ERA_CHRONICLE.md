@@ -13,6 +13,10 @@ Open the score gauge in the bottom bar to see the chronicle, including while a c
 
 Age changes present a separate hand of four arched cards over the desaturated game. The cards enter from the right at 110 ms intervals. Wide screens use a single row. Narrow screens use a two-by-two grid with sticky actions. Filled diamonds count selected cards. Dark, normal, golden and heroic hands use increasing brightness with crimson, bronze, gold and violet-gold trim. Choose Later to defer. The chronicle then offers a route back to the hand.
 
+The active player can also reopen the hand from the lower-right turn orb. Each pending offer adds one reminder, including heroic offers with three picks. Cycling to it leaves the camera in place. Unconfirmed picks survive closing and reopening the same hand during a session. Confirmation or the existing three-turn deadline clears the reminder.
+
+The stereo cue `era-deal` follows the four cards at 110 ms intervals. It plays once per entrance. Selecting a card or refreshing the same offer keeps the current sound. Switching screens or closing the dialog fades it out.
+
 The [art direction and prompts](ERA_ART.md) cover 14 positive subjects, 12 separate dark subjects and six more paintings for the current deck. Current cards and generation-two offers use individual portraits keyed by artwork subject and locked era. Normal, golden and heroic share the positive art. The card's illustration continues into a shaded area under the text. Title, description and controls remain accessible DOM content.
 
 Explicit `artFile` or `artEra` overrides take precedence. For example, set `artFile` to `paintings/ark.webp` to reuse the ecological dome. The original nine sheets remain a fallback for legacy cards without a matching subject. The proposed recurring rules are separate from the visual work. The draft numbers the international diplomacy card differently between its two lists, so use stable keys for any future rule migration.
@@ -63,6 +67,8 @@ node scripts/age-system-check.mjs
 node scripts/age-frontier-check.mjs
 node scripts/leader-rework-check.mjs
 node scripts/ages2-ui-check.cjs
+node scripts/council-tasks-check.mjs --render
+node scripts/council-tasks-check.mjs --render --compact
 node scripts/age-frontier-ui-check.mjs --2d
 node scripts/field-audio-check.mjs
 node scripts/release-quick.mjs

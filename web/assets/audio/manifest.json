@@ -2249,6 +2249,14 @@
       "original": "scripts/build-era-sounds.mjs",
       "sha256": "3bc8cb76362197248149dea6fb8ab894d6fa98b5f58c66104628968eebf1371b",
       "bytes": 65507
+    },
+    {
+      "kind": "sfx",
+      "category": "era-deal",
+      "file": "sfx/era-deal.ogg",
+      "original": "scripts/build-era-sounds.mjs",
+      "sha256": "6ae536247622c672b27867b88e72dc8f47aa3c26fb239418f65a4a75fd403c66",
+      "bytes": 26623
     }
   ]
 }
