@@ -28,6 +28,12 @@ html[data-ui=b] #b4-age.era-stage {
     clip-path:polygon(0 42%,84% 42%,92% 0,100% 50%,92% 100%,84% 58%,0 58%)}
   & h2::after {transform:scaleX(-1)}
   & footer {display:flex;gap:20px;justify-content:center;align-items:center;flex-wrap:wrap}
+  & .era-hand footer {display:grid;grid-template-columns:repeat(2,minmax(0,max-content));align-items:center;justify-content:center}
+  & .era-hand footer .era-action {
+    margin:0!important;position:static!important;transform:none!important;
+    box-sizing:border-box;display:grid;place-items:center;padding-block:0;line-height:1.2;
+    height:clamp(44px,6dvh,52px);min-height:0;
+  }
   & .era-action {
     cursor:pointer;border-radius:50px;border:1px solid #b5965a;color:#ffedd0;font:700 18px/1.2 var(--display);
     background:linear-gradient(#25313c,#0b131e);padding:13px 22px;
@@ -70,6 +76,18 @@ html[data-ui=b] #b4-age.era-stage {
   & .era-paint i {position:absolute;left:50%;top:3%;transform:translateX(-50%);display:grid;place-items:center;
     border-radius:50%;width:34px;height:34px;color:var(--title);font:700 17px Georgia,serif;
     background:var(--paper);border:1px solid var(--edge);box-shadow:0 0 0 3px #1c110a85,0 1px 8px #0008}
+  & .era-paint.portrait {
+    position:absolute;inset:5px;z-index:-1;width:auto;aspect-ratio:auto;
+    background-position:top center;background-size:100% auto;
+    border-radius:50% 50% 10px 10px / calc(var(--cw)*.5 - 6px) calc(var(--cw)*.5 - 6px) 10px 10px;
+    box-shadow:inset 0 0 22px #0a070966;
+  }
+  & .portrait::after {
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(to bottom,transparent calc(.69*var(--cw)),color-mix(in srgb,var(--paper) 88%,transparent) calc(1.02*var(--cw)),var(--paper) calc(1.54*var(--cw)));
+  }
+  & .era-card .portrait + strong {margin-top:calc(.96*var(--cw));text-shadow:0 1px 4px #000,0 0 8px #000}
+  & .era-hand .era-detail {color:#fff6e1;text-shadow:0 1px 4px #000}
   & .era-card strong {color:var(--title)!important;font:700 clamp(21px,1.85vw,31px)/1.24 var(--display);margin:11px 5px 9px;text-wrap:balance}
   & .era-detail {font:clamp(14px,1.07vw,17px)/1.57 system-ui,sans-serif;margin:0 13px 13px;text-wrap:pretty;overflow-wrap:anywhere;flex:1}
   & .era-seal {font:600 clamp(13px,1vw,16px)/1.35 var(--display);color:var(--accent);margin:0 13px;
@@ -82,27 +100,31 @@ html[data-ui=b] #b4-age.era-stage {
   & .era-card.on {transform:translateY(-13px);box-shadow:0 0 0 3px var(--title),0 0 0 6px var(--foil),0 0 34px var(--edge),0 14px 29px #0008}
   & .era-card.on .era-check {display:block}
   &.t-dark .era-paint {filter:brightness(var(--shine)) saturate(.56) sepia(.27)}
+  &.t-dark .era-paint.portrait {filter:brightness(.89) saturate(.88)}
+  &.t-dark .portrait::before {border:3px double #cd8373a6}
   &.t-dark .era-paint i {background:#811e2a;box-shadow:0 0 0 3px #491421,0 0 0 5px #bb6e51}
   &.t-golden .era-paint::before {inset:7px;border-width:2px;border-color:#ffe189c2;box-shadow:0 -8px 28px #ffbd4e60}
   &.t-heroic .era-paint::before {border-color:#ffebbc;border-width:2px;box-shadow:inset 0 6px 10px #eabfff80,0 -8px 20px #bb95f99e}
   &.t-heroic .era-paint i {box-shadow:0 0 0 3px #4d3573,0 0 0 5px #ffefa6,0 0 19px #ffedef}
   &.t-hist::backdrop {backdrop-filter:blur(7px) grayscale(.6);background:#030713e6}
   & .era-log {
-    --dial:min(46vw,62dvh,735px);display:grid;align-items:center;justify-content:center;
-    grid-template-columns:minmax(190px,310px) var(--dial) minmax(190px,310px);
-    grid-template-rows:auto 1fr auto;gap:18px min(3.2vw,58px);padding:3.4dvh 3.8vw;
+    --dial:min(55vw,75dvh,calc(100dvh - 153px),1020px);display:grid;align-items:center;justify-content:center;
+    grid-template-columns:minmax(0,345px) var(--dial) minmax(0,345px);
+    grid-template-rows:auto 1fr auto;gap:5px min(2.6vw,48px);padding:1.6dvh 3vw;
     background:radial-gradient(ellipse at 50% 45%,#1d3358aa 8%,#0b192ab3 48%,#030710bd 82%);
   }
   & .era-log header {grid-column:1/-1;grid-row:1}
-  & .era-chapter {font:18px/1.4 var(--display);letter-spacing:.25em;color:var(--accent);margin-bottom:5px}
+  & .era-log h2 {font-size:clamp(30px,5.15dvh,57px)}
+  & .era-log .era-action {min-height:42px;padding-block:9px}
+  & .era-chapter {font:clamp(14px,2.1dvh,19px)/1.25 var(--display);letter-spacing:.25em;color:var(--accent);margin-bottom:2px}
   & .era-instrument {grid-column:2;grid-row:2;position:relative}
   & .era-instrument::before {content:"";position:absolute;inset:5%;box-shadow:0 0 96px var(--haze);border-radius:50%}
   & .era-dial {width:100%;aspect-ratio:1;position:relative;margin:auto;isolation:isolate}
   & .era-dial svg {stroke:none!important;stroke-linejoin:miter;fill:none;position:absolute;display:block;width:100%;height:100%;inset:0;max-width:none!important;max-height:none!important}
   & .era-dial .ec-plate {inset:3.3%;width:93.4%;height:93.4%;border-radius:50%;overflow:hidden;box-shadow:0 12px 45px #000a}
   & .ec-pointer {filter:drop-shadow(0 1px 2px #000b)}
-  & .b4-age-countdown {color:#ffedc5!important;font:600 clamp(16px,1.4vw,22px)/1.5 var(--display);margin:10px 0 0;text-shadow:0 2px 5px #000}
-  & .era-ledger,& .era-histories {text-align:left;max-height:62dvh;overflow:auto;scrollbar-width:thin;min-width:0}
+  & .b4-age-countdown {color:#ffedc5!important;font:600 clamp(16px,1.4vw,22px)/1.5 var(--display);margin:3px 0 0;text-shadow:0 2px 5px #000}
+  & .era-ledger,& .era-histories {text-align:left;max-height:70dvh;overflow:auto;scrollbar-width:thin;min-width:0}
   & .era-ledger {grid-column:1;grid-row:2}
   & .era-score {color:#f5e3b8;font:19px var(--display)}
   & .era-score b {font:44px Georgia;color:var(--accent)}
@@ -141,6 +163,7 @@ html[data-ui=b] #b4-age.era-stage {
   82% {transform:translate(calc(var(--dx)*.968),calc(var(--dy)*.968)) scale(.976)}
   to {transform:translate(var(--dx),var(--dy))}
 }
+@keyframes era-gleam {from{background-position:100% 50%}to{background-position:0 50%}}
 @keyframes ec-turn {to{transform:rotate(360deg)}}
 @keyframes ec-rise {from{opacity:0}to{opacity:1}}
 @keyframes ec-pulse {from{opacity:.46}to{opacity:1}}
@@ -150,20 +173,28 @@ html[data-ui=b] #b4-age.era-stage {
 @media (prefers-reduced-motion:no-preference){
   #b4-age.era-stage {
     &.is-dealing .era-card {animation:era-deal .62s cubic-bezier(.2,.65,.18,1) calc(var(--i)*110ms) backwards}
+    &.is-dealing.t-heroic .era-card::before {
+      padding:2px;pointer-events:none;
+      background:linear-gradient(115deg,transparent 41%,#fff5cf 48%,#fff 50%,#dfafff 52%,transparent 59%) 0 50% / 350% 100%;
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+      mask-composite:exclude;
+      animation:era-gleam 1.45s ease-in-out calc(.6s + var(--i)*150ms) backwards;
+    }
     & .ec-body {animation:ec-pop .78s ease-out var(--lag) backwards}
     & .ec-sky {animation:ec-rise .5s 1.04s backwards}
     & .ec-sparks {animation:ec-pulse 2.3s 1.54s ease-in-out alternate infinite}
     & .ec-orbit {animation:ec-turn 48s 1.54s linear infinite}
     & .ec-upright {animation:ec-turn 48s 1.54s linear reverse infinite}
     & .ec-stars {animation:ec-turn 95s 1.54s linear reverse infinite}
-    & .ec-gear {animation:ec-wind 2.25s cubic-bezier(.33333,1,.66667,1) backwards}
+    & .ec-numerals {transform-origin:625px 622px;--wind:-360deg}
+    & .ec-gear,& .ec-numerals {animation:ec-wind 2.25s cubic-bezier(.33333,1,.66667,1) backwards}
     & .ec-balance {animation:ec-rock 2.25s ease-out}
     & [data-dial=celestial] .ec-pointer {animation:ec-rise .7s 1.05s backwards}
   }
 }
-@media (max-width:950px) {
+@media (max-width:950px) and (max-aspect-ratio: 4/3), (max-width:760px) {
   html[data-ui=b] #b4-age.era-stage {
-    & .era-log {--dial:min(81vw,56dvh);grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto;gap:18px;padding:24px}
+    & .era-log {--dial:min(89vw,64dvh);grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto;gap:18px;padding:24px}
     & .era-instrument {grid-column:1/-1;grid-row:2;width:var(--dial);justify-self:center}
     & .era-ledger {grid-column:1;grid-row:3}
     & .era-histories {grid-column:2;grid-row:3}
@@ -182,11 +213,14 @@ html[data-ui=b] #b4-age.era-stage {
     & .era-card.on {box-shadow:0 0 0 3px var(--title),0 0 19px var(--edge)}
     & .era-card strong {margin:5px 2px}
     & .era-paint {aspect-ratio:1.32;border-radius:50% 50% 0 0 / 66% 66% 0 0;background-size:201% 265%;background-position-y:var(--crop)!important}
+    & .era-paint.portrait {background-position-y:top!important;background-size:100% auto}
+    & .portrait::after {background:linear-gradient(transparent calc(.53*var(--cw)),var(--paper) calc(.95*var(--cw)))}
+    & .era-card .portrait + strong {margin-top:calc(var(--cw)*.78)}
     & .era-check {top:calc(var(--cw)*.48);width:24px;height:24px;font:700 15px/22px sans-serif}
     & .era-paint i {width:25px;height:25px;font-size:14px}
     & .era-picked {margin-top:10px}
     & .era-layout h2 {font-size:31px;gap:8px}
-    & .era-log {display:flex;flex-direction:column;padding:16px 24px;gap:14px}
+    & .era-log {display:flex;flex-direction:column;padding:16px 5vw;gap:14px}
     & .era-ledger,& .era-histories {width:100%;max-height:none}
     & .era-histories h3 {margin:4px 0}
     & .era-score b {font-size:28px}

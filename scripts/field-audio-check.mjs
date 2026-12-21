@@ -183,7 +183,7 @@ try{
     for(const id of Object.keys(CUES)){
       const b=await a.buffer(CUES[id].files[0]);
       const channels=id.startsWith('era-')?2:1;
-      check(b&&b.duration>.08&&b.duration<(id.startsWith('archive-')||id==='alert-launch'?6:4)&&b.numberOfChannels===channels,'decode '+id);
+      check(b&&b.duration>.08&&b.duration<(id.startsWith('archive-')||id==='alert-launch'||id==='era-stars'?6:4)&&b.numberOfChannels===channels,'decode '+id);
       for(let i=0;i<channels;i++){
         const top=b.getChannelData(i).reduce((v,x)=>Math.max(v,Math.abs(x)),0);
         check(top>.2&&top<1,'invalid samples '+id);peak=Math.max(peak,top);

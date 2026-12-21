@@ -61,9 +61,15 @@ function clockwork(){
     <linearGradient id="ec-alloy" x2=".87" y2=".65">
       <stop stop-color="#a14f15"/><stop offset=".22" stop-color="#ffda83"/><stop offset=".32" stop-color="#994310"/><stop offset=".62" stop-color="#f6a445"/><stop offset=".79" stop-color="#ffdf98"/><stop offset="1" stop-color="#9c440b"/>
     </linearGradient>
+    <clipPath id="ec-minutes">
+      <path clip-rule="evenodd" d="M111 622a514 514 0 1 0 1028 0a514 514 0 1 0 -1028 0 M270 622a355 355 0 1 0 710 0a355 355 0 1 0 -710 0"/>
+    </clipPath>
     <clipPath id="ec-round"><circle cx="626" cy="616" r="338"/></clipPath>
     <clipPath id="ec-bridge"><path d="M278 591 Q430 633 425 563 L423 343 466 338 458 478 Q517 546 442 574 L389 609 Q524 645 581 543 L605 442 590 265 657 265 636 435 665 546 Q758 650 975 586 L975 669 Q726 619 654 702 L655 790 695 836 825 836 800 923 726 945 709 884 546 884 526 945 440 890 429 837 557 837 602 788 601 703 Q527 622 277 676Z"/></clipPath>
   </defs>${plate('machine')}
+  <g clip-path="url(#ec-minutes)">
+    <g class="ec-numerals"><use href="#ec-plate"/></g>
+  </g>
   <g clip-path="url(#ec-round)">
     <circle cx="626" cy="616" r="339" fill="#150903" opacity=".69"/>
     ${cog(607,441,40,1,7)}${cog(410,547,24,-1,6,5)}${cog(514,641,16,1,5,3)}

@@ -1,6 +1,6 @@
-// Stereo stingers synthesized from notes and seeded noise. Regenerate with Node and FFmpeg.
+// Rebuild with Node, FFmpeg and --fetch for a fresh sample cache.
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const index=new URL('../web/assets/audio/manifest.json',import.meta.url);
@@ -26,10 +26,24 @@ function render(name,duration,score){
     });
   }
   score(add,bell,rand);
-  // Unequal cross-channel reflections put the bells further away than the escapement.
+  // Cross-channel early reflections for the concert hall and the metal casing.
   for(const [gap,gain] of (name==='stars'?[[.073,.21],[.139,.18],[.207,.14],[.257,.12]]:[[.017,.14],[.049,.08]])){
     const off=2*Math.round(rate*gap);
     for(let i=off;i<pcm.length;i++)pcm[i]+=gain*pcm[(i-off)^1];
+  }
+  // Six diffuse, incommensurate hall reflections with low-pass feedback.
+  if(name==='stars'){
+    const dry=pcm.slice();
+    for(const gap of [.047,.071,.093,.116,.137,.173]){
+      const delay=2*Math.round(gap*rate),line=new Float32Array(delay);
+      const feedback=10**(-3*gap/1.96);
+      for(let i=0;i<pcm.length;i++){
+        const tap=i%delay;
+        const y=.67*line[tap]+.33*line[(tap+2)%delay];
+        line[tap]=dry[i^1]+y*feedback;
+        pcm[i]+=.113*y;
+      }
+    }
   }
   const peak=pcm.reduce((n,v)=>Math.max(n,Math.abs(v)),0);
   for(let i=0;i<pcm.length;i++)pcm[i]*=.82/peak*Math.min(1,(pcm.length-i)/(.22*rate));
@@ -43,16 +57,87 @@ function render(name,duration,score){
 
 }
 
-render('stars',3.65,(add,bell,rand)=>{
-  for(const [at,hz,pan] of [[0,293.665,-.55],[.13,369.994,.55],[.26,440,0]]){
-    bell(at,hz,.36,.61,pan,.024);
-    bell(at+.045,hz/2,.32,.76,-pan,.11);
-    bell(at+.08,hz*2,.16,.49,pan);
+// VSCO 2 CE, CC0. Cache only the eleven notes used by this score outside the release.
+const sampleRoot=fileURLToPath(new URL('../output/era-chronicle/score/',import.meta.url));
+const revision='440300901dfe9275fd84e0b7763af1f8443ae62e';
+const parts={
+  "horn": "Brass/F Horn/sus/MOHorn_sus_D2_v3_1.wav",
+  "bright": "Brass/F Horn/sus/MOHorn_sus_A2_v3_1.wav",
+  "cello": "Strings/Cello Section/susvib/susvib_D2_v3_1.wav",
+  "bass": "Strings/Cello Section/susvib/susvib_C1_v3_1.wav",
+  "viola": "Strings/Viola Section/susvib/ViolaEns_susvib_D3_v2_1.wav",
+  "violin": "Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav",
+  "high": "Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav",
+  "harp": "Strings/Harp/KSHarp_D4_mf.wav",
+  "chime": "Strings/Harp/KSHarp_C5_mf.wav",
+  "timpani": "Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav",
+  "crash": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_softmall_f.wav"
+};
+const roots={horn:50,bright:57,cello:50,bass:36,viola:62,violin:69,high:76,harp:62,chime:72,timpani:35,crash:60};
+function instrument(name){
+  const local=sampleRoot+name+'.wav';
+  if(!existsSync(local)){
+    if(!process.argv.includes('--fetch'))throw Error('Missing '+local+'. Use --fetch to download the CC0 samples.');
+    mkdirSync(sampleRoot,{recursive:true});
+    const url='https://raw.githubusercontent.com/sgossner/VSCO-2-CE/'+revision+'/'+parts[name].split('/').map(encodeURIComponent).join('/');
+    const r=spawnSync('curl',['--fail','--location','--retry','2','--max-time','90','-o',local,url],{stdio:'inherit'});
+    if(r.status!==0)throw Error('Cannot download '+name);
   }
-  for(const [i,hz] of [587.33,880,1108.73,1479.98,1760,2217.46,2637,3520].entries())
-    bell(1.04+.074*i,hz,.14-i*.012,.45,Math.sin(i*1.4)*.8);
-  for(let i=0;i<18;i++)bell(1.54+rand()*1.17,[880,1108.73,1479.98,1760,2217.46][i%5],.017+rand()*.022,.3,.9-rand()*1.8);
-  for(const f of [146.832,220,293.665,440.4])bell(1.46,f,.22,.57,.32*Math.sin(f),.18);
+  const r=spawnSync('ffmpeg',['-v','error','-i',local,'-ac','1','-ar',String(rate),'-f','f32le','pipe:1'],{maxBuffer:5e6});
+  if(r.status!==0)throw Error('Cannot decode '+name);
+  const a=new Float32Array(r.stdout.buffer,r.stdout.byteOffset,r.stdout.length/4);
+  const peak=a.reduce((p,x)=>Math.max(p,Math.abs(x)),0);
+  for(let i=0;i<a.length;i++)a[i]/=peak;
+  return a;
+}
+const samples=Object.fromEntries(Object.keys(parts).map(name=>[name,instrument(name)]));
+const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+render('stars',5.85,(add,bell,rand)=>{
+  function note(part,key,at,duration,level,pan,attack=.02,release=.38){
+    const sample=samples[part],step=rate*2**((key-roots[part])/12);
+    const length=Math.min(duration,(sample.length-2)/step);
+    add(at,length,pan,t=>{
+      const u=t*step,i=Math.floor(u);
+      const y=sample[i]+(sample[i+1]-sample[i])*(u-i);
+      return level*y*smooth(t/attack)*smooth((length-t)/release);
+    });
+  }
+  // D pedal, Gmaj9, suspended dominant, open D add9. The first three harp
+  // attacks follow the reliefs. The horn response enters with the orbit.
+  for(const [i,key] of [62,69,74].entries()){
+    const pan=[-.68,.69,0][i];
+    note(i?'chime':'harp',key,i*.13,1.9,.46,pan,.002);
+    bell(i*.13,440*2**((key-69)/12),.085,.49,-pan,.006);
+  }
+  note('cello',50,0,1.88,.39,.34,.22);
+  note('viola',57,0,1.8,.34,.04,.42);
+  note('violin',66,.24,1.52,.27,-.56,.35);
+  note('high',76,.44,1.3,.19,-.83,.36);
+  for(const [i,key] of [69,74,78,81,86,90].entries()){
+    note('chime',key,1.02+i*.086,1.2,.22-i*.017,Math.sin(i*1.7)*.71,.001);
+    bell(1.04+i*.086,440*2**((key-69)/12),.05,.28,Math.cos(i)*.8);
+  }
+  const sections=['bass','cello','horn','bright','viola','violin','high'];
+  const pan=[.38,.56,-.22,.15,.08,-.49,-.79];
+  const level=[.42,.42,.34,.48,.34,.35,.22];
+  function chord(at,length,pitches,gain){
+    sections.forEach((part,i)=>{
+      const sweep=at>3&&i>3;
+      note(part,pitches[i],at+rand()*.024,length+(i%3)*.06,level[i]*gain,pan[i],sweep ? .25 : .068,length>2?1.29:.23);
+    });
+  }
+  chord(1.43,1.02,[38,50,55,59,66,69,79],.78);
+  chord(2.24,1.01,[33,52,52,62,67,71,81],.84);
+  note('bright',61,2.73,.57,.37,.24,.04,.18);
+  chord(3.07,2.45,[38,50,50,57,66,76,78],1.04);
+  note('high',81,3.13,2.06,.23,.58,.14,1.12);
+  note('harp',62,3.11,2.3,.43,-.63,.001);
+  note('chime',74,3.18,2.3,.38,.62,.001);
+  note('timpani',38,1.53,1.62,.32,.07,.001);
+  note('timpani',33,2.79,.53,.21,-.07,.001,.17);
+  note('timpani',38,3.12,2.31,.56,.04,.002);
+  note('crash',60,3.095,2.54,.18,-.31,.003,1.24);
+  for(let i=0;i<26;i++)bell(1.54+rand()*2.67,[880,1108.73,1479.98,1760,2217.46][i%5],.009+rand()*.017,.36,rand()*1.8-.9);
 });
 render('gears',2.86,(add,bell,rand)=>{
   // Invert the train's cubic ease-out to place impacts at equal travel intervals.
@@ -65,13 +150,42 @@ render('gears',2.86,(add,bell,rand)=>{
     });
     bell(at,3280+rand()*95,.094*accent,.029,pan,.0003);
   }
+  // A low flywheel and rolling contact sit beneath the faster escapement.
+  // The twelve low knocks follow the divisions of the numeral ring.
+  function seat(at,v){
+    let rumble=0;
+    add(at,.59,0,t=>{
+      rumble=.78*rumble+.22*(rand()*2-1);
+      return v*(1-Math.exp(-t*740))*(.68*sin(tau*(69*t+.58*(1-Math.exp(-46*t))))*Math.exp(-t*11)
+        +.42*sin(tau*135*t)*Math.exp(-t*17)+.63*rumble*Math.exp(-t*26));
+    });
+    bell(at,348.4,.14*v,.10,-.22,.002);
+  }
+  let lo=0,mid=0;
+  add(0,2.25,0,t=>{
+    const v=1-t/2.25,travel=1-v**3;
+    const x=rand()*2-1;
+    lo+=.018*(x-lo);mid+=.097*(x-mid);
+    const bearing=tau*(42*t+37*travel);
+    const roll=.78+.14*sin(tau*12*travel)+.08*sin(tau*83*travel);
+    return smooth(t/.042)*smooth(v/.1)*roll*(.27*sin(bearing)+.11*sin(1.99*bearing)+2.1*lo+.51*(mid-lo)+.04*sin(bearing*5.07));
+  });
+  seat(0,.93);
+  for(let i=1;i<12;i++){
+    const at=2.25*(1-Math.cbrt(1-i/12));
+    seat(at,i%3===0 ? .99 : .56);
+    click(at+.014,.75,i%2 ? .35 : -.35);
+    bell(at,514+i,.11,.035,0,.003);
+  }
+  seat(2.25,1.36);
   click(0,.98,0);
-  for(let i=1;i<=38;i++)click(2.25*(1-Math.cbrt(1-i/39)),.32+rand()*.14+(i%5===0 ? .28 : 0),i%2 ? .24 : -.24);
+  for(let i=1;i<=38;i++)click(2.25*(1-Math.cbrt(1-i/39)),.48+rand()*.19+(i%5===0 ? .28 : 0),i%2 ? .24 : -.24);
   add(0,2.25,0,t=>{
     const v=1-t/2.25,phase=tau*(54*t+123*(1-v**3));
-    return .13*(sin(phase)+.37*sin(2.004*phase)+.22*sin(phase*4.01))*v**.6;
+    return .075*(sin(phase)+.37*sin(2.004*phase)+.22*sin(phase*4.01))*v**.6;
   });
-  click(1.84,.74,-.12);click(2.08,.45,.12);click(2.25,1,0);
+  seat(1.84,.62);seat(2.08,.41);
+  click(1.84,.74,-.12);click(2.08,.45,.12);click(2.25,1,0);click(2.29,.58,.23);
   bell(2.25,1318.51,.24,.16,0,.001);bell(2.25,329.63,.46,.08,0,.003);
 });
 writeFileSync(index,JSON.stringify(catalogue,null,2)+'\n');

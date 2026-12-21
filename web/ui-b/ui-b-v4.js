@@ -1,4 +1,5 @@
 import {eraClock} from './era-clock.js';
+import {dedicationPainting} from './era-art.js';
 import {language,matchesText} from '../i18n.js';
 import {congressOpeningLabel} from '/congress.mjs';
 import {TREE_CARD_MEDAL as MED,progressionTreeLayout,bindProgressionTreeFocus} from '/ui-b/progression-tree-layout.js';
@@ -416,11 +417,11 @@ async function soundDial(d,era){
   await audio.play(era>=4?'era-gears':'era-stars',{ui:true,signal});
 }
 function cardPainting(key,era,position){
-  // Recurring cards may share a single illustration or a slot on an earlier plate.
-  const b=AGE_BONUSES[key],slot=b.slot??position;
-  if(/^[a-z0-9_-]+[.]webp$/.test(b.artFile||''))return `background-image:url('/assets/ui/eras/${b.artFile}');background-size:cover;background-position:center;--crop:50%`;
-  const atlas=Number.isInteger(b.artEra)?b.artEra:era;
-  return `background-image:url('/assets/ui/eras/${atlas}.webp');background-position:${slot%2?100:0}% ${slot>1?100:0}%;--crop:${slot>1?92:8}%`;
+  const b=AGE_BONUSES[key],file=dedicationPainting(b,era);
+  const number=`<i aria-hidden="true">${['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][position]}</i>`;
+  if(file)return `<span class="era-paint portrait" style="background-image:url('/assets/ui/eras/${file}')">${number}</span>`;
+  const atlas=Number.isInteger(b.artEra)?b.artEra:era,slot=b.slot??position;
+  return `<span class="era-paint" style="background-image:url('/assets/ui/eras/${atlas}.webp');background-position:${slot%2?100:0}% ${slot>1?100:0}%;--crop:${slot>1?92:8}%">${number}</span>`;
 }
 function ageDialog(me,mode){
   const d=$('b4-age');if(!d)return;
@@ -440,7 +441,7 @@ function ageDialog(me,mode){
     const cards=m.cards.map((c,i)=>{
       const active=agePick.includes(c.key);
       return `<button type="button" class="era-card ${active?'on':''}" data-b4-bonus="${esc(c.key)}" aria-pressed="${active}" style="--i:${i};--turn:${[-3,-1,1,3][i]}deg;--rise:${i===0||i===3?11:0}px">
-        <span class="era-paint" style="${cardPainting(c.key,era,i)}"><i aria-hidden="true">${['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][i]}</i></span>
+        ${cardPainting(c.key,era,i)}
         <strong>${esc(c.name)}</strong>
         <span class="era-detail">${esc(c.description)}</span>
         <span class="era-seal">${esc(c.tags.map(tagLabel).join(' · ')||m.semanticLabel)}</span>

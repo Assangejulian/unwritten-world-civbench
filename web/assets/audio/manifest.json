@@ -2239,16 +2239,16 @@
       "category": "era-stars",
       "file": "sfx/era-stars.ogg",
       "original": "scripts/build-era-sounds.mjs",
-      "sha256": "8adb2fc51367a85d16d5bc3ba09442a6e4467d09c35d44352adba76bdb59a564",
-      "bytes": 45776
+      "sha256": "caa6a8702f97e5a7f6ea3dc4ffcd550f6779941e4a352b20af6fa51707cd6885",
+      "bytes": 116380
     },
     {
       "kind": "sfx",
       "category": "era-gears",
       "file": "sfx/era-gears.ogg",
       "original": "scripts/build-era-sounds.mjs",
-      "sha256": "36414a24734c0447eaf8297322310f9728270c68477ccdfaf999449ded195b78",
-      "bytes": 78741
+      "sha256": "3bc8cb76362197248149dea6fb8ab894d6fa98b5f58c66104628968eebf1371b",
+      "bytes": 65507
     }
   ]
 }

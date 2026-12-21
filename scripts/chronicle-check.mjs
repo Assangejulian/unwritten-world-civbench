@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
 import * as A from '../src/ages.mjs';
+import {dedicationPainting} from '../web/ui-b/era-art.js';
 import {neighbors,tilesInRange} from '../src/world.mjs';
 import {CHRONICLE_DEDICATIONS as deck} from '../src/age-data.mjs';
 import {replacementFor} from '../src/unique-content.mjs';
@@ -29,6 +30,9 @@ function pending(g,p,tier,era,version=3){
  return options;
 }
 const {g,p,c}=field('sejong'),themes=new Set();
+assert.equal(dedicationPainting({artFile:'paintings/ark.webp'},2),'paintings/ark.webp');
+assert.equal(dedicationPainting({artFile:'../ark.webp'},2),null);
+const positive=new Set(),risk=new Set();
 assert.equal(Object.keys(deck).length,108);
 for(let era=0;era<9;era++){
  const atlas=readFileSync(new URL(`../web/assets/ui/eras/${era}.webp`,import.meta.url));
@@ -36,6 +40,13 @@ for(let era=0;era<9;era++){
  for(const tier of ['normal','dark','golden','heroic']){
   const options=pending(g,p,tier,era);
   assert.equal(new Set(options).size,4);
+  const art=options.map(k=>dedicationPainting(deck[k],era));
+  assert.equal(new Set(art).size,4,'four distinct illustrations');
+  if(tier!=='dark')assert.deepEqual(art,R.dedicationOptions('normal',era).map(k=>dedicationPainting(deck[k],era)));
+  for(const file of art){
+   assert.match(file,/^paintings\/[a-z]+[.]webp$/);
+   (tier==='dark'?risk:positive).add(file);
+  }
   for(const [slot,k] of options.entries()){
    const b=deck[k];themes.add(b.name);
    assert.equal(b.slot,slot);assert.equal(b.eraMin,era);assert.equal(b.eraMax,era);
@@ -66,6 +77,14 @@ for(let era=0;era<9;era++){
  }
 }
 assert.equal(themes.size,36);
+assert.equal(positive.size,20);
+assert.equal(risk.size,12);
+assert.equal(new Set([...positive,...risk]).size,32);
+for(const file of [...positive,...risk]){
+ const bytes=readFileSync(new URL(`../web/assets/ui/eras/${file}`,import.meta.url));
+ assert.equal(bytes.subarray(8,12).toString(),'WEBP',file);
+}
+console.log('PASS 32 unique paintings, 9 eras and 4 tiers');
 for(const version of [2,3]){
  const options=pending(g,p,'heroic',5,version);
  const next=E.restore(E.serialize(g));

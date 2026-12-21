@@ -113,4 +113,4 @@ These cues are local mono Vorbis excerpts at 44.1 kHz. The game plays them at th
 
 ### Era instruments
 
-Original procedural audio for `era-stars.ogg` and `era-gears.ogg`. Both sounds use oscillators, envelopes and seeded noise in `scripts/build-era-sounds.mjs`. No third-party samples.
+The original score for `era-stars.ogg` uses strings, French horns, harp, timpani and suspended cymbal from [Versilian Studios Chamber Orchestra 2 Community Edition](https://versilian-studios.com/vsco-community/) (CC0), with synthesized bells. The mechanical cue `era-gears.ogg` is synthesized from oscillators, envelopes and seeded noise. Run `node scripts/build-era-sounds.mjs --fetch` to populate the local cache from the pinned [VSCO CE sample library](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) and render both stereo cues. A populated cache also works offline without the flag.

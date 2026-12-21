@@ -55,9 +55,17 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
     const pd=forceAge(b.g,tier,era);await b.page.evaluate(()=>window.__civ.refresh(true));await wait(960);await b.page.waitForFunction(()=>document.getElementById('b4-age')?.open&&document.querySelector('#b4-age.ag2'));
     const cards=b.page.locator('#b4-age [data-b4-bonus]');assert.equal(await cards.count(),4,'4 cards');
     const keys=await cards.evaluateAll(n=>n.map(x=>x.dataset.b4Bonus));assert.deepEqual(keys,pd.options,'cards = real pending.options, in order');
+    const actions=await b.page.locator('#b4-age footer .era-action').evaluateAll(buttons=>buttons.map(btn=>{
+      const {y,height}=btn.getBoundingClientRect();
+      const range=document.createRange();range.selectNodeContents(btn);
+      const text=range.getBoundingClientRect();
+      return [y,height,text.y+text.height/2];
+    }));
+    assert.equal(actions.length,2);
+    assert(actions[0].every((x,i)=>Math.abs(x-actions[1][i])<1),'the two actions and labels align vertically');
     if(tier==='heroic')assert(keys.every(k=>k.startsWith('g3_')),'heroic offers golden variants');
     const faces=await cards.evaluateAll(n=>n.map(x=>({name:x.querySelector('strong').textContent,desc:x.querySelector('.era-detail').textContent,paint:getComputedStyle(x.querySelector('.era-paint')).backgroundImage})));
-    keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].name,bo.name);assert.equal(faces[i].desc,bo.description);assert(faces[i].paint.includes('/eras/'+era+'.webp'));});
+    keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].name,bo.name);assert.equal(faces[i].desc,bo.description);assert(faces[i].paint.includes('/eras/paintings/'));});
     assert.equal(await b.page.locator('#b4-age .era-dial').count(),0,'offer never includes the progress clock');
     assert.equal(await b.page.locator('#b4-age h2').innerText(),R.AGE_TIERS[tier].name);
     if(w===1440){
@@ -104,6 +112,7 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
      await b.page.locator('[data-b4-agehist]').first().click();await b.page.waitForSelector('#b4-age .ag-objpanel');
      const plate=b.page.locator('.era-dial[data-dial=celestial] .ec-plate');
      assert.equal(await plate.locator('.ec-body').count(),3);
+     assert((await plate.boundingBox()).height>h*.66,'celestial relief fills the main area');
      assert.equal(await plate.evaluate(n=>getComputedStyle(n).stroke),'none','no inherited icon stroke on the stars');
      const motion=await plate.evaluate(n=>{
        const starts=e=>parseFloat(getComputedStyle(e).animationDelay);
@@ -162,6 +171,8 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
    assert.equal(await dial.getAttribute('aria-valuenow'),'50');
    assert.equal(await dial.getAttribute('data-dial'),'mechanical');
    assert.equal(await dial.locator('.ec-gear').count(),5);
+   assert.equal(await dial.locator('.ec-numerals').count(),1);
+   assert((await dial.boundingBox()).height>h*.69,'clock occupies the center of the screen');
    assert.equal(await dial.evaluate(e=>e.getAnimations({subtree:true}).length),0,'reduced motion shows the resting mechanism');
    await shot(a.page,`industrial-chronicle-${w}`);await a.page.keyboard.press('Escape');
    const pn=forceAge(a.g,'normal',5);await a.page.evaluate(()=>window.__civ.refresh(true));
