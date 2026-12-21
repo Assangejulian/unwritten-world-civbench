@@ -32,10 +32,6 @@
       box-shadow:0 3px 6px #06111d52,inset 0 -2px 0 #b99a5f22!important;
     }
     & .b-nav > button {width:100%!important; height:34px!important; min-width:0!important}
-    & .b-nav > [data-trade-center] .b-ic {
-      width:25px!important; height:25px!important; color:#f4cd77;
-      filter:drop-shadow(0 1px 2px #060b13);
-    }
     & #b-victory {
       flex:0 0 auto!important; margin-left:auto!important; padding:0 9px!important;
       box-shadow:none!important; width:auto!important; min-width:0!important;
@@ -76,11 +72,7 @@
       & .b-mark {flex:0 0 38px!important; width:38px!important}
       & #b-yields {width:auto!important;flex:1 1 0!important;min-width:0!important;box-shadow:none!important}
       & .b-nav {left:10px!important; width:min(320px,100vw - 20px)!important; padding-inline:5px!important}
-      & .b-nav > [data-trade-center] .b-ic {
-      width:25px!important; height:25px!important; color:#f4cd77;
-      filter:drop-shadow(0 1px 2px #060b13);
-    }
-    & #b-victory {padding:0 3px!important}
+      & #b-victory {padding:0 3px!important}
       & #civ-rankings-btn {padding:0 2px!important;gap:4px!important}
       & #civ-rankings-btn svg {width:26px!important;height:26px!important}
       & #b-menu .b-menu-btn {width:27px!important;height:27px!important}
@@ -88,13 +80,18 @@
     #app #b4-left {left:0!important}
     #app #b4-ribbon {top:94px!important;right:14px!important;max-width:max(46px,100vw - 266px)!important}
   }
-  #app #b-hud .b-nav > [data-emblem] {
+  #app #b-hud .b-nav > :is([data-emblem], [data-trade-center]) {
     place-items: center; padding: 0 !important;justify-content:center;
     & > svg {display: none !important}
     &::before {
       content: ""; display: block !important; width: 29px !important; aspect-ratio: 1; height:auto!important; position:static!important; opacity:1!important;
-      background: url("/assets/ui/chronicle/atlas-tools.webp") var(--emblem,0% 0%)/300% 300% no-repeat!important;
       filter: drop-shadow(0 2px 1px #000a); pointer-events: none;
+    }
+    &[data-emblem]::before {
+      background: url("/assets/ui/chronicle/atlas-tools.webp") var(--emblem,0% 0%)/300% 300% no-repeat!important;
+    }
+    &[data-trade-center]::before {
+      background: url("/assets/ui/chronicle/trade-cycle.webp") center/contain no-repeat!important;
     }
     &:is(:hover,:focus-visible)::before { filter: drop-shadow(0 0 4px #f8cc7666) brightness(1.18); }
     &[data-emblem="crown"]{--emblem:50% 0%}

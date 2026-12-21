@@ -51,3 +51,6 @@ web/assets/ui/victory/domination.webp -filter -diff -merge -text
 web/assets/ui/victory/religion.webp -filter -diff -merge -text
 web/assets/ui/victory/science.webp -filter -diff -merge -text
 web/assets/ui/victory/score.webp -filter -diff -merge -text
+
+# Ship the small standalone trade shortcut with the UI styles.
+web/assets/ui/chronicle/trade-cycle.webp -filter -diff -merge -text
