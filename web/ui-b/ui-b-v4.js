@@ -440,11 +440,11 @@ function ageDialog(me,mode){
     d.className='ag2 era-stage t-'+t+(replay?' is-dealing':'');d.dataset.era=era;
     d.setAttribute('aria-label',m.tierName);
     const cards=m.cards.map((c,i)=>{
-      const active=agePick.includes(c.key);
+      const active=agePick.includes(c.key),rule=AGE_BONUSES[c.key];
       return `<button type="button" class="era-card ${active?'on':''}" data-b4-bonus="${esc(c.key)}" aria-pressed="${active}" style="--i:${i};--turn:${[-3,-1,1,3][i]}deg;--rise:${i===0||i===3?11:0}px">
         ${cardPainting(c.key,era,i)}
         <strong>${esc(c.name)}</strong>
-        <span class="era-detail">${esc(c.description)}</span>
+        <span class="era-detail">${rule.gain?`${esc(rule.gain)}<span class="era-cost">${esc(rule.cost)}</span>`:esc(c.description)}</span>
         <span class="era-seal">${esc(c.tags.map(tagLabel).join(' · ')||m.semanticLabel)}</span>
         <span class="era-check" aria-hidden="true">✓</span>
       </button>`;

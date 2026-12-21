@@ -32,7 +32,7 @@ function fixture(){
  return {g,p,home,away,merchant,blocked,target};
 }
 function offer(g,tier){
- const p=g.players[0],era=0,options=dedicationOptions(tier,era);
+ const p=g.players[0],era=3,options=dedicationOptions(tier,era);
  p.age.tier=tier;
  p.age.pending={tier,count:tier==='heroic'?3:1,options,era,deadline:g.turn+3,index:g.ages.index};
  return options;

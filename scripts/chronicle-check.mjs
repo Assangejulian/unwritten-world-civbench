@@ -42,7 +42,7 @@ for(let era=0;era<9;era++){
   assert.equal(new Set(options).size,4);
   const art=options.map(k=>dedicationPainting(deck[k],era));
   assert.equal(new Set(art).size,4,'four distinct illustrations');
-  if(tier!=='dark')assert.deepEqual(art,R.dedicationOptions('normal',era).map(k=>dedicationPainting(deck[k],era)));
+  if(tier!=='dark')assert.deepEqual(art,R.dedicationOptions('normal',era,3).map(k=>dedicationPainting(deck[k],era)));
   for(const file of art){
    assert.match(file,/^paintings\/[a-z]+[.]webp$/);
    (tier==='dark'?risk:positive).add(file);

@@ -161,7 +161,7 @@ export function loyaltyStatus(g,c,y,pressure){
  const effects=nationalEffects(p,timeOf(g));if(population<0&&effects.foreignPressureReduction&&(garrison||g.routes.some(r=>r.owner===p.id&&r.from===c.id&&g.cities.some(o=>o.id===r.to&&o.owner===p.id))))population*=1-effects.foreignPressureReduction;
  const amenities=Math.max(-4,Math.min(3,y.amenities||0))*1.5;
  const uniqueGarrison=Math.max(0,...g.units.filter(u=>u.owner===c.owner&&u.hp>0&&u.tile===c.tile&&!isWater(g.map.tiles[u.tile])).map(u=>UNITS[u.type].garrisonLoyalty||0));
- let domestic=governorLoyalty(g,c)+(y.religionLoyalty||0)+uniqueGarrison+(garrison?2:0)+(hasBuilding(c,'monument')?1:0)+(c.isCapital&&c.originalOwner===c.owner?3:0)+amenities-(c.occupation>0?5:0)-(effects.cityWearinessImmunity?0:Math.min(3,(p.warWeariness||0)/20));
+ let domestic=(y.ageLoyalty||0)+governorLoyalty(g,c)+(y.religionLoyalty||0)+uniqueGarrison+(garrison?2:0)+(hasBuilding(c,'monument')?1:0)+(c.isCapital&&c.originalOwner===c.owner?3:0)+amenities-(c.occupation>0?5:0)-(effects.cityWearinessImmunity||p.ageEffects?.eye?0:Math.min(3,(p.warWeariness||0)/20));
  let governance;
  if(g.settings.occupationRules===1&&c.occupationPlan){
   const policy=OCCUPATION_POLICIES[c.occupationPlan.policy];

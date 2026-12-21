@@ -1,4 +1,4 @@
-import {UNITS,PROJECTS,PRODUCTION,TECHS,CIVICS,RESOURCES} from './rules.mjs';
+import {automated,UNITS,PROJECTS,PRODUCTION,TECHS,CIVICS,RESOURCES} from './rules.mjs';
 import {suzerain,CITY_STATE_TYPES} from './city-states.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 
@@ -12,7 +12,11 @@ export const STOCK_RULES={version:1,perCopy:2,baseCap:50,barracksCap:10,barracks
 export const STRATEGIC_KEYS=Object.keys(RESOURCES).filter(k=>RESOURCES[k].category==='strategic');
 export const stockRules=g=>g?.settings?.strategicStock===1;
 
-export function stockCost(item){
+export function stockCost(item,p){
+ const base=baseStockCost(item);
+ return p?.ageEffects?.arms?Math.ceil(base*.7):base;
+}
+function baseStockCost(item){
  const spec=PRODUCTION[item];if(!spec?.resource||RESOURCES[spec.resource]?.category!=='strategic'||!(UNITS[item]||PROJECTS[item]))return 0;
  const fixed=STOCK_RULES.itemCost[item]??STOCK_RULES.itemCost[spec.replaces];if(fixed!==undefined)return fixed;
  const era=TECHS[spec.tech]?.era??CIVICS[spec.civic]?.era??0;return STOCK_RULES.eraCost[Math.max(0,Math.min(STOCK_RULES.eraCost.length-1,era))];
@@ -30,40 +34,40 @@ export function stockCap(g,p){
 }
 export function committedStockMap(g,p){
  const totals={};
- for(const c of g.cities){if(c.owner!==p.id||!c.production)continue;const cost=stockCost(c.production.item);if(cost){const k=PRODUCTION[c.production.item].resource;totals[k]=(totals[k]||0)+cost;}}
+ for(const c of g.cities){if(c.owner!==p.id||!c.production)continue;const cost=stockCost(c.production.item,p);if(cost){const k=PRODUCTION[c.production.item].resource;totals[k]=(totals[k]||0)+cost;}}
  // In realtime mode, in-flight and queued upgrades also hold their target unit's stock cost.
  if(g.realtime&&g.settings?.playMode!=='turns'){
   const upgrades=new Map();
   for(const u of g.units)if(u.owner===p.id&&u.hp>0&&u.activity?.action.type==='upgrade')upgrades.set(u.id,u.activity.action.item);
   for(const q of g.realtime.queues?.[p.id]||[])if(q.action?.type==='upgrade'&&!upgrades.has(q.action.unit))upgrades.set(q.action.unit,q.action.item);
-  for(const item of upgrades.values()){const cost=stockCost(item);if(cost){const k=PRODUCTION[item].resource;totals[k]=(totals[k]||0)+cost;}}
+  for(const item of upgrades.values()){const cost=stockCost(item,p);if(cost){const k=PRODUCTION[item].resource;totals[k]=(totals[k]||0)+cost;}}
  }
  return totals;
 }
 // Queued resource units hold their cost until they complete; except leaves one city's own queue out.
 export function committedStock(g,p,key,except=null,cachedTotals=null){
  if(cachedTotals){
-  const ownHeld=except?.production&&PRODUCTION[except.production.item]?.resource===key?stockCost(except.production.item):0;
+  const ownHeld=except?.production&&PRODUCTION[except.production.item]?.resource===key?stockCost(except.production.item,p):0;
   return Math.max(0,(cachedTotals[key]||0)-ownHeld);
  }
- let n=0;for(const c of g.cities)if(c.owner===p.id&&c.id!==except?.id&&c.production&&PRODUCTION[c.production.item]?.resource===key)n+=stockCost(c.production.item);
+ let n=0;for(const c of g.cities)if(c.owner===p.id&&c.id!==except?.id&&c.production&&PRODUCTION[c.production.item]?.resource===key)n+=stockCost(c.production.item,p);
  if(g.realtime&&g.settings?.playMode!=='turns'){
   const upgrades=new Map();
   for(const u of g.units)if(u.owner===p.id&&u.hp>0&&u.activity?.action.type==='upgrade')upgrades.set(u.id,u.activity.action.item);
   for(const q of g.realtime.queues?.[p.id]||[])if(q.action?.type==='upgrade'&&!upgrades.has(q.action.unit))upgrades.set(q.action.unit,q.action.item);
-  for(const item of upgrades.values())if(PRODUCTION[item]?.resource===key)n+=stockCost(item);
+  for(const item of upgrades.values())if(PRODUCTION[item]?.resource===key)n+=stockCost(item,p);
  }
  return n;
 }
 export const availableStock=(g,p,key,except=null,cachedTotals=null)=>stockOf(p,key)-committedStock(g,p,key,except,cachedTotals);
 // Empty when the legacy rule applies or the item costs no stock; otherwise the player-facing shortfall.
 export function stockShortfall(g,p,item,except=null,cachedTotals=null){
- if(!stockRules(g))return '';const cost=stockCost(item);if(!cost)return '';const key=PRODUCTION[item].resource,held=committedStock(g,p,key,except,cachedTotals),have=stockOf(p,key)-held;
+ if(!stockRules(g))return '';const cost=stockCost(item,p);if(!cost)return '';const key=PRODUCTION[item].resource,held=committedStock(g,p,key,except,cachedTotals),have=stockOf(p,key)-held;
  if(have>=cost)return '';
  return `${RESOURCES[key].name}储备不足：可用 ${Math.max(0,have)} / 需要 ${cost}${held?`（${except?'其他城市的生产队列':'生产队列'}已预留 ${held}）`:''}`;
 }
 export function spendStock(g,p,item){
- if(!stockRules(g))return 0;const cost=stockCost(item);if(!cost)return 0;const key=PRODUCTION[item].resource;
+ if(!stockRules(g))return 0;const cost=stockCost(item,p);if(!cost)return 0;const key=PRODUCTION[item].resource;
  p.strategicStock??={};p.strategicStock[key]=Math.max(0,stockOf(p,key)-cost);return cost;
 }
 
@@ -79,10 +83,10 @@ export function cityStateSupplies(g,p){
 
 // Model recurring late-era logistics separately from the one-time build bill.
 const maintainedUnits=new Set(['tank','modernarmor','mechanized','artillery','destroyer','assaultship','aircraftcarrier','submarine','ironclad','battleship','nuclearsubmarine','giantdeathrobot','fighter','jetfighter','stealthfighter','bomber','stealthbomber','helicopter']);
-export function maintenanceResource(type){const spec=UNITS[type],base=spec?.replaces||type;return maintainedUnits.has(base)?spec.resource:null;}
+export function maintenanceResource(type,p){if(p?.ageEffects?.automata&&automated(type))return null;const spec=UNITS[type],base=spec?.replaces||type;return maintainedUnits.has(base)?spec.resource:null;}
 export function maintenanceDemand(g,p){
  const totals={};if(!stockRules(g)||!p?.alive)return totals;
- for(const u of g.units){const key=u.owner===p.id&&u.hp>0&&maintenanceResource(u.type);if(key)totals[key]=(totals[key]||0)+1;}
+ for(const u of g.units){const key=u.owner===p.id&&u.hp>0&&maintenanceResource(u.type,p);if(key)totals[key]=(totals[key]||0)+1;}
  return totals;
 }
 export function supplyPolicy(g,p){
@@ -108,7 +112,7 @@ export function settleUnitMaintenance(g,p,emit){
  // Ties and legacy games use permanent IDs.
  // A production commitment remains covered; short supply cannot deadlock it.
  for(const u of orderedForSupply(g,p)){
-  const key=maintenanceResource(u.type);
+  const key=maintenanceResource(u.type,p);
   if(!key){delete u.supplyShortage;continue;}
   if(stockOf(p,key)>(held[key]||0)){stock[key]=stockOf(p,key)-1;delete u.supplyShortage;}
   else{if(!u.supplyShortage)changed.add(key);u.supplyShortage=true;}
@@ -116,9 +120,13 @@ export function settleUnitMaintenance(g,p,emit){
  if(changed.size)emit?.(g,'military','补给不足：'+[...changed].map(k=>RESOURCES[k].name).join('、')+'。受影响的部队本周期战斗力 −8。',p.id,null);
 }
 
+function stockIncome(p,key,supplies){
+ const base=(supplies?.[key]||0)*STOCK_RULES.perCopy;
+ return key!=='uranium'?base:base*(p.ageEffects?.fallout?2:1)+(p.ageEffects?.automata?2:0);
+}
 export function settleStock(g,p,supplies){
  if(!stockRules(g)||!p.alive)return;const cap=stockCap(g,p),stock=p.strategicStock??={};
- for(const key of STRATEGIC_KEYS){const income=(supplies?.[key]||0)*STOCK_RULES.perCopy,have=stockOf(p,key);if(income>0&&have<cap)stock[key]=Math.min(cap,have+income);}
+ for(const key of STRATEGIC_KEYS){const income=stockIncome(p,key,supplies),have=stockOf(p,key);if(income>0&&have<cap)stock[key]=Math.min(cap,have+income);}
 }
 
 export function stockPressure(g,p,supplies,cachedTotals=null,demand=maintenanceDemand(g,p)){
@@ -129,12 +137,12 @@ export function stockPressure(g,p,supplies,cachedTotals=null,demand=maintenanceD
   let peak=0;
   for(const u of USERS_BY_RESOURCE[key]){
    const spec=PRODUCTION[u.item];
-   if((!spec.tech||p.techs?.includes(spec.tech))&&(!spec.civic||p.civics?.includes(spec.civic))&&u.cost>peak)peak=u.cost;
+   if((!spec.tech||p.techs?.includes(spec.tech))&&(!spec.civic||p.civics?.includes(spec.civic))&&stockCost(u.item,p)>peak)peak=stockCost(u.item,p);
   }
   maxNeeded[key]=peak;
  }
  for(const key of STRATEGIC_KEYS){
-  const have=stockOf(p,key),avail=availableStock(g,p,key,null,totals),income=(supplies?.[key]||0)*STOCK_RULES.perCopy-(demand[key]||0),need=maxNeeded[key];
+  const have=stockOf(p,key),avail=availableStock(g,p,key,null,totals),income=stockIncome(p,key,supplies)-(demand[key]||0),need=maxNeeded[key];
   if(!revealed(p,key)){out[key]=0;continue;}
   if(have>=cap*.9&&income>=0){out[key]=0;continue;}
   if(!need){out[key]=income<0?Math.min(100,40-income*12):income===0?15:0;continue;}
@@ -147,7 +155,7 @@ export function stockPressure(g,p,supplies,cachedTotals=null,demand=maintenanceD
 // Compact national view for observations (native drivers budget one response against it).
 export function stockSummary(g,p,supplies,cachedTotals=null){
  if(!stockRules(g))return undefined;const totals=cachedTotals||committedStockMap(g,p),demand=maintenanceDemand(g,p),out={...(supplyPolicy(g,p)?{order:supplyPolicy(g,p)}:{}),cap:stockCap(g,p),perCopy:STOCK_RULES.perCopy,stock:{},available:{},income:{},upkeep:{},net:{},pressure:stockPressure(g,p,supplies,totals,demand)};
- for(const key of STRATEGIC_KEYS){out.stock[key]=stockOf(p,key);out.available[key]=availableStock(g,p,key,null,totals);out.income[key]=(supplies?.[key]||0)*STOCK_RULES.perCopy;out.upkeep[key]=demand[key]||0;out.net[key]=out.income[key]-out.upkeep[key];}
+ for(const key of STRATEGIC_KEYS){out.stock[key]=stockOf(p,key);out.available[key]=availableStock(g,p,key,null,totals);out.income[key]=stockIncome(p,key,supplies);out.upkeep[key]=demand[key]||0;out.net[key]=out.income[key]-out.upkeep[key];}
  return out;
 }
 // Presentation ledger for the owner: stock, cap, net income per period and every source of a copy.
@@ -155,8 +163,8 @@ export function stockLedger(g,p,supplies,trace,csOverride=null,cachedTotals=null
  if(!stockRules(g))return undefined;const summary=stockSummary(g,p,supplies,cachedTotals),cs=csOverride||cityStateSupplies(g,p),items={};
  const rows=[...(trace||[]),...cs.sources].filter(r=>RESOURCES[r.key]?.category==='strategic');
  for(const key of STRATEGIC_KEYS){
-  const sources=rows.filter(r=>r.key===key).map(r=>({...r,perPeriod:r.n*STOCK_RULES.perCopy}));
-  items[key]={stock:summary.stock[key],income:summary.income[key],upkeep:summary.upkeep[key],net:summary.net[key],available:summary.available[key],committed:summary.stock[key]-summary.available[key],sources,users:USERS_BY_RESOURCE[key]};
+  const sources=rows.filter(r=>r.key===key).map(r=>({...r,perPeriod:r.n*STOCK_RULES.perCopy*(key==='uranium'&&p.ageEffects?.fallout?2:1)}));
+  items[key]={stock:summary.stock[key],income:summary.income[key],upkeep:summary.upkeep[key],net:summary.net[key],available:summary.available[key],committed:summary.stock[key]-summary.available[key],sources,users:p.ageEffects?.arms?USERS_BY_RESOURCE[key].map(u=>({...u,cost:stockCost(u.item,p)})):USERS_BY_RESOURCE[key]};
  }
  return {cap:summary.cap,perCopy:STOCK_RULES.perCopy,items,...(summary.order?{order:summary.order}:{})};
 }

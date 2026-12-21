@@ -37,9 +37,10 @@ export function diplomaticFavorIncome(g,p,suzerain=()=>null){
  const occupiedCapitals=g.players.filter(o=>o.id!==p.id&&(o.originalCapital??o.capital)!==null&&g.cities.find(c=>c.id===(o.originalCapital??o.capital))?.owner===p.id).length,occupation=occupiedCapitals?-5*occupiedCapitals:0;
  const dqCity=g.cities.find(c=>c.owner===p.id&&c.districts?.some(d=>d.item==='diplomatic_quarter'&&!g.map.tiles[d.tile]?.pillaged));
  const diplomaticDistrict=dqCity?(1+(dqCity.buildings?.includes('consulate')?1:0)+(dqCity.buildings?.includes('chancery')?1:0)):0;
- return {government,cityStates,alliances,occupation,...(diplomaticDistrict?{diplomaticDistrict}:{}),total:government+cityStates+alliances+occupation+diplomaticDistrict};
+ const league=p.ageEffects?.league?cityStates:0;
+ return {government,cityStates,alliances,occupation,...(league?{league}:{}),...(diplomaticDistrict?{diplomaticDistrict}:{}),total:p.ageEffects?.fallout?0:government+cityStates+alliances+occupation+diplomaticDistrict+league};
 }
-export function settleDiplomaticFavor(g,suzerain){for(const p of g.players)if(p.alive)p.diplomaticFavor=Math.min(1e7,Math.max(0,(p.diplomaticFavor||0)+diplomaticFavorIncome(g,p,suzerain).total));}
+export function settleDiplomaticFavor(g,suzerain){for(const p of g.players)if(p.alive)p.diplomaticFavor=p.ageEffects?.fallout?0:Math.min(1e7,Math.max(0,(p.diplomaticFavor||0)+diplomaticFavorIncome(g,p,suzerain).total));}
 const congressGoal=p=>p.strategy==='adaptive'?(p.aiState?.goal==='diplomacy'?'diplomacy':p.focus):p.strategy;
 function votePreference(g,p,topic){
  const wars=Object.values(p.relations).filter(r=>r.status==='war').length,units=g.units.filter(u=>u.owner===p.id&&!UNITS[u.type].civilian),wounded=units.filter(u=>u.hp<65).length,cities=g.cities.filter(c=>c.owner===p.id),goal=congressGoal(p),bonuses=leaderFor(p).effects||{};
@@ -95,7 +96,7 @@ export function castCongressVote(g,p,a){
  if(!c||c.id!==a.congress||!c.participants.includes(p.id)||!p.alive||g.turn>=c.closesTurn||!agenda)throw Error('大会投票无效或已经截止。');
  commit(g,p,c,agenda,a);
 }
-function resolveAgenda(g,c,a,event,effectPeriods){
+function resolveAgenda(g,c,a,event,effectPeriods,record){
  const eligible=c.participants.filter(id=>g.players[id].alive),lead=a.topic==='leadership',sides=lead?['gain','lose']:['support','oppose'],tally=Object.fromEntries([...sides,'abstain'].map(k=>[k,0]));
  let total=0;
  for(const id of eligible){const v=ballot(a.ballots[id]),weight=c.weights[id]+(v?.extra||0);total+=weight;tally[v?.choice||'abstain']+=weight;}
@@ -109,8 +110,9 @@ function resolveAgenda(g,c,a,event,effectPeriods){
  const passed=choice===sides[0]&&(!lead||target!==null);Object.assign(a,{tally,passed,result:{choice,target,quorum}});
  if(!lead&&passed)g.congress.resolutions.push({congress:c.id,topic:a.topic,expires:g.turn+effectPeriods});
  for(const id of eligible){const v=ballot(a.ballots[id]);if(!v||v.choice==='abstain')continue;const won=choice!==null&&v.choice===choice&&(!lead||v.target===target);
+  if(won)record?.(g,g.players[id],['resolution'],'resolution:'+c.id+':'+a.topic);
   if(won)awardDiplomaticPoints(g,g.players[id],1,'congress:'+c.id+':'+a.topic+':'+id,'大会同案投票');
-  else if(v.cost){const refund=lead&&v.choice===choice?Math.floor(v.cost/2):v.cost;g.players[id].diplomaticFavor=Math.min(1e7,g.players[id].diplomaticFavor+refund);v.refund=refund;}
+  else if(v.cost){const refund=lead&&v.choice===choice?Math.floor(v.cost/2):v.cost;g.players[id].diplomaticFavor=g.players[id].ageEffects?.fallout?0:Math.min(1e7,g.players[id].diplomaticFavor+refund);v.refund=refund;}
  }
  event(g,'congress',lead?`世界领袖决议：${choice&&target!==null?(choice==='gain'?'授予':'扣除')+'匿名代表团 #'+(target+1)+' 2 点外交胜利积分':'未形成有效结果'}。`:`国际大会：${CONGRESS_TOPICS[a.topic].name}${passed?'通过':'未通过'}（赞成 ${tally.support} / 反对 ${tally.oppose} / 弃权 ${tally.abstain}）。`,null);
 }
@@ -121,11 +123,11 @@ function congressParticipants(g){return g.players.filter(p=>p.alive&&g.cities.so
 function firstCongressWaiting(g,state,participants=congressParticipants(g)){
  return state.eraGate===1&&state.sequence===0&&(!participants.some(p=>civilizationEra(p)>=2)||participants.length<2);
 }
-export function congressTurn(g,event){
+export function congressTurn(g,event,record){
  const state=initializeCongress(g),schedule=congressSchedule(g);state.resolutions=state.resolutions.filter(r=>r.expires>g.turn);const current=state.current;
  if(current&&g.turn>=current.closesTurn){
   for(const id of current.participants){const p=g.players[id];if(p.alive&&!p.manual)for(const a of current.agenda)if(a.ballots[id]===undefined)commit(g,p,current,a,recommend(g,p,current,a,p.diplomaticFavor||0));}
-  for(const a of current.agenda)resolveAgenda(g,current,a,event,schedule.effectPeriods);
+  for(const a of current.agenda)resolveAgenda(g,current,a,event,schedule.effectPeriods,record);
   state.history.unshift({...current,finishedTurn:g.turn});state.history=state.history.slice(0,CONGRESS_RULES.history);state.current=null;
  }
  if(!state.current&&g.turn>=state.nextTurn){

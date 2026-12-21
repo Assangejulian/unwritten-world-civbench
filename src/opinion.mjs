@@ -11,10 +11,10 @@ import {cyberOpinion} from './cyber.mjs';
 const time=g=>g.realtime?.time??g.turn*20;
 function localOpinion(g,c,effects){
  let base=c.population*OPINION_RULES.population;
- for(const key of c.buildings){const b=baseItem(key),value=OPINION_RULES.buildings[b]??BUILDINGS[key]?.opinion??0;if(value&&buildingOperational(g,c,key,BUILDINGS))base+=value;}
+ for(const key of c.buildings){const b=baseItem(key),value=OPINION_RULES.buildings[b]??BUILDINGS[key]?.opinion??0;if(value&&buildingOperational(g,c,key,BUILDINGS))base+=value*(b==='mediahub'&&effects.postcard?1.4:1);}
  for(const w of Object.values(g.wonders||{}))if(w.city===c.id)base+=OPINION_RULES.wonder;
  for(const w of g.heritage?.works||[])if(w.city===c.id&&w.slot!=null&&!w.transfer)base+=OPINION_RULES.greatWork;
- return Math.max(0,base*(1+(effects.opinion||0))+cyberOpinion(g,c));
+ return Math.max(0,base*(1+(effects.opinion||0))*(effects.flower?1.5:1)+cyberOpinion(g,c));
 }
 function compute(g){
  const effects=new Map(g.players.map(p=>[p.id,nationalEffects(p,time(g))])),local=new Map(),range=new Map();

@@ -1,8 +1,8 @@
 # Era card artwork
 
-Original portrait illustrations generated with built-in ImageGen. The prompt for each portrait consists of the shared direction followed by its individual paragraph. For `waters`, remove “no lettering,” from the shared direction to allow the map inscription. These are artwork names. Game rules retain their own card names, effects and save IDs.
+Original portrait illustrations generated with built-in ImageGen. The prompt for each portrait consists of the shared direction followed by its individual paragraph. For `waters`, remove “no lettering,” from the shared direction to allow the map inscription. Each of the 26 recurring subjects has a stable ID shared by its painting and its normal/golden pair or independent dark policy. Six additional illustrations remain available to older saves.
 
-Store the 600-pixel-wide WebP exports under `web/assets/ui/eras/paintings`. Use `web/ui-b/era-art.js` to assign existing subjects and to override the subject for particular eras. The engine supplies the locked offer era. Do not bind to a screen position or translated name.
+Store the 600-pixel-wide WebP exports under `web/assets/ui/eras/paintings`. The recurring deck in `src/age-data.mjs` supplies `artFile` from the subject ID. See the [offer schedule](ERA_CHRONICLE.md#recurring-offers). For older decks, `web/ui-b/era-art.js` resolves the subject using the locked offer era. Do not bind to a screen position or translated name.
 
 ## Shared direction
 

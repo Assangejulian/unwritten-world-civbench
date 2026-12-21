@@ -1,3 +1,4 @@
+import {ageRecord} from './ages.mjs';
 import {cityStateOwner,stateForOwner,countsForTrade} from './trade-destinations.mjs';
 import {FREE_CITY_OWNER,isFreeCity} from './free-city-owner.mjs';
 import {heritageEffects} from './heritage.mjs';
@@ -67,10 +68,13 @@ export function discoverCityStates(g,emit,canQueue){
   for(const p of g.players)if(p.alive&&!st.met.includes(p.id)&&st.territory.some(id=>visible.get(p.id).has(id))){
    const first=!st.met.length;
    if(first)st.envoys[p.id]=Math.min(CITY_STATE_ENVOY_CAP,(st.envoys[p.id]||0)+1);
-   st.met.push(p.id);maintainCityStateQuest(g,st,p,canQueue);
+   st.met.push(p.id);recordPort(g,p,st);maintainCityStateQuest(g,st,p,canQueue);
    emit(g,'diplomacy',p.short+' 发现城邦 '+st.name+'。'+(first?'首访使节已派驻。':''),p.id,st.tile);
   }
  }
+}
+function recordPort(g,p,state){
+ if(neighbors(g.map,g.map.tiles[state.tile]).some(isWater))ageRecord(g,p,['portContact'],'port:'+state.id);
 }
 export function suzerain(g,s){
  if(!s||s.capturedBy!==null)return null;
@@ -201,7 +205,7 @@ export function cityStatesTurn(g,ctx){
  for(const s of g.cityStates.states){
   for(const id of s.met)maintainCityStateQuest(g,s,g.players[id],ctx.canQueueQuest);
   if(s.capturedBy!==null)continue;stGrow(g,s);stateEconomy(g,s,ctx);
-  for(const p of g.players)if(p.alive&&p.visible.includes(s.tile)&&!s.met.includes(p.id)){if(s.met.length===0)p.envoys=Math.min(100,p.envoys+1);s.met.push(p.id);ctx.event(g,'diplomacy',`${p.short} 发现城邦 ${s.name}。`,p.id,s.tile);}
+  for(const p of g.players)if(p.alive&&p.visible.includes(s.tile)&&!s.met.includes(p.id)){if(s.met.length===0)p.envoys=Math.min(100,p.envoys+1);s.met.push(p.id);recordPort(g,p,s);ctx.event(g,'diplomacy',`${p.short} 发现城邦 ${s.name}。`,p.id,s.tile);}
   s.hp=Math.min(200,s.hp+5);
   for(const id of s.wars){const target=g.units.find(u=>u.owner===id&&u.hp>0&&!UNITS[u.type]?.civilian&&UNITS[u.type]?.domain!=='air'&&!UNITS[u.type]?.submarine&&!(u.type==='envoy'&&u.envoy?.protected)&&unitDetected(g,u,cityStateOwner(s.id))&&dist(g.map.tiles[u.tile],g.map.tiles[s.tile],g.map)<=2&&!g.cities.some(c=>c.owner===u.owner&&c.tile===u.tile));if(target){const before={...target},def=ctx.unitStrength?ctx.unitStrength(g,target,true):UNITS[target.type].strength;target.hp=Math.max(0,target.hp-ctx.damage(g,stateDefense(g)+2,def));ctx.visual?.(g,'attack',{id:cityStateOwner(s.id),owner:cityStateOwner(s.id),tile:s.tile,type:'city'},{target:before});ctx.visual?.(g,'hurt',target,{damage:before.hp-target.hp});if(!target.hp)ctx.visual?.(g,'death',before);ctx.event(g,'battle',s.name+' 的城防攻击了 '+UNITS[target.type].name+'。',target.owner,target.tile);}}
  }

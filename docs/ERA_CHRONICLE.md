@@ -17,15 +17,31 @@ The active player can also reopen the hand from the lower-right turn orb. Each p
 
 The stereo cue `era-deal` follows the four cards at 110 ms intervals. It plays once per entrance. Selecting a card or refreshing the same offer keeps the current sound. Switching screens or closing the dialog fades it out.
 
-The [art direction and prompts](ERA_ART.md) cover 14 positive subjects, 12 separate dark subjects and six more paintings for the current deck. Current cards and generation-two offers use individual portraits keyed by artwork subject and locked era. Normal, golden and heroic share the positive art. The card's illustration continues into a shaded area under the text. Title, description and controls remain accessible DOM content.
+The [art direction and prompts](ERA_ART.md) cover 14 shared subjects, 12 independent dark policies and six extra illustrations for older offers. The fourth-generation deck specifies `artFile` directly in `src/age-data.mjs`. A card keeps its painting across eras. Its effect follows the tier. Dark cards show the benefit and the mandatory cost on separate lines. Older hands still have the era-based resolver and original sheets as fallbacks.
 
-Explicit `artFile` or `artEra` overrides take precedence. For example, set `artFile` to `paintings/ark.webp` to reuse the ecological dome. The original nine sheets remain a fallback for legacy cards without a matching subject. The proposed recurring rules are separate from the visual work. The draft numbers the international diplomacy card differently between its two lists, so use stable keys for any future rule migration.
+## Recurring offers
 
-## Rules and saves
+The rows below list the exact painting IDs in deal order. The civilization's era locks when the offer opens. Technology progress during the three-turn grace period cannot replace any of the four cards.
 
-- `src/age-data.mjs` defines four themes per era, each with a normal, golden and dark variant. Heroic offers use three distinct golden choices. The choice action, three-turn timeout and automatic selection are shared with previous games.
-- A normal dedication earns up to eight points. At six points a per-city yield starts for the rest of that age. A single event uses its highest matching award. Replaying an identity cannot pay it twice. The yield is derived from progress, so restoring a save cannot accumulate copies.
-- Older keys and complete generation-two pending offers still work. A mixed offer is rejected during validation. IDs, tags, localized descriptions, displayed art slot and trigger keys are separate fields.
+| Era | Normal, golden and heroic | Dark |
+| --- | --- | --- |
+| 0–2 Ancient through Medieval | monument, astrolabe, ink, lantern | gate, abbey, dusk, inquisition |
+| 3 Renaissance | monument, waters, coinage, lantern | gate, corsair, baron, inquisition |
+| 4 Industrial | steam, waters, coinage, arms | iron, corsair, baron, elite |
+| 5 Modern | steam, league, coinage, arms | iron, corsair, baron, elite |
+| 6 Atomic | earthrise, league, postcard, cipher | iron, fallout, pulse, flower |
+| 7 Information | earthrise, automata, postcard, cipher | eye, fallout, pulse, flower |
+| 8 Future | earthrise, automata, postcard, ark | eye, fallout, pulse, flower |
+
+- Normal hands offer four scoring objectives. Each event awards its highest matching value once per identity. A normal objective can contribute ten era points. Crossing six pays 40 gold once for that period.
+- Golden hands grant a rule change. Heroic hands grant three distinct golden rules. Dark hands require one policy with both its advantage and its cost. Choosing Later keeps the same hand. Automatic and manual selection run the same activation logic.
+- The next period clears temporary effects and objective progress. Players can pick a returning subject again. One-time rewards are issued on selection, including after a timeout. Restoring a game cannot reissue them. If aircraft slots are full, the automation award uses the existing pending unit queue.
+- Monument uses a faith price of 1.5 times production cost for settlers, builders and traders. Postcard uses the water park. The nuclear power plant counts toward automation and clean generation. Fusion unlocks the mech award. Elite applies its maintenance increase to units, the upkeep category tracked here.
+- Ark requires full power and at least two amenities in each city for its empire goal. Its golden carbon recapture reward is 30 tourism and five diplomatic favor. Fallout adds 40 grievances for each known rival on selection.
+- Active and pending earlier generations retain their original rules and art until the next hand. Validation rejects mixed generations and incompatible fourth-generation choices.
+
+## Districts and saves
+
 - The six new district variants use the base production order, district slot, tile rules, adjacency and upgrade prerequisites. A visible snapshot carries the variant ID. Fog uses the previous observation. A change of owner adopts the new owner's district rules. The 15% production discount applies only to the base district. Additional yields require an operating first building.
 - Version-two leader games, including existing saves, use the updated balance and district definitions. Legacy leader rules keep their original behavior. Previously earned resources and completed buildings are retained.
 
@@ -63,6 +79,7 @@ Watch military stacking for Shaka, Alexander and Genghis, and test Elizabeth on 
 
 ```sh
 node scripts/chronicle-check.mjs
+node scripts/recurring-ages-check.mjs
 node scripts/age-system-check.mjs
 node scripts/age-frontier-check.mjs
 node scripts/leader-rework-check.mjs

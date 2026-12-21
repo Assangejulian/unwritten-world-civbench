@@ -89,6 +89,7 @@ html[data-ui=b] #b4-age.era-stage {
   & .era-card .portrait + strong {margin-top:calc(.96*var(--cw));text-shadow:0 1px 4px #000,0 0 8px #000}
   & .era-hand .era-detail {color:#fff6e1;text-shadow:0 1px 4px #000}
   & .era-card strong {color:var(--title)!important;font:700 clamp(21px,1.85vw,31px)/1.24 var(--display);margin:11px 5px 9px;text-wrap:balance}
+  & .era-cost {display:block;color:#ffb6a4;margin-top:.24em}
   & .era-detail {font:clamp(14px,1.07vw,17px)/1.57 system-ui,sans-serif;margin:0 13px 13px;text-wrap:pretty;overflow-wrap:anywhere;flex:1}
   & .era-seal {font:600 clamp(13px,1vw,16px)/1.35 var(--display);color:var(--accent);margin:0 13px;
     padding-top:10px;background:linear-gradient(90deg,transparent,var(--foil),transparent) no-repeat center top / 100% 1px}

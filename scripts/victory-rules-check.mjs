@@ -111,7 +111,11 @@ await check('Adaptive diplomats invest like directed diplomats without overridin
  p.strategy='science';assert.equal(C.congressActions(g,p).find(a=>a.topic==='leadership').extra,2);
 });
 await check('Score is the sum of real GS-style construction/history parts and stockpiles do not inflate it',()=>{
- const {g,p,home,other}=world();home.population=4;home.buildings=['campus','library','granary'];home.districts=[{item:'campus',tile:home.tile+1}];p.techs=['pottery','writing'];p.civics=['code','state'];p.religion='sky';other.religion=0;g.heritage.recruited.hypatia={owner:0,turn:1,city:home.id};g.wonders.oracle={owner:1,city:home.id,tile:home.tile};p.age.score=7;p.age.history=[{score:5}];p.age.archivedScore=3;const x=scoreBreakdown(g,p);assert.equal(x.total,5+4+2+2+4+6+15+5+10+2+15);const before=E.score(g,p);p.gold=1e6;p.faith=1e6;p.tourism=1e6;assert.equal(E.score(g,p),before);assert.equal(x.parts.find(p=>p.key==='wonders').count,1);
+ const {g,p,home,other}=world();home.population=4;home.buildings=['campus','library','granary'];home.districts=[{item:'campus',tile:home.tile+1}];p.techs=['pottery','writing'];p.civics=['code','state'];p.religion='sky';other.religion=0;g.heritage.recruited.hypatia={owner:0,turn:1,city:home.id};g.wonders.oracle={owner:1,city:home.id,tile:home.tile};p.age.score=7;p.age.history=[{score:5}];p.age.archivedScore=3;const x=scoreBreakdown(g,p);
+ // The fixture's Seowon counts as both a district and a unique district.
+ assert.equal(R.districtVariant(p,'campus').id,'seowon');
+ assert.equal(x.parts.find(part=>part.key==='uniqueDistricts').score,2);
+ assert.equal(x.total,5+4+2+2+2+4+6+15+5+10+2+15);const before=E.score(g,p);p.gold=1e6;p.faith=1e6;p.tourism=1e6;assert.equal(E.score(g,p),before);assert.equal(x.parts.find(p=>p.key==='wonders').count,1);
 });
 await check('Archived era score remains in the total when the bounded age history drops its oldest entry',()=>{
  const {g,p}=world();g.turn=g.ages.startTurn+g.ages.length;p.age.history=Array.from({length:24},(_,index)=>({index,tier:'normal',score:2,moments:[]}));p.age.score=3;g.ages.lastEventId=g.eventId-1;const old=p.age.archivedScore||0;ageTurn(g,{event:E.event});assert.equal(p.age.archivedScore,old+2);assert.equal(p.age.history.length,24);assert.equal(scoreBreakdown(g,p).parts.find(s=>s.key==='era').score,old+48+p.age.history.at(-1).score);

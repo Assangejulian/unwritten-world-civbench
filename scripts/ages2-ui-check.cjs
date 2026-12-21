@@ -49,6 +49,28 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
   assert(pd,'real pending created');assert.equal(pd.tier,tier);assert.equal(pd.era,Math.min(8,R.civilizationEra(p)));assert.deepEqual(pd.options,R.dedicationOptions(tier,pd.era));assert.equal(pd.count,tier==='heroic'?3:1);return pd;}
  const SC=[['normal',1],['golden',3],['dark',5],['heroic',7]];
  try{
+  {
+   const {page,g,sim}=await pageFor('B'),p=g.players[0];
+   p.faith=1000;
+   forceAge(g,'golden',0);
+   await page.evaluate(()=>window.__civ.refresh(true));
+   await page.locator('[data-b4-bonus="g4_monument"]').click();
+   await page.locator('[data-b4-ageconfirm]').click();
+   await page.locator('#b4-age').waitFor({state:'hidden'});
+   const builder=E.legalActions(g,p).find(a=>a.type==='recruitFaith'&&a.item==='builder');
+   assert(builder?.hint.dedication==='g4_monument');
+   await page.evaluate(()=>window.__civ.openModal('religion'));
+   await page.locator('[data-religion-tab="recruitment"]').click();
+   await page.locator(`[data-religion-item="${builder.city}:builder"]`).click();
+   const text=await page.locator('[data-religion-detail]').innerText();
+   assert(text.includes(R.AGE_BONUSES.g4_monument.name)&&!text.includes('传播'),text);
+   await page.locator('[data-religion-confirm]').click();
+   await page.waitForFunction(()=>window.__civ.game.units.some(u=>u.owner===0&&u.type==='builder'));
+   assert.equal(p.faith,1000-builder.hint.faithCost);
+   assert.equal(g.units.find(u=>u.type==='builder'&&u.owner===0).charges,4);
+   checks.push('Monument: the recruitment panel identifies the dedication and delivers a four-charge builder at the quoted price.');
+   await page.close();sim.dispose();
+  }
   for(const [w,h] of [[1440,900],[1280,720],[390,844]]){
    const b=await pageFor('B',w,h);
    for(const [tier,era] of SC){if(w===390&&(tier==='normal'||tier==='dark'))continue;
@@ -63,9 +85,10 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
     }));
     assert.equal(actions.length,2);
     assert(actions[0].every((x,i)=>Math.abs(x-actions[1][i])<1),'the two actions and labels align vertically');
-    if(tier==='heroic')assert(keys.every(k=>k.startsWith('g3_')),'heroic offers golden variants');
+    if(tier==='dark')assert.deepEqual(await cards.locator('.era-cost').allTextContents(),keys.map(k=>R.AGE_BONUSES[k].cost));
+    if(tier==='heroic')assert(keys.every(k=>k.startsWith('g4_')),'heroic offers golden variants');
     const faces=await cards.evaluateAll(n=>n.map(x=>({name:x.querySelector('strong').textContent,desc:x.querySelector('.era-detail').textContent,paint:getComputedStyle(x.querySelector('.era-paint')).backgroundImage})));
-    keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].name,bo.name);assert.equal(faces[i].desc,bo.description);assert(faces[i].paint.includes('/eras/paintings/'));});
+    keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].name,bo.name);assert.equal(faces[i].desc,bo.description);assert(faces[i].paint.includes('/eras/'+bo.artFile));});
     assert.equal(await b.page.locator('#b4-age .era-dial').count(),0,'offer never includes the progress clock');
     assert.equal(await b.page.locator('#b4-age h2').innerText(),R.AGE_TIERS[tier].name);
     if(w===1440){

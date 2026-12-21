@@ -2,7 +2,7 @@ import {artifactView,artifactSource} from './archaeology.mjs';
 import {tradeDestination} from './trade-destinations.mjs';
 import {isFreeCity} from './free-city-owner.mjs';
 import {operationalWonder} from './wonder-status.mjs';
-import {ageHeritage} from './ages.mjs';
+import {ageHeritage,ageRecord} from './ages.mjs';
 import {suzerainNationalEffects} from './city-states.mjs';
 import {cityHasNaturalWonder,naturalTileProjection,naturalNationalBonuses} from './natural-wonders.mjs';
 import {awardDiplomaticPoints} from './victory-rules.mjs';
@@ -82,7 +82,8 @@ export function greatPersonRate(g,p,classKey){
  const pointField='great'+classKey[0].toUpperCase()+classKey.slice(1)+'Points';
  for(const wonder of HERITAGE_WONDERS)if(!cls.pointSources.some(source=>source.type==='wonder'&&source.key===wonder.key)&&operationalWonder(g,wonder.key,p.id))n+=wonder.passiveEffects?.[pointField]||0;
  const national=nationalEffects(p,time(g));n+=(national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0)+(naturalNationalBonuses(g,p).gp[classKey]||0);
- return n*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
+ if(classKey==='prophet'&&!p.religion&&p.ageEffects?.lantern)n+=4;
+ return n*(p.ageEffects?.iron?.5:1)*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
 }
 export function greatPersonCandidate(g,classKey){
  const era=Math.max(0,...g.players.filter(p=>p.alive).map(civilizationEra));
@@ -405,7 +406,7 @@ export function activateGreatPerson(g,p,action,ctx){
  if(v.cityLoyaltyRestoreMax)c.loyalty=100;c.loyalty=Math.min(100,c.loyalty+(v.cityLoyaltyRestored||0));if(v.cityWallRepairHp)c.walls=Math.min(cityWallCapacity(c),c.walls+v.cityWallRepairHp);
  if(v.warWearinessReductionInstant)p.warWeariness=(p.warWeariness||0)*(1-v.warWearinessReductionInstant);
  if(v.freeReligionFounding&&!p.religion&&action.religionParent!==undefined)affiliateReligion(g,p,action.religionParent,c,{free:true});
- if(v.freeReligionFounding&&!p.religion&&action.religionParent===undefined){p.religion=action.religion;c.faithPressure??={secular:30};c.faithPressure[p.id]=Math.max(180,c.population*80);ctx.updateFollowers(g,c);}
+ if(v.freeReligionFounding&&!p.religion&&action.religionParent===undefined){p.religion=action.religion;ageRecord(g,p,['religion'],'religion:'+p.id);c.faithPressure??={secular:30};c.faithPressure[p.id]=Math.max(180,c.population*80);ctx.updateFollowers(g,c);}
  if(v.workType){const slot=vacantSlot(g,c,v.workType),work=v.works[u.activations];if(!work)throw Error('此伟人的巨作已经全部完成。');g.heritage.works.push({id:g.heritage.nextWork++,creator:key,type:v.workType,...work,city:c.id,slot:slot.id});}
  const bonus=v.bonusEffect;if(bonus&&u.activations===0)addEffect(bonus.scope==='activation_city'?c:p,key+':cultural',bonus.effects,bonus.durationCycles?time(g)+bonus.durationCycles*20:undefined);
  if(v.targetCityIndustrialProductionBonus)city.industrialProduction=v.targetCityIndustrialProductionBonus;
@@ -458,7 +459,7 @@ export function heritageDamage(g,target,amount,source){
  if(source&&amount>=before&&UNITS[source.type]?.domain==='sea'&&UNITS[target.type]?.domain==='sea'&&!UNITS[target.type].civilian&&target.owner!==source.owner&&capture&&gameRandom(g)<capture){target.owner=source.owner;target.hp=30;target.acted=true;target.moves=0;target.fortified=false;delete target.activity;delete target.moveOrder;delete target.airPatrolCity;delete target.borderExitOwner;delete target.carrierId;return Math.max(0,before-30);}
  target.hp-=Math.round(amount);return Math.min(before,Math.round(amount));
 }
-export function heritageKillReward(g,p,u,enemy){const e=heritageEffects(g,u),nation=heritageEffects(g,p);p.gold+=Math.max(e.killGold||0,nation.killGold||0,UNITS[enemy.type]?.domain==='sea'?e.navalKillGold||0:0,UNITS[enemy.type]?.domain==='sea'?nation.navalKillGold||0:0);}
+export function heritageKillReward(g,p,u,enemy){const e=heritageEffects(g,u),nation=heritageEffects(g,p);p.gold+=(p.ageEffects?.corsair?2:1)*Math.max(e.killGold||0,nation.killGold||0,UNITS[enemy.type]?.domain==='sea'?e.navalKillGold||0:0,UNITS[enemy.type]?.domain==='sea'?nation.navalKillGold||0:0);}
 export function heritageCityDefense(g,c){const empire=heritageEffects(g,g.players[c.owner]),local=heritageEffects(g,c),e={coastalCityDefense:Math.max(empire.coastalCityDefense||0,local.coastalCityDefense||0),harborCityDefense:Math.max(empire.harborCityDefense||0,local.harborCityDefense||0)};let n=0;n=Math.max(neighbors(g.map,g.map.tiles[c.tile]).some(isWater)?e.coastalCityDefense||0:0,operational(g,c,'harbor')?e.harborCityDefense||0:0);if(operationalWonder(g,'alhambra',c.owner)&&g.wonders.alhambra.city===c.id&&g.units.some(u=>u.owner===c.owner&&u.tile===c.tile&&!UNITS[u.type].civilian))n+=5;return n;}
 export function heritageWarWearinessReduction(g,p){return Math.min(.9,(heritageEffects(g,p).warWearinessReduction||0)+(operationalWonder(g,'mount_rushmore',p.id)?.5:0));}
 export function heritageTradePath(g,from,to){

@@ -33,6 +33,7 @@ export function settleDiplomaticMilestones(g){
 }
 export function awardDiplomaticPoints(g,p,delta,source,label){
  const s=g.victoryRules;if(!s||!p||s.awards[source])return false;
+ if(delta>0&&p.ageEffects?.fallout)delta=0;
  const actual=Math.max(0,p.diplomaticPoints+delta)-p.diplomaticPoints;p.diplomaticPoints+=actual;s.awards[source]={player:p.id,delta:actual,turn:g.turn,label};return true;
 }
 export function diplomaticProgress(g,p){return {points:p.diplomaticPoints||0,target:DIPLOMATIC_TARGET,enabled:victoryEnabled(g,'diplomacy')};}

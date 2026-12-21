@@ -71,7 +71,7 @@ export function climateCityEmissions(g, city, dispatchedFuel) {
     if (dispatchedFuel?.fuel === 'coal') sources.coal = 8 * factor * dispatchedFuel.units;
     if (dispatchedFuel?.fuel === 'oil') sources.oil = 5 * factor * dispatchedFuel.units;
   }
-  if (operational(g, city, 'factory')) sources.industry = CLEAN_POWER.includes(plant) ? .5 : 2;
+  if (operational(g, city, 'factory')) sources.industry = (CLEAN_POWER.includes(plant) ? .5 : 2) * (g.players[city.owner]?.ageEffects?.baron ? 2 : 1);
   return {current: round(Object.values(sources).reduce((n, v) => n + v, 0)), sources};
 }
 
@@ -341,10 +341,11 @@ export function climateTileState(g, tile) {
 }
 
 export function climateTileYield(g, tile, base) {
-  return applyClimateTileYield({...tile, weather: climateTileState(g, tile)}, base);
+  return applyClimateTileYield({...tile, weather: climateTileState(g, tile)}, base, g.players[tile.owner]?.ageEffects?.ark);
 }
 
 export function climateCityYield(g, city, base) {
+  if (g.players[city.owner]?.ageEffects?.ark) return base;
   const c = g.climate;
   if (!c?.enabled || !c.disasters.some(disaster => disaster.type === 'drought' && disaster.tiles.includes(city.tile)) || climateProtection(g, g.map.tiles[city.tile], 'drought')) return base;
   return {...base, food: Math.max(0, base.food - 2)};

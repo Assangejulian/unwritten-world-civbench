@@ -176,8 +176,70 @@ for(const [era,entries] of deck.entries()){
     }
   }
 }
-export function dedicationOptions(tier,era,generation=3){
+export function dedicationOptions(tier,era,generation=4){
   const pool=tier==='heroic'?'golden':tier,e=Math.max(0,Math.min(8,Math.floor(era)||0));
-  const source=generation===2?ERA_DEDICATIONS:CHRONICLE_DEDICATIONS;
-  return Object.keys(source).filter(k=>{const b=source[k];return b.tier===pool&&e>=b.eraMin&&e<=b.eraMax;});
+  const source=generation===2?ERA_DEDICATIONS:generation===3?CHRONICLE_DEDICATIONS:RECURRING_DEDICATIONS;
+  return Object.keys(source).filter(k=>{const b=source[k];return b.tier===pool&&e>=b.eraMin&&e<=b.eraMax;}).sort((a,b)=>(source[a].slot??0)-(source[b].slot??0));
 }
+
+// The portrait ID is also the stable identity of a recurring subject.
+// Earlier decks are intentionally kept intact for saves with outstanding hands.
+export const RECURRING_DEDICATIONS={};
+function card(id,name,slot,min,max,tags,tier,description,effects,objective){
+  const key=`${tier[0]}4_${id}`;
+  RECURRING_DEDICATIONS[key]={name,tier,slot,generation:4,theme:id,icon:id,artKey:id,
+    artFile:'paintings/'+id+'.webp',eraMin:min,eraMax:max,tags:tags.split(' '),
+    effects,description,summary:description.split('。')[0],...(objective?{objective}:{})};
+  return RECURRING_DEDICATIONS[key];
+}
+function pair(id,name,slot,min,max,tags,events,label,description,effects={}){
+  card(id,name,slot,min,max,tags,'normal',label+'。上限 10 分，满 6 分一次获得 40 金币。',{},
+    {events,label,cap:10,milestone:{at:6,gold:40}});
+  card(id,name,slot,min,max,tags,'golden',description,effects);
+}
+function risk(id,name,slot,min,max,tags,gain,cost,effects={}){
+  const b=card(id,name,slot,min,max,tags,'dark',gain+'。'+cost+'。',effects);
+  b.gain=gain+'。';b.cost=cost+'。';
+}
+
+pair('monument','雄伟壮丽',0,0,3,'建设 信仰',{specialty:1,firstWonder:2},'建成专业区域 +1，本期首座奇观 +2',
+  '信仰可购开拓者、建造者和商人。三者金、信仰价 −25%，免加急费。建造者移动 +1，新造多用 1 次。',{builderCharges:1});
+pair('astrolabe','自由探索',1,0,2,'贸易 科技',{eureka:1,tradeBuilding:1},'尤里卡、建成商业或港口设施各 +1',
+  '商业中心及港口的相邻加成同时产出等量科技。尤里卡额外推进 8% 研究。');
+pair('ink','雄辩笔锋',2,0,2,'区域 文化',{inspiration:1,artBuilding:1},'市政灵感、建成剧院或巨作槽建筑各 +1',
+  '每座专业区域 +1 文化。市政灵感额外推进 8% 研究。');
+pair('lantern','布道者的出走',3,0,3,'宗教 传播',{conversion:2,religion:3},'每城首次皈依 +2，创立宗教 +3',
+  '新传教士、使徒、审判官移动和次数各 +2。宗教单位境外忽略地形。未创教时每回合 +4 大预言家点。');
+pair('waters','未知水域',1,3,4,'航海 扩张',{natural:2,portContact:2,remote:2,sink:1},'发现自然奇观、沿海城邦或远方建城各 +2，击沉敌舰 +1',
+  '舰船与登船单位移动 +2。距首都至少 9 格的城市每回合忠诚 +3，新建时人口 +3。');
+pair('coinage','币制改革',2,3,5,'贸易 金币',{route:1,routePair:1,bank:1,market:1},'新商路、每对活跃国际商路、市场或银行各 +1',
+  '商路不能被掠夺，容量 +1。每条国际商路 +3 金币，目的地每座已知专业区域再加 1。',{tradeCapacity:1});
+pair('steam','蒸汽脉动',0,4,5,'工业 科技',{industry:2,dam:2,canal:2,rail:1,heavy:1},'工业设施、运河、水坝各 +2，铺铁路或训练耗煤铁硝单位 +1',
+  '工业区相邻加成也产出等量科技。奇观建造 +15%。新军事工程师多用 1 次，铺铁路免煤。');
+pair('arms','拿起武器！',3,4,5,'军事 征服',{formationKill:2,conquest:3,formation:1},'击败敌军团或军队 +2，攻城 +3，合编 +1',
+  '军队生产 +15%，建造和升级耗材 −30%，经验 +50%。主动战争厌战增量减半，占领期缩短 1 回合。',{militaryProduction:.15,xpMultiplier:.5,captureRelief:1});
+pair('league','万国之盟',1,5,6,'同盟 外交',{suzerain:2,alliance:2,resolution:2},'新任宗主、结成或维持同盟、议会胜票各 +2',
+  '每个宗主城邦使每回合外交支持 +1、每条国际商路金币 +2。盟友互享 15% 科技与文化。议题票数 +1。',{congressVotes:1});
+pair('earthrise','星辰大海',0,6,8,'太空 科技',{airport:2,spaceport:2,space:3,aircraft:1,nuclearsubmarine:1},'机场或航天中心 +2，太空阶段 +3，空军或核潜艇 +1',
+  '立即获得一项航天或未来尤里卡。航天项目 +20%，每 8 算力再加 4%，合计至多 +40%。空军转场 +4，经验 +50%。');
+pair('postcard','愿君在此',2,6,8,'文化 旅游',{nationalpark:2,waterpark:2,broadcast:2,mediahub:2,artist:2,concert:2},'公园、水上乐园、广播或媒体中心、文艺伟人激活或巡演各 +2',
+  '奇观、公园旅游翻倍。乐队巡演与媒体辐射 +40%。自然学家、乐队信仰价 −25%，考古学家可用信仰折价购买。');
+pair('cipher','谎言之盾',3,6,7,'情报 网络',{operation:2,defense:2},'间谍或网络行动成功、挫败敌方行动各 +2',
+  '间谍、网络名额各 +1，新任务耗时 −30%。网络攻防 +5，敌方情报优势不再提供战力。',{spyCapacity:1,cyberCapacity:1,cyberPower:5,cyberDefense:5});
+pair('automata','自动化战争',1,7,8,'军事 自动化',{datacenter:2,cleanFusion:2,machine:2,machineKill:2},'数据中心、核电站、制造或用机甲、无人机、隐身机歼敌各 +2',
+  '首都获赠机甲，未掌握聚变则获两架无人机（需机位）。机甲和无人单位免维护及持续耗材。每回合铀 +2。');
+pair('ark','方舟纪元',3,8,8,'生态 能源',{carbonrecapture:2,cleanPlant:2,utopia:2},'碳捕集、建成清洁电站、首次全境满电且宜居度均达 2 各 +2',
+  '清洁供电城市每个工作中的改良格粮、产、科技各 +1，最多 6 格。免气候减产，碳捕集再得 30 旅游和 5 外交支持。');
+
+risk('gate','闭关锁国',0,0,3,'贸易 防御','国内商路食物和生产力各 +2，境内防御 +3','禁止训练或购买开拓者，无法建城');
+risk('abbey','修院苦修',1,0,2,'信仰 科技','有圣地的城市科技 +50%','全国文化 −40%',{culture:-.4});
+risk('dusk','暮光勇武',2,0,2,'军事 突击','陆地近战和骑兵进攻 +5','境外部队无法自然回血');
+risk('inquisition','异端审讯',3,0,3,'宗教 信仰','宗教单位信仰价 −40%，辩论 +6，外来宗教压力 −75%','全国科技 −25%，国际商路不产科技',{science:-.25});
+risk('corsair','私掠许可证',1,3,5,'海军 掠夺','海军生产 +50%，舰船移动 +1，击杀与劫商赏金翻倍','商路收益减半，立即解盟且不能结盟',{navalProduction:.5});
+risk('baron','强盗男爵',2,3,5,'工业 金币','银行城市金币 +40%，工厂城市生产力 +30%','每城宜居度 −2，工业碳排放翻倍');
+risk('iron','铁幕集体化',0,4,6,'农业 工业','农场粮 +1，工业相邻翻倍，国内商路粮产各 +2，忠诚 +3','伟人点减半，国际商路容量 −2');
+risk('elite','精英铁律',3,4,5,'首都 经济','首都和人口至少 10 的城市全产出 +20%','小城每回合忠诚 −3，单位维护费 +35%');
+risk('fallout','失控政权',1,6,8,'核能 军事','核武研发及制造 +60%，铀采集翻倍','每回合清空外交支持，无法获得外交胜利分，已知各国不满 +40');
+risk('pulse','网络游击战',2,6,8,'网络 军事','网络攻防 +8，对科技领先的敌军战力 +5','全国金币 −30%，商路容量 −2',{cyberPower:8,cyberDefense:8,gold:-.3,tradeCapacity:-2});
+risk('flower','花簇与灰烬',3,6,8,'文化 旅游','旅游与舆论辐射 +50%','全国生产力 −25%，科技 −20%',{tourism:.5,production:-.25,science:-.2});
+risk('eye','算法独裁',0,7,8,'算力 太空','算力 +50%，无人单位、机甲和航天生产 +35%，城市免厌战','每城宜居度 −3，人口停止自然增长');
