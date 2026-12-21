@@ -692,6 +692,21 @@ export function waterDepths(map){
   const levels=[0,.05,SHALLOW_WATER_LIMIT,.58,1];
   return new Map(tiles.filter(t=>!t.hidden&&isWater(t)).map(t=>[t.id,levels[distances.get(t.id)??4]]));
 }
+// District identity follows the administering civilization. Keep the base order ID for
+// placement, trade, adjacency, AI clients, prerequisite chains and captured cities.
+export const DISTRICT_VARIANTS={
+  dockyard:{leader:'elizabeth',base:'harbor',name:'皇家海军船坞',requires:'lighthouse',yield:'production',amount:1},
+  seowon:{leader:'sejong',base:'campus',name:'书院',requires:'library',yield:'culture',amount:1},
+  suguba:{leader:'mansa-musa',base:'commercial',name:'撒哈拉商埠',requires:'market',yield:'faith',amount:1},
+  lavra:{leader:'peter',base:'holy',name:'大修道院',requires:'shrine',yield:'culture',amount:1},
+  acropolis:{leader:'pericles',base:'theater',name:'卫城',requires:'amphitheater',yield:'culture',amount:1},
+  jokamachi:{leader:'tokugawa',base:'industrial',name:'城下町',requires:'workshop',yield:'gold',amount:2}
+};
+const variantByLeader=new Map(Object.entries(DISTRICT_VARIANTS).map(([id,s])=>[s.leader,{id,...s}]));
+export function districtVariant(player,item){
+  const v=player?.leaderRulesVersion===2&&variantByLeader.get(player.leaderKey);
+  return v&&v.base===item?v:null;
+}
 export function districtStage(item,city){
   const buildings=city?.buildings||[],levels=DISTRICT_LEVELS[item]||[];
   for(let i=levels.length-1;i>=0;i--)for(const key of [...levels[i]].reverse())if(buildings.includes(key))return key;
@@ -699,11 +714,13 @@ export function districtStage(item,city){
 }
 // Completed stages are independent of technology availability; power choices share a tier.
 export const POWER_PLANTS=['coalplant','oilplant','powerplant','hydroplant','windplant','solarplant'];
-export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
+export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear','datacenter']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','archaeological_museum','opera'],['broadcast'],['mediahub']],entertainment:[['entertainment'],['stadium']],govplaza:[['govplaza'],['ancestralhall','warlords_throne','foreignministry']],diplomatic_quarter:[['diplomatic_quarter'],['consulate'],['chancery']],preserve:[['preserve'],['grove'],['sanctuary']],barracks:[['barracks'],['cybercommand']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
 for(const [key,spec]of Object.entries(UNIQUE_BUILDINGS))for(const levels of Object.values(DISTRICT_LEVELS))for(const group of levels)if(group.includes(spec.replaces))group.push(key);
 export function districtStatus(item,city,district){
   const levels=DISTRICT_LEVELS[item],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
-  return {item,stage,level:Math.max(1,level),name:BUILDINGS[stage]?.name||BUILDINGS[item]?.name||item,chain:levels?.map(group=>group.map(key=>BUILDINGS[key].name).join(' / '))||[],built:city?.buildings?.filter(key=>levels?.some(group=>group.includes(key)))||[]};
+  const variant=DISTRICT_VARIANTS[district?.variant];
+  const nameOf=key=>variant?.base===key?variant.name:BUILDINGS[key]?.name||key;
+  return {item,stage,level:Math.max(1,level),name:nameOf(stage),chain:levels?.map(group=>group.map(nameOf).join(' / '))||[],built:city?.buildings?.filter(key=>levels?.some(group=>group.includes(key)))||[]};
 }
 export function civilizationEra(player){return Math.max(0,...(player?.techs||[]).map(k=>TECHS[k]?.era||0),...(player?.civics||[]).map(k=>CIVICS[k]?.era||0));}
 export function cityEraStyle(era){return era<1?'ancient':era<2?'classical':era<4?'medieval':era<5?'industrial':era<7?'modern':'information';}
@@ -1988,7 +2005,7 @@ function scaledCost(g,key,player,gold){
   // Finishing the first builder can span several turns. Keep calendar
   // inflation out of the gold quote, even at a cost rounding boundary.
   const turn=gold&&baseItem(key)==='builder'&&civ6Rules(g)?1:g.turn;
-  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold);
+  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold)*(districtVariant(player,key) ? .85 : 1);
   return scale===1?cost:Math.ceil(cost*scale);
 }
 export function productionCost(g,key,player,city){
@@ -2017,10 +2034,10 @@ export const AGE_TIERS={
   golden:{name:'黄金时代',effects:{culture:.05}},
   heroic:{name:'英雄时代',effects:{culture:.05}}
 };
-import {ERA_DEDICATIONS} from './age-data.mjs';
+import {ERA_DEDICATIONS,CHRONICLE_DEDICATIONS} from './age-data.mjs';
 export {AGE_THEMES,dedicationOptions} from './age-data.mjs';
 export const AGE_BONUSES={
-  ...ERA_DEDICATIONS,
+  ...ERA_DEDICATIONS,...CHRONICLE_DEDICATIONS,
   g_inquiry:{tier:'golden',name:'自由探索',icon:'inquiry',effects:{science:.15},description:'科技 +15%。'},
   g_monument:{tier:'golden',name:'丰碑工程',icon:'monument',effects:{production:.12,builderCharges:1},description:'生产力 +12%，新建造者 +1 次使用。'},
   g_pax:{tier:'golden',name:'万国和平',icon:'pax',effects:{culture:.12,faith:.1,congressVotes:1},description:'文化 +12%，信仰 +10%，世界议会每议题 +1 票。'},

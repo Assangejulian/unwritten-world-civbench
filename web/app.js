@@ -1,3 +1,4 @@
+import {DISTRICT_VARIANTS} from '/rules.mjs';
 import {t as localizedText} from './i18n.js';
 import {mountVictoryNotice,victoryIcon} from './victory-notice.js';
 import {loadMapFx,MAP_FX_STORAGE} from './map-effects.js';
@@ -386,7 +387,7 @@ function selectTile(tile,event,hitUnit){
   }
 }
 function unitStateLabel(u){if(u.stance==='recover')return '驻防至痊愈';if(u.stance==='sleep')return '休眠待命 · 跳过回合待办';if(u.stance==='explore')return '自动探索 · 每回合走向未探索区域';if(u.stance==='alert')return '警戒待命 · 发现附近敌军时唤醒';if(u.moveOrder){const t=game.map.tiles[u.moveOrder.destination];return '连续行军 · 目的地 '+(t&&!t.hidden?t.q+', '+t.r:'已知地块')+' · 己方回合自动续走';}if(u.activity?.action.type==='upgrade')return `装备整备 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(u.receivingTreatment)return '接受治疗中 · 请停留';if(u.activity?.action.type==='heal')return `施术中 · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].medical)return `医疗支援 · ${(u.supportUntil||0)>(session.time||0)?'治疗冷却 '+Math.ceil(u.supportUntil-session.time)+' 秒':'治疗就绪'}`;if(u.activity?.action.type==='trainVeteran')return `${VETERAN_TRAITS[u.activity.action.item]?.name||'专长训练'} · ${fmt(Math.max(0,u.activity.ends-(session.time||0)))} 秒`;if(UNITS[u.type].domain==='air')return u.activity?.action.type==='rebase'?'飞往新机场':u.airPatrolCity!==undefined?'城市上空巡逻':UNITS[u.type].consumable?'一次性攻击 · 投弹后自爆':'机场驻扎 · 空中任务';if(u.type==='envoy')return u.envoy?.protected?'金光保护 · 前往首都':'保护结束 · 谈判来使';return u.transport==='cargo'?'重型运输船':u.transport==='wood'?'小木船运输':UNITS[u.type].domain==='sea'?'海军舰艇':'陆地行军';}
-function districtTitle(tile){const d=tile.district;if(!d)return '';const c=game.cities.find(c=>c.id===d.city),status=districtStatus(d.item,c,d),base=PRODUCTION[d.item]?.name||d.item;return base+(status.chain.length?' · 第 '+status.level+' 级'+(status.name!==base?'：'+status.name:''):'');}
+function districtTitle(tile){const d=tile.district;if(!d)return '';const c=game.cities.find(c=>c.id===d.city),status=districtStatus(d.item,c,d),base=DISTRICT_VARIANTS[d.variant]?.name||PRODUCTION[d.item]?.name||d.item;return base+(status.chain.length?' · 第 '+status.level+' 级'+(status.name!==base?'：'+status.name:''):'');}
 function cityDistrictMarkup(c){const tiles=game.map.tiles.filter(t=>!t.hidden&&t.district?.city===c.id&&BUILDINGS[t.district.item]?.kind==='district');return tiles.length?'<h3>区域等级</h3><div class="building-tags district-levels">'+tiles.map(t=>{const status=districtStatus(t.district.item,c,t.district);return '<span title="'+esc(status.chain.join(' → '))+'">'+esc(districtTitle(t))+(t.pillaged?' · 被掠夺':'')+'</span>';}).join('')+'</div>':'';}
 function battlefieldMarkup(tile,help=''){
   const b=tile?.battlefield;if(tile?.hidden||!b)return '';

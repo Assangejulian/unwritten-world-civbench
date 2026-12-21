@@ -4,7 +4,7 @@ import {FACILITY_FRAMES,MODERNIZATION_FRAMES,EXPANSION_FACILITY_FRAMES} from './
 import {landButton,orderArt} from './order-art.js';
 import {ruleHelp} from './rule-help.js';
 import {workshopScene} from './workshop-scenes.js';
-import {UNITS,BUILDINGS,WONDERS,PROJECTS,WALL_REPAIR,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,TERRAINS,dist,tileYield,cityEraStyle,civilizationEra,productionQueueConflict} from '/rules.mjs';
+import {DISTRICT_VARIANTS,districtVariant,UNITS,BUILDINGS,WONDERS,PROJECTS,WALL_REPAIR,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,TERRAINS,dist,tileYield,cityEraStyle,civilizationEra,productionQueueConflict} from '/rules.mjs';
 import {etchingSvg} from './unit-etchings.js';
 import {PICTO_SYMBOLS,pictoId} from './ui-b/ui-b-picto.js';
 // Civ6-style production panel (2026-12-09): a narrow dark column with the current order, its queue, three modes,
@@ -21,7 +21,7 @@ const pendingOrders=new WeakSet();
 const EFFECT_DWELL=450,tooltipCleanup=new WeakMap(),yieldLabels={...YIELD_LABELS,tourism:'旅游',housing:'住房',amenities:'宜居度'};
 const WORK_FOCUS=[['auto','自动平衡'],['food','优先成长'],['production','优先制造'],['gold','优先商务'],['science','优先科技'],['culture','优先文化'],['faith','优先信仰']];
 const GROUPS=[['district','区域'],['building','建筑'],['wonder','奇观'],['unit','单位'],['project','项目']];
-function title(row){return row.item==='spy'?'间谍':PRODUCTION[row.item]?.name||row.name||row.item;}
+function title(row){return row.item==='spy'?'间谍':DISTRICT_VARIANTS[row.variant]?.name||PRODUCTION[row.item]?.name||row.name||row.item;}
 // Reuse the same atlas coordinates and portraits as the map. No new texture downloads per row.
 function facilityBadge(key){
  const sheets=[[FACILITY_FRAMES,'facility-atlas.png',6,4],[MODERNIZATION_FRAMES,'modernization/atlas-v2.webp',6,4],[EXPANSION_FACILITY_FRAMES,'modernization/facility-expansion.webp',3,2]];
@@ -58,7 +58,9 @@ function effectDetails(row){
   const notable=spec.abilityDescription,ordinary=spec.description;
   const plotYield=DISTRICT_YIELD[spec.replaces||item];
   if(cat==='district'&&row.placement&&plotYield)metrics.push('最佳相邻 +'+row.best+' '+yieldLabels[plotYield]);
-  const descriptions=[ordinary,notable&&ordinary!==notable&&!ordinary?.includes(notable)?notable:null].filter(Boolean);
+  const special=DISTRICT_VARIANTS[row.variant];
+  const benefit=special?`特色${spec.name}，建造费用降低 15%。本城的${BUILDINGS[special.requires].name}运作时，${yieldLabels[special.yield]} +${special.amount}。`:null;
+  const descriptions=[benefit,ordinary,notable&&ordinary!==notable&&!ordinary?.includes(notable)?notable:null].filter(Boolean);
   if(!descriptions.length&&item==='settler')descriptions.push('在合法地块建立新城市，建城消耗本单位。');
   if(!descriptions.length&&item==='builder')descriptions.push('消耗次数改良地块或采伐，建设道路等设施。');
   if(item==='spy')descriptions.push('可派至其他城市执行情报任务，也可留在国内反间谍。');
@@ -159,7 +161,7 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
   const byItem=new Map();
   for(const o of c.options||[]){
    if(o.tile===undefined){byItem.set(o.item+':',{...o,available:true,action:{type:'produce',city:c.id,item:o.item}});continue;}
-   const key=o.item+':place',row=byItem.get(key)||{item:o.item,cost:o.cost,turns:o.turns,available:true,placement:true,sites:[]};
+   const key=o.item+':place',row=byItem.get(key)||{item:o.item,variant:o.variant,cost:o.cost,turns:o.turns,available:true,placement:true,sites:[]};
    row.sites.push(o);row.turns=Math.min(row.turns,o.turns);byItem.set(key,row);
   }
   if(c.wallRepair&&!c.wallRepair.ready)byItem.set(WALL_REPAIR+':',{item:WALL_REPAIR,available:false,reasons:[c.wallRepair.reason]});
@@ -196,8 +198,8 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
  ${mode==='production'?`<div class="cw-yields">${['food','production','gold','science','culture','faith'].map(k=>`<span class="y-${k}" title="${YIELD_LABELS[k]} / 周期">${yieldArt(k)}<b>${num(c.yields?.[k])}</b></span>`).join('')}</div>
  <label class="cw-work-focus"><span><b>市民侧重</b><small>${Number.isInteger(c.worked?.length)?'已耕作 '+c.worked.length+' 格 · ':''}${lowFood?'<em>食物不足</em>':'调整工作地块'}</small></span><select data-cw-work-focus aria-label="市民侧重" title="影响自动挑选的工作地块与专家，不额外增加产出；仍保留手动指定的专家。" ${control?'':'disabled'}>${typeof workFocus==='object'?'<option disabled value="custom" selected>自定偏好</option>':''}${WORK_FOCUS.map(([key,label])=>`<option value="${key}" ${key===workFocus?'selected':''}>${label}</option>`).join('')}</select></label>
  ${workerMarkup}
- <div class="cw-current"${work?' data-cw-effect="active-order" tabindex="0"':''}><span class="cw-ring" style="--pct:${pct.toFixed(1)}">${work?workshopGlyph(work.item):workshopIcon('production')}</span><div><small>当前生产</small><div class="cw-current-title"><strong>${work?esc(PRODUCTION[work.item]?.name):'等待安排'}</strong>${control&&PROJECTS[work?.item]?.repeatable?repeatButton(work.item,work.repeat===true):''}</div><progress max="${status?.cost||1}" value="${work?.progress||0}"></progress><small>${work?`${num(work.progress)} / ${num(status?.cost||work.cost)} · ${status?.paused?'停工 · '+esc(c.wallRepair?.reason||'城墙已完好'):(status?.turns||'—')+' 周期'}${work.tile!=null?' · 地块 '+work.tile:''}${work.funded?' · 已有资助订单':''}`:''}</small></div></div>
- ${queue.length?`<ol class="cw-queue" aria-label="生产队列">${queue.map((qi,i)=>`<li data-cw-effect="queue-${i}" tabindex="0"><i class="cw-ic">${workshopGlyph(qi.item)}</i><span>${i+1}. ${esc(PRODUCTION[qi.item]?.name||qi.item)}</span>${control?`<button class="cw-dequeue" data-cw-dequeue="${i}" aria-label="移出队列：${esc(PRODUCTION[qi.item]?.name||qi.item)}">×</button>`:''}</li>`).join('')}</ol>`:''}`:''}
+ <div class="cw-current"${work?' data-cw-effect="active-order" tabindex="0"':''}><span class="cw-ring" style="--pct:${pct.toFixed(1)}">${work?workshopGlyph(work.item):workshopIcon('production')}</span><div><small>当前生产</small><div class="cw-current-title"><strong>${work?esc(districtVariant(p,work.item)?.name||PRODUCTION[work.item]?.name):'等待安排'}</strong>${control&&PROJECTS[work?.item]?.repeatable?repeatButton(work.item,work.repeat===true):''}</div><progress max="${status?.cost||1}" value="${work?.progress||0}"></progress><small>${work?`${num(work.progress)} / ${num(status?.cost||work.cost)} · ${status?.paused?'停工 · '+esc(c.wallRepair?.reason||'城墙已完好'):(status?.turns||'—')+' 周期'}${work.tile!=null?' · 地块 '+work.tile:''}${work.funded?' · 已有资助订单':''}`:''}</small></div></div>
+ ${queue.length?`<ol class="cw-queue" aria-label="生产队列">${queue.map((qi,i)=>`<li data-cw-effect="queue-${i}" tabindex="0"><i class="cw-ic">${workshopGlyph(qi.item)}</i><span>${i+1}. ${esc(districtVariant(p,qi.item)?.name||PRODUCTION[qi.item]?.name||qi.item)}</span>${control?`<button class="cw-dequeue" data-cw-dequeue="${i}" aria-label="移出队列：${esc(PRODUCTION[qi.item]?.name||qi.item)}">×</button>`:''}</li>`).join('')}</ol>`:''}`:''}
  <div class="cw-tabs" role="tablist" aria-label="生产与购买方式">${[['production','生产'],['gold','金币'],['faith','信仰']].map(([k,label])=>`<button role="tab" id="cw-tab-${k}" aria-selected="${mode===k}" aria-controls="cw-content" tabindex="${mode===k?0:-1}" data-cw-mode="${k}">${workshopIcon(k)}<span>${label}<small>${k==='gold'?num(p.gold):k==='faith'?num(p.faith):num(c.yields?.production)+'/周期'}</small></span></button>`).join('')}</div>
  <div class="cw-tools"><label><span aria-hidden="true">⌕</span><input class="cw-search" type="search" placeholder="查找生产项目" aria-label="查找生产项目" value="${esc(draft.query)}"></label><select aria-label="筛选项目类型" class="cw-filter">${[['all','全部'],...GROUPS].map(([k,n])=>`<option value="${k}" ${draft.category===k?'selected':''}>${n}</option>`).join('')}</select></div>
  <div id="cw-content" class="cw-content" role="tabpanel" aria-labelledby="cw-tab-${mode}"><div class="cw-list" tabindex="0" aria-label="可选项目">${groups||'<p class="cw-empty">没有符合筛选条件的项目。<br>完成研究、建设前置设施，或调整筛选。</p>'}</div>
@@ -225,7 +227,7 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
      finally{pendingOrders.delete(root);button.removeAttribute('aria-busy');button.disabled=false;}
    };
  }
- mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item}))]);
+ mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item,variant:districtVariant(p,work.item)?.id}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item,variant:districtVariant(p,qi.item)?.id}))]);
  const focusInput=root.querySelector('[data-cw-work-focus]');
  if(focusInput)focusInput.onchange=async()=>{
   focusInput.disabled=true;

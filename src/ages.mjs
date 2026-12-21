@@ -1,6 +1,7 @@
 // Era score / ages (时代系统). Symmetric for every civilization; deterministic (no RNG); save-compatible.
 import {countsForTrade} from './trade-destinations.mjs';
-import {AGE_BONUSES,AGE_TIERS,civilizationEra,gamePace,dedicationOptions,UNITS,BUILDINGS,WONDERS,TECHS,CIVICS,ERAS,unitTransport} from './rules.mjs';
+import {neighbors} from './world.mjs';
+import {isWater,AGE_BONUSES,AGE_TIERS,civilizationEra,gamePace,dedicationOptions,UNITS,BUILDINGS,WONDERS,TECHS,CIVICS,ERAS,unitTransport} from './rules.mjs';
 import {baseItem,buildingOperational} from './unique-content.mjs';
 
 export const AGE_BASE_PERIODS=60;
@@ -49,6 +50,7 @@ export function ageRecord(g,p,kinds,identity){
   const progress=a.objectiveProgress??={points:0,seen:[]},id=String(identity);
   if(progress.points>=goal.cap||progress.seen.includes(id))return;
   const earned=Math.min(points,goal.cap-progress.points);progress.points+=earned;progress.seen.push(id);
+  if(goal.milestone&&progress.points-earned<goal.milestone.at&&progress.points>=goal.milestone.at)p.planRevision=(p.planRevision||0)+1;
   recordMoment(g,p,'dedication',`${bonus.name}：${goal.label}`,earned);
 }
 
@@ -57,6 +59,8 @@ const activeBuilding=(g,c,key)=>(c.buildings||[]).some(k=>baseItem(k)===key&&bui
 export function ageCityBonuses(g,p,c,definitions=selectedRules(p)){
   const flat={},multipliers={};
   const count=when=>{
+    if(when==='capital')return Number(c.id===p.capital);
+    if(when==='coastal')return Number(neighbors(g.map,g.map.tiles[c.tile]).some(isWater));
     if(when==='river')return Number(!!g.map.tiles[c.tile]?.river);
     if(when==='largeCity')return Number(c.population>=10);
     if(['route','foreignRoute','domesticRoute'].includes(when))return Math.min(4,g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&countsForTrade(g,r,when)).length);
@@ -64,6 +68,8 @@ export function ageCityBonuses(g,p,c,definitions=selectedRules(p)){
     return Number(activeBuilding(g,c,when));
   };
   for(const b of definitions)for(const rule of b.cities||[]){const n=count(rule.when);for(const [k,v]of Object.entries(rule.flat||{}))flat[k]=(flat[k]||0)+n*v;for(const [k,v]of Object.entries(rule.multipliers||{}))multipliers[k]=(multipliers[k]||0)+n*v;}
+  const reward=definitions[0]?.objective?.milestone;
+  if(reward&&p.age?.objectiveProgress?.points>=reward.at)flat[reward.resource]=(flat[reward.resource]||0)+reward.amount;
   return {flat,multipliers};
 }
 export function ageUnitBonus(g,u,defending=false){
@@ -108,8 +114,9 @@ export function validateAges(g){
       if(!isObj(pd)||pd.tier!==a.tier||pd.count!==countOf(pd.tier)||!Array.isArray(pd.options)||!pd.options.length||new Set(pd.options).size!==pd.options.length||pd.options.some(k=>!pool.includes(k))||pd.options.length<pd.count
         ||!isInt(pd.deadline,1,turn+10)||!isInt(pd.index,0,10001)||a.bonuses.length)bad('pending');
       pd.era??=Math.min(8,civilizationEra(p));if(!isInt(pd.era,0,8))bad('pending era');
-      if(pd.options.some(k=>AGE_BONUSES[k].generation===2)){
-        const expected=dedicationOptions(pd.tier,pd.era);if(pd.options.length!==4||pd.options.some(k=>!expected.includes(k)))bad('pending era pool');
+      const generation=Math.max(...pd.options.map(k=>AGE_BONUSES[k].generation||1));
+      if(generation>=2){
+        const expected=dedicationOptions(pd.tier,pd.era,generation);if(pd.options.length!==4||pd.options.some(k=>!expected.includes(k)))bad('pending era pool');
       }else if(pd.options.length>4)pd.options=pd.options.slice(0,4);  // One-time legacy pending migration; selected bonuses are untouched.
     }
     if(a.objectiveProgress===undefined||a.objectiveProgress===null)a.objectiveProgress={points:0,seen:[]};

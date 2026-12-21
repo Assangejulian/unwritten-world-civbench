@@ -71,4 +71,113 @@ export const ERA_DEDICATIONS=Object.fromEntries(AGE_THEMES.flatMap(t=>['normal',
   const b=tier==='normal'?{effects:{},objective:t.goal,summary:`本期时代分 · 上限 ${t.goal.cap}`,description:`本时代内：${t.goal.label} 本期时代分；合计最多 ${t.goal.cap} 分。同一成果只计一次。`}:t[tier];
   return [`${tier[0]}2_${t.key}`,{...b,name:t.name,tier,theme:t.key,icon:t.key,artKey:t.key,tags:t.tags,eraMin:t.eras[0],eraMax:t.eras[1],generation:2}];
 })));
-export function dedicationOptions(tier,era){const pool=tier==='heroic'?'golden':tier,e=Math.max(0,Math.min(8,era));return Object.keys(ERA_DEDICATIONS).filter(k=>{const b=ERA_DEDICATIONS[k];return b.tier===pool&&e>=b.eraMin&&e<=b.eraMax;}).slice(0,4);}
+
+// Edition three keeps the old keys intact for saved choices. Each painting
+// occupies one quadrant of its era atlas in the same order as the offer.
+const tasks={
+  city:'建城',improvement:'首次改良地块',ownTech:'完成科技',ownCivic:'完成市政',greatperson:'招募伟人',religion:'创立宗教',
+  route:'开通商路',foreignRoute:'国际商路',alliance:'结盟',military:'训练军队',naval:'建造海军',upgrade:'升级单位',
+  conquest:'占城',wonder:'建成奇观',district:'建成区域',building:'建成建筑或区域',project:'完成项目',space:'航天里程碑',
+  campus:'学院',library:'图书馆',holy:'圣地',shrine:'神社',temple:'神庙',market:'市场',commercial:'商业中心',
+  harbor:'港口',lighthouse:'灯塔',shipyard:'造船厂',industrial:'工业区',workshop:'工坊',factory:'工厂',
+  theater:'剧院',university:'大学',lab:'实验室',aqueduct:'水渠',dam:'水坝',sewer:'下水道',broadcast:'广播中心',
+  airport:'机场',terminal:'航站楼',datacenter:'数据中心',mediahub:'媒体中心',spaceport:'航天中心',
+  solarplant:'太阳能电站',windplant:'风电站',cybercommand:'网络司令部',neighborhood:'社区',museum:'博物馆'
+};
+const produce={food:'食物',gold:'金币',science:'科技',culture:'文化',production:'生产力',faith:'信仰',tourism:'旅游'};
+const localNames={river:'沿河城市',largeCity:'人口达 10 的城市',coastal:'沿海城市',capital:'首都',domesticRoute:'每条国内商路',foreignRoute:'每条国际商路',workedMine:'每座工作中的矿山',workedImprovement:'每个工作中的改良地块',route:'每条商路'};
+const policy={builderCharges:'新建造者的建造次数',missionaryCharges:'新传教士的传教次数',tradeCapacity:'商路容量',housing:'每城住房',districtProduction:'区域建造',settlerProduction:'开拓者训练',builderProduction:'建造者训练',navalProduction:'海军建造',militaryProduction:'军队训练',projectProduction:'城市项目',upgradeDiscount:'升级折扣',xpMultiplier:'战斗经验'};
+const local=(when,flat)=>({when,flat});
+const names=(obj,map,ratio=false)=>Object.entries(obj).map(([key,n])=>{
+  const pct=ratio&&!['builderCharges','missionaryCharges','tradeCapacity','housing'].includes(key);
+  return `${map[key]||produce[key]}${n<0?' −':' +'}${Math.abs(pct?Math.round(n*100):n)}${pct?'%':''}`;
+}).join('、');
+function condition(rule){
+  const per=['route','domesticRoute','foreignRoute','workedMine','workedImprovement'].includes(rule.when);
+  return (localNames[rule.when]||`设有${tasks[rule.when]}的城市`)+names(rule.flat,produce)+(per?'（每城至多 4 处）':'');
+}
+function stance(effects,location,unit){
+  const sentences=[];
+  if(location)sentences.push(condition(location));
+  if(unit)sentences.push((unit.when==='homeDefense'?'本土防御':'攻城单位进攻')+'战斗力 +'+unit.combat);
+  if(Object.keys(effects).length)sentences.push(names(effects,policy,true));
+  return {effects,cities:location?[location]:[],units:unit?[unit]:[],summary:sentences[0],description:sentences.join('。')+'。'};
+}
+const defend=combat=>({when:'homeDefense',combat}),siege=combat=>({when:'siegeAttack',combat});
+// Within each era, an objective, a prosperity choice and a crisis choice
+// share a subject. Conditions are evaluated per functioning city each turn.
+const deck=[
+ [
+  ['河谷初民',{city:2,improvement:1},stance({builderCharges:1},local('river',{food:2})),stance({settlerProduction:.32,gold:-.12},local('river',{production:1}))],
+  ['泥板星图',{ownTech:1,campus:3},stance({},local('capital',{science:3,culture:1})),stance({culture:-.12},local('capital',{science:5}))],
+  ['沙海驼铃',{route:2,commercial:3,ownCivic:1},stance({tradeCapacity:1},local('domesticRoute',{gold:2})),stance({science:-.1},local('capital',{gold:7}))],
+  ['石阵迎曦',{holy:2,shrine:2,religion:3},stance({},local('holy',{faith:3,culture:1})),stance({food:-.08},local('holy',{faith:5,science:1}))]
+ ],
+ [
+  ['引水入城',{aqueduct:3,city:2,improvement:1},stance({housing:1},local('aqueduct',{food:3})),stance({districtProduction:.23,gold:-.14},local('river',{food:2}))],
+  ['廊下问答',{library:2,ownTech:1,greatperson:2},stance({},local('library',{culture:2,science:2})),stance({faith:-.22},local('campus',{science:4}))],
+  ['丝路行商',{market:3,foreignRoute:2,route:1},stance({tradeCapacity:1},local('foreignRoute',{gold:2,science:1})),stance({culture:-.12},local('market',{gold:6,food:1}))],
+  ['神殿香火',{temple:3,holy:2,ownCivic:1},stance({missionaryCharges:1},local('shrine',{culture:2})),stance({science:-.12},local('temple',{faith:5,food:2}))]
+ ],
+ [
+  ['城垣与麦田',{district:2,improvement:1,city:2},stance({builderProduction:.18},local('workedImprovement',{food:.5})),stance({housing:2,militaryProduction:-.18},local('largeCity',{production:3}))],
+  ['黄铜星盘',{university:3,ownTech:1,greatperson:2},stance({},local('university',{science:4,faith:2})),stance({gold:-.14},local('library',{science:4,culture:1}))],
+  ['桥市商约',{route:1,foreignRoute:2,market:2},stance({tradeCapacity:1},local('domesticRoute',{production:2})),stance({food:-.08},local('route',{gold:4}))],
+  ['远山朝圣',{holy:2,temple:2,greatperson:2,ownCivic:1},stance({missionaryCharges:1},local('temple',{faith:3,tourism:2})),stance({gold:-.12},local('holy',{culture:4,faith:2}))]
+ ],
+ [
+  ['越过海角',{harbor:3,lighthouse:2,foreignRoute:2},stance({navalProduction:.15},local('harbor',{science:3,gold:2})),stance({navalProduction:.35,food:-.1},local('coastal',{production:2}))],
+  ['铅字新声',{ownCivic:1,theater:2,greatperson:2},stance({},local('theater',{culture:3,science:2})),stance({science:-.12},local('library',{culture:5}))],
+  ['水轮工坊',{workshop:3,industrial:2,improvement:1},stance({districtProduction:.12},local('river',{production:2})),stance({gold:-.18},local('workedMine',{production:1.5}))],
+  ['青铜炮阵',{military:1,upgrade:2,conquest:3},stance({upgradeDiscount:.15},null,siege(3)),stance({militaryProduction:.23,culture:-.16},null,siege(4))]
+ ],
+ [
+  ['蒸汽航线',{shipyard:3,naval:1,foreignRoute:2},stance({tradeCapacity:1},local('shipyard',{production:4})),stance({gold:-.14,navalProduction:.3},local('harbor',{production:4}))],
+  ['大众日报',{ownCivic:1,museum:3,greatperson:2},stance({},local('largeCity',{culture:4,tourism:3})),stance({gold:-.15},local('theater',{culture:6,tourism:4}))],
+  ['钢水奔流',{factory:3,workshop:2,improvement:1},stance({},local('factory',{production:5,science:2})),stance({food:-.12},local('industrial',{production:7}))],
+  ['铁轨动员',{upgrade:2,military:1,conquest:3},stance({militaryProduction:.14,xpMultiplier:.2},local('factory',{gold:3})),stance({upgradeDiscount:.25,science:-.15},null,defend(4))]
+ ],
+ [
+  ['实验室联盟',{lab:3,alliance:3,ownTech:1},stance({},local('lab',{science:5,culture:3})),stance({culture:-.16},local('university',{science:8}))],
+  ['云端筑城',{neighborhood:3,sewer:2,district:1},stance({housing:2},local('largeCity',{production:4})),stance({districtProduction:.28,militaryProduction:-.2},local('neighborhood',{food:4}))],
+  ['万国展馆',{wonder:3,greatperson:2,foreignRoute:1},stance({tradeCapacity:1},local('foreignRoute',{tourism:3})),stance({science:-.14},local('museum',{tourism:10,gold:4}))],
+  ['履带突进',{military:1,upgrade:2,conquest:3},stance({upgradeDiscount:.18,xpMultiplier:.2},null,siege(2)),stance({militaryProduction:.3,science:-.17},null,siege(3))]
+ ],
+ [
+  ['粒子回旋',{lab:2,project:2,ownTech:1},stance({projectProduction:.17},local('lab',{science:4})),stance({projectProduction:.33,gold:-.18},local('lab',{science:5}))],
+  ['大坝通电',{dam:3,district:1,improvement:1},stance({},local('river',{production:4,food:3})),stance({housing:3,faith:-.25},local('dam',{production:7}))],
+  ['环球航班',{airport:3,terminal:2,foreignRoute:2},stance({tradeCapacity:1},local('airport',{tourism:7,gold:4})),stance({production:-.1},local('largeCity',{gold:9,tourism:5}))],
+  ['喷气时代',{upgrade:2,military:1,naval:2},stance({xpMultiplier:.25},local('airport',{production:5})),stance({gold:-.2,militaryProduction:.25},null,defend(4))]
+ ],
+ [
+  ['轨道接力',{space:3,spaceport:2,ownTech:1},stance({projectProduction:.18},local('spaceport',{production:6})),stance({projectProduction:.36,culture:-.2},local('lab',{production:3}))],
+  ['数字典藏',{mediahub:3,greatperson:2,ownCivic:1},stance({},local('museum',{tourism:9,science:4})),stance({science:-.17},local('broadcast',{tourism:12,culture:4}))],
+  ['海风发电',{windplant:3,solarplant:3,improvement:1},stance({builderCharges:1},local('coastal',{production:4,food:2})),stance({militaryProduction:-.19},local('workedImprovement',{production:1,food:1}))],
+  ['卫星哨戒',{cybercommand:3,upgrade:2,military:1},stance({navalProduction:.16},null,defend(3)),stance({gold:-.2,xpMultiplier:.32},null,defend(4))]
+ ],
+ [
+  ['远星家园',{space:3,project:2,ownTech:1},stance({projectProduction:.2},local('datacenter',{science:6})),stance({projectProduction:.4,culture:-.2,gold:-.1},local('spaceport',{production:6}))],
+  ['文明回响',{mediahub:3,ownCivic:2,greatperson:2},stance({},local('mediahub',{tourism:12,culture:5})),stance({production:-.15},local('largeCity',{tourism:10,culture:4}))],
+  ['生态穹顶',{district:2,improvement:1,project:2},stance({housing:2},local('workedImprovement',{food:1,production:.75})),stance({militaryProduction:-.22},local('neighborhood',{food:9,science:5}))],
+  ['无人方阵',{naval:2,military:1,upgrade:2,conquest:3},stance({xpMultiplier:.2,upgradeDiscount:.12},null,defend(3)),stance({gold:-.18,science:-.1,militaryProduction:.33},null,siege(4))]
+ ]
+];
+const milestones=['food','science','gold','faith','gold','culture','production','production','science','food','tourism','production','production','tourism','food','science'];
+export const CHRONICLE_DEDICATIONS={};
+for(const [era,entries] of deck.entries()){
+  const group=AGE_THEMES.filter(t=>era>=t.eras[0]&&era<=t.eras[1]);
+  for(const [slot,[name,events,golden,dark]] of entries.entries()){
+    const theme=group[slot],resource=milestones[AGE_THEMES.indexOf(theme)],amount=2+Math.floor(era/3);
+    const label=Object.entries(events).map(([id,n])=>tasks[id]+' +'+n).join('、');
+    const objective={events,label,cap:8,milestone:{resource,amount,at:6}};
+    const normal={effects:{},objective,summary:label,description:`${label}。上限 8 分，满 6 分后本期每城${produce[resource]} +${amount}。`};
+    for(const [tier,bonus] of Object.entries({normal,golden,dark})){
+      CHRONICLE_DEDICATIONS[`${tier[0]}3_${era}_${theme.key}`]={...bonus,name,tier,theme:theme.key,icon:theme.key,artKey:theme.key,tags:theme.tags,eraMin:era,eraMax:era,generation:3,slot};
+    }
+  }
+}
+export function dedicationOptions(tier,era,generation=3){
+  const pool=tier==='heroic'?'golden':tier,e=Math.max(0,Math.min(8,Math.floor(era)||0));
+  const source=generation===2?ERA_DEDICATIONS:CHRONICLE_DEDICATIONS;
+  return Object.keys(source).filter(k=>{const b=source[k];return b.tier===pool&&e>=b.eraMin&&e<=b.eraMax;});
+}

@@ -1,0 +1,108 @@
+/* The instrument and the cards use separate dials for calendar time and score. */
+html[data-ui=b] #b4-age.era-stage {
+  --accent:#95e5d3;--metal:#ebcb87;--glow:#1c4a4c;
+  width:min(1320px,96vw)!important;max-height:94dvh!important;overflow:auto!important;
+  padding:0!important;background:#09191f!important;border:1px solid #aa8650!important;
+  border-radius:15px!important;color:#faf1d9!important;box-shadow:0 18px 64px #000c!important;
+  font:15px/1.5 system-ui,sans-serif;scrollbar-width:thin;
+  &::backdrop {background:rgba(3,9,14,.75);backdrop-filter:blur(4px)}
+  &.t-dark {--glow:#482136;--accent:#ffad9d}
+  &.t-golden {--glow:#5d4120;--accent:#ffd56e}
+  &.t-heroic {--glow:#413166;--accent:#dbc0ff}
+  &.t-hist {width:min(950px,94vw)!important}
+  & * {box-sizing:border-box}
+  & .era-layout {display:grid;grid-template-columns:minmax(242px,25%) 1fr;align-items:stretch;margin:6px;border:1px solid #b899604d;border-radius:10px;overflow:hidden;background:radial-gradient(ellipse at 62% 25%,var(--glow),transparent 78%),linear-gradient(120deg,#091820,#0b151e 70%)}
+  & .era-log {grid-template-columns:minmax(260px,35%) 1fr}
+  & .era-side {padding:26px 20px;display:flex;flex-direction:column;justify-content:center;text-align:center;background:linear-gradient(90deg,#020b13a8,#040f1852);border-right:1px solid #c5a97066}
+  & h2 {font:bold 26px/1.35 "STKaiti","KaiTi","Songti SC",serif;margin:0;color:#ffe4aa;text-align:inherit;letter-spacing:.06em}
+  & .era-chapter {letter-spacing:.35em;color:var(--accent);font-size:14px;margin-bottom:5px}
+  & .era-instrument {margin-top:20px}
+  & .era-dial {position:relative;width:min(100%,265px);aspect-ratio:1;margin:auto;border-radius:50%;box-shadow:0 10px 36px #0009,0 0 24px #d2b27126}
+  & .era-dial img {position:absolute;inset:4%;width:92%;height:92%;border-radius:50%;object-fit:cover}
+  & .era-dial svg {position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 1px 2px #000a)}
+  & .era-inscription {font:11px/2 Georgia,serif;color:var(--metal);letter-spacing:.14em;margin:6px auto}
+  & .b4-age-countdown {font:14px/1.6 system-ui;color:#ffedc9;padding:0;margin:0;background:none;border:none}
+  & .era-score {margin-top:14px;font-size:14px}
+  & .era-score b {font:700 28px Georgia;color:var(--accent)}
+  & .era-track {height:6px;margin:8px 0;background:#020d17;box-shadow:0 0 0 1px #c8a86380;position:relative}
+  & .era-track::after {content:'';background:#ffe2a4;position:absolute;top:-3px;bottom:-3px;width:2px;left:var(--floor)}
+  & .era-track i {display:block;width:var(--filled);height:100%;background:linear-gradient(90deg,#96734e,var(--accent))}
+  & .era-targets {display:flex;justify-content:space-between;font-size:13px;color:#d8c6a5}
+  & .era-hand {padding:clamp(18px,2.4vw,38px);min-width:0;display:flex;flex-direction:column;justify-content:center;gap:18px}
+  & .era-hand header {display:flex;align-items:center;gap:18px;color:var(--accent);flex-wrap:wrap;border-bottom:1px solid #cfb77966;padding:0 0 15px}
+  & .era-hand header span {font-size:14px}
+  & .era-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(9px,1vw,16px);margin:12px 0 22px;perspective:1250px}
+  & .era-card {position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;text-align:left;isolation:isolate;
+    border:1px solid #c9a566;border-radius:12px;padding:5px;color:#f6ecd5;cursor:pointer;
+    background:linear-gradient(160deg,#20333c 55%,#0c171d);box-shadow:0 12px 14px #0006,inset 0 0 0 3px #0a161c,inset 0 0 0 4px #bd98567a;
+    transform:translateY(var(--rise)) rotate(var(--turn));transition:transform .22s,border-color .22s,box-shadow .22s}
+  & .era-card:hover,& .era-card:focus-visible,& .era-card.on {transform:translateY(-9px) rotate(0);border-color:var(--accent);box-shadow:0 15px 25px #000a,0 0 0 2px var(--accent),0 0 26px var(--glow);z-index:3}
+  & .era-card:focus-visible {outline:2px solid ivory;outline-offset:5px}
+  & .era-card.on .era-seal {background:var(--accent);color:#121d21}
+  & .era-paint {display:block;aspect-ratio:1;border-radius:8px 8px 0 0;background-size:201% 201%;background-repeat:no-repeat;box-shadow:inset 0 -18px 15px -14px #08161d}
+  & .era-paint i {display:grid;place-items:center;width:32px;height:32px;margin:6px;background:#0a1926e6;border:1px solid var(--metal);border-radius:50%;color:#ffd795;font:18px Georgia}
+  & .era-card strong {text-align:center;font:bold clamp(17px,1.45vw,21px)/1.35 "STKaiti","KaiTi",serif;color:#ffdc94;margin:10px 3px 5px}
+  & .era-detail {font:14px/1.55 system-ui,sans-serif;flex:1;margin:4px 10px 12px;overflow-wrap:anywhere}
+  & .era-seal {font:13px/1.9 system-ui,sans-serif;text-align:center;border-top:1px solid #e5bf7659;color:var(--accent);border-radius:0 0 8px 8px}
+  & footer {display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;border-top:1px solid #bfa17066;padding-top:16px}
+  & footer .b4-btn {flex:none!important;white-space:nowrap;min-width:0!important;height:auto!important;min-height:40px;padding:9px 21px!important}
+  & footer .b4-btn.ghost {color:#fff0cc!important;opacity:1!important;border:1px solid #b9a378!important;background:#172935!important}
+  & footer .b4-btn.ghost:hover {background:#324b55!important}
+  & footer .b4-btn:disabled {opacity:.55!important;filter:grayscale(.7)}
+  & .era-picked {margin-right:auto;color:var(--accent);font-size:14px}
+  & .b4-timeline {max-height:43dvh;overflow:auto;scrollbar-width:thin;margin:0;padding:0 5px}
+  & .era-log .b4-timeline li {color:#ecdfc9!important;opacity:1!important;font-size:13px}
+  & .era-log .b4-timeline li strong {color:#fff0cd!important;font-size:15px}
+  & .era-log .b4-timeline li.cur strong,& .era-log .b4-timeline li b,& .era-log .b4-timeline li em {color:var(--accent)!important}
+  & .era-log .ag-objpanel {background:#081920b8!important;color:#fff0cd!important;border:1px solid #b79b6066;border-radius:7px;max-width:100%}
+  & .era-log .ag-objpanel :is(b,small,svg) {color:var(--accent)!important}
+  & .era-log .ag-objpanel strong {color:#fff0cd!important}
+  & .era-log .ag-objpanel u {background:#39484b}
+  & .era-log .ag-objpanel s {background:var(--accent)}
+  & .era-effect {color:#f4e7c6;font-size:14px}
+  & .era-effect strong {color:var(--accent);margin-right:8px}
+}
+@keyframes era-deal {
+  from {opacity:0;transform:translate3d(58vw,16%,0) rotateZ(14deg) rotateY(-35deg) scale(.83)}
+  72% {opacity:1;transform:translate3d(-4%,0,0) rotateZ(-3deg) scale(1.015)}
+  to {opacity:1;transform:translateY(var(--rise)) rotate(var(--turn))}
+}
+@media (prefers-reduced-motion:no-preference){
+  #b4-age.era-stage.is-dealing .era-card {animation:era-deal .62s cubic-bezier(.2,.65,.18,1) calc(var(--i)*110ms) backwards}
+}
+@media (max-width:1050px) {
+  html[data-ui=b] #b4-age.era-stage {
+    & .era-layout {grid-template-columns:1fr}
+    & .era-side {display:grid;grid-template-columns:1fr 1.7fr;grid-template-rows:auto auto auto;gap:3px 10px;align-items:center;padding:14px;border-right:none;border-bottom:1px solid #c5a97066}
+    & .era-instrument {grid-column:2;grid-row:1/5;display:flex;align-items:center;gap:8px;margin:0}
+    & .era-dial {width:clamp(78px,14vw,125px);flex-shrink:0}
+    & .era-inscription {display:none}
+    & .era-chapter,& .era-score {margin:0}
+    & .era-targets {display:none}
+    & .era-hand {padding:16px;gap:10px}
+  }
+}
+@media (max-width:780px) {
+  html[data-ui=b] #b4-age.era-stage {
+    & .era-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:6px 0}
+    & .era-card {--rise:0px!important;--turn:0deg!important}
+    & .era-card:hover,& .era-card:focus-visible,& .era-card.on {transform:none}
+    & .era-paint {aspect-ratio:1.52;background-size:201% 305%;background-position-y:var(--crop)!important}
+    & .era-card:nth-child(-n+2) {--crop:8%}
+    & .era-card:nth-child(n+3) {--crop:92%}
+    & h2 {font-size:20px}
+    & .era-hand header {gap:5px;padding-bottom:8px}
+    & .era-hand header span {font-size:12px}
+    & .era-hand {padding:12px}
+    & .era-card strong {margin-top:6px}
+    & .era-detail {font-size:13px;margin:3px 5px 7px}
+    & .b4-age-countdown {font-size:12px}
+    & .era-picked {font-size:13px}
+    & footer .b4-btn {font-size:13px!important;padding:6px 9px!important}
+    & .era-picked {font-size:12px;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    & footer {position:sticky;bottom:0;background:#0b1821;padding:8px 4px;z-index:6;gap:4px}
+    & .era-score b {font-size:18px}
+    & .era-side {padding:10px}
+  }
+}
+@media (prefers-reduced-motion:reduce){#b4-age.era-stage .era-card{animation:none!important;transition:none!important}}

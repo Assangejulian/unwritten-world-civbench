@@ -22,8 +22,9 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
   g.players[0].manual=true;g.players[0].met=[1];
   const sim=new RealtimeSimulation(g),page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dsf}),requests=[];
   page.on('pageerror',e=>errors.push({style,width,stack:String(e.stack).slice(0,400)}));page.on('console',m=>{if(m.type()==='error')errors.push({style,width,text:m.text().slice(0,300)});});
-  await page.addInitScript(s=>{localStorage.setItem('hex.uiStyle',s);localStorage.setItem('hex.audio.music','0');},style);
+  await page.addInitScript(s=>{localStorage.setItem('hex.uiStyle',s);localStorage.setItem('hex-civilizations-renderer','2d');localStorage.setItem('hex-civilizations-audio',JSON.stringify({muted:true}));},style);
   await page.route(origin+'/**',async route=>{const url=new URL(route.request().url());
+   if(url.pathname==='/health')return route.fulfill({json:{ok:true}});
    if(!url.pathname.startsWith('/api/')){const n=decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname);const file=['web','src'].map(d=>path.join(root,d,n)).find(p=>fs.existsSync(p)&&fs.statSync(p).isFile());
     if(file)return route.fulfill({contentType:mime[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});return route.fulfill({status:404,body:''});}
    let result,status=200;try{
@@ -34,7 +35,7 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
     else throw Error('Unexpected isolated API: '+url.pathname);
    }catch(e){status=400;result={error:e.message};}
    await route.fulfill({status,contentType:'application/json',body:JSON.stringify(result)});});
-  await page.goto(origin+'/');await page.waitForFunction(()=>window.__civ?.menuShown);
+  await page.goto(origin+'/?view=0');await page.waitForFunction(()=>window.__civ?.menuShown);
   await page.locator('#menu-continue').click();await page.waitForFunction(()=>!window.__civ.menuShown);await page.evaluate(()=>window.__civ.focusPlayer(0));
   if(style==='B')await page.waitForSelector('#b4-tracker');
   return {page,g,sim,requests};}
@@ -51,12 +52,17 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
   for(const [w,h] of [[1440,900],[1280,720],[390,844]]){
    const b=await pageFor('B',w,h);
    for(const [tier,era] of SC){if(w===390&&(tier==='normal'||tier==='dark'))continue;
-    const pd=forceAge(b.g,tier,era);await b.page.evaluate(()=>window.__civ.refresh(true));await b.page.waitForFunction(()=>document.getElementById('b4-age')?.open&&document.querySelector('#b4-age.ag2'));
+    const pd=forceAge(b.g,tier,era);await b.page.evaluate(()=>window.__civ.refresh(true));await wait(960);await b.page.waitForFunction(()=>document.getElementById('b4-age')?.open&&document.querySelector('#b4-age.ag2'));
     const cards=b.page.locator('#b4-age [data-b4-bonus]');assert.equal(await cards.count(),4,'4 cards');
     const keys=await cards.evaluateAll(n=>n.map(x=>x.dataset.b4Bonus));assert.deepEqual(keys,pd.options,'cards = real pending.options, in order');
-    if(tier==='heroic')assert(keys.every(k=>k.startsWith('g2_')),'heroic offers golden variants');
-    const faces=await cards.evaluateAll(n=>n.map(x=>({sum:x.querySelector('.ag-sum').textContent,obj:x.querySelector('.ag-obj span')?.textContent||null,more:x.querySelector('.ag-more').textContent})));
-    keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].sum,bo.summary,'summary from catalogue');assert.equal(faces[i].obj,bo.objective?bo.objective.label:null,'normal cards show objective.label');assert(faces[i].more.includes(bo.description),'detail = catalogue description');});
+    if(tier==='heroic')assert(keys.every(k=>k.startsWith('g3_')),'heroic offers golden variants');
+    const faces=await cards.evaluateAll(n=>n.map(x=>({name:x.querySelector('strong').textContent,desc:x.querySelector('.era-detail').textContent,paint:getComputedStyle(x.querySelector('.era-paint')).backgroundImage})));
+    keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].name,bo.name);assert.equal(faces[i].desc,bo.description);assert(faces[i].paint.includes('/eras/'+era+'.webp'));});
+    assert.equal(await b.page.locator('#b4-age .era-dial').getAttribute('data-dial'),era>=4?'mechanical':'celestial');
+    if(w===1440){
+     const timing=await cards.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).animationDelay));
+     assert.deepEqual(timing,['0s','0.11s','0.22s','0.33s']);
+     await b.page.mouse.move(0,0);await shot(b.page,`deal-${tier}`);}
     assert.equal(await b.page.locator('[data-b4-ageconfirm]').isDisabled(),true);
     if(w===1440&&tier==='golden'){ // era lock: learning a later-era tech while the choice is open must not change era/options
      b.g.players[0].techs.push(techOfEra(5));await b.page.evaluate(()=>window.__civ.refresh(true));await wait(300);
@@ -65,15 +71,18 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
     if(need===1){await cards.nth(1).click();assert.equal(await b.page.locator('#b4-age [aria-pressed="true"]').count(),1,'single pick replaces');}
     assert.equal(await b.page.locator('[data-b4-ageconfirm]').isDisabled(),false);
     await cards.nth(need===1?2:3).hover();await wait(260);
-    const vis=await b.page.evaluate(()=>{const c=document.querySelector('#b4-age [data-b4-bonus]:hover .ag-more');return c?+getComputedStyle(c).opacity:0;});assert(vis>0.9,'hover detail visible');
-    const g2=await b.page.evaluate(()=>{const d=document.querySelector('#b4-age .b4-dlg').getBoundingClientRect();return {dlg:[d.left,d.right,d.top,d.bottom].map(v=>+v.toFixed(0)),overflowX:document.documentElement.scrollWidth>innerWidth,vw:innerWidth};});
+    assert(await cards.nth(need===1?2:3).locator('.era-detail').isVisible(),'effect is visible without hover');
+    const g2=await b.page.evaluate(()=>{const d=document.querySelector('#b4-age .era-layout').getBoundingClientRect();return {dlg:[d.left,d.right,d.top,d.bottom].map(v=>+v.toFixed(0)),overflowX:document.documentElement.scrollWidth>innerWidth,vw:innerWidth};});
     geo[`${tier}-${w}`]=g2;assert(g2.dlg[0]>=0&&g2.dlg[1]<=g2.vw,'dialog inside viewport');assert(!g2.overflowX);
     await shot(b.page,`ages2-B-${tier}-era${era}-${w}-hover`);
-    if(w===390){await b.page.locator('#b4-age .b4-dlg').evaluate(e=>e.scrollTop=e.scrollHeight);await b.page.mouse.move(5,5);await shot(b.page,`ages2-B-${tier}-era${era}-390-bottom`);
-     const lb=await b.page.locator('[data-b4-agelater]').boundingBox();assert(lb&&lb.x>=0&&lb.x+lb.width<=390,'later/close reachable at 390');}
+    if(w===390){await b.page.locator('#b4-age .era-layout').evaluate(e=>e.scrollTop=e.scrollHeight);await b.page.mouse.move(5,5);await shot(b.page,`ages2-B-${tier}-era${era}-390-bottom`);
+     const lb=await b.page.locator('[data-b4-agelater]').boundingBox();assert(lb&&lb.x>=0&&lb.x+lb.width<=390,'later/close reachable at 390');
+     await b.page.locator('[data-b4-ageconfirm]').scrollIntoViewIfNeeded();
+     const ok=await b.page.locator('[data-b4-ageconfirm]').boundingBox();
+     assert(ok&&ok.x+ok.width<=390&&ok.y+ok.height<=h&&ok.width>65&&ok.height<60,'confirm fits at 390');}
     if(w===1440&&tier==='golden'){await b.page.mouse.move(2,2);await cards.nth(3).focus();await b.page.keyboard.press('Space');await wait(260);
-     assert.equal(await cards.nth(3).getAttribute('aria-pressed'),'true');const fv=await b.page.evaluate(()=>{const c=document.activeElement?.querySelector?.('.ag-more');return c?+getComputedStyle(c).opacity:0;});assert(fv>0.9);
-     await shot(b.page,'ages2-B-golden-era3-1440-keyboard-focus');checks.push('B keyboard: Space selects, focus is kept after re-render, focus shows the detail panel.');}
+     assert.equal(await cards.nth(3).getAttribute('aria-pressed'),'true');assert(await cards.nth(3).evaluate(el=>el===document.activeElement));
+     await shot(b.page,'ages2-B-golden-era3-1440-keyboard-focus');checks.push('B keyboard: Space selects, focus is kept after re-render, details stay visible.');}
     const want=await b.page.locator('#b4-age [aria-pressed="true"]').evaluateAll(n=>n.map(x=>x.dataset.b4Bonus));
     await b.page.locator('[data-b4-ageconfirm]').click();await b.page.waitForFunction(()=>!document.getElementById('b4-age')?.open);await wait(300);
     const a=b.g.players[0].age;assert.equal(a.pending,null,'server pending cleared');assert.deepEqual(a.bonuses,want,'server bonuses = chosen keys');assert.equal(a.tier,tier);
@@ -116,18 +125,33 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
    const z=await pageFor('B',1440,900,3);await z.page.evaluate(async()=>{const m=await import('/ui-b/ui-b-v4.js'),d=document.getElementById('b4-age');d.className='ag2 t-golden sheet';d.innerHTML=`<div class="b4-dlg age ag2-dlg"><div class="b4-bonuses ag-cards">${m.ages2CardSheet(['g2_ocean_charter','g2_printing','g2_workshops','g2_gunfoundry','g2_scholastic','g2_caravan','g2_foundations','g2_strategic_networks'])}</div></div>`;if(!d.open)d.showModal();});
    await wait(400);for(const k of ['ocean_charter','printing','workshops','gunfoundry','scholastic','caravan'])await z.page.locator(`#b4-age [data-b4-bonus="g2_${k}"] .ag-art`).screenshot({path:path.join(OUT,`ages2-vignette-${k}-3x.png`)});
    checks.push('Vignette close-ups (3× DPR): ocean_charter, printing, workshops, gunfoundry, scholastic, caravan.');await z.page.close();z.sim.dispose();}
-  // A side: same adapter, R2 entry, real heroic pick-3 and real normal objective label
-  for(const [w,h] of [[1440,900],[1280,720]]){const a=await pageFor('A',w,h);const pd=forceAge(a.g,'heroic',4);await a.page.evaluate(()=>window.__civ.refresh(true));
-   await a.page.waitForSelector('.topbar nav [data-age-entry]');await a.page.locator('[data-age-entry]').click();await a.page.waitForSelector('[data-age-pick]');
-   assert.equal(await a.page.locator('[data-age-pick]').count(),4);for(const x of pd.options.slice(0,3))await a.page.locator(`[data-age-pick="${x}"]`).click();
-   await a.page.locator(`[data-age-pick="${pd.options[0]}"]`).hover();await shot(a.page,`ages2-A-heroic-era4-${w}`);
-   await a.page.locator('[data-age-submit]').click();await wait(500);assert.deepEqual(a.g.players[0].age.bonuses,pd.options.slice(0,3));assert.equal(a.g.players[0].age.pending,null);
-   checks.push(`A ${w}px: real heroic pick-3 (${pd.options.slice(0,3).join('+')}) accepted by the engine.`);
-   if(w===1440){await a.page.evaluate(()=>{const m=document.getElementById('modal');if(m?.open)m.close();});await wait(300);const pn=forceAge(a.g,'normal',5);await a.page.evaluate(()=>window.__civ.refresh(true));await a.page.waitForSelector('.topbar nav [data-age-entry]');await a.page.locator('[data-age-entry]').click();await a.page.waitForSelector('[data-age-pick]');
-    const t=await a.page.locator(`[data-age-pick="${pn.options[0]}"] small`).textContent();assert(t.includes(R.AGE_BONUSES[pn.options[0]].objective.label));
-    await a.page.locator(`[data-age-pick="${pn.options[1]}"]`).click();await shot(a.page,'ages2-A-normal-era5-1440');await a.page.locator('[data-age-submit]').click();await wait(500);assert.deepEqual(a.g.players[0].age.bonuses,[pn.options[1]]);
-    checks.push('A 1440px: real normal pick-1 accepted; card text shows objective.label.');}
-   await a.page.close();a.sim.dispose();}
+  // The single current HUD must work with both saved and new offers.
+  for(const [w,h] of [[1440,900],[1280,720]]){
+   const a=await pageFor('B',w,h),p=a.g.players[0];
+   await a.page.emulateMedia({reducedMotion:'reduce'});
+   const pd=forceAge(a.g,'heroic',4);
+   if(w===1440)pd.options=R.dedicationOptions('heroic',4,2);
+   await a.page.evaluate(()=>window.__civ.refresh(true));
+   const cards=a.page.locator('#b4-age [data-b4-bonus]');await cards.first().waitFor();
+   assert.equal(await cards.count(),4);
+   assert.equal(await cards.first().evaluate(n=>getComputedStyle(n).animationName),'none');
+   for(const x of pd.options.slice(0,3))await a.page.locator(`[data-b4-bonus="${x}"]`).click();
+   await a.page.locator('[data-b4-ageconfirm]').click();await wait(500);
+   assert.deepEqual(p.age.bonuses,pd.options.slice(0,3));assert.equal(p.age.pending,null);
+   a.g.turn+=Math.floor(a.g.ages.length/2);await a.page.evaluate(()=>window.__civ.refresh(true));
+   await a.page.locator('[data-b4-agehist]').first().click();
+   const dial=a.page.locator('.era-dial');await dial.waitFor();
+   assert.equal(await dial.getAttribute('aria-valuenow'),'50');
+   assert.equal(await dial.getAttribute('data-dial'),'mechanical');
+   await shot(a.page,`industrial-chronicle-${w}`);await a.page.keyboard.press('Escape');
+   const pn=forceAge(a.g,'normal',5);await a.page.evaluate(()=>window.__civ.refresh(true));
+   await cards.first().waitFor();
+   assert((await cards.first().innerText()).includes(R.AGE_BONUSES[pn.options[0]].objective.label));
+   await cards.nth(1).click();await a.page.locator('[data-b4-ageconfirm]').click();await wait(500);
+   assert.deepEqual(p.age.bonuses,[pn.options[1]]);
+   checks.push(`Industrial ${w}px: three choices, half-turn dial and subsequent normal objective verified.`);
+   await a.page.close();a.sim.dispose();
+  }
  }finally{await browser.close();fs.writeFileSync(path.join(OUT,'ages2-ui-check.json'),JSON.stringify({checks,errors,geo},null,2));}
  console.log(JSON.stringify({checks,errors,geo},null,1));if(errors.length)process.exitCode=1;
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});

@@ -628,6 +628,7 @@ export class Riverlands{
     if(t.district||siteWork||t.cityId!=null)width=miniatureWidth(key,width,density);
     if(key==='furrows')width*=.91+.085*Math.sin(t.id*42.39);
     const site=seat(r,t,key,width,model.geometry,!!entry&&entry===resource);
+    if(t.district?.variant&&!siteWork&&detailed&&!memory&&!stage&&r.zoom>=TREE_ZOOM)this.streets.district(r,t,site);
     if(!siteWork&&detailed&&!memory&&activeFarm(t))this.streets.crops(r,t,key,site);
     if(detailed&&!memory&&!stage&&!siteWork&&r.zoom>=TREE_ZOOM&&isWater(t)&&
       (key==='harbor'||key==='shipyard'||key==='seaport'))this.streets.gangway(r,t,key,site);

@@ -4,7 +4,7 @@ import {supplyNetwork,supplyReport,supplyRank,supplyPenalty,settleSupply,fieldUn
 import {victoryOutcomeFor,victoryThreatFor} from './victory-notice.mjs';
 import {matchHistoryView,extraReviewDue,recordExtraReview,validateExtraReview} from './match-history.mjs';
 import {initializeArchaeology,archaeologyAt,battlefieldAt,recordBattlefield,recordCombatLoss} from './archaeology.mjs';
-import {specialtyDistrictSlots,usesSpecialtySlot,NATURAL_WONDERS,naturalTileBonus,WORLD_RAINFALL,RESOURCE_ABUNDANCE,resourceRevealed,POWER_DEMAND,PLANT_FUEL,tileAppeal,unitRoleClass} from './rules.mjs';
+import {districtVariant,specialtyDistrictSlots,usesSpecialtySlot,NATURAL_WONDERS,naturalTileBonus,WORLD_RAINFALL,RESOURCE_ABUNDANCE,resourceRevealed,POWER_DEMAND,PLANT_FUEL,tileAppeal,unitRoleClass} from './rules.mjs';
 import {initializeNaturalWonders,validateNaturalWonders,discoverNaturalWonders,naturalTileProjection,naturalWonderView,naturalAdjacency,canBuildTransportOn,naturalUnitCombat,naturalUnitMove,naturalUnitHeal,naturalCityBonuses} from './natural-wonders.mjs';
 import {SPACE_RACE_VERSION,validateSpaceRace,hasSpaceRace,launchExpedition,advanceExpeditions,expeditionProgress,scienceComplete,spaceRaceView,canAccelerateExpedition,accelerateExpedition,flightSpeed,remainingSupportSlots,spaceProjects,lastSpaceProject,nextSpaceProject} from './space-race.mjs';
 import {VICTORY_NAMES,VICTORY_TYPES,victoryOptions,victoryEnabled,victoryWindowOpen,initializeVictoryRules,awardDiplomaticPoints,settleDiplomaticMilestones,diplomaticProgress,diplomaticLedger,DIPLOMATIC_RESEARCH,DIPLOMATIC_TARGET} from './victory-rules.mjs';
@@ -904,7 +904,10 @@ export function cityYields(g,c,powerOverride){
   }
   for(const item of c.buildings){const b=BUILDINGS[item]||WONDERS[item];if(WONDERS[item]&&!operationalWonder(g,item,p.id)||unavailable?.has(item))continue;if(POWER_PLANTS.includes(item)){const idx=POWER_PLANTS.indexOf(item);if(POWER_PLANTS.some((key,ki)=>ki>idx&&hasBuilding(c,key)&&!unavailable?.has(key)))continue;}if(b&&b.yields)for(const k of ALL_YIELD_KEYS)y[k]+=b.yields[k]||0;}
   const campusAdjacency=1+(nationalEffects(p,gameTime(g)).campusAdjacency||0),epoch=epochCityBonuses(g,city);
-  for(const d of c.districts){if(g.map.tiles[d.tile].pillaged)continue;const role=baseItem(d.item),bonus=adjacency(g,p,g.map.tiles[d.tile],role);const key={campus:'science',holy:'faith',industrial:'production',commercial:'gold',theater:'culture',harbor:'gold'}[role];if(key)y[key]+=bonus*(baseItem(d.item)==='campus'?campusAdjacency:1);}
+  for(const d of c.districts){if(g.map.tiles[d.tile].pillaged)continue;const role=baseItem(d.item),bonus=adjacency(g,p,g.map.tiles[d.tile],role);const key={campus:'science',holy:'faith',industrial:'production',commercial:'gold',theater:'culture',harbor:'gold'}[role];if(key)y[key]+=bonus*(baseItem(d.item)==='campus'?campusAdjacency:1);
+    const special=districtVariant(p,role);
+    if(special&&operationalBuilding(g,c,special.requires))y[special.yield]+=special.amount;
+  }
   const cityWonders=wondersByCity(g).get(c.id);
   if(cityWonders)for(const w of cityWonders)if(operationalWonder(g,w.item,p.id)){if(operationalBuilding(g,c,'aquaticscenter')&&coastalWonder(g,w))y.tourism+=2;if(!g.heritage)y.tourism+=4;if(traditionIndex(p)===4)y.tourism+=2;}
   const cityRoutes=routesByFrom(g).get(c.id);
@@ -1167,7 +1170,7 @@ export function productionOptions(g,p,c,{allSites=false}={}){return evaluate(g,(
       const airPosition=frontier.length?new Map(nearby.map(t=>[t.id,Math.min(...frontier.map(target=>distance(g,t,target)))])):null;
       const possible=nearby.filter(t=>buildableTile(g,p,c,item,t.id,true)).map(t=>{const resource=RESOURCES[rememberedTile(p,t).resource];const clearResource=removableSiteResource(p,t);return {tile:t.id,...(clearResource&&!(c.production?.item===item&&c.production.tile===t.id)?{clearResource}:{}),adjacency:adjacency(g,p,t,item),placementLoss:placementLoss(g,p,c,t),siteRisk:climateSitePenalty(g,p,t,known),strategicDeposit:resource?.category==='strategic'&&(!resource.tech||has(p,resource.tech))};}).sort((a,b)=>(!p.manual?Number(a.strategicDeposit)-Number(b.strategicDeposit):0)||(airPosition?airPosition.get(a.tile)-airPosition.get(b.tile):0)||(p.manual?b.adjacency-a.adjacency:(b.adjacency-b.placementLoss*.75-b.siteRisk*.125)-(a.adjacency-a.placementLoss*.75-a.siteRisk*.125))||a.tile-b.tile).slice(0,allSites?nearby.length:3);
       const itemCost=productionCost(g,item,p);
-      for(const t of possible){const cur=c.production&&c.production.item===item&&c.production.tile===t.tile,shelved=cur?0:shelvedProgress(c,item,t.tile),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,...t,...(queueBlocked?.has(t.tile)?{queueBlocked:QUEUED_SITE_IN_USE}:{}),cost:itemCost,turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
+      for(const t of possible){const cur=c.production&&c.production.item===item&&c.production.tile===t.tile,shelved=cur?0:shelvedProgress(c,item,t.tile),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,...t,...(districtVariant(p,item)?{variant:districtVariant(p,item).id}:{}),...(queueBlocked?.has(t.tile)?{queueBlocked:QUEUED_SITE_IN_USE}:{}),cost:itemCost,turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
     }else{const cur=c.production&&c.production.item===item&&(c.production.tile??null)===null,itemCost=productionCost(g,item,p,c),shelved=cur?0:shelvedProgress(c,item,null),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,cost:itemCost,...(item===WALL_REPAIR?{wallRepair:wallRepairStatus(g,c)}:{}),turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
   }
   const available=new Set(result.map(op=>op.item));
@@ -3236,7 +3239,11 @@ function publicCapital(g,viewer,other){
   const known=viewer&&viewer.id!==other.id?(Object.values(viewer.knownCities||{}).find(c=>c.owner===other.id&&c.isCapital)||viewer.knownCities?.[other.capital]):g.cities.find(c=>c.id===other.capital);
   return known?{tile:known.tile,name:known.name,owner:known.owner}:null;
 }
-function visibleDistrict(g,district){return district?{...district,stage:districtStage(district.item,citiesById(g).get(district.city))}:district;}
+function visibleDistrict(g,district){
+  if(!district)return district;
+  const city=citiesById(g).get(district.city),variant=districtVariant(g.players[city?.owner],district.item);
+  return {...district,stage:districtStage(district.item,city),...(variant?{variant:variant.id}:{})};
+}
 // Only physical, visible building stages are public; costs and queues stay private.
 function activeConstructionTiles(g){
  const result=new Map();if(g.winner)return result;

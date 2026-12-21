@@ -74,7 +74,10 @@ export function facilityFrame(tile,city){
   if(tile.improvement==='plantation'&&tile.resource==='silk')return 'sericulture';
   const item=tile.district?.item||tile.improvement,stage=tile.district?.stage||districtStage(item,tile.visible===false?null:city);
   if(item==='theater'&&stage==='archaeological_museum')return 'museum';
-  return PARK_FRAMES.includes(stage)||FACILITY_FRAMES.includes(stage)||MODERNIZATION_FRAMES.includes(stage)||isExpansionFacility(stage)?stage:null;
+  const supported=k=>PARK_FRAMES.includes(k)||FACILITY_FRAMES.includes(k)||MODERNIZATION_FRAMES.includes(k)||isExpansionFacility(k);
+  if(supported(stage))return stage;
+  const fallback={datacenter:'lab',mediahub:'broadcast',cybercommand:'barracks'}[stage]||item;
+  return supported(fallback)?fallback:null;
 }
 
 const mineLightingModes=['none','moss','sand','snow'];

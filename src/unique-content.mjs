@@ -50,7 +50,7 @@ export const UNIQUE_BUILDINGS={
  mongol_ordu:{leader:'genghis',replaces:'barracks',name:'斡耳朵军帐',cost:60,yields:{production:2,gold:2,culture:1},cavalryMove:1,cavalryExperience:15},
  suguba_market:{leader:'mansa-musa',replaces:'market',name:'苏古巴大巴扎',cost:38,yields:{gold:6,faith:2},purchaseDiscount:.15,religiousDiscount:.15,holyOrRiverScience:2},
  ikanda:{leader:'shaka',replaces:'barracks',name:'伊坎达王室军寨',cost:45,yields:{production:2,culture:1,gold:1},housing:2,trainedTrait:'terrain'},
- royal_dockyard:{leader:'elizabeth',replaces:'shipyard',name:'皇家海军船坞',cost:80,yields:{production:6,gold:4},navalMove:1,navalExperience:15},
+ royal_dockyard:{leader:'elizabeth',replaces:'shipyard',name:'皇家造船厂',cost:80,yields:{production:6,gold:4},navalMove:1,navalExperience:15},
  peter_arsenal:{leader:'peter',replaces:'workshop',name:'珍品院与兵工厂',cost:45,yields:{production:4,science:3,culture:2},harborMilitaryProduction:.2},
  inca_tambo:{leader:'pachacuti',replaces:'granary',name:'印加驿站粮库',cost:32,yields:{food:3,production:2},housing:3,mountainOrHillYields:{food:1,gold:1}}
 };

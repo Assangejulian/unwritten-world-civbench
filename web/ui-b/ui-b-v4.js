@@ -1,3 +1,4 @@
+import {clockPanel} from './era-clock.js';
 import {language,matchesText} from '../i18n.js';
 import {congressOpeningLabel} from '/congress.mjs';
 import {TREE_CARD_MEDAL as MED,progressionTreeLayout,bindProgressionTreeFocus} from '/ui-b/progression-tree-layout.js';
@@ -403,15 +404,32 @@ function ageDialog(me,mode){const d=$('b4-age');if(!d)return;const g=S.game,a=me
   if(mode==='pick'&&a.pending){const m=ageChoiceModel(me,AGE_BONUSES,AGE_TIERS),t=m.tier,keys=m.cards.map(c=>c.key);agePick=agePick.filter(k=>keys.includes(k));
     if(m.overflow||m.countMismatch)console.warn('[AGES2] pending contract violation',{options:a.pending.options,count:a.pending.count});
     const era=m.era??me.era??0,picked=m.cards.filter(c=>agePick.includes(c.key)),err=selectionError(m,agePick);
-    d.className='ag2 t-'+t;d.dataset.era=era;
-    d.innerHTML=`<div class="b4-dlg age ag2-dlg" role="document"><header class="ag-head"><span class="ag-medal" aria-hidden="true"><svg viewBox="${RELIEF_VIEWBOX}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${ERA_RELIEFS[era]||''}</svg></span><span class="ag-title"><small>${t==='heroic'?'A HEROIC AGE':t==='golden'?'A GOLDEN AGE':t==='dark'?'A DARK AGE':'A NEW AGE'} · ${esc(ERAS[era]||'')}</small><h2>${esc(me.name)}进入${esc(m.tierName)}</h2><span class="ag-rule"><b class="ag-tierbadge">${esc(m.tierName)}</b><b>选择 ${m.count} 项</b><b class="ag-sem m-${m.semantic}">${AG_MARK[m.semantic]}${esc(m.semanticLabel)}</b><b>持续至下次时代更替</b></span></span></header>
-<div class="b4-bonuses ag-cards n${m.cards.length}" role="group" aria-label="时代献礼候选（${m.count===3?'多选 3 项':'单选'}）">${m.cards.map((c,i)=>agCard(c,i,t,m)).join('')}</div>
-<footer class="ag-foot"><span class="ag-picked" aria-live="polite"><span class="b4-pick">${agePick.length} / ${m.count}</span>${picked.map(c=>`<i class="ag-chip">${esc(c.name)}</i>`).join('')||'<i class="ag-chip none">尚未选择</i>'}</span>${m.countMismatch?'<span class="ag-warn">候选数量不足，等待服务器数据</span>':''}<span class="b4-dlg-actions"><button class="b4-btn ghost" data-b4-agelater>稍后（${Math.max(0,m.deadline-g.turn)} 周期内）</button><button class="b4-btn gold" data-b4-ageconfirm ${err||!control(me)?'disabled':''}>确认献礼</button></span></footer></div>`;
+    const replay=!d.open||!d.classList.contains('ag2')||d.dataset.deal!==me.id+':'+a.pending.index;
+    d.dataset.deal=me.id+':'+a.pending.index;d.dataset.historyKey=historyKey(me);
+    d.className='ag2 era-stage t-'+t+(replay?' is-dealing':'');d.dataset.era=era;
+    const cards=m.cards.map((c,i)=>{
+      const active=agePick.includes(c.key);
+      return `<button type="button" class="era-card ${active?'on':''}" data-b4-bonus="${esc(c.key)}" aria-pressed="${active}" style="--i:${i};--turn:${[-2.2,-.7,.7,2.2][i]}deg;--rise:${i===0||i===3?8:0}px">
+        <span class="era-paint" style="background-image:url('/assets/ui/eras/${era}.webp');background-position:${i%2?100:0}% ${i>1?100:0}%"><i>${['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][i]}</i></span>
+        <strong>${esc(c.name)}</strong>
+        <span class="era-detail">${esc(c.description)}</span>
+        <span class="era-seal">${active?'✓ ':''}${esc(c.tags.map(tagLabel).join(' · ')||m.semanticLabel)}</span>
+      </button>`;
+    }).join('');
+    d.innerHTML=`<div class="era-layout" role="document">${clockPanel(g,me,era)}
+      <section class="era-hand"><header><h2>时代献礼</h2><span>${t==='heroic'?'选择三项，效果同时生效':t==='normal'?'选择一项，完成目标积累时代分':t==='dark'?'选择一项，权衡代价与收益':'选择一项，持续至下次时代更替'}</span></header>
+      <div class="era-cards" role="group" aria-label="时代献礼候选">${cards}</div>
+      <footer><span class="era-picked" aria-live="polite">${agePick.length} / ${m.count} ${picked.map(c=>esc(c.name)).join(' · ')}</span>
+      <button class="b4-btn ghost" data-b4-agelater>稍后（${Math.max(0,m.deadline-g.turn)}）</button><button class="b4-btn gold" data-b4-ageconfirm ${err||!control(me)?'disabled':''}>确认献礼</button></footer></section></div>`;
   }else{
-    const left=Math.max(0,A.nextTurn-g.turn),hist=[{index:A.index,tier:a.tier,score:a.score,moments:a.moments,current:true},...(a.history||[]).slice().reverse()];
-    const countdown=language()==='en'?`Next age in ${left} turn${left===1?'':'s'} · Turn ${A.nextTurn}`:`距下个时代还有 ${left} 回合 · 第 ${A.nextTurn} 回合结算`;
+    const hist=[{index:A.index,tier:a.tier,score:a.score,moments:a.moments,current:true},...(a.history||[]).slice().reverse()];
+    const era=a.pending?.era??me.era??0;
     d.dataset.historyKey=historyKey(me);
-    d.className='t-hist';d.innerHTML=`<div class="b4-dlg hist"><div class="b4-age-countdown" aria-live="polite">${esc(countdown)}</div><h2>时代史册 · ${esc(me.name)}</h2><p>普通时代 ≥ ${A.thresholds.dark} 分 · ${a.tier==='dark'?'英雄':'黄金'}时代 ≥ ${A.thresholds.golden} 分 · 当前加成 ${(a.bonuses||[]).map(k=>esc(AGE_BONUSES[k]?.name||k)).join('、')||'无'}。</p>${agObjPanel(me)}<ol class="b4-timeline">${hist.map(h=>`<li class="t-${h.tier} ${h.current?'cur':''}"><i class="b4-wax">${ic(h.tier==='dark'?'moon':h.tier==='normal'?'hourglass':'sun')}</i><strong>第 ${h.index+1} 时代 · ${esc(AGE_TIERS[h.tier]?.name)}</strong><b>${h.score??'—'} 分${h.current?' · 进行中':''}</b><ul>${(h.moments||[]).map(m=>`<li><em>+${m.points}</em>${esc(momentText(m))}</li>`).join('')||'<li class="none">暂无历史时刻</li>'}</ul></li>`).join('')}</ol><div class="b4-dlg-actions">${a.pending&&control(me)?'<button class="b4-btn gold" data-b4-ageopen>选择时代加成</button>':''}<button class="b4-btn" data-b4-ageclose>合上史册</button></div></div>`;}
+    d.className='era-stage t-hist t-'+a.tier;d.dataset.era=era;
+    d.innerHTML=`<div class="era-layout era-log">${clockPanel(g,me,era)}
+    <section class="era-hand"><header><h2>时代史册 · ${esc(me.name)}</h2></header>
+    ${(a.bonuses||[]).map(k=>`<div class="era-effect"><strong>${esc(AGE_BONUSES[k]?.name||k)}</strong> ${esc(AGE_BONUSES[k]?.description||'')}</div>`).join('')}
+    ${agObjPanel(me)}<ol class="b4-timeline">${hist.map(h=>`<li class="t-${h.tier} ${h.current?'cur':''}"><i class="b4-wax">${ic(h.tier==='dark'?'moon':h.tier==='normal'?'hourglass':'sun')}</i><strong>第 ${h.index+1} 时代 · ${esc(AGE_TIERS[h.tier]?.name)}</strong><b>${h.score??'—'} 分${h.current?' · 进行中':''}</b><ul>${(h.moments||[]).map(m=>`<li><em>+${m.points}</em>${esc(momentText(m))}</li>`).join('')||'<li class="none">暂无历史时刻</li>'}</ul></li>`).join('')}</ol><footer>${a.pending&&control(me)?'<button class="b4-btn gold" data-b4-ageopen>选择时代加成</button>':''}<button class="b4-btn" data-b4-ageclose>合上史册</button></footer></section></div>`;}
   if(!d.open)d.showModal();}
 
 /* ---------------- events ---------------- */
@@ -500,6 +518,16 @@ export function paint(state,force){if(!on||!state?.game)return;S=state;build();c
   let am=$('b4-agemeter');if(!am){const dock=$('b4-age-dock');if(dock){am=document.createElement('div');am.id='b4-agemeter';dock.append(am);}}set(am,ageMeter(me));
   const historyDialog=$('b4-age');
   if(historyDialog?.open&&historyDialog.classList.contains('t-hist')&&me.age&&historyDialog.dataset.historyKey!==historyKey(me))ageDialog(me,'hist');
+  if(historyDialog?.open&&historyDialog.classList.contains('ag2')&&historyDialog.classList.contains('era-stage')){
+    const offer=me.age?.pending;
+    if(!offer||historyDialog.dataset.deal!==me.id+':'+offer.index){
+      historyDialog.close();agePick=[];
+    }else if(historyDialog.dataset.historyKey!==historyKey(me)){
+      const focus=document.activeElement?.dataset?.b4Bonus;
+      ageDialog(me,'pick');
+      if(focus)historyDialog.querySelector(`[data-b4-bonus="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+    }
+  }
   const track=$('b4-tracker');
   track.querySelector('[data-b4-tracker]').setAttribute('aria-expanded',String(trackerOpen));
   set(track.querySelector('.b4-tr-body'),tracker(me));
