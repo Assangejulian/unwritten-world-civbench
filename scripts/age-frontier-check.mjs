@@ -134,7 +134,7 @@ function checkAchievements(){
 }
 
 function checkAges(){
-  for(const [gameSpeed,length] of Object.entries({blitz:15,online:30,quick:40,standard:60,epic:90,marathon:180})){
+  for(const [gameSpeed,length] of Object.entries({blitz:30,online:40,quick:48,standard:60,epic:90,marathon:180})){
     const g=E.createGame({players:2,gameSpeed,size:'small',seed:'TIMING-'+gameSpeed,barbarians:false,autosaveEnabled:false,playMode:'turns'}),p=g.players[0];
     E.applyAction(g,p,{type:'found',unit:g.units.find(u=>u.owner===0&&u.type==='settler').id});
     assert.equal(p.age.score,1);
@@ -148,14 +148,15 @@ function checkAges(){
     g.turn=length;ageTurn(g);assert.equal(remaining(),1);
     g.turn++;ageTurn(g);
     assert.equal(g.ages.index,1);assert.equal(p.age.history[0].score,6);assert.equal(p.age.score,0);
-    assert.equal(remaining(),length);
-    if(gameSpeed==='blitz'){
-      g.turn=26;ageTurn(g);assert.equal(remaining(),5);assert.equal(agesView(g).nextTurn,31);
-      g.turn=30;ageTurn(g);assert.equal(remaining(),1);
-      E.finishTurn(g);assert.equal(g.turn,31);assert.equal(g.ages.index,2);assert.equal(remaining(),15);
-    }
+    const second={blitz:23,online:35,quick:44}[gameSpeed]??length;
+    const later={blitz:15,online:30,quick:40}[gameSpeed]??length;
+    assert.equal(remaining(),second);
+    const boundary=1+length+second;
+    g.turn=boundary-5;ageTurn(g);assert.equal(remaining(),5);assert.equal(agesView(g).nextTurn,boundary);
+    g.turn=boundary-1;ageTurn(g);assert.equal(remaining(),1);
+    E.finishTurn(g);assert.equal(g.turn,boundary);assert.equal(g.ages.index,2);assert.equal(remaining(),later);
   }
-  console.log('PASS six paces, score before and after log eviction, blitz T26 +5, T30 +1, T31 +15');
+  console.log('PASS six paces, score before and after log eviction, first and second boundaries, countdown and nominal pace');
 }
 
 checkVillage();

@@ -56,7 +56,7 @@ import {governmentSlots,MAX_CIVILIZATIONS,civilizationTemplate,eraScore,purchase
 import {initializeTerritories,transferCityTerritory,relocateCapital} from './territory.mjs';
 import {PURCHASE_TEMPO_RULES,purchaseTempoQuote,recordPurchaseTempo,validatePurchaseTempo} from './purchase-tempo.mjs';
 import {initializeReligion,updateFollowers,religionTargets,spreadReligion,religiousRecruitmentCost,religiousRecruitmentQuote,religionTurn,religionView} from './religion.mjs';
-import {withObservedEpochSpecs,VERSION,MAP_SIZES,CIVS,TECHS,CIVICS,UNITS,BUILDINGS,WONDERS,PROJECTS,PRODUCTION,POLICIES,GOVERNMENTS,RELIGIONS,RESOURCES,IMPROVEMENTS,YIELD_KEYS,ERAS,dist,isWater,GAME_SPEEDS,gamePace,researchCost,researchPath,productionCost,improvementFor,canChop,featureWork,harvestSpec,canRemoveImprovement,districtStage,civilizationEra,POWER_PLANTS,canEmbark,unitTransport,oceanTech,civ6Rules,UNIT_ESCALATION,productionQueueConflict} from './rules.mjs';
+import {withObservedEpochSpecs,VERSION,MAP_SIZES,CIVS,TECHS,CIVICS,UNITS,BUILDINGS,WONDERS,PROJECTS,PRODUCTION,POLICIES,GOVERNMENTS,RELIGIONS,RESOURCES,IMPROVEMENTS,YIELD_KEYS,ERAS,dist,isWater,GAME_SPEEDS,gamePace,developmentFactor,purchaseBase,researchCost,researchPath,productionCost,improvementFor,canChop,featureWork,harvestSpec,canRemoveImprovement,districtStage,civilizationEra,POWER_PLANTS,canEmbark,unitTransport,oceanTech,civ6Rules,UNIT_ESCALATION,productionQueueConflict} from './rules.mjs';
 export {improvementFor} from './rules.mjs';
 import {CITY_MAX_HP,cityWallCapacity,cityWallTier,WALL_TIERS,WALL_REPAIR,cityAttackDamage,cityDamageMultiplier,wallDamageMultiplier,occupationUnit,siegeSupportEligible,siegeAidFits,canonicalTileKey,DIRECTIONS} from './rules.mjs';
 import {VETERAN_TRAITS,carrierCapacity,veteranCapacity,veteranChoices,VETERAN_TRAINING_SECONDS} from './rules.mjs';
@@ -365,6 +365,7 @@ export function createGame(options={}) {
   const sizeKey=Object.hasOwn(MAP_SIZES,options.size)?options.size:'huge',dimensions=MAP_SIZES[sizeKey],size=[dimensions.width,dimensions.height];
   const leaderKeys=selectLeaderKeys(count,options.leaders);
   const g={version:VERSION,id:`${Date.now().toString(36)}-${seedNumber(seed).toString(36)}`,seed,turn:1,maxTurns:Math.max(40,Math.min(2000,Math.floor(Number(options.maxTurns))||GAME_SPEEDS[options.gameSpeed||'standard']?.maxTurns||650)),rngState:seedNumber(seed+'combat'),map:generateMap(seed,...size,count,options.mapType||'random',options.wrapX!==false,{deferLandforms:true,leaders:leaderKeys,rainfall:options.rainfall||'standard',resourceAbundance:options.resourceAbundance||'standard'}),players:[],units:[],cities:[],routes:[],wonders:{},events:[],eventId:1,nextId:1,winner:null,history:[],victoryRules:{version:1,migratedAt:1,awards:{}},settings:{rainfall:options.rainfall||'standard',resourceAbundance:options.resourceAbundance||'standard',naturalWondersEnabled:options.naturalWondersEnabled!==false,climateEnabled:options.climateEnabled!==false,disasterIntensity:options.disasterIntensity??2,contactRulesVersion:2,playMode:options.playMode||'realtime',...(options.nativeTurns===true?{nativeTurns:true}:{}),leaderRulesVersion:options.leaderRulesVersion??2,aiAlgorithm:normalizeAiAlgorithm(options.aiAlgorithm),gameSpeed:Object.hasOwn(GAME_SPEEDS,options.gameSpeed)?options.gameSpeed:'standard',barbarians:options.barbarians!==false,autosaveEnabled:options.autosaveEnabled!==false,autosaveEvery:[3,5,10].includes(options.autosaveEvery)?options.autosaveEvery:3,victories:victoryOptions(options.victories),balanceVersion:2,size:sizeKey},lastActions:[]};
+  if(GAME_SPEEDS[g.settings.gameSpeed].opening)g.settings.openingPace=1;
   g.settings.cityPlanningRules=1;
   g.settings.wallRepair=1;
   g.settings.occupationRules=1;
@@ -504,7 +505,7 @@ function claimCityTile(g,t,c){
 }
 export function tilePurchaseCost(g,p,c,t){
   const ring=distance(g,t,tileOf(g,c)),era=civilizationEra(p);
-  const price=Math.ceil((45+era*15+(ring>2?25:0))*gamePace(g).factor);
+  const price=Math.ceil((45+era*15+(ring>2?25:0))*developmentFactor(g));
   return Math.ceil(price*(1-(nationalEffects(p,gameTime(g)).tilePurchaseDiscount||0)));
 }
 function openPlot(t){
@@ -539,7 +540,7 @@ function purchaseQuote(g,p,c,t){
 // Only scouted terrain and revealed resources affect the preference.
 function borderGrowth(g,p,c,preview=false){
   const center=tileOf(g,c),nearby=tilesInRange(g.map,center,5);
-  const threshold=(18+nearby.filter(t=>t.owner===p.id&&t.territoryCity===c.id).length*2)*gamePace(g).factor;
+  const threshold=(18+nearby.filter(t=>t.owner===p.id&&t.territoryCity===c.id).length*2)*developmentFactor(g);
   let next=null,best=-Infinity;
   if(preview||c.culture>=threshold){
     const seen=visibleSet(p);
@@ -1252,7 +1253,10 @@ export function unitDeployment(g,p,c,item,work={}){
 function monumentUnit(p,item){return p.ageEffects?.monument&&['settler','builder','trader'].includes(item);}
 function civilianFaithCost(g,p,item){
   if(!monumentUnit(p,item)&&!(item==='archaeologist'&&p.ageEffects?.postcard))return null;
-  return Math.ceil(productionCost(g,item,p)*2*.75);
+  // Faith builders already increment the purchase ledger. In new paced
+  // worlds quote that ledger too, preserving the old price on existing saves.
+  const cost=item==='builder'&&g.settings.openingPace===1?purchaseBase(g,item,p):productionCost(g,item,p);
+  return Math.ceil(cost*2*.75);
 }
 function goldPurchaseQuote(g,p,item,c){
   const cost=purchaseCost(g,item,p,c);
@@ -1883,7 +1887,7 @@ function featureCity(g,p,t){
   const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id&&!c.capturePending);
   return c&&distance(g,t,tileOf(g,c))<=3?c:null;
 }
-const harvestAmount=(g,p,base)=>Math.ceil(base*gamePace(g).factor*(1+Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0))*.15));
+const harvestAmount=(g,p,base)=>Math.ceil(base*developmentFactor(g)*(1+Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0))*.15));
 export function featureOrder(g,p,u){
   if(!u||u.type!=='builder'||u.owner!==p.id||u.hp<=0||!(u.charges>0)||u.acted||u.moves<=0||u.activity||movementBlocked(g,u))return null;
   const t=tileOf(g,u),type=featureWork(p,t),city=type&&featureCity(g,p,t);
@@ -1905,7 +1909,7 @@ export function harvestOrder(g,p,u){
   return {type:'harvestResource',unit:u.id,tile:t.id,city:city.id,item:t.resource,amount,hint:{yield:spec.yield,amount}};
 }
 const chopCity=(g,p,t)=>ownedCities(g,p).filter(c=>distance(g,tileOf(g,c),t)<=3).sort((a,b)=>distance(g,tileOf(g,a),t)-distance(g,tileOf(g,b),t)||a.id-b.id)[0];
-const chopYield=(g,p,t)=>t.plantedForest?0:Math.ceil((t.feature==='forest'?20:16)*gamePace(g).factor*(1+Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0))*.15)*(1+(nationalEffects(p,gameTime(g)).chopMultiplier||0)));
+const chopYield=(g,p,t)=>t.plantedForest?0:Math.ceil((t.feature==='forest'?20:16)*developmentFactor(g)*(1+Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0))*.15)*(1+(nationalEffects(p,gameTime(g)).chopMultiplier||0)));
 export function policySlots(g,p){return governmentSlots(g,p).length;}
 export function tradeCapacity(g,p){return Math.max(0,1+Number(accord(g,'charter',p.id)>0)+(activeGovernor(g,p,'gov_merchant')?1:0)+(heritageEffects(g,p).tradeCapacity||0)+(operationalWonder(g,'colossus',p.id)?1:0)+(p.uniqueTradeBonus||0)+(nationalEffects(p,gameTime(g)).tradeCapacity||0)+ownedCities(g,p).reduce((s,c)=>s+(civ6Rules(g)?Number(operationalBuilding(g,c,'market')||operationalBuilding(g,c,'lighthouse')):Number(hasBuilding(c,'commercial'))+Number(hasBuilding(c,'harbor'))),0));}
 function tradeSight(g,p){
@@ -3154,8 +3158,8 @@ function checkVictory(g){
   for(const p of candidates){const v=victoryProgress(g,p);let type=null;
     if(victoryEnabled(g,'science')&&(hasSpaceRace(g)?p===scienceFinisher:scienceComplete(g,p)))type='science';
     else if(victoryEnabled(g,'domination')&&g.players.length>1&&g.players.every(o=>(o.originalCapital??o.capital)!==null)&&v.domination.owned===g.players.length)type='domination';
-    else if(victoryEnabled(g,'culture')&&victoryWindowOpen('culture',g.turn,gamePace(g).factor)&&g.players.length>1&&v.culture.tourism>=v.culture.target)type='culture';
-    else if(victoryEnabled(g,'religion')&&victoryWindowOpen('religion',g.turn,gamePace(g).factor)&&g.players.length>1&&p.religion&&v.religion.total>0&&v.religion.converted===v.religion.total)type='religion';
+    else if(victoryEnabled(g,'culture')&&victoryWindowOpen('culture',g.turn,developmentFactor(g,0))&&g.players.length>1&&v.culture.tourism>=v.culture.target)type='culture';
+    else if(victoryEnabled(g,'religion')&&victoryWindowOpen('religion',g.turn,developmentFactor(g,0))&&g.players.length>1&&p.religion&&v.religion.total>0&&v.religion.converted===v.religion.total)type='religion';
     else if(p===diplomaticFinisher)type='diplomacy';
     if(type){g.winner={player:p.id,type,turn:completed,score:score(g,p)};break;}
   }
@@ -3442,7 +3446,7 @@ export function snapshot(g,view=-1,options={}){
         {tile:next.id,turns:Math.max(1,Math.ceil((threshold-city.culture)/rate))}:null;
     }
     // Send null explicitly: a state delta cannot remove an omitted field.
-    if(view>=0)state.victoryThreat=victoryThreatFor(state,view,gamePace(g).factor);
+    if(view>=0)state.victoryThreat=victoryThreatFor(state,view,developmentFactor(g,0));
     const outcome=victoryOutcomeFor(state,view);
     if(outcome)state.victoryOutcome=outcome;
     // Only the owner (or an omniscient observer) may see an unannounced queued wonder.
@@ -3453,6 +3457,24 @@ export function snapshot(g,view=-1,options={}){
     return state;
   },{readOnly:!!options.isolateWorld});
 }
+// Only the owner and observers get the workshop rows. Quote one more copy
+// at today's rates without mutating the player, their queue or their balance.
+function previewRecruitment(g,p,c,rows){
+  if(!civ6Rules(g))return rows;
+  for(const row of rows){
+    const {item,currency}=row;
+    if(item!=='settler'&&item!=='builder')continue;
+    if(item==='builder'&&currency==='faith'&&g.settings.openingPace!==1)continue;
+    const separate=item==='builder'&&!!currency;
+    const count=(separate?p.buildersPurchased:p.unitsTrained?.[item])||0;
+    const next=separate?{...p,buildersPurchased:count+1}:{...p,unitsTrained:{...p.unitsTrained,[item]:count+1}};
+    const nextCost=currency==='gold'?goldPurchaseQuote(g,next,item,c).cost:
+      currency==='faith'?civilianFaithCost(g,next,item):orderCost(g,c,{item,cost:productionCost(g,item,next,c)});
+    row.recruitment={count,nextCost};
+    if(!currency&&c.production?.item===item)row.cost=orderCost(g,c);
+  }
+  return rows;
+}
 function snapshotInternal(g,view,{manualOptionsOnly=false,memo=null},journal){
   const M=(key,fn)=>{if(!memo)return fn();if(memo.has(key))return memo.get(key);const value=fn();memo.set(key,value);return value;};
   const cache=evaluationCaches.get(g);
@@ -3460,7 +3482,7 @@ function snapshotInternal(g,view,{manualOptionsOnly=false,memo=null},journal){
   const cityDetails=(c,wallRepair=wallRepairStatus(g,c))=>isFreeCity(c)?{yields:freeCityEconomy(g,c),power:cityPower(g,c),worked:[],options:[]}:M('city:'+c.id+':'+c.owner+':'+(c.production?.item??'')+':'+!!c.production?.funded+(wallRepair?':'+wallRepair.damage+':'+wallRepair.seconds+':'+wallRepair.underSiege:''),()=>{
     const paused=c.production?.item===WALL_REPAIR&&!wallRepair?.ready;
     const yields=cityYields(g,c),worked=[...(cityWorked(g,c)||[])],specAssigned=cache?.readOnly&&cache.specialistsByCity.has(c.id)?cache.specialistsByCity.get(c.id):undefined;
-    return {yields,worked,...(wallRepair?{wallRepair}:{}),...(specAssigned!==undefined?{specialistsAssigned:specAssigned}:{}),power:cityPower(g,c),themed:cityMuseumThemed(g,c),cityStateYields:cityStateBonuses(g,c),stockBlocked:manualOptionsOnly&&!g.players[c.owner].manual?undefined:stockBlocked(g,g.players[c.owner],c),growthStatus:cityGrowth(g,c,yields),options:manualOptionsOnly&&!g.players[c.owner].manual?[]:productionOptions(g,g.players[c.owner],c,{allSites:true}),purchases:manualOptionsOnly&&!g.players[c.owner].manual?[]:cityPurchases(g,g.players[c.owner],c),productionStatus:c.production?{cost:orderCost(g,c),rate:productionRate(g,c),funded:!!c.production.funded,...(paused?{paused:true}:{}),turns:paused?null:Math.max(1,Math.ceil(Math.max(0,orderCost(g,c)-c.production.progress)/Math.max(.01,productionRate(g,c))))}:null};
+    return {yields,worked,...(wallRepair?{wallRepair}:{}),...(specAssigned!==undefined?{specialistsAssigned:specAssigned}:{}),power:cityPower(g,c),themed:cityMuseumThemed(g,c),cityStateYields:cityStateBonuses(g,c),stockBlocked:manualOptionsOnly&&!g.players[c.owner].manual?undefined:stockBlocked(g,g.players[c.owner],c),growthStatus:cityGrowth(g,c,yields),options:manualOptionsOnly&&!g.players[c.owner].manual?[]:previewRecruitment(g,g.players[c.owner],c,productionOptions(g,g.players[c.owner],c,{allSites:true})),purchases:manualOptionsOnly&&!g.players[c.owner].manual?[]:previewRecruitment(g,g.players[c.owner],c,cityPurchases(g,g.players[c.owner],c)),productionStatus:c.production?{cost:orderCost(g,c),rate:productionRate(g,c),funded:!!c.production.funded,...(paused?{paused:true}:{}),turns:paused?null:Math.max(1,Math.ceil(Math.max(0,orderCost(g,c)-c.production.progress)/Math.max(.01,productionRate(g,c))))}:null};
   });
   const p=g.players[view],visible=p?new Set(p.visible):null,known=p?new Set(p.explored):null,constructions=activeConstructionTiles(g);
   const resourceViewer=p||{techs:[...new Set(g.players.flatMap(player=>player.techs))]};
@@ -3608,6 +3630,7 @@ export function restore(text){
   for(const c of g.cities)for(const job of [c.production,...(c.productionQueue?.items||[])])if(job?.waterworksRules!==undefined&&(job.waterworksRules!==WATERWORKS_RULES||!waterworkItem(job.item)))throw Error('Invalid waterworks order.');
   if(g.settings.tacticalSightRules!==undefined&&g.settings.tacticalSightRules!==TACTICAL_SIGHT_RULES)throw Error('Invalid tactical sight rules.');
   if(g.settings.strategicStock!==undefined&&g.settings.strategicStock!==1)throw Error('Invalid strategic stockpile rules.');
+  if(g.settings.openingPace!==undefined&&g.settings.openingPace!==1)throw Error('Invalid opening pace.');
   if(g.settings.civ6Rules!==undefined&&g.settings.civ6Rules!==1)throw Error('Invalid Civ6 ruleset.');
   for(const p of g.players){
     if(p.uniqueTradeBonus!==undefined&&(!Number.isInteger(p.uniqueTradeBonus)||p.uniqueTradeBonus<0||p.uniqueTradeBonus>1))throw Error('Invalid unique trade capacity.');

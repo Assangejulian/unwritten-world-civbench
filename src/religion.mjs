@@ -4,7 +4,7 @@ import {governorHas} from './governors.mjs';
 import {operationalWonder} from './wonder-status.mjs';
 import {accord,BUILDINGS} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
-import {UNITS,RELIGIONS,dist,gamePace} from './rules.mjs';
+import {UNITS,RELIGIONS,dist,developmentFactor} from './rules.mjs';
 import {TECHS} from './rules.mjs';
 import {PANTHEONS,BELIEFS} from './religion-data.mjs';
 import {RESOURCES,YIELD_KEYS,productionCost,WONDERS} from './rules.mjs';
@@ -47,10 +47,10 @@ export function religionCombatBonus(g,u,opponent){const p=g.players[u.owner],e=r
 export function religionMovement(g,u){return UNITS[u.type]?.religious?religionBelief(g,unitReligionSource(g,u),'enhancer')?.effects?.movementBonus||0:0;}
 export function religionIgnoresTerrain(g,u,to){return !!UNITS[u.type]?.religious&&religionBelief(g,unitReligionSource(g,u),'enhancer')?.effects?.ignoreTerrainCost?.some(k=>k==='hill'?to.hill:to.feature===k);}
 export function religionWonderMultiplier(g,p,item){const spec=pantheonEffect(p).wonderProductionMultiplier;return WONDERS[item]&&spec?.applicableEras.includes(WONDERS[item].era)?1+spec.multiplier:1;}
-function beliefCost(g,p,category){return p.beliefs?.[category]?250*gamePace(g).factor:['enhancer','worship'].includes(category)?100*gamePace(g).factor:0;}
+function beliefCost(g,p,category){return p.beliefs?.[category]?250*developmentFactor(g):['enhancer','worship'].includes(category)?100*developmentFactor(g):0;}
 export function cityFaithPurchaseActions(g,p,c){
  const actions=[],majority=g.players[c.religion],w=religionBelief(g,majority,'worship');
- if(w&&!c.worship&&operationalBuilding(g,c,'temple')){const cost=Math.ceil(w.buildingSpec.cost*gamePace(g).factor);if(p.faith>=cost)actions.push({type:'worship',city:c.id,item:w.key,hint:{faithCost:cost}});}
+ if(w&&!c.worship&&operationalBuilding(g,c,'temple')){const cost=Math.ceil(w.buildingSpec.cost*developmentFactor(g));if(p.faith>=cost)actions.push({type:'worship',city:c.id,item:w.key,hint:{faithCost:cost}});}
  const f=religionBelief(g,majority,'follower');
  for(const key of f?.effects?.allowFaithPurchaseBuildings||[]){
   const item=replacementFor(p,key),b=BUILDINGS[item],cost=Math.ceil(productionCost(g,item)*2);
@@ -201,7 +201,7 @@ export function canRecruitReligious(g,p,type,city){
 export function religiousRecruitmentQuote(g,p,type,city){
  const discount=city?Math.max(0,...city.buildings.filter(k=>operationalBuilding(g,city,k)).map(k=>BUILDINGS[k]?.religiousDiscount||0)):0;
  const source=g.players[city?.religion]||p,count=p.faithOrdersByType?.[type]??(['missionary','apostle','inquisitor'].includes(type)?p.faithOrders||0:0);
- const cost=Math.ceil((UNITS[type]?.cost||0)*3*(1+count*.12)*gamePace(g).factor*(governorHas(g,city,'gov_theologian')?.8:1)*(1-Math.min(.2,discount))*(1-(['missionary','apostle'].includes(type)?religionBelief(g,source,'enhancer')?.effects?.missionaryAndApostleDiscount||0:0)));
+ const cost=Math.ceil((UNITS[type]?.cost||0)*3*(1+count*.12)*developmentFactor(g)*(governorHas(g,city,'gov_theologian')?.8:1)*(1-Math.min(.2,discount))*(1-(['missionary','apostle'].includes(type)?religionBelief(g,source,'enhancer')?.effects?.missionaryAndApostleDiscount||0:0)));
  const scale=p.ageEffects?.inquisition&&UNITS[type]?.religious?.6:p.ageEffects?.postcard&&['naturalist','rockband'].includes(type)?.75:1;
  return purchaseTempoQuote(g,p,type,'faith',Math.ceil(cost*scale));
 }

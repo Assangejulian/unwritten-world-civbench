@@ -36,7 +36,7 @@ try{
   const {lobby,ctx,page}=await front();
   try{
     assert.equal(await page.locator('#setup-game-speed').inputValue(),'standard');
-    for(const [key,turns] of [['blitz',163],['online',325],['quick',433],['standard',650],['epic',975],['marathon',1950]]){
+    for(const [key,turns] of [['blitz',186],['online',340],['quick',445],['standard',650],['epic',975],['marathon',1950]]){
       await page.locator('#setup-game-speed').selectOption(key);
       assert.equal(await page.locator('#setup-turns').inputValue(),String(turns));
     }

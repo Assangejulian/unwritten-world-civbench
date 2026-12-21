@@ -10,7 +10,7 @@ import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,
 import {retreatDestination,movementBlocked} from './movement-rules.mjs';
 import {deploymentFree,improvementTourism} from './rules.mjs';
 import {HERITAGE_DESIGN,HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES} from './heritage-data.mjs';
-import {accord,nationalEffects,UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra,cityWallCapacity} from './rules.mjs';
+import {accord,nationalEffects,UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,developmentFactor,civilizationEra,cityWallCapacity} from './rules.mjs';
 import {baseItem,hasBuilding,buildingOperational} from './unique-content.mjs';
 import {neighbors,tilesInRange,gameRandom,tileYield} from './world.mjs';
 import {publicEncounterTile} from './encounters.mjs';
@@ -91,7 +91,7 @@ export function greatPersonCandidate(g,classKey){
 }
 export function recruitmentTerms(g,p,key){
  const person=people.get(key);if(!person||greatPersonCandidate(g,person.classKey)?.key!==key)return null;
- const threshold=Math.round(person.baseThreshold*gamePace(g).factor),points=p.greatPeople.points[person.classKey]||0,remaining=Math.max(0,threshold-points);
+ const threshold=Math.round(person.baseThreshold*developmentFactor(g,person.era)),points=p.greatPeople.points[person.classKey]||0,remaining=Math.max(0,threshold-points);
  const patron=(1-Math.min(.5,nationalEffects(p,time(g)).patronDiscount||0))*(accord(g,'scholars',person.classKey)>0?.75:1);
  return {threshold,points,gold:Math.round(remaining*4.5*patron),faith:Math.round(remaining*(operationalWonder(g,'oracle',p.id)?2.25:3)*patron),passed:p.greatPeople.passed.includes(key)};
 }

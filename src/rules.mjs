@@ -835,7 +835,27 @@ export const DIRECTIONS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 export const tileKey = (q,r) => `${q},${r}`;
 export const costOf = key => PRODUCTION[key]?.cost ?? 0;
 
-export const GAME_SPEEDS={blitz:{name:'极速',factor:.25,maxTurns:163},online:{name:'联机',factor:.5,maxTurns:325},quick:{name:'快速',factor:2/3,maxTurns:433},standard:{name:'标准',factor:1,maxTurns:650},epic:{name:'史诗',factor:1.5,maxTurns:975},marathon:{name:'马拉松',factor:3,maxTurns:1950}};
+// A fast world's first two ages have their own lengths. The nominal factor
+// remains the contract for later ages and fixed-duration systems (e.g. Congress).
+export const AGE_BASE_PERIODS=60;
+const previousSpeeds={
+  blitz:{name:'极速',factor:.25,maxTurns:163},
+  online:{name:'联机',factor:.5,maxTurns:325},
+  quick:{name:'快速',factor:2/3,maxTurns:433},
+  standard:{name:'标准',factor:1,maxTurns:650},
+  epic:{name:'史诗',factor:1.5,maxTurns:975},
+  marathon:{name:'马拉松',factor:3,maxTurns:1950}
+};
+function withOpening(speed,first,second){
+  const extra=first+second-2*AGE_BASE_PERIODS*speed.factor;
+  return {...speed,opening:[first,second],maxTurns:speed.maxTurns+extra};
+}
+export const GAME_SPEEDS={
+  ...previousSpeeds,
+  blitz:withOpening(previousSpeeds.blitz,30,23),
+  online:withOpening(previousSpeeds.online,40,35),
+  quick:withOpening(previousSpeeds.quick,48,44)
+};
 export const NATURAL_WONDERS = {
   "zhangjiajie": {
     "name": "张家界峰林",
@@ -2022,18 +2042,39 @@ export function movementStepLimit(type){return UNITS[type]?.domain==='air'?0:UNI
 export function unitMovement(unit,player,time=0,partner=null){const spec=UNITS[unit.type],effects=player?nationalEffects(player,time):{},land=(spec?.domain||'land')==='land',moves=(spec?.moves||0)+(unit.movementBonus||0)+(land&&!spec?.civilian?(effects.landMove||0)+(spec.class==='cavalry'?(effects.cavalryMove||0):0):0)+(spec?.domain==='sea'&&!spec.civilian?effects.navalMove||0:0);return spec?.civilian&&partner&&UNITS[partner.type]?.escortMovement?Math.max(moves,unitMovement(partner,player,time)):moves;}
 export function movementDuration(type,cost,moves=UNITS[type].moves){return Math.max(.4,Math.min(2.5,cost*2.1/moves));}
 export function cityGrowth(g,city,yields){
-  const capacity=(14+city.population*8)*gamePace(g).factor;
+  const capacity=(14+city.population*8)*developmentFactor(g);
   const multiplier=city.population>=yields.housing?.35:city.population>=yields.housing-1?.7:1;
   const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=g.players[city.owner]?.ageEffects?.eye&&yields.netFood>0?0:yields.netFood>0?yields.netFood*multiplier*(accord(g,'borders',city.owner)>0?1.25:1)*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)):yields.netFood,food=city.food||0;
   return {capacity,multiplier,rate,turns:rate>0?Math.max(1,Math.ceil((capacity-food)/rate)):null,starvationTurns:rate<0&&city.population>1?Math.max(1,Math.ceil(food/-rate)):null};
 }
-export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}
+export function gamePace(g){
+  const speeds=g.settings?.openingPace===1?GAME_SPEEDS:previousSpeeds;
+  return speeds[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};
+}
+// Convert completed rounds to standard-speed time without jumping at an age boundary.
+export function standardRounds(g,elapsed=g.turn-1){
+  const {factor,opening}=gamePace(g);
+  if(!opening)return elapsed/factor;
+  const [a,b]=opening;
+  if(elapsed<a)return elapsed*AGE_BASE_PERIODS/a;
+  if(elapsed<a+b)return AGE_BASE_PERIODS+(elapsed-a)*AGE_BASE_PERIODS/b;
+  return 2*AGE_BASE_PERIODS+(elapsed-a-b)/factor;
+}
+// Use the unlock tier for catalogue prices. Waiting for an age boundary must
+// never give a cheaper quote for the same unit or let a city reset its costs.
+// Growth and recurring systems follow the current world clock instead.
+export function developmentFactor(g,era){
+  const {factor,opening}=gamePace(g);
+  if(!opening)return factor;
+  const index=era??Math.floor(standardRounds(g)/AGE_BASE_PERIODS);
+  return opening[index]===undefined?factor:opening[index]/AGE_BASE_PERIODS;
+}
 export function aheadFactor(g,expected,age){
   if(!(g.settings?.balanceVersion>=2))return 1;
   const lead=Math.max(0,expected-age)/65;
   return 1+(g.settings?.researchCeiling===1?Math.min(7,lead**1.5):Math.min(7,lead)**1.5);
 }
-export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);const boostKeep=g.settings?.epochRules>=3?.72:.65;if(pace.legacy)return spec.cost*(boosted?boostKeep:1);const age=(g.turn-1)/pace.factor,expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=aheadFactor(g,expected,age),slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*pace.factor*slow*ahead*(boosted?boostKeep:1));}
+export function researchCost(g,key,civic=false,boosted=false){const spec=(civic?CIVICS:TECHS)[key];if(!spec)return 0;const pace=gamePace(g);const boostKeep=g.settings?.epochRules>=3?.72:.65;if(pace.legacy)return spec.cost*(boosted?boostKeep:1);const age=standardRounds(g),expected=[0,45,100,160,230,290,350,410,470][spec.era]||0,ahead=aheadFactor(g,expected,age),slow=g.settings?.balanceVersion>=2?(civic?2.1+spec.era*.14:2.2+spec.era*.18):1;return Math.ceil(spec.cost*(1.65+spec.era*.95)*developmentFactor(g,spec.era)*slow*ahead*(boosted?boostKeep:1));}
 // Builders have independent production and gold curves. Pre-split saves keep their
 // existing production queue and start purchases at the base gold price.
 export const UNIT_ESCALATION={settler:.375,builder:.08};
@@ -2063,11 +2104,13 @@ function baseProductionCost(g,key,turn){
   const era=Math.max(0,TECHS[spec.tech]?.era||0,CIVICS[spec.civic]?.era||0),kind=spec.kind;
   let curve=kind==='wonder'?2.8+era*.55:kind==='district'?2.2+era*.5:kind==='building'?1.9+era*.4:kind==='project'?2.1+era*.45:1.6+era*.32;
   if(PROJECTS[key]?.stage)curve={satellite:9,moon:10,colony:12,mars_colony:10,exoplanet:12}[key]??curve;
-  if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
-  return Math.ceil(spec.cost*curve*pace.factor);
+  if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,standardRounds(g,turn-1)/400)*(kind==='district'?1.4:.5);
+  return Math.ceil(spec.cost*curve*developmentFactor(g,era));
 }
-export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;const law=armsLaw(g,key);return Math.ceil(scaledCost(g,key,player,true)*(law>0?.6:law<0?1.5:1)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
-export function calendarYear(g){const pace=gamePace(g),turn=(g.turn-1)/pace.factor;if(pace.legacy)return -4000+Math.min(turn,50)*50+Math.max(0,Math.min(turn-50,60))*35+Math.max(0,turn-110)*25;const stops=[[0,-4000],[80,-1000],[140,0],[230,1400],[300,1800],[380,2000],[500,2050]];for(let i=1;i<stops.length;i++)if(turn<=stops[i][0]){const [a,year]=stops[i-1],[b,next]=stops[i];return Math.round((year+(next-year)*(turn-a)/(b-a))/5)*5;}return 2050+Math.floor((turn-500)/4);}
+// The purchase track uses the same count for gold and Monumentality faith.
+export function purchaseBase(g,key,player){return scaledCost(g,key,player,true);}
+export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;const law=armsLaw(g,key);return Math.ceil(purchaseBase(g,key,player)*(law>0?.6:law<0?1.5:1)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
+export function calendarYear(g){const pace=gamePace(g),turn=standardRounds(g);if(pace.legacy)return -4000+Math.min(turn,50)*50+Math.max(0,Math.min(turn-50,60))*35+Math.max(0,turn-110)*25;const stops=[[0,-4000],[80,-1000],[140,0],[230,1400],[300,1800],[380,2000],[500,2050]];for(let i=1;i<stops.length;i++)if(turn<=stops[i][0]){const [a,year]=stops[i-1],[b,next]=stops[i];return Math.round((year+(next-year)*(turn-a)/(b-a))/5)*5;}return 2050+Math.floor((turn-500)/4);}
 
 // Ages (时代系统): tiers and dedications. Effects merge into nationalEffects() so every existing yield/combat path applies them symmetrically.
 export const AGE_TIERS={

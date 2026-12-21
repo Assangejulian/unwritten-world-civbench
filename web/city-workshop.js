@@ -63,6 +63,12 @@ function effectDetails(row){
   const descriptions=[benefit,ordinary,notable&&ordinary!==notable&&!ordinary?.includes(notable)?notable:null].filter(Boolean);
   if(!descriptions.length&&item==='settler')descriptions.push('在合法地块建立新城市，建城消耗本单位。');
   if(!descriptions.length&&item==='builder')descriptions.push('消耗次数改良地块或采伐，建设道路等设施。');
+  if(row.recruitment){
+    const {count,nextCost}=row.recruitment;
+    metrics.push('全国第 '+(count+1)+' 名', '下一名 '+num(nextCost)+' '+YIELD_LABELS[row.currency||'production']);
+    descriptions.push(item==='settler'?'全国累计招募。生产、金币和信仰共用计数，初始和俘获的单位不计。':'全国累计招募。生产和购买分别计数。');
+    descriptions.push('下次报价按当前回合和本城加成估算。');
+  }
   if(item==='spy')descriptions.push('可派至其他城市执行情报任务，也可留在国内反间谍。');
   if(!descriptions.length&&item==='inquisitor')descriptions.push('消耗使用次数，在符合条件的本国城市清除异教影响。');
   if(!descriptions.length&&u?.religious)descriptions.push('消耗使用次数，向符合条件的城市传播本单位信条。');
@@ -176,9 +182,11 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
  const cost=r=>!r.available&&r.cost===undefined?'—':mode==='production'?(current(r)&&status?.turns?status.turns:r.turns)+' 周期':yieldArt(mode)+num(r.cost);
  const canShowQueue=row=>mode==='production'&&!!work&&!!row&&!productionQueueConflict(c,row.item);
 
- const meta=r=>{if(!r.available)return esc(r.reasons?.join('；')||'暂不可建');if(mode!=='production')return '立即'+(UNITS[r.item]?'部署':'完成')+(r.rushFee?' · 加急 +'+num(r.rushFee):'');
+ const meta=r=>{if(!r.available)return esc(r.reasons?.join('；')||'暂不可建');const next=r.recruitment?' → '+num(r.recruitment.nextCost):'';
+  if(mode!=='production'&&next)return '下次'+yieldArt(mode)+num(r.recruitment.nextCost);
+  if(mode!=='production')return '立即'+(UNITS[r.item]?'部署':'完成')+(r.rushFee?' · 加急 +'+num(r.rushFee):'');
   const parts=[];if(r.wallRepair)parts.push('城墙 '+num(c.walls)+' → '+num(r.wallRepair.capacity));if(r.placement){parts.push(r.sites.length+' 处可选');const adj=adjacencyText(r.item,r.best);if(adj)parts.push('最佳'+yieldText(esc(adj)));}
-  if(r.obsolete)parts.push('旧式装备');if(r.shelved)parts.push('已存进度 '+num(r.shelved));parts.push(yieldArt('production')+num(r.cost));
+  if(r.obsolete)parts.push('旧式装备');if(r.shelved)parts.push('已存进度 '+num(r.shelved));parts.push(yieldArt('production')+num(r.cost)+next);
   if(r.stockCost)parts.push(esc(RESOURCES[PRODUCTION[r.item]?.resource]?.name||'')+' '+r.stockCost);return parts.join(' · ');};
  const rowHtml=r=>{
   const active=current(r),enabled=control&&r.available&&!active;
@@ -227,7 +235,7 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
      finally{pendingOrders.delete(root);button.removeAttribute('aria-busy');button.disabled=false;}
    };
  }
- mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item,variant:districtVariant(p,work.item)?.id}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item,variant:districtVariant(p,qi.item)?.id}))]);
+ mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item,recruitment:c.options?.find(o=>o.item===work.item)?.recruitment,variant:districtVariant(p,work.item)?.id}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item,variant:districtVariant(p,qi.item)?.id}))]);
  const focusInput=root.querySelector('[data-cw-work-focus]');
  if(focusInput)focusInput.onchange=async()=>{
   focusInput.disabled=true;

@@ -1,5 +1,5 @@
 // Deterministic village rewards and slow, guarded barbarian encampments.
-import {TECHS,CIVICS,UNITS,RESOURCES,dist,isWater,gamePace,civilizationEra} from './rules.mjs';
+import {TECHS,CIVICS,UNITS,RESOURCES,dist,isWater,developmentFactor,civilizationEra} from './rules.mjs';
 import {neighbors,tilesInRange,random,gameRandom,seedNumber} from './world.mjs';
 import {baseItem} from './unique-content.mjs';
 import {ageExploration} from './ages.mjs';
@@ -8,7 +8,7 @@ export const ENCOUNTER_RULES={version:1,barbarianCap:24,campCap:10,newCampMin:18
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const integer=(n,lo=0,hi=1e9)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
 const land=t=>!isWater(t)&&!['mountain','snow'].includes(t.terrain);
-const pace=g=>Math.max(.25,gamePace(g).factor);
+const pace=g=>Math.max(.25,developmentFactor(g));
 const roll=(g,min,max)=>Math.max(1,Math.round((min+Math.floor(gameRandom(g.encounters)*(max-min+1)))*pace(g)));
 const campDelay=g=>roll(g,ENCOUNTER_RULES.newCampMin,ENCOUNTER_RULES.newCampMax);
 const reinforceDelay=g=>roll(g,ENCOUNTER_RULES.reinforceMin,ENCOUNTER_RULES.reinforceMax);

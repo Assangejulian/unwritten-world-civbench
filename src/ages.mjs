@@ -3,11 +3,19 @@ import {countsForTrade} from './trade-destinations.mjs';
 import {workSlots} from './heritage.mjs';
 import {suzerain} from './city-states.mjs';
 import {neighbors} from './world.mjs';
-import {isWater,AGE_BONUSES,AGE_TIERS,civilizationEra,gamePace,dedicationOptions,researchCost,usesSpecialtySlot,dist,automated,UNITS,BUILDINGS,WONDERS,TECHS,CIVICS,ERAS,unitTransport} from './rules.mjs';
+import {isWater,AGE_BONUSES,AGE_TIERS,civilizationEra,developmentFactor,AGE_BASE_PERIODS,standardRounds,dedicationOptions,researchCost,usesSpecialtySlot,dist,automated,UNITS,BUILDINGS,WONDERS,TECHS,CIVICS,ERAS,unitTransport} from './rules.mjs';
 import {baseItem,buildingOperational} from './unique-content.mjs';
 
-export const AGE_BASE_PERIODS=60;
-export function agePeriods(g){return Math.max(10,Math.round(AGE_BASE_PERIODS*(gamePace(g).factor||1)));}
+export {AGE_BASE_PERIODS};
+export function agePeriods(g,index){return Math.max(10,Math.round(AGE_BASE_PERIODS*developmentFactor(g,index)));}
+function ageClock(g){
+  const index=Math.max(0,Math.floor(standardRounds(g)/AGE_BASE_PERIODS));
+  const length=agePeriods(g,index);
+  let elapsed=0;
+  if(index>0)elapsed+=agePeriods(g,0);
+  if(index>1)elapsed+=agePeriods(g,1)+(index-2)*length;
+  return {index,startTurn:1+elapsed,length};
+}
 export function ageThresholds(index){const dark=8+2*Math.max(0,index);return {dark,golden:dark+10};}
 const CAPS={tech:6,civic:6,city:5,conquest:9};
 const POINTS={eraFirst:5,era:2,tech:1,civic:1,city:1,wonder:4,greatperson:2,religion:4,conquest:3,alliance:3,space:3,dedication:1,heritage:1,natural:2,village:1,ruin:1,camp:2,voyage:3};
@@ -16,9 +24,8 @@ const blankAge=(g,p,tier='normal')=>({tier,score:0,archivedScore:0,counts:{},mom
 
 export function ensureAges(g){
   if(g.ages&&g.players.every(p=>p.age))return g.ages;
-  const N=agePeriods(g);
-  if(!g.ages){const index=Math.max(0,Math.floor((g.turn-1)/N));
-    g.ages={version:1,index,startTurn:1+index*N,length:N,lastEventId:g.eventId??0,lastCityId:Math.max(0,...g.cities.map(c=>c.id)),knownTech:{},knownCivic:{},eraFirst:{},wonders:Object.keys(g.wonders||{})};
+  if(!g.ages){
+    g.ages={version:1,...ageClock(g),lastEventId:g.eventId??0,lastCityId:Math.max(0,...g.cities.map(c=>c.id)),knownTech:{},knownCivic:{},eraFirst:{},wonders:Object.keys(g.wonders||{})};
     for(const p of g.players){for(const k of p.techs||[])g.ages.knownTech[k]=1;for(const k of p.civics||[])g.ages.knownCivic[k]=1;const e=civilizationEra(p);for(let i=1;i<=e;i++)g.ages.eraFirst[i]=1;}}
   for(const p of g.players)if(!p.age){p.age=blankAge(g,p);p.ageEffects=computeEffects(p.age.tier,p.age.bonuses);}
   return g.ages;
@@ -308,7 +315,8 @@ export function ageTurn(g,ctx={}){
     emit(g,'age',`${p.short} 进入${AGE_TIERS[tier].name}。`,p.id);
   }
   A.index++;A.startTurn=g.turn;
+  if(g.settings.openingPace===1)A.length=agePeriods(g,A.index);
 }
 
-export function agesView(g){const A=g.ages,N=A?.length??agePeriods(g),index=A?.index??Math.max(0,Math.floor((g.turn-1)/N)),start=A?.startTurn??1+index*N;return {index,startTurn:start,length:N,nextTurn:start+N,thresholds:ageThresholds(index)};}
+export function agesView(g){const {length:N,index,startTurn:start}=g.ages??ageClock(g);return {index,startTurn:start,length:N,nextTurn:start+N,thresholds:ageThresholds(index)};}
 export function ageView(p,full){const a=p.age;if(!a)return {tier:'normal'};if(!full)return {tier:a.tier};const b=AGE_BONUSES[a.bonuses[0]];return {tier:a.tier,score:a.score,moments:a.moments.slice(0,24),bonuses:a.bonuses,pending:a.pending,objective:b?.objective?{points:a.objectiveProgress?.points||0,cap:b.objective.cap,label:b.objective.label}:null,history:a.history.map(h=>({index:h.index,tier:h.tier,score:h.score,moments:h.moments})),effects:p.ageEffects||{}};}

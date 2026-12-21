@@ -9,6 +9,10 @@ const ignore = 'script,style,noscript,template,textarea,[translate="no"],[conten
 
 // These labels and compact titles are specific to the settings and HUD layout.
 const interfaceTerms = {
+  '下一名':'Next unit','下次':'Next',
+  '全国累计招募。生产、金币和信仰共用计数，初始和俘获的单位不计。':'Training and gold or faith purchases count across all cities. Starting and captured units are excluded.',
+  '全国累计招募。生产和购买分别计数。':'Training and purchases use separate nationwide counts.',
+  '下次报价按当前回合和本城加成估算。':'The next price uses this turn’s rates and local modifiers.',
   '使用总督头衔':'Governor title','派驻总督':'Assign governor','晋升总督':'Promote governor','商人改驻':'Move trader',
   '仅测绘地形':'Terrain survey only','超出射程':'Out of range','射程内暂无可选目标':'No targets in range',
   '未发现交战目标':'No hostile target','未取得视野':'No line of sight','涉及中立方':'Neutral in area',
@@ -58,6 +62,8 @@ async function loadEnglish(){
 
 function translateLine(s){
   if(!han.test(s))return s;
+  const recruit=s.match(/^全国第 (\d+) 名$/);
+  if(recruit)return 'Nationwide #'+recruit[1];
   const year=s.match(/^公元(前)?\s*(\d+)\s*年$/);
   if(year)return year[2]+(year[1]?' BC':' AD');
   const turn=s.match(/^第\s*(\d+)\s*(?:回合|周期)$/);

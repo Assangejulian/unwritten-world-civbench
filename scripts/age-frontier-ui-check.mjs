@@ -16,9 +16,9 @@ for(const p of g.players){
   const unit=g.units.find(u=>u.owner===p.id&&u.type==='settler');
   E.applyAction(g,p,{type:'found',unit:unit.id});
 }
-g.turn=16;ageTurn(g);
+g.turn=31;ageTurn(g);
 for(const p of g.players)if(p.age.pending)chooseAgeBonus(g,p,p.age.pending.options.slice(0,p.age.pending.count));
-g.turn=26;
+g.turn=49;
 const p=g.players[0],unit=g.units.find(u=>u.owner===0&&u.type==='scout');
 const move=E.reachable(g,p,unit,true).find(m=>!g.map.tiles[m.tile].cityId&&g.map.tiles[m.tile].owner==null);
 assert(move);
@@ -60,16 +60,16 @@ try{
   assert.equal(notice.actor.tile,t.id);assert.equal(notice.points,1);
   await page.locator('[data-b4-agehist]').first().click({timeout:8000});
   const dialog=page.locator('#b4-age[open]');
-  assert.match(await dialog.locator('.b4-age-countdown').innerText(),/5 回合.*31 回合/);
+  assert.match(await dialog.locator('.b4-age-countdown').innerText(),/5 回合.*54 回合/);
   assert.match(await dialog.locator('.b4-timeline>li').first().innerText(),/访问部落村庄/);
   await page.waitForTimeout(640);await shot('history');
-  await match.read(()=>{match.game.turn=30;ageTurn(match.game);});
+  await match.read(()=>{match.game.turn=53;ageTurn(match.game);});
   await page.evaluate(()=>__civ.refresh(true));
   await page.waitForFunction(()=>document.querySelector('.b4-age-countdown')?.innerText.includes('还有 1 回合'),null,{timeout:6000});
   await page.reload();await ready();
   assert.equal(await page.evaluate(()=>__civ.renderer.villageNotices?.length||0),0);
   assert.deepEqual(errors,[]);
-  console.log('PASS village bonus, chronological score, live T26/T30 countdown, reload',notice.detail);
+  console.log('PASS village bonus, chronological score, live T49/T53 countdown, reload',notice.detail);
 }finally{
   await browser?.close();host.server.closeAllConnections();await new Promise(resolve=>host.server.close(resolve));match.simulation.dispose();
 }

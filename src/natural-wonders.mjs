@@ -1,5 +1,5 @@
 // Immutable landmarks, independently seeded placement and view-filtered local bonuses.
-import {NATURAL_WONDERS,UNITS,naturalAuraYield,isWater,dist,gamePace} from './rules.mjs';
+import {NATURAL_WONDERS,UNITS,naturalAuraYield,isWater,dist,developmentFactor} from './rules.mjs';
 import {neighbors,tilesInRange,random} from './world.mjs';
 const caches=new WeakMap();
 const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -91,7 +91,7 @@ export function discoverNaturalWonders(g,p,known,{event,era}={}){
   const found=geometry(g).landmarks.filter(t=>known.has(t.id)&&(!p.knownTiles?.[t.id]?.surveyed||p.visible.includes(t.id))&&!p.naturalDiscoveries.includes(t.naturalWonder));
   for(const t of found){
     const key=t.naturalWonder;p.naturalDiscoveries.push(key);
-    p.cultureBank=(p.cultureBank||0)+Math.round(10*gamePace(g).factor);
+    p.cultureBank=(p.cultureBank||0)+Math.round(10*developmentFactor(g));
     era?.(g,p,key);event?.(g,'natural_wonder',`${p.short} 发现了自然奇观：${NATURAL_WONDERS[key].name}。`,p.id,t.id);
   }
   if(found.length)refreshNaturalKnowledge(g,p);
@@ -203,7 +203,7 @@ export function naturalNationalBonuses(g,p){
 
 export function naturalWonderView(g,view=-1){
   const p=view>=0?g.players[view]:null,enabled=!!g.naturalWonders?.enabled;
-  return {enabled,discovered:p?(p.naturalDiscoveries||[]).length:null,discoveryReward:{culture:Math.round(10*gamePace(g).factor),eraPoints:2},landmarks:enabled?geometry(g).landmarks.filter(t=>sourceKnown(p,t.naturalWonder)).map(t=>({key:t.naturalWonder,tile:t.id,...NATURAL_WONDERS[t.naturalWonder]})):[]};
+  return {enabled,discovered:p?(p.naturalDiscoveries||[]).length:null,discoveryReward:{culture:Math.round(10*developmentFactor(g)),eraPoints:2},landmarks:enabled?geometry(g).landmarks.filter(t=>sourceKnown(p,t.naturalWonder)).map(t=>({key:t.naturalWonder,tile:t.id,...NATURAL_WONDERS[t.naturalWonder]})):[]};
 }
 
 export function validateNaturalWonders(g){
