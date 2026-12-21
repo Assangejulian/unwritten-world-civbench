@@ -1,5 +1,5 @@
 import {NUCLEAR_DEVICES,NUCLEAR_FLIGHT_SECONDS,nuclearOrigin,nuclearKey,returnWarhead} from './rules.mjs';
-import {unitHasRanged} from './rules.mjs';
+import {canShareUnitTile,unitHasRanged} from './rules.mjs';
 import {civilianMissionActions,matchingMission} from './civilian-missions.mjs';
 import {buildable,validateRemoval,validateFeatureOrder} from './engine.mjs';
 import {plunderOptions,plunderTrade} from './trade-security.mjs';
@@ -66,7 +66,9 @@ export function admissionCandidates(g,cursor){
       const q=queue[i],a=q.action,u=admissionUnits.get(a.unit),c=a.city!==undefined?citiesById.get(a.city):null;if(c&&['cityAttack','nuke'].includes(a.type)&&(c.activity||(c.cooldownUntil||0)>r.time||(c.attackUntil||0)>r.time))continue;
       if(u&&(u.activity||(u.cooldownUntil||0)>r.time||patients.has(u.id)||['attack','nuke'].includes(a.type)&&(u.attackUntil||0)>r.time||a.type==='move'&&(u.moveUntil||0)>r.time||a.type==='fortify'&&(u.healUntil||0)>r.time||a.type==='heal'&&(u.supportUntil||0)>r.time))continue;
       if(u&&timed.has(a.type)&&(active.length>=ACTION_LIMITS.active||(activeOwners.get(p.id)||0)>=ACTION_LIMITS.perNation||['move','rebase'].includes(a.type)&&moving>=ACTION_LIMITS.moving))continue;
-      if(u&&a.type==='move'){if(UNITS[u.type].airCapacity&&carrierBusy(g,u))continue;if((reservedCells.get(a.tile)||[]).some(id=>id!==u.id&&id!==u.linkedUnit)||departingCells.has(a.tile))continue;if(!a.detach){const partner=linkedPartner(g,u);if(partner?.tile===u.tile&&(partner.activity||partner.acted||patients.has(partner.id)||(partner.moveUntil||0)>r.time||active.length+2>ACTION_LIMITS.active||(activeOwners.get(p.id)||0)+2>ACTION_LIMITS.perNation||moving+2>ACTION_LIMITS.moving))continue;}}
+      if(u&&a.type==='move'){if(UNITS[u.type].airCapacity&&carrierBusy(g,u))continue;const partner=!a.detach&&linkedPartner(g,u),escort=partner?.tile===u.tile;
+        if((reservedCells.get(a.tile)||[]).some(id=>id!==u.id&&id!==u.linkedUnit&&(escort||!canShareUnitTile(u,admissionUnits.get(id))))||departingCells.has(a.tile))continue;
+        if(escort&&(partner.activity||partner.acted||patients.has(partner.id)||(partner.moveUntil||0)>r.time||active.length+2>ACTION_LIMITS.active||(activeOwners.get(p.id)||0)+2>ACTION_LIMITS.perNation||moving+2>ACTION_LIMITS.moving))continue;}
       const urgency=admissionUrgency(q,r.time);
       if(urgency>score){score=urgency;index=i;}
     }
@@ -120,7 +122,7 @@ export class RealtimeSimulation{
   }
   cancel(p,unit){const u=this.game.units.find(u=>u.id===unit&&u.owner===p.id);if(!u)throw new Error('单位不存在。');const v=linkedPartner(this.game,u),pair=v&&u.activity?.action.type==='move'&&!u.activity.action.detach&&v.activity?.from===u.activity.from&&v.activity?.to===u.activity.to?[u,v]:[u],ids=new Set(pair.map(x=>x.id));this.game.realtime.queues[p.id]=(this.game.realtime.queues[p.id]||[]).filter(q=>!ids.has(q.action.unit));for(const x of pair)if(['move','rebase'].includes(x.activity?.action.type)){const action=x.activity.action.type;delete x.activity;x.cooldownUntil=this.game.realtime.time+unitCooldown(x.type,action);x.moveUntil=x.cooldownUntil;}this.ready();this.onChange();}
   ready(){const t=this.game.realtime.time;let changed=false;for(const u of this.game.units){const ready=!u.activity&&(u.cooldownUntil||0)<=t&&!(UNITS[u.type].civilian&&movementBlocked(this.game,u)),moves=ready?movementAllowance(this.game,u):0;changed||=u.acted!==!ready||u.moves!==moves;u.acted=!ready;u.moves=moves;}for(const c of this.game.cities){const attacked=!!c.activity||Math.max(c.cooldownUntil||0,c.attackUntil||0)>t;changed||=c.attacked!==attacked;c.attacked=attacked;}this.leaderStates??=new Map();for(const p of this.game.players){const key=String((p.leaderAbility?.activeUntil||0)>t)+':'+String((p.leaderAbility?.readyAt||0)<=t);if(this.leaderStates.has(p.id)&&this.leaderStates.get(p.id)!==key)changed=true;this.leaderStates.set(p.id,key);}return changed;}
-  reserved(unit,to){const partner=linkedPartner(this.game,unit);return tileReserved(this.game,to,[unit.id,...(partner?[partner.id]:[])]);}
+  reserved(unit,to){const partner=linkedPartner(this.game,unit);return tileReserved(this.game,to,[unit.id,...(partner?[partner.id]:[])],unit);}
   moveSegment(u,a,p){
     const g=this.game,r=g.realtime,from=g.map.tiles[u.tile],to=g.map.tiles[a.path[a.index]],cost=movementCost(g,p,u,from,to);
     if(!Number.isFinite(cost)||this.reserved(u,to.id))throw new Error('行进路径被其他单位占用。');

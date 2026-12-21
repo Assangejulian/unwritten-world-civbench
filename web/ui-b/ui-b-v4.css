@@ -1323,3 +1323,5 @@ html[data-ui="b"] #app{overflow:clip}
  html[data-ui="b"] #app #b-hud .b-nav .b-menu{flex:0 0 32px}
  html[data-ui="b"] #app #b-hud .b-menu-pop{position:fixed;top:50px;right:8px;left:auto}
 }
+
+html[data-ui="b"] #b4-ribbon .b4-mood.home{background:radial-gradient(circle at 35% 20%,#507080,#14272e);border:1px solid #ebc77e}

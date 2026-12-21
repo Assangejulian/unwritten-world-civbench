@@ -31,7 +31,8 @@ export const MAX_CIVILIZATIONS=16;
 // Shared by the engine, legal-action projection and the city-state bookmark.
 export const CITY_STATE_ENVOY_CAP=100;
 export const cityStateTruceActive=(s,id,now)=>(s.truces?.[id]??0)>now;
-export function cityStateEnvoyBlock(s,id,reserve){
+export function cityStateEnvoyBlock(s,id,reserve,g){
+  if(s.envoysFrozen||accord(g,'protection',s.type)<0)return '城邦保护法生效中，暂停派遣使节';
   if(s.wars.includes(id))return '交战中无法派遣使节';
   if((s.envoys[id]||0)>=CITY_STATE_ENVOY_CAP)return '该城邦使节已达上限';
   return reserve>=1?'':'没有可用使节';
@@ -443,7 +444,28 @@ for(const [type,spec]of Object.entries(UNITS)){const era=TECHS[spec.tech]?.era??
 const heritageCommanderKeys=new Set(GREAT_PEOPLE.filter(p=>['general','admiral'].includes(p.classKey)).map(p=>p.key));
 export function militaryPolicyMultiplier(player){let m=0;const h=player?.heritageEffects;if(h)for(const k in h){const v=h[k].militaryPolicyEffectiveness||0;if(v>m)m=v;}return 1+m;}
 export const automated=type=>['giantdeathrobot','autonomousinfantry','swarmdrone','drone','observationdrone'].includes(type);
-export function unitUpkeep(type,player={}){
+export function queueTraderReturn(g,r){
+ const p=g.players[r.owner];
+ if(!p?.alive||!r.trader)return;
+ const current=p.traderReturns??=[];
+ if(!current.some(v=>v.id===r.trader))current.push({id:r.trader,home:r.from});
+}
+export function removeTradeRoutes(g,test){
+ g.routes=g.routes.filter(r=>{if(!test(r))return true;queueTraderReturn(g,r);return false;});
+}
+// Flat lookups keep production, movement previews and settlement on the same clock.
+export function resolution(g,topic){
+ const rules=g?.congress?.resolutions;
+ if(rules?.length)for(const r of rules)if(r.topic===topic&&r.expires>g.turn)return r;
+}
+export function accord(g,topic,target){
+ const r=resolution(g,topic);
+ return r&&r.target===target?(r.choice==='support'?1:-1):0;
+}
+export function armsLaw(g,type){
+ return g?.congress?.resolutions?.length&&UNITS[type]&&!UNITS[type].civilian?accord(g,'arms',unitRoleClass(type)):0;
+}
+export function unitUpkeep(type,player={},g){
  if(player.ageEffects?.automata&&automated(type))return {salary:0,maintenance:0,total:0};
  const spec=UNITS[type],effects=leaderFor(player).passive?.effects||{},land=(spec?.domain||'land')==='land',melee=land&&!spec?.civilian&&!spec?.ranged&&!spec?.siege&&spec?.class!=='cavalry'&&baseItem(type)!=='scout';
  let war=false;if(player.relations)for(const k in player.relations)if(player.relations[k]?.status==='war'){war=true;break;}
@@ -458,7 +480,7 @@ export function unitUpkeep(type,player={}){
   }
  }
  const heritage=commander+other;leaderDiscount=1-(1-leaderDiscount)*(1-Math.min(.6,heritage));
- const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*Math.max(0,1-Math.min(.75,nationalEffects(player,0).upkeepDiscount||0))),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*(player.ageEffects?.elite?1.35:1)*100)/100;
+ const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*Math.max(0,1-Math.min(.75,nationalEffects(player,0).upkeepDiscount||0))),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*(player.ageEffects?.elite?1.35:1)*(armsLaw(g,type)<0?1.35:1)*100)/100;
  return {salary,maintenance,total:Math.round((salary+maintenance)*100)/100};
 }
 const district=(name,cost,yields,requires,description) => ({name,cost,kind:'district',yields,...requires,description});
@@ -622,6 +644,22 @@ export function canEmbark(player,type,g){const techs=player?.techs||[];if(UNITS[
 export const oceanTech=g=>civ6Rules(g)?'cartography':'celestial';
 // Derive transport state instead of mutating units or introducing independent ships.
 // Existing embarked units can always land, even when a legacy save lacks the new prerequisite.
+// One independent civilian and one military unit per friendly surface tile.
+// Aircraft use the existing base and carrier rules instead of either slot.
+export function canShareUnitTile(a,b){
+ if(!a||!b||a.owner!==b.owner||!(a.owner>=0))return false;
+ const x=UNITS[a.type],y=UNITS[b.type];
+ return !!x&&!!y&&x.domain!=='air'&&y.domain!=='air'&&!!x.civilian!==!!y.civilian;
+}
+// City-based aircraft and inbound flights only consume their own air slots.
+export function cityAircraft(tile,u){
+ return tile.cityId!=null&&u.owner===tile.owner&&UNITS[u.type].domain==='air';
+}
+export function deploymentFree(g,id,entrant=null){
+ const tile=g.map.tiles[id];
+ return !g.units.some(v=>v.hp>0&&(v.tile===id||v.activity?.to===id&&['move','rebase'].includes(v.activity.action.type))&&
+  !cityAircraft(tile,v)&&!canShareUnitTile(entrant,v));
+}
 export function unitTransport(unit,tile){return isWater(tile)&&!(tile.district?.item==='golden_gate'&&!tile.pillaged)?transportKind(unit.type):null;}
 export const SHALLOW_WATER_LIMIT=.24;
 export const VETERAN_TRAITS={
@@ -1985,7 +2023,7 @@ export function movementDuration(type,cost,moves=UNITS[type].moves){return Math.
 export function cityGrowth(g,city,yields){
   const capacity=(14+city.population*8)*gamePace(g).factor;
   const multiplier=city.population>=yields.housing?.35:city.population>=yields.housing-1?.7:1;
-  const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=g.players[city.owner]?.ageEffects?.eye&&yields.netFood>0?0:yields.netFood>0?yields.netFood*multiplier*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)):yields.netFood,food=city.food||0;
+  const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=g.players[city.owner]?.ageEffects?.eye&&yields.netFood>0?0:yields.netFood>0?yields.netFood*multiplier*(accord(g,'borders',city.owner)>0?1.25:1)*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)):yields.netFood,food=city.food||0;
   return {capacity,multiplier,rate,turns:rate>0?Math.max(1,Math.ceil((capacity-food)/rate)):null,starvationTurns:rate<0&&city.population>1?Math.max(1,Math.ceil(food/-rate)):null};
 }
 export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}
@@ -2027,7 +2065,7 @@ function baseProductionCost(g,key,turn){
   if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
   return Math.ceil(spec.cost*curve*pace.factor);
 }
-export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;return Math.ceil(scaledCost(g,key,player,true)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
+export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;const law=armsLaw(g,key);return Math.ceil(scaledCost(g,key,player,true)*(law>0?.6:law<0?1.5:1)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
 export function calendarYear(g){const pace=gamePace(g),turn=(g.turn-1)/pace.factor;if(pace.legacy)return -4000+Math.min(turn,50)*50+Math.max(0,Math.min(turn-50,60))*35+Math.max(0,turn-110)*25;const stops=[[0,-4000],[80,-1000],[140,0],[230,1400],[300,1800],[380,2000],[500,2050]];for(let i=1;i<stops.length;i++)if(turn<=stops[i][0]){const [a,year]=stops[i-1],[b,next]=stops[i];return Math.round((year+(next-year)*(turn-a)/(b-a))/5)*5;}return 2050+Math.floor((turn-500)/4);}
 
 // Ages (时代系统): tiers and dedications. Effects merge into nationalEffects() so every existing yield/combat path applies them symmetrically.

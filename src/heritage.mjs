@@ -8,9 +8,9 @@ import {cityHasNaturalWonder,naturalTileProjection,naturalNationalBonuses} from 
 import {awardDiplomaticPoints} from './victory-rules.mjs';
 import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,independentReligions,religionCapacity} from './religion.mjs';
 import {retreatDestination,movementBlocked} from './movement-rules.mjs';
-import {improvementTourism} from './rules.mjs';
+import {deploymentFree,improvementTourism} from './rules.mjs';
 import {HERITAGE_DESIGN,HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES} from './heritage-data.mjs';
-import {nationalEffects,UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra,cityWallCapacity} from './rules.mjs';
+import {accord,nationalEffects,UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,gamePace,civilizationEra,cityWallCapacity} from './rules.mjs';
 import {baseItem,hasBuilding,buildingOperational} from './unique-content.mjs';
 import {neighbors,tilesInRange,gameRandom,tileYield} from './world.mjs';
 import {publicEncounterTile} from './encounters.mjs';
@@ -72,7 +72,7 @@ export {operationalWonder};
 export function wonderEffects(g,p){const result={};for(const w of HERITAGE_WONDERS)if(operationalWonder(g,w.key,p.id))for(const [key,value]of Object.entries(w.passiveEffects||{}))if(typeof value==='number')result[key]=(result[key]||0)+value;return result;}
 function operational(g,c,key){return key==='palace'?hasPalace(g,c):buildingOperational(g,c,key,BUILDINGS);}
 export function greatPersonRate(g,p,classKey){
- const cls=classes.get(classKey);if(!cls)return 0;
+ const cls=classes.get(classKey),law=accord(g,'scholars',classKey);if(!cls||law<0)return 0;
  let n=0;
  for(const c of ownCities(g,p))for(const source of cls.pointSources){
   if(source.type==='wonder'){if(g.wonders[source.key]?.city===c.id&&operationalWonder(g,source.key,p.id))n+=source.points;}
@@ -83,7 +83,7 @@ export function greatPersonRate(g,p,classKey){
  for(const wonder of HERITAGE_WONDERS)if(!cls.pointSources.some(source=>source.type==='wonder'&&source.key===wonder.key)&&operationalWonder(g,wonder.key,p.id))n+=wonder.passiveEffects?.[pointField]||0;
  const national=nationalEffects(p,time(g));n+=(national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0)+(naturalNationalBonuses(g,p).gp[classKey]||0);
  if(classKey==='prophet'&&!p.religion&&p.ageEffects?.lantern)n+=4;
- return n*(p.ageEffects?.iron?.5:1)*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
+ return n*(law>0?1.5:1)*(p.ageEffects?.iron?.5:1)*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
 }
 export function greatPersonCandidate(g,classKey){
  const era=Math.max(0,...g.players.filter(p=>p.alive).map(civilizationEra));
@@ -92,7 +92,7 @@ export function greatPersonCandidate(g,classKey){
 export function recruitmentTerms(g,p,key){
  const person=people.get(key);if(!person||greatPersonCandidate(g,person.classKey)?.key!==key)return null;
  const threshold=Math.round(person.baseThreshold*gamePace(g).factor),points=p.greatPeople.points[person.classKey]||0,remaining=Math.max(0,threshold-points);
- const patron=1-Math.min(.5,nationalEffects(p,time(g)).patronDiscount||0);
+ const patron=(1-Math.min(.5,nationalEffects(p,time(g)).patronDiscount||0))*(accord(g,'scholars',person.classKey)>0?.75:1);
  return {threshold,points,gold:Math.round(remaining*4.5*patron),faith:Math.round(remaining*(operationalWonder(g,'oracle',p.id)?2.25:3)*patron),passed:p.greatPeople.passed.includes(key)};
 }
 export function workSlots(g,c){
@@ -154,7 +154,7 @@ export function heritageView(g,p,includeCatalogue=false){
  const candidates=GREAT_PERSON_CLASSES.map(c=>{const candidate=greatPersonCandidate(g,c.key);return {classKey:c.key,key:candidate?.key,...(candidate?recruitmentTerms(g,p,candidate.key):{}),rate:greatPersonRate(g,p,c.key),points:p.greatPeople.points[c.key]||0};});
  return {version:1,...(includeCatalogue?{catalogue:GREAT_PEOPLE.map(v=>({...v,category:v.classKey,description:v.effectDescription,history:v.historicalBiography}))}:{}),candidates,owned:p.greatPeople.owned,retired:p.greatPeople.retired,works:g.heritage.works.filter(w=>g.cities.some(c=>c.id===w.city&&c.owner===p.id)).map(w=>artifactView(p,w)),slots:ownCities(g,p).flatMap(c=>workSlots(g,c))};
 }
-function spawnLocation(g,p,sea){if(g.units.length>=2000)return;for(const city of ownCities(g,p)){const tile=[g.map.tiles[city.tile],...tilesInRange(g.map,g.map.tiles[city.tile],2)].find(t=>t.owner===p.id&&t.terrain!=='mountain'&&isWater(t)===sea&&!g.units.some(u=>alive(u)&&u.tile===t.id));if(tile)return {city,tile};}}
+function spawnLocation(g,p,sea){if(g.units.length>=2000)return;const entrant={owner:p.id,type:sea?'great_admiral':'great_person'};for(const city of ownCities(g,p)){const tile=[g.map.tiles[city.tile],...tilesInRange(g.map,g.map.tiles[city.tile],2)].find(t=>t.owner===p.id&&t.terrain!=='mountain'&&isWater(t)===sea&&deploymentFree(g,t.id,entrant));if(tile)return {city,tile};}}
 export function recruitGreatPerson(g,p,key,currency,ctx){
  const person=people.get(key),terms=recruitmentTerms(g,p,key);if(!terms||terms.passed)throw Error('此伟人当前不可招募。');
  if(currency&&!['gold','faith'].includes(currency))throw Error('Invalid patronage currency.');
@@ -333,7 +333,7 @@ function freeTechs(g,p,count,eras,ctx){for(let i=0;i<count;i++){const eligible=O
 function grantUnit(g,p,c,type,ctx,carrierId){const domain=UNITS[type]?.domain;if(!UNITS[type])throw Error('Unknown granted unit.');if(g.units.length>=2000)return null;const carrier=g.units.find(u=>(carrierId!==undefined?u.id===carrierId:dist(g.map.tiles[c.tile],g.map.tiles[u.tile],g.map)<=2)&&u.owner===p.id&&alive(u)&&!u.activity&&(ctx.deckAvailable?ctx.deckAvailable(g,u):UNITS[u.type].airCapacity>g.units.filter(t=>t.carrierId===u.id&&alive(t)).length));if(domain==='air'&&carrier){const u=ctx.addUnit(g,p.id,type,carrier.tile);u.carrierId=carrier.id;return u;}const t=[g.map.tiles[c.tile],...tilesInRange(g.map,g.map.tiles[c.tile],2)].find(t=>{
   if(t.owner!==p.id||t.terrain==='mountain')return false;
   if(domain==='air'&&ctx.airportSpace)return ctx.airportSpace(g,p,t);
-  return (domain==='sea'?isWater(t):domain==='air'?t.district?.item==='airport'&&!t.pillaged:!isWater(t))&&!g.units.some(u=>alive(u)&&u.tile===t.id);
+  return (domain==='sea'?isWater(t):domain==='air'?t.district?.item==='airport'&&!t.pillaged:!isWater(t))&&deploymentFree(g,t.id,{owner:p.id,type});
 });return t?ctx.addUnit(g,p.id,type,t.id):null;}
 export function heritageCompleted(g,p,c,key,ctx){
  if(operationalWonder(g,'taj_mahal',p.id)&&(wonders.has(key)||BUILDINGS[key]?.kind==='district')){p.greatPeople.moments??=[];const moment=c.id+':'+key;if(!p.greatPeople.moments.includes(moment)){p.greatPeople.moments.push(moment);p.gold+=15;p.heritageCultureReserve=(p.heritageCultureReserve||0)+15;ageHeritage(g,p,2,'泰姬陵 · '+(BUILDINGS[key]?.name||wonders.get(key)?.name||c.name));}}

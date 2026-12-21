@@ -68,11 +68,10 @@ try{
     const observation=await call(a,'game_observe');const resumed=await call(a,'game_end_turn',{force:true,request_id:randomUUID(),observation_token:observation.value.observation_token});assert.equal(resumed.isError,false,resumed.value.code+': '+resumed.value.error);
     pass('In-game stop/resume gates an external harness without killing it or replacing the world');
     for(const [width,height] of [[1440,1000],[1280,720],[390,844]]){
-      await page.setViewportSize({width,height});await page.evaluate(()=>window.__civ.openModal('leaders'));await page.locator('#historical-preview').waitFor({state:'attached'});
-      await page.locator(width<=900?'button[data-leader-pane="strategy"]':'button[data-leader-pane="abilities"]').click();
-      const main=page.locator('.leader-management>.leader-portrait');await main.evaluate(e=>e.decode());assert.equal(await main.evaluate(e=>getComputedStyle(e).objectFit),'contain');
+      await page.setViewportSize({width,height});await page.evaluate(()=>window.__civ.openModal('leaders'));await page.locator('.lm-gallery').waitFor();
+      const main=page.locator('.lm-gallery>.ic-portrait');await main.evaluate(e=>e.decode());assert(await main.evaluate(e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==='cover'));
       await main.scrollIntoViewIfNeeded();await shot(page,'portrait-main-'+width);
-      await page.locator('button[data-leader-pane="catalog"]').click();
+      await page.evaluate(()=>window.__civ.openModal('leaders',{archive:true}));
       for(const leader of LEADERS){await page.locator('#historical-preview').selectOption(leader.key);const image=page.locator('#historical-profile>.leader-portrait');await image.evaluate(e=>e.decode());assert(await image.evaluate(e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==='contain'));}
       await page.locator('#historical-preview').selectOption('suleiman');await page.locator('#historical-profile>.leader-portrait').scrollIntoViewIfNeeded();await shot(page,'portrait-suleiman-'+width);await page.locator('#close-modal').click();
     }

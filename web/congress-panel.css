@@ -1,0 +1,131 @@
+/* The council has its own dark chamber in both map themes. */
+@layer chamber {
+#modal[data-page=congress]{
+ --ink:#101c23;--gilt:#ebc77e;--brass:#ad8c51;--paper:#f4ecdb;--soft:#bdc7c8;--line:#b79a5c54;
+ width:min(94vw,1500px)!important;max-width:none!important;height:auto!important;max-height:95dvh!important;
+ background:radial-gradient(ellipse at 50% 19%,#1f373c,#101c23 58%,#0a1219)!important;
+ color:var(--paper)!important;border:1px solid var(--brass)!important;border-radius:10px!important;
+ box-shadow:0 14px 80px #000b,inset 0 0 0 4px #111a20,inset 0 0 0 5px #a9874c62!important;
+ padding:0!important;overflow:hidden!important;
+ &::after,&::before,& .modal-shell:after,& .modal-shell:before,& .modal-shell>header>div{display:none!important}
+ & .modal-shell{margin:0!important;padding:0!important;position:relative!important;display:flex!important;flex-direction:column!important;height:auto!important;max-height:94dvh!important;overflow:hidden!important;background:transparent!important;border:0!important;box-shadow:none!important}
+ & .modal-shell>header{position:absolute!important;right:1.2em!important;top:1.25em!important;left:auto!important;width:auto!important;z-index:5!important;padding:0!important;margin:0!important;background:none!important;min-height:0!important;border:none!important}
+ & #close-modal{background:#101b20!important;border:1px solid var(--brass)!important;color:var(--gilt)!important;border-radius:50%!important;width:36px!important;height:36px!important;min-height:0!important;padding:0!important}
+ & #modal-body{padding:0!important;margin:5px!important;max-height:none!important;min-height:0!important;overflow:auto!important;background:none!important;scrollbar-color:#967943 #111b22;scrollbar-width:thin;overscroll-behavior:contain}
+ & .wc :where(div,span,small,h2,h3,p,b,li,ol,i,article,button,header,footer,section,summary,details){box-sizing:border-box;color:inherit!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;border-radius:0!important;box-shadow:none!important;letter-spacing:normal!important;margin:0!important;padding:0!important;background:none!important;border:none!important;line-height:1.48!important;font-size:inherit!important;min-height:0!important;max-height:none!important}
+ & .wc button{font-family:inherit!important;cursor:pointer!important;min-width:0!important}
+ & .wc button:disabled{cursor:default!important}
+ & .wc button:focus-visible,& .wc-seat:focus-visible{outline:2px solid var(--gilt)!important;outline-offset:-2px}
+ & .wc button.rule-help{color:var(--gilt)!important;height:20px!important;width:20px!important;vertical-align:middle}
+ & .wc button.rule-help svg{width:100%!important;height:100%!important}
+ & .wc small{font-size:.86em!important;color:var(--soft)!important}
+ & .wc :is(h2,h3,b){color:var(--gilt)!important}
+ & .wc h3{font-size:1.25em!important;letter-spacing:.065em!important}
+ & .wc h2{font-size:1.78em!important;letter-spacing:.12em!important}
+ & .wc{padding:0 clamp(14px,2vw,36px) 12px!important;color:var(--paper)!important;font:500 clamp(14px,1.12vw,18px)/1.5 var(--serif,serif)!important}
+ & .wc-head{padding:.75em 3.1em .75em 0!important;position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:3%;justify-content:space-between;background:linear-gradient(90deg,#121f26,#1b3036,#121f26)!important;border-bottom:1px solid var(--line)!important}
+ & .wc-head>div{display:flex;gap:.6em;align-items:center}
+ & .wc-head .wc-time{flex-direction:column;gap:.4em;font-size:.96em!important;min-width:24%;color:var(--gilt)!important}
+ & .wc-time i{height:4px;width:100%;background:repeating-linear-gradient(90deg,transparent 0 3.5%,#122126 3.5% 4%),linear-gradient(to right,var(--gilt) var(--fill),#4e5d5b var(--fill))!important}
+ & .wc-head .wc-summary{align-items:flex-start;flex-direction:column;gap:.05em;color:var(--soft)!important;font-size:.9em!important}
+ & .wc-summary b{font-size:1.22em!important}
+ & .wc-chamber{position:relative;width:min(100%,1120px);height:clamp(138px,18vh,184px);margin:.65em auto .25em!important;background:repeating-radial-gradient(ellipse 56% 89% at 50% 110%,#efc77814,#efc77814 1px,transparent 1.5px,transparent 14px)!important}
+ & .wc-arc{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--brass);stroke-width:1}
+ & .wc-emblem{position:absolute;bottom:0;left:50%;height:50%;transform:translateX(-50%);color:var(--gilt);stroke:currentColor;fill:none;stroke-linejoin:round;filter:drop-shadow(0 3px 4px #000)}
+ & .wc-seat{position:absolute;transform:translate(-50%,-40%);display:flex;align-items:center;flex-direction:column;gap:3px;cursor:help;--diam:min(clamp(40px,6.45vh,66px),calc(72vw / var(--count)))}
+ & .wc :is(.wc-seat,.wc-targets,li) :is(img,.wc-unknown){width:var(--diam)!important;height:var(--diam)!important;flex:none;display:inline-grid!important;place-items:center;object-fit:cover!important;border-radius:50%!important;border:1px solid #b99660!important;box-shadow:0 0 0 2px #122129,0 0 0 3px #ad895b8a,0 5px 10px #0006!important;background:#253136!important;font-style:normal!important}
+ & .wc .wc-self img,& .wc .wc-seat:hover img{outline:2px solid #ffe09a!important;outline-offset:2px}
+ & .wc .wc-unknown{font-size:1.48em!important;color:#b7b29f!important}
+ & .wc .wc-seat small{background:#0e1b21!important;color:#efd9ad!important;padding:0 .65em!important;border-radius:1em!important;white-space:nowrap}
+ & .wc-lit:after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;right:0;top:10%;background:#ffda71;box-shadow:0 0 9px #ffe991}
+ & .wc-agenda{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:1.2vw}
+ & .wc-agenda article{display:flex;flex-direction:column;gap:.72em;min-width:0;background:linear-gradient(150deg,#203037c9,#0b151c9e)!important;padding:.75em!important;border-top:2px solid #ad905b!important;border-bottom:1px solid var(--line)!important}
+ & .wc-agenda header,& .wc-law,& .wc-budget,& .wc-agenda footer,& .wc-record{display:flex;gap:.75em;align-items:center}
+ & .wc-agenda header small,& .wc-law small{margin-left:auto!important;white-space:nowrap}
+ & .wc .wc-wax{display:grid;place-items:center;width:2.5em;height:2.5em;flex:none;color:#ffda8f!important;background:radial-gradient(#943f33,#66241f 59%,#c37750 63%,#78271e 68%,#401921 73%)!important;border-radius:50%!important;box-shadow:0 2px 3px #0009!important}
+ & .wc-wax svg{width:69%;height:69%;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
+ & .wc-options{display:grid;grid-template-columns:1fr 1fr;gap:5px;flex:1}
+ & .wc-options button{--tone:#74cfbd;--fog:#24615663;color:#e4efeb!important;background:linear-gradient(var(--fog),#17332f30)!important;border-top:2px solid var(--tone)!important;display:flex;flex-direction:column;align-items:start!important;gap:.34em;text-align:left!important;padding:.65em!important;white-space:normal!important}
+ & .wc-options button+button{--tone:#f19880;--fog:#86342f70}
+ & .wc-options button b{color:var(--tone)!important;font-size:1.08em!important}
+ & .wc-options button span{font-size:.95em!important;line-height:1.65!important}
+ & .wc-options button:is(:enabled:hover,[aria-pressed=true]){box-shadow:inset 0 0 0 1px var(--tone)!important;background:var(--fog)!important}
+ & .wc-targets{display:flex;flex-wrap:wrap;align-content:flex-start;gap:.37em;min-height:3em!important;max-height:7.8em!important;overflow-y:auto;scrollbar-width:thin;--diam:1.5em}
+ & .wc-targets button,& .wc-budget button{display:inline-flex;gap:.45em;justify-content:center;align-items:center;white-space:nowrap;border:1px solid #63757b70!important;background:#0f1a20!important;border-radius:2em!important;padding:.42em .74em!important;font-size:.86em!important;color:#d1dedc!important}
+ & .wc-targets .lm-ic{width:1.6em;height:1.6em}
+ & .wc-targets button:is([aria-pressed=true],:enabled:hover),& .wc-budget button:enabled:hover{color:#ffde92!important;border-color:var(--gilt)!important;background:#453923!important}
+ & .wc-budget{justify-content:center;border-top:1px solid var(--line)!important;padding-top:.64em!important;margin-top:auto!important}
+ & .wc-budget button{width:2em!important;height:2em!important;font-size:1.16em!important}
+ & .wc-budget div{text-align:center}
+ & .wc-budget small{display:block}
+ & .wc-budget span{text-align:right;font-size:.93em!important;margin-left:auto!important}
+ & .wc :is(.wc-budget,footer) button:disabled{opacity:.47}
+ & .wc-agenda footer{justify-content:center}
+ & .wc-agenda footer button{padding:.5em 1.3em!important;color:#c8c9bd!important}
+ & .wc-agenda footer button[aria-pressed=true]{color:var(--gilt)!important}
+ & .wc-agenda footer [data-congress-vote]{border:1px solid #c58d58!important;box-shadow:inset 0 0 0 2px #67261a!important;background:linear-gradient(155deg,#ad5037,#783221)!important;color:#fff0c9!important;letter-spacing:.16em!important}
+ & .wc-agenda footer [data-congress-vote]:enabled:hover{filter:brightness(1.25)}
+ & .wc-record{min-height:5em!important;justify-content:center;color:#ecd5a3!important}
+ & .wc-record em{display:inline-block;transform:rotate(-9deg);font-style:normal;border:3px double #db7767;padding:.15em .6em;color:#f69781}
+ & .wc-ledger{display:flex;justify-content:center;gap:.6em;flex-wrap:wrap;align-items:center;padding:.7em 0!important;font-size:.91em!important}
+ & .wc-ledger span{color:var(--soft)!important;margin-left:1em!important}
+ & .wc-recess{display:grid;grid-template-columns:1.2fr 1fr;gap:3vw;margin:1.1em 0!important}
+ & .wc-recess h3{padding:.38em 0!important;border-bottom:1px solid var(--line)!important;margin-bottom:.6em!important}
+ & .wc-recess p{margin:.5em 0!important;font-size:.94em!important;color:#d8dfd9!important}
+ & .wc-law{padding:.75em 0!important;align-items:start}
+ & .wc-law>div{flex:1}
+ & .wc-recess ol{display:grid;gap:.5em;margin-bottom:.75em!important}
+ & .wc-recess li{display:grid;align-items:center;grid-template-columns:1.5em 2.2em minmax(6em,1fr) 1.3fr 2em;--diam:1.85em;text-align:center}
+ & .wc progress{height:5px;width:100%;accent-color:var(--brass)}
+ & .wc-history{border-top:1px solid var(--line)!important}
+ & .wc-history summary{color:var(--gilt)!important;padding:.48em 0!important;cursor:pointer;text-align:center}
+ & .wc-history div{display:grid;grid-template-columns:1fr 2fr 1.5fr 1fr 1fr;gap:10px;padding:.5em 0!important;border-top:1px solid var(--line)!important}
+}
+@media(max-width:980px){
+ #modal[data-page=congress] .wc-agenda,#modal[data-page=congress] .wc-recess{grid-template-columns:1fr!important}
+ #modal[data-page=congress] .wc-head{position:static;flex-wrap:wrap;gap:.6em}
+ #modal[data-page=congress] .wc-summary{width:100%;flex-direction:row!important;flex-wrap:wrap}
+ #modal[data-page=congress] .wc-time{font-size:.85em!important}
+ #modal[data-page=congress] .wc-history div{font-size:.85em!important;gap:5px}
+ #modal[data-page=congress] .wc-chamber{overflow:auto;min-width:0;height:auto;display:flex;gap:1.25em;padding:12px 5px!important}
+ #modal[data-page=congress] .wc-seat{position:relative;top:auto!important;left:auto!important;transform:none;--diam:38px}
+ #modal[data-page=congress] .wc-emblem,#modal[data-page=congress] .wc-arc{display:none}
+ #modal[data-page=congress] .wc-seat small{white-space:nowrap}
+}
+}
+@layer chamber {
+ #modal[data-page=congress]{
+  & .wc-head h2:before,& .wc-head h2:after{display:none!important;content:none!important}
+  & .wc-head h2{padding:0!important;margin:0!important;min-height:0!important}
+  & .wc-head button.rule-help{width:20px!important;height:20px!important;min-width:0!important}
+  & .wc-head button.rule-help svg{width:19px!important;height:19px!important}
+  & .wc-arc{height:100%!important;width:100%!important;max-width:none!important;max-height:none!important;pointer-events:none}
+  & .wc-emblem{height:47%!important;width:auto!important;max-width:none!important;max-height:none!important;bottom:2%;aspect-ratio:1}
+  & .wc-wax svg{width:70%!important;height:70%!important}
+  & .wc progress{appearance:none!important;border:0!important;background:#405156!important;height:6px!important;border-radius:3px!important;overflow:hidden}
+  & .wc progress::-webkit-progress-bar{background:#405156}
+  & .wc progress::-webkit-progress-value{background:linear-gradient(90deg,#b69351,#f0d99e)}
+  & .wc .wc-options{flex:0 0 auto}
+  & .wc .wc-targets{margin-bottom:auto!important}
+  & .wc .wc-agenda footer button:disabled{opacity:.56!important;filter:saturate(.55)}
+  & .wc .wc-options button[aria-pressed=true] b:after{content:"　✓"}
+  & .wc .wc-options button:disabled:not([aria-pressed=true]){opacity:.58!important}
+  & .wc-history[open]{padding-bottom:1em!important}
+  & .wc .wc-seat small{margin-top:2px!important}
+  & .wc :is(.wc-arc,.wc-emblem) path{vector-effect:non-scaling-stroke}
+  & .wc-chamber{background:repeating-radial-gradient(ellipse 56% 89% at 50% 110%,#efc77812,#efc77812 1px,transparent 2px,transparent 19px)!important}
+ }
+ @media(min-width:981px) and (max-height:810px){
+   #modal[data-page=congress]{
+    & .wc-head{padding-block:.45em!important}
+    & .wc-chamber{height:116px;margin:4px auto!important}
+    & .wc-agenda article{gap:.44em;padding:.62em!important}
+    & .wc-options button{padding:.47em!important}
+    & .wc-options button span{line-height:1.45!important}
+    & .wc-budget{padding-top:.4em!important}
+    & .wc-ledger{padding:.45em 0!important}
+    & .wc-head button.rule-help{transform:scale(.9)}
+    & .wc-seat{--diam:min(40px,calc(72vw / var(--count)))}
+   }
+ }
+}

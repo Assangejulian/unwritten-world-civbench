@@ -7,7 +7,7 @@ import {removeTradeRoutes} from './traders.mjs';
 import {ageRecord} from './ages.mjs';
 import {heritageEffects,heritageAura,heritageWarWearinessReduction} from './heritage.mjs';
 import {affiliationStatus} from './religion.mjs';
-import {UNITS,TECHS,CIVICS,RESOURCES,dist,isWater,canonicalTileKey,resourceRevealed} from './rules.mjs';
+import {deploymentFree,UNITS,TECHS,CIVICS,RESOURCES,dist,isWater,canonicalTileKey,resourceRevealed} from './rules.mjs';
 import {BUILDINGS} from './rules.mjs';
 import {epochHooks} from './epoch-hooks.mjs';
 import {buildingOperational} from './unique-content.mjs';
@@ -176,7 +176,7 @@ export function envoyDispatch(g,p,target,enemy,budget=envoyBudget(g,p.id,enemy??
  if(g.units.some(u=>u.owner===p.id&&u.type==='envoy'&&u.envoy.target===target))return {reason:'已派来使前往该国，可先召回。'};
  const home=envoyDestination(g,null,p.id),capital=envoyDestination(g,p,target);
  if(!home||!capital)return {reason:'双方须有城池，且至少发现一座对方城市。'};
- const spawn=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].find(t=>!isWater(t)&&t.owner===p.id&&!g.units.some(u=>u.hp>0&&(u.tile===t.id||['move','rebase'].includes(u.activity?.action.type)&&u.activity.to===t.id)));
+ const spawn=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].find(t=>!isWater(t)&&t.owner===p.id&&deploymentFree(g,t.id,{owner:p.id,type:'envoy'}));
  if(!spawn)return {reason:'首都附近无来使部署位置。请腾出市中心或相邻的本国陆地。'};
  return {capital,spawn,reason:null};
 }

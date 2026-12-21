@@ -1,3 +1,4 @@
+import {leaderMood} from '../leader-meeting.js';
 import {eraClock} from './era-clock.js';
 import {dedicationPainting} from './era-art.js';
 import {language,matchesText} from '../i18n.js';
@@ -213,15 +214,18 @@ function tracker(p){const g=S.game,row=(civic)=>{const key=civic?p.civic:p.resea
 }
 
 /* ---------------- diplomacy ribbon ---------------- */
-function mood(me,o){const r=me?.relations?.[o.id],att=o.attitudeToward,op=att?+att.opinion:null,gr=r?.grievances||0;
-  if(r?.status==='war')return {k:'war',t:'交战中'};if(r?.status==='alliance')return {k:'ally',t:'同盟'};
-  if(gr>=70||(op!==null&&op<=-45)||att?.denounced)return {k:'red',t:'非常不满'+(op!==null?` · 态度 ${Math.round(op)}`:'')+` · 不满度 ${Math.round(gr)}`};
-  if(gr>=40||(op!==null&&op<=-15))return {k:'yellow',t:'不满'+(op!==null?` · 态度 ${Math.round(op)}`:'')+` · 不满度 ${Math.round(gr)}`};
-  if((op!==null&&op>=25)||att?.friend)return {k:'green',t:'友善'+(op!==null?` · 态度 ${(op>0?'+':'')+Math.round(op)}`:'')};
-  return {k:'neutral',t:'中立'+(op!==null?` · 态度 ${Math.round(op)}`:'')};}
-const face=k=>k==='war'?`<svg viewBox="0 0 24 24" class="b4-mood war"><use href="#b4-swords"/></svg>`:k==='ally'?`<svg viewBox="0 0 24 24" class="b4-mood ally"><use href="#b4-clasp"/></svg>`:`<svg viewBox="0 0 24 24" class="b4-mood ${k}"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.1" class="e"/><circle cx="15" cy="10" r="1.1" class="e"/><path d="${k==='green'?'M8 14c2 2.5 6 2.5 8 0':k==='neutral'?'M8.5 15h7':'M8 16c2-2.2 6-2.2 8 0'}" class="m"/>${k==='red'?'<path d="M7 7.5l3 1.3M17 7.5l-3 1.3" class="m"/>':''}</svg>`;
-function ribbon(me){const g=S.game,runs=S.session?.managedRuns||[],list=g.players.filter(o=>o.alive&&(o.id!==me?.id||runs.some(run=>run.seat===o.id))&&(S.view<0||o.id===me?.id||me?.met?.includes(o.id)));
-  return list.map(o=>{const m=mood(me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}">${portrait(o)}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('');}
+const moodMark={
+ home:'M4 8l4 3 4-6 4 6 4-3-2 9H6ZM6 20h12',
+ neutral:'M12 4v16m-5 0h10M5 8l7-2 7 2M5 8l-3 7h6L5 8m14 0-3 7h6Z',
+ green:'M6 19C5 10 10 8 19 5c1 9-3 14-13 14Zm-2 2 11-11',
+ yellow:'M9 4l-4 3v11l5 2 3-6-3-3 3-7m3 1 3 2v11l-5 2',
+ red:'M12 4l9 16H3L12 4Zm0 6v4m0 3v.3',
+ ally:'M5 7l7-3 7 3v6q0 4-7 8-7-4-7-8ZM8 12l3 3 5-6',
+ war:'M4 4l15 15m1-15L5 19M3 16l5 5m8 0 5-5'
+};
+const face=k=>`<svg viewBox="0 0 24 24" aria-hidden="true" class="b4-mood ${k}"><path stroke="${['war','ally','home'].includes(k)?'#ffeaca':'#241912'}" stroke-linejoin="round" d="${moodMark[k]||moodMark.neutral}"/></svg>`;
+function ribbon(me){const g=S.game,runs=S.session?.managedRuns||[],list=g.players.filter(o=>o.alive&&(S.view<0||o.id===me?.id||me?.met?.includes(o.id)));
+  return list.map(o=>{const m=me?.id===o.id?{k:'home',t:'本国 · 领袖与议题'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}">${portrait(o)}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('');}
 
 /* ---------------- notification feed ---------------- */
 const EV={science:'flask',culture:'lyre',battle:'swords',military:'sword',conquest:'swords',wonder:'pyramid',greatperson:'star',age:'hourglass',religion:'temple',congress:'scales',diplomacy:'seal',city:'house',growth:'wheat',eliminated:'skull',trade:'route',space:'rocket',victory:'laurel',explore:'compass',build:'hammer',production:'hammer',world:'compass',leader:'crown'};

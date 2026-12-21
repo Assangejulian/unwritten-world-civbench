@@ -22,7 +22,7 @@ function councilTasks(g,p,tasks){
  const choice=assign||appoint||promote;
  if(choice)tasks.push({id:'governor',kind:'governor',modal:'governors',governor:choice.governor,
   title:assign?'派驻总督':appoint&&promote?'使用总督头衔':appoint?'任命总督':'晋升总督'});
- const state=g.cityStates?.states.find(s=>s.capturedBy===null&&s.met.includes(p.id)&&!cityStateEnvoyBlock(s,p.id,p.envoys));
+ const state=g.cityStates?.states.find(s=>s.capturedBy===null&&s.met.includes(p.id)&&!cityStateEnvoyBlock(s,p.id,p.envoys,g));
  if(state)tasks.push({id:'envoy',kind:'envoy',modal:'worldsystems',state:state.id,title:'派遣使节'});
 }
 

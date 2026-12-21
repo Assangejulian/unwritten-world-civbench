@@ -8,7 +8,9 @@ import {congressTurn,congressEffects,congressActions} from '../src/congress.mjs'
 import {NativeDriverPool} from '../src/driver-pool.mjs';
 import {RealtimeSimulation} from '../src/realtime.mjs';
 const checks=[],metrics={},pass=s=>{checks.push(s);console.log('PASS '+s);},active=new URL('../saves/autosave.json',import.meta.url),before=await readFile(active),pool=new NativeDriverPool();
-function field(){const g=createGame({players:2,size:'small',seed:'COUNCIL-RULES',victories:['science'],gameSpeed:'standard',barbarians:false,maxTurns:750});for(const p of g.players){const u=g.units.find(u=>u.owner===p.id&&u.type==='settler');foundCity(g,p,u);p.manual=true;p.gold=1000;p.civics=Object.keys(CIVICS);p.techs=Object.keys(TECHS);p.civic=null;p.research=null;}g.units=[];refreshVisibility(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0]};}
+function field(){const g=createGame({players:2,size:'small',seed:'COUNCIL-RULES',victories:['science'],gameSpeed:'standard',barbarians:false,maxTurns:750});
+ // Exercise the pre-charter votes and symmetric resolutions retained by existing saves.
+ g.congress.version=2;for(const p of g.players){const u=g.units.find(u=>u.owner===p.id&&u.type==='settler');foundCity(g,p,u);p.manual=true;p.gold=1000;p.civics=Object.keys(CIVICS);p.techs=Object.keys(TECHS);p.civic=null;p.research=null;}g.units=[];refreshVisibility(g);return {g,p:g.players[0],q:g.players[1],c:g.cities[0]};}
 try{
  for(const [key,s]of Object.entries(GOVERNMENTS)){const {g,p}=field();assert.equal(governmentSlots(g,p,key).length,s.slots);const fitted=assignPolicyCards(g,p,['discipline','urban','embassies','publicresearch'],key);assert(fitted.slots.every(slot=>!slot.card||slot.type==='wildcard'||POLICIES[slot.card].type===slot.type));}pass('All twelve governments expose valid typed slots; wildcard placement preserves dedicated slot capacity');
  {

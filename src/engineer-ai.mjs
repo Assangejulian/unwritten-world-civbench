@@ -59,7 +59,7 @@ export function engineerPlan(g,p,{units,own,actions,enemies,enemyCities,finance,
  };
  const eligible=t=>t&&(t.owner===p.id||t.owner==null)&&!t.cityState&&!t.cityStateTerritory&&!t.naturalWonder&&
   (!t.depot||t.depot.owner===p.id)&&!isWater(t)&&t.terrain!=='mountain'&&!net.blocked.has(t.id);
- const jobs=new Map(),depots=[],occupied=new Set(units.filter(u=>u.hp>0&&!UNITS[u.type].engineer).map(u=>u.tile));
+ const jobs=new Map(),depots=[],occupied=new Set(units.filter(u=>u.hp>0&&UNITS[u.type].civilian&&!UNITS[u.type].engineer).map(u=>u.tile));
  function offer(t,type,priority){
   if(!eligible(t)||occupied.has(t.id)||risk(t.id)>0||priority<=(jobs.get(t.id)?.priority||0))return;
   jobs.set(t.id,{tile:t.id,type,priority});

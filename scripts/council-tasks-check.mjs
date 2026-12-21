@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import * as E from '../src/engine.mjs';
-import {dist,dedicationOptions} from '../src/rules.mjs';
+import {cityStateEnvoyBlock,dist,dedicationOptions} from '../src/rules.mjs';
 import {ageTurn} from '../src/ages.mjs';
 import {initializeGovernors} from '../src/governors.mjs';
 import {playerTasks} from '../src/player-tasks.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
 import {MatchRuntime} from '../src/environment/match.mjs';
 import {listen} from '../src/environment/http.mjs';
-import {pendingSummary} from '../web/player-tasks.js';
+import {PlayerTaskDock,pendingSummary} from '../web/player-tasks.js';
 
 function fixture(){
  const g=E.createGame({players:2,size:'small',seed:'SEAL-123',playMode:'turns',autosaveEnabled:false,barbarians:false,climateEnabled:false,naturalWondersEnabled:false});
@@ -30,6 +30,25 @@ function fixture(){
  for(const s of [blocked,target])s.met.push(p.id);
  blocked.wars.push(p.id);p.envoys=1;
  return {g,p,home,away,merchant,blocked,target};
+}
+{
+ const {g,p,target,blocked}=fixture(),dock=new PlayerTaskDock({},{cityStateEnvoyBlock});
+ const view={game:E.snapshot(g,p.id),view:p.id};
+ const cs=view.game.cityStates,recipients=cs.states;
+ const visible=(review=false)=>{
+   const data={tasks:[{kind:'envoy',state:target.id}]};
+   dock.filterEnvoys(data,view,review);
+   return data.tasks.length;
+ };
+ cs.states=[];assert.equal(visible(),0);
+ cs.states=recipients;assert.equal(visible(),1);
+ assert.equal(visible(true),0);
+ view.game.turn++;assert.equal(visible(),0);
+ cs.reserves[0].envoys++;assert.equal(visible(),1);
+ assert.equal(visible(true),0);
+ cs.states.find(s=>s.id===blocked.id).wars=[];
+ assert.equal(visible(),1);
+ console.log('PASS no envelope with no visible recipient, review persists until new envoys or new eligible states');
 }
 function offer(g,tier){
  const p=g.players[0],era=3,options=dedicationOptions(tier,era);
@@ -210,11 +229,15 @@ async function render(){
   await orb.click();await page.locator('#ic-governor-assign').click();
   await page.waitForFunction(()=>document.querySelector('.pt-main.k-envoy'));
   await close();
-  await page.evaluate(()=>__civ.openModal('worldsystems'));
-  await page.locator('[data-world-tab="opinion"]').click();await close();
   await orb.click();
   await page.locator('.ic-world[data-tab="states"]').waitFor();
   assert.equal(await page.locator('[data-cs-pick].on').getAttribute('data-cs-pick'),String(target.id));
+  await page.locator('.pt-main.k-trade').waitFor({state:'attached'});
+  await close();
+  await page.evaluate(()=>__civ.refresh(true));
+  assert.equal(await page.locator('.pt-main.k-envoy').count(),0,'Reading the states page retires the reminder without consuming an envoy');
+  assert.equal(match.game.players[0].envoys,1);
+  await page.evaluate(()=>__civ.openModal('worldsystems'));
   await page.locator('[data-imperial-action*="sendCityEnvoy"]').click();
   await page.waitForFunction(()=>document.querySelector('.pt-main.k-trade'));
   await close();await orb.click();

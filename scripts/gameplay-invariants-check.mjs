@@ -155,9 +155,11 @@ const freeLand=(g,c)=>tilesInRange(g.map,g.map.tiles[c.tile],1).filter(t=>t.owne
   const center=g.map.tiles[home.tile];
   const plots=[center,...neighbors(g.map,center)].filter(t=>t.owner===p.id);
   const dest=plots.at(-1);
-  for(const t of plots.slice(0,-1))E.addUnit(g,p.id,'warrior',t.id);
+  // Military garrisons leave the civilian slot open for an envoy.
+  for(const t of plots)E.addUnit(g,p.id,'warrior',t.id);
+  for(const t of plots.slice(0,-1))E.addUnit(g,p.id,'builder',t.id);
   const outside=neighbors(g.map,dest).find(t=>!plots.includes(t)&&t.owner==null);
-  const unit=E.addUnit(g,p.id,'warrior',outside.id);
+  const unit=E.addUnit(g,p.id,'builder',outside.id);
   E.refreshVisibility(g);
   const send={type:'sendEnvoy',player:q.id,terms:{}};
   const move={type:'move',unit:unit.id,tile:dest.id};

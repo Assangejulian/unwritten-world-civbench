@@ -1,4 +1,4 @@
-import {nuclearTotal} from './rules.mjs';
+import {nuclearTotal,accord} from './rules.mjs';
 import {ageHeritage} from './ages.mjs';
 import {WONDERS} from './rules.mjs';
 // 纪元律典 runtime: collects effect sources (technologies, civics, policy cards and combos, government and
@@ -207,7 +207,10 @@ export function applyReward(g,p,r,payload={},ctx={},label=''){
  if(r.science)p.scienceBank=(p.scienceBank||0)+r.science*scale;if(r.culture)p.cultureBank=(p.cultureBank||0)+r.culture*scale;
  if(r.gold)p.gold+=r.gold*scale;if(r.faith)p.faith+=r.faith*scale;if(r.tourism)p.tourism=(p.tourism||0)+r.tourism*scale;
  if(r.production)for(const c of r.target==='all'?g.cities.filter(c=>c.owner===p.id):city&&city.owner===p.id?[city]:[]){if(c.production)c.production.progress+=r.production*scale;else c.storedProduction=(c.storedProduction||0)+r.production*scale;}
- if(r.gp&&p.greatPeople)for(const [k,v]of Object.entries(r.gp))p.greatPeople.points[k]=(p.greatPeople.points[k]||0)+v*scale;
+ if(r.gp&&p.greatPeople)for(const [k,v]of Object.entries(r.gp)){
+  const law=accord(g,'scholars',k);
+  if(law>=0)p.greatPeople.points[k]=(p.greatPeople.points[k]||0)+v*scale*(law>0?1.5:1);
+ }
  if(r.heal){const list=r.healScope==='self'?[payload.unit].filter(Boolean):g.units.filter(u=>u.owner===p.id&&u.hp>0&&!UNITS[u.type]?.civilian&&(r.healScope!=='home'||g.map.tiles[u.tile].owner===p.id));for(const u of list)if(u.hp>0)u.hp=Math.min(UNITS[u.type]?.maxHp||100,u.hp+r.heal);}
  if(r.xp&&payload.unit&&payload.unit.hp>0&&!UNITS[payload.unit.type]?.civilian){const u=payload.unit;u.xp=(u.xp||0)+r.xp;u.level=Math.max(u.level||0,Math.floor(u.xp/25));}
  if(r.loyalty)for(const c of r.scope==='all'?g.cities.filter(c=>c.owner===p.id):city&&city.owner===p.id?[city]:[]){c.loyalty=Math.min(100,c.loyalty+r.loyalty);delete c.loyaltyStatus;}

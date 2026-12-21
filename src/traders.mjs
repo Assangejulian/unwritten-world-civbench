@@ -1,5 +1,5 @@
 import {tradeDestination,validPost,validTraderTarget} from './trade-destinations.mjs';
-import {dist} from './rules.mjs';
+import {dist,removeTradeRoutes,queueTraderReturn} from './rules.mjs';
 
 export const TRADER_RULES=1;
 export const usesTraders=g=>g.settings?.traderRules===TRADER_RULES;
@@ -11,15 +11,7 @@ export function traderSlotsUsed(g,p,exceptCity=null){
    +g.routes.filter(r=>r.owner===p.id).length+(p.traderReturns||[]).length
    +g.cities.filter(c=>c.owner===p.id).reduce((n,c)=>n+Number(c.id!==exceptCity&&c.production?.item==='trader')+(c.productionQueue?.items?.filter(v=>v.item==='trader').length||0),0);
 }
-export function queueTraderReturn(g,r){
- const p=g.players[r.owner];
- if(!p?.alive||!r.trader)return;
- const current=p.traderReturns??=[];
- if(!current.some(v=>v.id===r.trader))current.push({id:r.trader,home:r.from});
-}
-export function removeTradeRoutes(g,test){
- g.routes=g.routes.filter(r=>{if(!test(r))return true;queueTraderReturn(g,r);return false;});
-}
+export {removeTradeRoutes,queueTraderReturn} from './rules.mjs';
 // Automatic diplomacy can accept a transfer after routes have already
 // advanced this round, without passing through the usual action wrapper.
 export function reconcileIdleTraders(g,{cession=false}={}){

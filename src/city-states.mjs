@@ -2,7 +2,7 @@ import {ageRecord} from './ages.mjs';
 import {cityStateOwner,stateForOwner,countsForTrade} from './trade-destinations.mjs';
 import {FREE_CITY_OWNER,isFreeCity} from './free-city-owner.mjs';
 import {heritageEffects} from './heritage.mjs';
-import {UNITS,TECHS,RESOURCES,GOVERNMENTS,nationalEffects,dist,isWater,productionCost,improvementFor,unitHasRanged,unitTransport,CITY_STATE_ENVOY_CAP,cityStateTruceActive,cityStateEnvoyBlock} from './rules.mjs';
+import {accord,UNITS,TECHS,RESOURCES,GOVERNMENTS,nationalEffects,dist,isWater,productionCost,improvementFor,unitHasRanged,unitTransport,CITY_STATE_ENVOY_CAP,cityStateTruceActive,cityStateEnvoyBlock} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
 import {carrierFor,groupFor} from './carrier-groups.mjs';
 import {clearFiringLine} from './tactical-sight.mjs';
@@ -94,34 +94,38 @@ export function suzerainNames(g,p){
  for(const s of g.cityStates?.states||[])if(s.capturedBy===null&&!s.wars.includes(p.id)&&suzerain(g,s)===p.id)out.add(s.name);
  return out;
 }
+function cityStateFactor(g,name){
+ const s=g.cityStates?.states.find(x=>x.name===name);
+ return s&&accord(g,'protection',s.type)>0?1.5:1;
+}
 export function suzerainNationalEffects(g,p){
  const names=suzerainNames(g,p);
  return {
-  wallProduction:names.has('瓦莱塔')?.25:0,
-  upgradeDiscount:names.has('瓦莱塔')?.10:0,
-  gpRate:names.has('博洛尼亚')?.15:0,
+  wallProduction:names.has('瓦莱塔')?.25*cityStateFactor(g,'瓦莱塔'):0,
+  upgradeDiscount:names.has('瓦莱塔')?.10*cityStateFactor(g,'瓦莱塔'):0,
+  gpRate:names.has('博洛尼亚')?.15*cityStateFactor(g,'博洛尼亚'):0,
   hattusa:names.has('哈图沙')
  };
 }
 export function suzerainUniqueBonus(g,p,c,supplies={}){
  const names=suzerainNames(g,p),flat={},multipliers={};let housing=0,amenities=0;
  if(!names.size)return {flat,multipliers,housing,amenities};
- if(names.has('日内瓦')&&!Object.values(p.relations||{}).some(r=>r.status==='war'))multipliers.science=(multipliers.science||0)+.12;
- if(names.has('桑给巴尔'))amenities+=2;
+ if(names.has('日内瓦')&&!Object.values(p.relations||{}).some(r=>r.status==='war'))multipliers.science=(multipliers.science||0)+.12*cityStateFactor(g,'日内瓦');
+ if(names.has('桑给巴尔'))amenities+=2*cityStateFactor(g,'桑给巴尔');
  if(names.has('库马西')){
   const foreign=g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&countsForTrade(g,r,'foreignRoute')).length;
-  if(foreign){flat.culture=(flat.culture||0)+foreign*2;flat.gold=(flat.gold||0)+foreign;}
+  if(foreign){const scale=cityStateFactor(g,'库马西');flat.culture=(flat.culture||0)+foreign*2*scale;flat.gold=(flat.gold||0)+foreign*scale;}
  }
- if(names.has('南马都尔')&&neighbors(g.map,g.map.tiles[c.tile]).some(isWater))flat.culture=(flat.culture||0)+2;
- if(names.has('拉文塔')&&c.districts.some(d=>d.item==='holy'&&!g.map.tiles[d.tile]?.pillaged)){flat.faith=(flat.faith||0)+3;flat.culture=(flat.culture||0)+1;}
- if(names.has('卡霍基亚')){housing+=1;flat.food=(flat.food||0)+1;}
+ if(names.has('南马都尔')&&neighbors(g.map,g.map.tiles[c.tile]).some(isWater))flat.culture=(flat.culture||0)+2*cityStateFactor(g,'南马都尔');
+ if(names.has('拉文塔')&&c.districts.some(d=>d.item==='holy'&&!g.map.tiles[d.tile]?.pillaged)){const scale=cityStateFactor(g,'拉文塔');flat.faith=(flat.faith||0)+3*scale;flat.culture=(flat.culture||0)+scale;}
+ if(names.has('卡霍基亚')){const scale=cityStateFactor(g,'卡霍基亚');housing+=scale;flat.food=(flat.food||0)+scale;}
  if(names.has('塔鲁加')){
   let types=0;for(const k of Object.keys(supplies))if(RESOURCES[k]?.category==='strategic'&&supplies[k]>0)types++;
-  if(types)multipliers.production=(multipliers.production||0)+Math.min(.12,types*.03);
+  if(types)multipliers.production=(multipliers.production||0)+Math.min(.12,types*.03)*cityStateFactor(g,'塔鲁加');
  }
  return {flat,multipliers,housing,amenities};
 }
-export function cityStateBonuses(g,c){const p=g.players[c.owner],flat={};for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null||s.wars.includes(p.id))continue;const n=s.envoys[p.id]||0,t=CITY_STATE_TYPES[s.type],value=(c.id===p.capital&&n>=1?2:0)+(c.districts.some(d=>d.item===t.district)&&n>=3?2:0)+(c.districts.some(d=>d.item===t.district)&&n>=6?2:0)+(suzerain(g,s)===p.id&&c.id===p.capital?3:0);flat[t.yield]=(flat[t.yield]||0)+value;}return flat;}
+export function cityStateBonuses(g,c){const p=g.players[c.owner],flat={};for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null||s.wars.includes(p.id))continue;const n=s.envoys[p.id]||0,t=CITY_STATE_TYPES[s.type],value=(c.id===p.capital&&n>=1?2:0)+(c.districts.some(d=>d.item===t.district)&&n>=3?2:0)+(c.districts.some(d=>d.item===t.district)&&n>=6?2:0)+(suzerain(g,s)===p.id&&c.id===p.capital?3:0);flat[t.yield]=(flat[t.yield]||0)+value*(accord(g,'protection',s.type)>0&&suzerain(g,s)===p.id?1.5:1);}return flat;}
 export const levyCost=(g,p,s)=>{const fm=g.cities.some(c=>c.owner===p.id&&c.buildings?.includes('foreignministry')&&c.districts?.some(d=>d.item==='govplaza'&&!g.map.tiles[d.tile]?.pillaged))?.5:1;return Math.ceil((80+Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0))*20)*fm*(1-Math.max(activeGovernor(g,p,'gov_diplomat','b')?.3:0,Math.min(.75,heritageEffects(g,p).levyCostDiscount||0))));};
 // Check diplomacy and seat visibility before evaluating terrain or returning commands.
 const visibleHostileState=(p,s)=>s?.capturedBy===null&&s.met.includes(p.id)&&s.wars.includes(p.id)&&p.visible.includes(s.tile);
@@ -146,15 +150,23 @@ export function cityStateAttackOrderFailure(g,p,u,action){
  const s=g.cityStates?.states.find(state=>state.id===action.state);
  return visibleHostileState(p,s)&&cityStateAttackProfile(g,p,s,u)?null:{code:'attackCityState.unavailable',reason:'不能攻击此城邦。'};
 }
-export function canSendCityEnvoy(p,s){return !cityStateEnvoyBlock(s,p.id,p.envoys);}
-export function cityStateActions(g,p,supplies=null){const actions=[],pressure=stockRules(g)?stockPressure(g,p,supplies||{}):null;for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null||!s.met.includes(p.id))continue;const war=s.wars.includes(p.id);if(!cityStateEnvoyBlock(s,p.id,p.envoys)){const goal=p.strategy==='adaptive'?p.focus:p.strategy,match={science:'science',culture:'culture',faith:'religion',religion:'religion',commerce:'trade',gold:'trade',domination:'military'}[goal],n=s.envoys[p.id]||0,other=Math.max(0,...Object.entries(s.envoys).filter(([id])=>+id!==p.id).map(([,v])=>v));let depositBonus=0;if(pressure&&n<=Math.max(3,other+1)){for(const tid of s.territory||[]){const t=g.map.tiles[tid],key=t?.resource;if(key&&!t.pillaged&&t.owner===null&&pressure[key]>0)depositBonus=Math.max(depositBonus,Math.min(45,Math.round(pressure[key]*.45)));}}actions.push({type:'sendCityEnvoy',state:s.id,hint:{utility:30+(s.type===match?65:0)+(goal==='diplomacy'&&n<=other&&other+1-n<=2?80:0)+(n?20:0)+(other+1-n<=2&&n<=other?35:0)+depositBonus-(n>=Math.max(3,other+2)?35:0)}});}if(!war&&suzerain(g,s)===p.id&&(s.levyUntil||0)<=time(g)&&p.gold>=levyCost(g,p,s)&&g.units.some(u=>u.owner===cityStateOwner(s.id)&&u.hp>0&&!UNITS[u.type].civilian))actions.push({type:'levyCityState',state:s.id,hint:{utility:military(p)?90:-100,goldCost:levyCost(g,p,s)}});
+export function canSendCityEnvoy(p,s,g){return !cityStateEnvoyBlock(s,p.id,p.envoys,g);}
+export function cityStateActions(g,p,supplies=null){const actions=[],pressure=stockRules(g)?stockPressure(g,p,supplies||{}):null;for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null||!s.met.includes(p.id))continue;const war=s.wars.includes(p.id);if(!cityStateEnvoyBlock(s,p.id,p.envoys,g)){const goal=p.strategy==='adaptive'?p.focus:p.strategy,match={science:'science',culture:'culture',faith:'religion',religion:'religion',commerce:'trade',gold:'trade',domination:'military'}[goal],n=s.envoys[p.id]||0,other=Math.max(0,...Object.entries(s.envoys).filter(([id])=>+id!==p.id).map(([,v])=>v));let depositBonus=0;if(pressure&&n<=Math.max(3,other+1)){for(const tid of s.territory||[]){const t=g.map.tiles[tid],key=t?.resource;if(key&&!t.pillaged&&t.owner===null&&pressure[key]>0)depositBonus=Math.max(depositBonus,Math.min(45,Math.round(pressure[key]*.45)));}}actions.push({type:'sendCityEnvoy',state:s.id,hint:{utility:30+(s.type===match?65:0)+(goal==='diplomacy'&&n<=other&&other+1-n<=2?80:0)+(n?20:0)+(other+1-n<=2&&n<=other?35:0)+depositBonus-(n>=Math.max(3,other+2)?35:0)}});}if(!war&&suzerain(g,s)===p.id&&(s.levyUntil||0)<=time(g)&&p.gold>=levyCost(g,p,s)&&g.units.some(u=>u.owner===cityStateOwner(s.id)&&u.hp>0&&!UNITS[u.type].civilian))actions.push({type:'levyCityState',state:s.id,hint:{utility:military(p)?90:-100,goldCost:levyCost(g,p,s)}});
  if(visibleHostileState(p,s))for(const u of g.units)if(cityStateAttackProfile(g,p,s,u)){
   actions.push({type:'attackCityState',unit:u.id,state:s.id,hint:{utility:170}});
  }
  if(war||!cityStateTruceActive(s,p.id,time(g)))actions.push({type:war?'peaceCityState':'warCityState',state:s.id,hint:{utility:-100}});}return actions;}
 export function applyCityStateAction(g,p,a,ctx){if(!['sendCityEnvoy','levyCityState','peaceCityState','warCityState','attackCityState','liberateCityState'].includes(a.type))return false;const s=g.cityStates?.states.find(s=>s.id===a.state);if(!s||!s.met.includes(p.id))throw Error('尚未发现此城邦。');if(a.type==='liberateCityState'){if(s.razed||s.capturedBy!==p.id)throw Error('只能释放本国占据且未被摧毁的城邦。');ctx.liberate(s);s.capturedBy=null;s.hp=200;s.envoys[p.id]=Math.max(3,s.envoys[p.id]||0);s.wars=[];initializeCityStates(g);return true;}if(s.capturedBy!==null)throw Error('此城邦已被占领。');const war=s.wars.includes(p.id);
- if(a.type==='sendCityEnvoy'){const blocked=cityStateEnvoyBlock(s,p.id,p.envoys);if(blocked)throw Error(blocked+'。');p.envoys--;s.envoys[p.id]=(s.envoys[p.id]||0)+1;}
- if(a.type==='warCityState'){if(war||cityStateTruceActive(s,p.id,time(g)))throw Error('已在交战或处于停战保护。');const lord=suzerain(g,s);s.wars.push(p.id);s.envoys[p.id]=0;if(s.quests)delete s.quests[p.id];for(const u of g.units.filter(v=>v.owner===p.id&&v.levied?.state===s.id)){const partner=g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id);if(partner){delete partner.linkedUnit;delete partner.activity;}delete u.linkedUnit;delete u.activity;delete u.moveOrder;delete u.stance;delete u.mutiny;delete u.levied;const home=s.territory.map(id=>g.map.tiles[id]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&(t.id===u.tile&&!g.units.some(v=>v!==u&&v.hp>0&&v.tile===t.id)||ctx.deploymentFree(g,t.id)));if(!home){g.units=g.units.filter(v=>v!==u);continue;}delete u.supplyShortage;delete u.supplyDebt;u.owner=cityStateOwner(s.id);u.cityState=s.id;u.tile=home.id;u.moves=0;u.acted=true;}for(const q of g.players)if(q.id!==p.id&&(q.id===lord||q.met.includes(p.id)))q.relations[p.id].grievances=Math.min(200,q.relations[p.id].grievances+(q.id===lord?35:10));if(lord!==null&&lord!==p.id&&g.players[lord]?.alive)ctx.event(g,'diplomacy',`${p.short} 向 ${g.players[lord].short} 的宗主城邦 ${s.name} 宣战！`,lord,s.tile);}
+ if(a.type==='sendCityEnvoy'){const blocked=cityStateEnvoyBlock(s,p.id,p.envoys,g);if(blocked)throw Error(blocked+'。');p.envoys--;s.envoys[p.id]=(s.envoys[p.id]||0)+1;}
+ if(a.type==='warCityState'){if(war||cityStateTruceActive(s,p.id,time(g)))throw Error('已在交战或处于停战保护。');if(accord(g,'protection',s.type)<0){
+   p.warWeariness=Math.min(65,(p.warWeariness||0)+25);
+   for(const q of g.players)if(q.alive&&q.id!==p.id&&q.met.includes(p.id)){
+    const r=q.relations[p.id];
+    r.grievances=Math.min(200,(r.grievances||0)+40);
+    r.condemnedUntil=Math.max(r.condemnedUntil||0,time(g)+200);
+   }
+  }
+  const lord=suzerain(g,s);s.wars.push(p.id);s.envoys[p.id]=0;if(s.quests)delete s.quests[p.id];for(const u of g.units.filter(v=>v.owner===p.id&&v.levied?.state===s.id)){const partner=g.units.find(v=>v.id===u.linkedUnit&&v.linkedUnit===u.id);if(partner){delete partner.linkedUnit;delete partner.activity;}delete u.linkedUnit;delete u.activity;delete u.moveOrder;delete u.stance;delete u.mutiny;delete u.levied;const home=s.territory.map(id=>g.map.tiles[id]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&(t.id===u.tile&&!g.units.some(v=>v!==u&&v.hp>0&&v.tile===t.id)||ctx.deploymentFree(g,t.id)));if(!home){g.units=g.units.filter(v=>v!==u);continue;}delete u.supplyShortage;delete u.supplyDebt;u.owner=cityStateOwner(s.id);u.cityState=s.id;u.tile=home.id;u.moves=0;u.acted=true;}for(const q of g.players)if(q.id!==p.id&&(q.id===lord||q.met.includes(p.id)))q.relations[p.id].grievances=Math.min(200,q.relations[p.id].grievances+(q.id===lord?35:10));if(lord!==null&&lord!==p.id&&g.players[lord]?.alive)ctx.event(g,'diplomacy',`${p.short} 向 ${g.players[lord].short} 的宗主城邦 ${s.name} 宣战！`,lord,s.tile);}
  if(a.type==='peaceCityState'){if(!war)throw Error('未与此城邦交战。');s.wars=s.wars.filter(id=>id!==p.id);s.truces??={};s.truces[p.id]=time(g)+400;}
  if(a.type==='levyCityState'){const cost=levyCost(g,p,s),army=g.units.filter(u=>u.owner===cityStateOwner(s.id)&&u.hp>0&&!UNITS[u.type].civilian);if(war||suzerain(g,s)!==p.id||(s.levyUntil||0)>time(g)||p.gold<cost||!army.length)throw Error('征用条件不满足，或城邦尚无可征用的部队。');p.gold-=cost;s.levyUntil=time(g)+600;for(const u of army){u.owner=p.id;u.levied={state:s.id,until:s.levyUntil};u.moves=0;u.acted=true;delete u.activity;}}
  if(a.type==='attackCityState'){
@@ -218,5 +230,5 @@ export function cityStatesTurn(g,ctx){
 }
 
 export function cityStatesView(g,view){
- return {types:CITY_STATE_TYPES,states:(g.cityStates?.states||[]).filter(s=>view<0||s.met.includes(view)).map(({quests,...s})=>({...s,bordersClosed:cityStateBordersClosed(s),met:undefined,quest:view>=0?projectedCityStateQuest(g,{...s,quests},g.players[view]):undefined,production:view<0||g.players[view]?.visible.includes(s.tile)?s.production:undefined,suzerain:suzerain(g,s),suzerainBonus:SUZERAIN_BONUSES[s.name]||null})),reserves:g.players.filter(p=>view<0||p.id===view).map(p=>({player:p.id,envoys:p.envoys,influence:p.influence}))};
+ return {types:CITY_STATE_TYPES,states:(g.cityStates?.states||[]).filter(s=>view<0||s.met.includes(view)).map(({quests,...s})=>({...s,...(accord(g,'protection',s.type)<0?{envoysFrozen:true}:{}),bordersClosed:cityStateBordersClosed(s),met:undefined,quest:view>=0?projectedCityStateQuest(g,{...s,quests},g.players[view]):undefined,production:view<0||g.players[view]?.visible.includes(s.tile)?s.production:undefined,suzerain:suzerain(g,s),suzerainBonus:SUZERAIN_BONUSES[s.name]||null})),reserves:g.players.filter(p=>view<0||p.id===view).map(p=>({player:p.id,envoys:p.envoys,influence:p.influence}))};
 }

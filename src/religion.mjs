@@ -2,7 +2,7 @@ import {ageRecord} from './ages.mjs';
 import {purchaseTempoQuote} from './purchase-tempo.mjs';
 import {governorHas} from './governors.mjs';
 import {operationalWonder} from './wonder-status.mjs';
-import {BUILDINGS} from './rules.mjs';
+import {accord,BUILDINGS} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {UNITS,RELIGIONS,dist,gamePace} from './rules.mjs';
 import {TECHS} from './rules.mjs';
@@ -190,7 +190,7 @@ export function spreadReligion(g,p,u,c){
   const source=unitReligionSource(g,u);if(!source)throw Error('Religious unit has no valid faith.');
   const cleanse=religionBelief(g,source,'enhancer')?.effects?.opposingPressureEliminationPercent;if(cleanse&&['apostle','inquisitor'].includes(u.type))for(const id of Object.keys(c.faithPressure))if(id!=='secular'&&+id!==source.id)c.faithPressure[id]*=1-cleanse;
   if(u.type==='inquisitor')for(const id of Object.keys(c.faithPressure))if(id!=='secular'&&+id!==source.id)c.faithPressure[id]*=.25;
-  c.faithPressure[source.id]=(c.faithPressure[source.id]||0)+(UNITS[u.type].conversion||100)*(source.id!==c.owner&&g.players[c.owner]?.ageEffects?.inquisition?.25:1)*(source.id!==c.owner&&governorHas(g,c,'gov_theologian','bb')?.5:1)*(c.owner!==p.id&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1);c.faithPressure.secular*=.8;updateFollowers(g,c);
+  c.faithPressure[source.id]=(c.faithPressure[source.id]||0)+(UNITS[u.type].conversion||100)*(accord(g,'doctrine',source.religion)<0?.5:1)*(source.id!==c.owner&&g.players[c.owner]?.ageEffects?.inquisition?.25:1)*(source.id!==c.owner&&governorHas(g,c,'gov_theologian','bb')?.5:1)*(c.owner!==p.id&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1);c.faithPressure.secular*=.8;updateFollowers(g,c);
 }
 // A religious unit retains the city faith it was recruited into, even after conversion.
 export function unitReligionSource(g,u){const p=g.players[u?.religionOwner??u?.owner];return p?.religion?p:null;}
@@ -212,7 +212,7 @@ export function religionTurn(g){
   const gains=new Map(g.cities.map(c=>[c.id,{}]));
   for(const source of g.cities)if(source.religion!=null)for(const target of g.cities)if(target.id!==source.id&&dist(g.map.tiles[source.tile],g.map.tiles[target.tile],g.map)<=(religionBelief(g,g.players[source.religion],'enhancer')?.effects?.radiationRadiusTiles||4)){const n=2+Math.min(4,source.followers[source.religion]||0);gains.get(target.id)[source.religion]=(gains.get(target.id)[source.religion]||0)+n;}
   for(const r of g.routes){const from=g.cities.find(c=>c.id===r.from),to=g.cities.find(c=>c.id===r.to);if(from?.religion!=null&&to)gains.get(to.id)[from.religion]=(gains.get(to.id)[from.religion]||0)+4;}
-  for(const c of g.cities){for(const [id,n]of Object.entries(gains.get(c.id)))c.faithPressure[id]=(c.faithPressure[id]||0)+n*(+id!==c.owner&&g.players[c.owner]?.ageEffects?.inquisition?.25:1)*(+id!==c.owner&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1)*(+id===c.owner?1:(1-Math.max(0,...c.buildings.filter(k=>operationalBuilding(g,c,k)).map(k=>BUILDINGS[k]?.religiousResistance||0)))*(1-naturalCityBonuses(g,g.players[c.owner],c).religiousResistance));const total=Object.values(c.faithPressure).reduce((a,b)=>a+b,0);if(total>5000)for(const id of Object.keys(c.faithPressure))c.faithPressure[id]*=5000/total;updateFollowers(g,c);}
+  for(const c of g.cities){for(const [id,n]of Object.entries(gains.get(c.id)))c.faithPressure[id]=(c.faithPressure[id]||0)+n*(accord(g,'doctrine',g.players[id]?.religion)<0?.5:1)*(+id!==c.owner&&g.players[c.owner]?.ageEffects?.inquisition?.25:1)*(+id!==c.owner&&operationalWonder(g,'potala_palace',c.owner)&&g.wonders.potala_palace.city===c.id?.5:1)*(+id===c.owner?1:(1-Math.max(0,...c.buildings.filter(k=>operationalBuilding(g,c,k)).map(k=>BUILDINGS[k]?.religiousResistance||0)))*(1-naturalCityBonuses(g,g.players[c.owner],c).religiousResistance));const total=Object.values(c.faithPressure).reduce((a,b)=>a+b,0);if(total>5000)for(const id of Object.keys(c.faithPressure))c.faithPressure[id]*=5000/total;updateFollowers(g,c);}
 }
 export function religionView(g){return {pantheons:PANTHEONS,beliefs:BELIEFS,capacity:religionCapacity(g),religions:g.players.filter(p=>p.religion).map(p=>({founder:p.id,name:RELIGIONS[p.religion].name+(p.religionParent!=null?' · '+p.short+'支派':''),key:p.religion,parent:p.religionParent,beliefs:{...p.beliefs},affiliation:affiliationStatus(g,p),cities:g.cities.filter(c=>c.religion===p.id).length,followers:g.cities.reduce((n,c)=>n+(c.followers?.[p.id]||0),0)}))};}
 
@@ -220,7 +220,7 @@ export function religionView(g){return {pantheons:PANTHEONS,beliefs:BELIEFS,capa
 const duelBase={apostle:110,inquisitor:75,missionary:100,guru:85};
 function duelStrength(g,u,source){
  const t=g.map.tiles[u.tile];
- return (duelBase[u.type]||85)+(g.players[u.owner]?.ageEffects?.inquisition?6:0)+(u.type==='inquisitor'&&t.owner===u.owner?30:0)
+ return (duelBase[u.type]||85)+(accord(g,'doctrine',source.religion)>0?8:0)+(g.players[u.owner]?.ageEffects?.inquisition?6:0)+(u.type==='inquisitor'&&t.owner===u.owner?30:0)
   +(operationalWonder(g,'potala_palace',u.owner)&&dist(t,g.map.tiles[g.wonders.potala_palace.tile],g.map)<=3?5:0)
   +(religionBelief(g,source,'enhancer')?.effects?.religiousCombatStrength||0);
 }
@@ -239,7 +239,7 @@ export function resolveTheologicalDuel(g,p,u,v){
   const defeated=v.hp<=0?duel.rival:duel.source,where=g.map.tiles[v.hp<=0?v.tile:u.tile];
   for(const c of g.cities)if(dist(where,g.map.tiles[c.tile],g.map)<=3){
    c.faithPressure??={secular:Math.max(60,c.population*30)};
-   c.faithPressure[winner.id]=Math.min(100000,(c.faithPressure[winner.id]||0)+85*(winner.id!==c.owner&&g.players[c.owner]?.ageEffects?.inquisition?.25:1));
+   c.faithPressure[winner.id]=Math.min(100000,(c.faithPressure[winner.id]||0)+85*(accord(g,'doctrine',winner.religion)<0?.5:1)*(winner.id!==c.owner&&g.players[c.owner]?.ageEffects?.inquisition?.25:1));
    c.faithPressure[defeated.id]=Math.max(0,(c.faithPressure[defeated.id]||0)-85);
    updateFollowers(g,c);
   }

@@ -12,7 +12,7 @@ import {GameSimulation} from '../src/turns.mjs';
 import {field} from './imperial-fixture.mjs';
 const calls=[];
 for(const algorithm of ['A','B'])for(const civ of R.CIVS)for(const scenario of ['blockLeader','electSelf','suzerainty']){
- const {g,p,q,tile}=field();g.settings.aiAlgorithm=algorithm;p.driver.file=civ.file;p.strategy='diplomacy';p.diplomaticFavor=100;p.met=[];
+ const {g,p,q,tile}=field();g.settings.aiAlgorithm=algorithm;p.driver.file=civ.file;p.strategy='diplomacy';p.diplomaticFavor=100;p.met=scenario==='blockLeader'?[q.id]:[];
  if(scenario==='suzerainty'){
   g.cityStates.states.push(...[5,0].map((n,i)=>({id:i+1,name:'State '+i,tile:tile(12+i*5,10).id,type:'science',hp:200,envoys:{1:n},met:[0],wars:[],capturedBy:null,levyUntil:0})));CS.initializeCityStates(g);p.envoys=1;
  }else{

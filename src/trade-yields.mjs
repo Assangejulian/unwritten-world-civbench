@@ -1,4 +1,4 @@
-import {BUILDINGS,usesSpecialtySlot,traditionIndex,nationalEffects} from './rules.mjs';
+import {accord,BUILDINGS,usesSpecialtySlot,traditionIndex,nationalEffects} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
 import {tilesInRange} from './world.mjs';
 import {CITY_STATE_TYPES,suzerain} from './city-states.mjs';
@@ -41,6 +41,7 @@ export function tradeLedger(g,p,from,to,route,{seen,settle=false,commercialOnly=
   if(modern&&!commercialOnly&&!settle)sources.push({label,yields:amounts});
  };
  seen??=id=>p.visible.includes(id)||g.map.tiles[id]?.owner===p.id?g.map.tiles[id]:p.knownTiles?.[id];
+ if(foreign&&accord(g,'charter',to.owner)>0)add('贸易宪章',{gold:4});
  add('基础',foreign?(to.state?{gold:5}:{gold:5,science:1,culture:1}):{food:3,production:2});
  if(modern){
   districtTrade(g,p,from,to,seen,add);

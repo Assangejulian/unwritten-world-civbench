@@ -1,0 +1,138 @@
+// Isolated UI and engine check. No live server or save files.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
+const {chromium}=require('./browser-runtime.cjs').load('playwright');
+const root=path.resolve(__dirname,'..'),OUT=process.env.OUT||path.resolve(root,'output/playwright/forum');fs.mkdirSync(OUT,{recursive:true});
+const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.ogg':'audio/ogg','.mp3':'audio/mpeg','.woff2':'font/woff2','.jpg':'image/jpeg'};
+const checks=[],errors=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ const E=await import(pathToFileURL(path.join(root,'src/engine.mjs'))),A=await import(pathToFileURL(path.join(root,'src/ages.mjs'))),R=await import(pathToFileURL(path.join(root,'src/rules.mjs')));
+ const {RealtimeSimulation}=await import(pathToFileURL(path.join(root,'src/realtime.mjs')));
+ const browser=await chromium.launch({headless:true,executablePath:require('./browser-runtime.cjs').chromiumExecutable()});
+ const origin='http://council.local';
+ async function pageFor(style,width=1440,height=900,dsf=1){
+  const g=E.createGame({seed:'UI4-AGES2-REAL',players:7,leaders:['pachacuti','chandragupta','sejong','peter','mansa-musa','shaka','qin'],size:'standard',barbarians:false});
+  for(const p of g.players){const u=g.units.find(u=>u.owner===p.id&&u.type==='settler');E.applyAction(g,p,{type:'found',unit:u.id});}
+  g.players[0].manual=true;g.players[0].met=[1,2,3,4,5];g.players[1].met=[0];
+  g.players[1].attitudes??={};
+  g.players[1].attitudes[0]={opinion:-16,mods:[{label:'边境摩擦',value:-16}]};
+  const sim=new RealtimeSimulation(g),page=await browser.newPage({viewport:{width,height},deviceScaleFactor:dsf}),requests=[];
+  page.setDefaultTimeout(13000);page.on('pageerror',e=>errors.push({style,width,stack:String(e.stack).slice(0,400)}));page.on('console',m=>{if(m.type()==='error')errors.push({style,width,text:m.text().slice(0,300)});});
+  await page.addInitScript(s=>{localStorage.setItem('hex.uiStyle',s);localStorage.setItem('hex-civilizations-renderer','2d');localStorage.setItem('hex-civilizations-audio',JSON.stringify({muted:true}));},style);
+  await page.route(origin+'/**',async route=>{const url=new URL(route.request().url());
+   if(url.pathname==='/health')return route.fulfill({json:{ok:true}});
+   if(!url.pathname.startsWith('/api/')){const n=decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname);const file=['web','src'].map(d=>path.join(root,d,n)).find(p=>fs.existsSync(p)&&fs.statSync(p).isFile());
+    if(file)return route.fulfill({contentType:mime[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});return route.fulfill({status:404,body:''});}
+   let result,status=200;try{
+    if(url.pathname==='/api/state')result={game:E.snapshot(g,Number(url.searchParams.get('view')??-1),{manualOptionsOnly:true}),session:{...sim.state(),revision:1,busy:false}};
+    else if(url.pathname==='/api/saves')result={entries:[],files:[]};else if(url.pathname==='/api/drivers')result={drivers:[]};else if(url.pathname==='/api/pause'){sim.pause();result={ok:true};}
+    else if(url.pathname==='/api/action'){const body=route.request().postDataJSON();requests.push(body);try{E.applyAction(g,g.players[body.player],body.action);result={ok:true,immediate:true};}catch(e){status=400;result={error:e.message};}}
+    else if(url.pathname==='/api/observation')result=E.observation(g,g.players[+(url.searchParams.get('player')||0)]);
+    else throw Error('Unexpected isolated API: '+url.pathname);
+   }catch(e){status=400;result={error:e.message};}
+   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(result)});});
+  await page.goto(origin+'/?view=0');await page.waitForFunction(()=>window.__civ?.menuShown).catch(e=>{console.error(errors.slice(0,4));throw e;});
+  await page.locator('#menu-continue').click();await page.waitForFunction(()=>!window.__civ.menuShown);await page.evaluate(()=>window.__civ.focusPlayer(0));
+  if(style==='B')await page.waitForSelector('#b4-tracker');
+  return {page,g,sim,requests};}
+ const shot=async(page,name)=>{await wait(350);await page.screenshot({path:path.join(OUT,name+'.png')});};
+ const C=await import(pathToFileURL(path.join(root,'src/congress.mjs')));
+ try{
+  const {g,sim,page,requests}=await pageFor('B'),p=g.players[0];
+  const refresh=()=>page.evaluate(()=>window.__civ.refresh(true));
+  const open=name=>page.evaluate(k=>window.__civ.openModal(k),name);
+  const close=()=>page.locator('#close-modal').click();
+  const check=message=>{checks.push(message);console.log('PASS',message);};
+  g.players[1].diplomaticFavor=38;p.gold=1000;p.diplomaticFavor=163;p.faith=500;
+  await refresh();
+  const title=await page.locator('[data-b4-leader="1"]').first().getAttribute('title');
+  assert.match(title,/不满 · 态度 -16/);
+  await page.locator('[data-b4-leader="1"]').first().click();
+  await page.locator('.lm-scroll').waitFor({timeout:6000}).catch(async e=>{console.log(await page.locator('#modal-body').innerText(),errors);throw e;});
+  await shot(page,'audience');
+  assert((await page.locator('.lm-rapport span').innerText()).includes('不满 · 态度 -16'));
+  assert.equal(await page.locator('.lm-skill .leader-insignia').count(),6);
+  assert.equal(await page.locator('[data-court-target="6"]').count(),0);
+  assert(await page.locator('.lm-scroll').evaluate(el=>el.scrollHeight>el.clientHeight));
+  await page.locator('[data-deal-kind="tradeDeal"]').click();
+  await page.locator('[data-deal-side="give"][data-deal-key="gold"]').fill('10');
+  await page.locator('[data-deal-side="give"][data-deal-key="gold"]').blur();
+  await page.locator('[data-deal-side="receive"][data-deal-key="favor"]').fill('2');
+  await page.locator('[data-deal-side="receive"][data-deal-key="favor"]').blur();
+  await shot(page,'trade');
+  await page.keyboard.press('Escape');await wait(510);
+  await page.locator('[data-deal-kind="demand"]').click();
+  await page.locator('.lm-deal[data-kind="demand"]').waitFor({timeout:2500}).catch(async err=>{console.log(errors,await page.locator('.ic-court').evaluate(n=>[n.dataset.view,n.dataset.seat,n.dataset.owner]));throw err;});
+  assert.equal(await page.locator('[data-deal-side="give"]').count(),0);
+  await page.locator('[data-court-target="0"]').click();
+  assert.equal(await page.locator('[data-deal-kind],#ic-deal-send,[data-lm-kind]').count(),0);
+  await page.locator('#leader-activate').waitFor();
+  await shot(page,'home');
+  assert.throws(()=>E.applyAction(g,p,{type:'tradeDeal',player:0,deal:{give:{gold:1},receive:{},durationTurns:30}}));
+  assert(!requests.some(r=>r.action.player===0&&['tradeDeal','demand'].includes(r.action.type)));
+  await close();await page.locator('[data-b4-leader="0"]').first().click();
+  await page.locator('#leader-activate').waitFor();
+  assert.equal(await page.locator('.lm-deal,.leader-list').count(),0);
+  await page.locator('[data-agenda-pick]').last().click();
+  await page.locator('[data-court-target="2"]').click();
+  assert.equal(await page.locator('[data-fx="district"]').count(),1);
+  await page.setViewportSize({width:390,height:844});
+  await shot(page,'audience-390');
+  await close();await page.setViewportSize({width:1440,height:900});
+  check('Portrait navigation, skills, trade, demands, own agenda, unique district and self-trade rejection');
+  const era=level=>p.techs.push(Object.keys(R.TECHS).find(k=>R.TECHS[k].era===level));
+  const show=async()=>{await refresh();await open('congress');await page.locator('.wc').waitFor({timeout:5000}).catch(async e=>{console.log(await page.locator('#modal-body').innerText(),errors);throw e;});};
+  for(const [i,x] of g.players.entries())x.diplomaticPoints=[7,12,4,2,3,8,16][i];
+  era(2);
+  await show();await shot(page,'recess');
+  await page.locator('[data-rule-help][aria-label*="支持明细"]').click();
+  await page.locator('#civ-rule-help').waitFor({state:'visible'});
+  assert((await page.locator('#civ-rule-help').innerText()).includes('占领他国首都'));
+  await page.locator('.wc-head h2').click();
+  assert.equal(await page.locator('.wc-seat').count(),7);
+  assert.equal(await page.locator('.wc-seat img').count(),6);
+  assert.equal(await page.locator('.wc-recess li').count(),6);
+  assert.equal(await page.locator('.wc img[src*="/qin-"]').count(),0);
+  await close();
+  g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);
+  await show();
+  const first=page.locator('.wc-agenda article').first();
+  const cast=async(row,side,target,extra=0)=>{
+    await row.locator('[data-choice="'+side+'"]').click();
+    if(target!==null)await row.locator('[data-congress-target="'+target+'"]').click();
+    for(let i=0;i<extra;i++)await row.locator('[data-step="1"]').click();
+  };
+  await cast(first,'support',0,2);
+  await shot(page,'assembly');
+  assert.equal(await page.locator('[data-balance]').textContent(),'133');
+  await first.locator('[data-congress-vote]').click();
+  await first.locator('.wc-record').waitFor();
+  assert.equal(p.diplomaticFavor,133);
+  assert.equal(g.congress.current.agenda[0].ballots[p.id].target,p.id);
+  await cast(page.locator('.wc-agenda article').nth(1),'abstain',null);
+  await page.locator('.wc-agenda article').nth(1).locator('[data-congress-vote]').click();
+  await page.locator('.wc-record').nth(1).waitFor();
+  await close();
+  g.turn=g.congress.current.closesTurn;C.congressTurn(g,E.event);
+  await show();await page.locator('.wc-history summary').click();
+  assert.equal(await page.locator('.wc-history>div').count(),2);
+  await shot(page,'archive');await close();
+  check('Recess, hidden seats, real budget, sealed ballot, abstention and published tally');
+  era(6);g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);
+  await show();assert.equal(await page.locator('.wc-agenda article').count(),3);
+  const third=page.locator('.wc-agenda article').nth(2);
+  await cast(third,'gain',0,1);
+  await cast(first,'oppose',1,1);
+  await cast(page.locator('.wc-agenda article').nth(1),'support',2);
+  await shot(page,'assembly-modern');
+  await page.setViewportSize({width:1280,height:720});await shot(page,'assembly-720');
+  assert(await page.locator('.wc-agenda').evaluate(n=>n.getBoundingClientRect().bottom<=n.closest('#modal-body').getBoundingClientRect().bottom+1),'Commit buttons fit at 720p');
+  await page.setViewportSize({width:390,height:844});await shot(page,'assembly-390');
+  assert(await page.locator('#modal-body').evaluate(n=>n.scrollWidth<=n.clientWidth+2));
+  await third.locator('[data-congress-vote]').click();await third.locator('.wc-record').waitFor();
+  assert.equal(g.congress.current.agenda[2].ballots[p.id].target,p.id);
+  assert.equal(await first.locator('[data-choice="oppose"]').getAttribute('aria-pressed'),'true');
+  await close();
+  check('Modern chamber, new targets, three concurrent drafts, compact viewport and leadership ballot');
+  assert.deepEqual(errors,[]);await page.close();sim.dispose();
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e.stack);process.exitCode=1;});

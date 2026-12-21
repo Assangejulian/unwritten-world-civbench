@@ -1,4 +1,4 @@
-import {NUCLEAR_DEVICES,nuclearOrigin,nuclearKey,nuclearTotal,returnWarhead} from './rules.mjs';
+import {canShareUnitTile,cityAircraft,deploymentFree,NUCLEAR_DEVICES,nuclearOrigin,nuclearKey,nuclearTotal,returnWarhead} from './rules.mjs';
 import {reconcileDepot,validateDepots} from './warfare.mjs';
 import {supplyNetwork,supplyReport,supplyRank,supplyPenalty,settleSupply,fieldUnit} from './supply-lines.mjs';
 import {victoryOutcomeFor,victoryThreatFor} from './victory-notice.mjs';
@@ -47,7 +47,7 @@ import {invalidateFleets,carrierFor,deckAircraft,deckAvailable,freeDeckSlots,car
 import {routeKnowledgeChanged} from './campaign.mjs';
 import {engineerPlan} from './engineer-ai.mjs';
 import {productionUpkeep,militaryCosts,militaryFinance as financeState,settleMilitaryPay} from './military-economy.mjs';
-import {unitUpkeep,movementStepLimit} from './rules.mjs';
+import {accord,armsLaw,resolution,unitUpkeep,movementStepLimit} from './rules.mjs';
 import {retireEliminatedDiplomacy,envoyDestination,maintainFortresses} from './warfare.mjs';
 import {surveyGeography,diplomaticIntelligence,repairCongressContacts,rememberCityAppearance,validateCityAppearances} from './intelligence.mjs';
 import {initializePolitics,politicalStatus,changePolitics,politicsContext,politicalActions,validatePolitics} from './politics.mjs';
@@ -133,17 +133,11 @@ function unlinkUnit(g,u){const partner=linkedPartner(g,u);if(partner){delete par
 // Why two units cannot (or can no longer) form a link; '' when canLinkUnits holds.
 export function linkFailureReason(g,u,v){if(canLinkUnits(g,u,v))return '';if(!v||v.hp<=0)return '编队伙伴已不存在。';if(u.linkedUnit!==undefined||v.linkedUnit!==undefined)return '编队一方已在其他编队中，编队最多两人。';if(v.activity||v.acted||v.moves<=0)return `编队伙伴（#${v.id}）本回合已行动或移动力耗尽。`;if(u.activity||u.acted||u.moves<=0)return '发起单位本回合已行动或移动力耗尽。';if(distance(g,tileOf(g,u),tileOf(g,v))>1)return `编队伙伴（#${v.id}）已不在相邻地块。`;return '只能链接相邻空闲的己方陆军与支援单位，编队最多两人。';}
 export function canLinkUnits(g,u,v){return !!u&&!!v&&u.id!==v.id&&u.owner===v.owner&&u.hp>0&&v.hp>0&&u.linkedUnit===undefined&&v.linkedUnit===undefined&&!u.activity&&!v.activity&&!u.acted&&!v.acted&&u.moves>0&&v.moves>0&&!receivingTreatment(g,u)&&!receivingTreatment(g,v)&&![u,v].some(x=>['sea','air'].includes(UNITS[x.type].domain)||x.type==='envoy'||unitTransport(x,tileOf(g,x)))&&!!UNITS[u.type].civilian!==!!UNITS[v.type].civilian&&distance(g,tileOf(g,u),tileOf(g,v))<=1;}
-// A city has independent ground and air slots. An inbound flight reserves only the latter.
-function cityAircraft(tile,u){
-  return tile.cityId!=null&&u.owner===tile.owner&&UNITS[u.type].domain==='air';
-}
-export function tileReserved(g,tile,except=[]){
+export {deploymentFree};
+export function tileReserved(g,tile,except=[],entrant=null){
   const index=occupancyFor(g),list=index?index.reserved.get(tile):g.units;
-  return !!list&&list.some(v=>v.hp>0&&v.activity?.to===tile&&!except.includes(v.id)&&
+  return !!list&&list.some(v=>v.hp>0&&v.activity?.to===tile&&!except.includes(v.id)&&!canShareUnitTile(entrant,v)&&
     (v.activity.action.type==='move'||v.activity.action.type==='rebase'&&!cityAircraft(g.map.tiles[tile],v)));
-}
-export function deploymentFree(g,tile){
-  return !g.units.some(v=>v.hp>0&&v.tile===tile&&!cityAircraft(g.map.tiles[tile],v))&&!tileReserved(g,tile);
 }
 function citySlotFree(g,p,t){
   return cityAirBase(g,p.id,t)&&!g.units.some(v=>v.hp>0&&UNITS[v.type].domain==='air'&&
@@ -520,7 +514,7 @@ function touchesCity(g,c,t){
   return neighbors(g.map,t).some(n=>n.owner===c.owner&&n.territoryCity===c.id);
 }
 function purchaseCandidate(g,p,c,t){
-  if(!p?.alive||!c||c.owner!==p.id||!openPlot(t)||!visibleSet(p).has(t.id))return false;
+  if(!p?.alive||!c||c.owner!==p.id||accord(g,'borders',p.id)<0||!openPlot(t)||!visibleSet(p).has(t.id))return false;
   const d=distance(g,t,tileOf(g,c));
   return d>=1&&d<=3;
 }
@@ -843,7 +837,7 @@ function amenityBalance(g,c,religious,heritage,unique,gov,suz,power,epoch,natura
 function luxuryDistribution(g,p,supplies){
  const cache=evaluationCaches.get(g);if(cache){cache.luxuries??=new Map();if(cache.luxuries.has(p.id))return cache.luxuries.get(p.id);}
  const cities=ownedCities(g,p),hasLux=Object.keys(supplies).some(k=>supplies[k]>0&&RESOURCES[k]?.category==='luxury');
- const result=allocateLuxuries(cities,supplies,c=>hasLux?amenityBalance(g,c,religionCityBonuses(g,c,adjacency),heritageCityBonuses(g,c),uniqueCityBonuses(g,p,c,adjacency),governorBonus(g,c,0),suzerainUniqueBonus(g,p,c,supplies),cityPower(g,c),epochCityBonuses(g,c),naturalCityBonuses(g,p,c)):0);
+ const result=allocateLuxuries(cities,supplies,c=>hasLux?amenityBalance(g,c,religionCityBonuses(g,c,adjacency),heritageCityBonuses(g,c),uniqueCityBonuses(g,p,c,adjacency),governorBonus(g,c,0),suzerainUniqueBonus(g,p,c,supplies),cityPower(g,c),epochCityBonuses(g,c),naturalCityBonuses(g,p,c)):0,g);
  if(cache)cache.luxuries.set(p.id,result);return result;
 }
 function workableCitizenTile(g,c,t){
@@ -930,6 +924,7 @@ export function cityYields(g,c,powerOverride){
   }
   const cityWonders=wondersByCity(g).get(c.id);
   if(cityWonders)for(const w of cityWonders)if(operationalWonder(g,w.item,p.id)){if(operationalBuilding(g,c,'aquaticscenter')&&coastalWonder(g,w))y.tourism+=2;y.tourism+=((!g.heritage?4:0)+(traditionIndex(p)===4?2:0))*(eraEffects.postcard?2:1);}
+  if(accord(g,'charter',p.id)>0)for(const r of g.routes)if(r.to===c.id&&r.owner!==p.id)y.gold+=4;
   const cityRoutes=routesByFrom(g).get(c.id);
   if(cityRoutes){
     const byId=citiesById(g),seen=tradeSight(g,p);
@@ -972,6 +967,10 @@ export function cityYields(g,c,powerOverride){
   for(const [key,n]of Object.entries(leaderBonus.flat))y[key]+=n;
   for(const [key,n]of Object.entries(allianceCityBonus(g,c)))y[key]=(y[key]||0)+n;
   const congress=congressEffects(g);
+  if(c.religion!=null&&accord(g,'doctrine',g.players[c.religion]?.religion)>0)congress.faith=.2;
+  if(accord(g,'digital',p.id)<0)congress.tourism=-.35;
+  const fuelLaw=resolution(g,'fuel');
+  if(fuelLaw?.choice==='support'&&POWER_PLANTS.findLast(k=>operationalBuilding(g,c,k))===fuelLaw.target+'plant')congress.production=.15;
   const warlordBoost=p.warlordThroneUntil>gameTime(g)?.2:0;
   for(const k of YIELD_KEYS){let multiplier=1+(k==='production'?warlordBoost:0)+(govBonus.multipliers[k]||0)+(heritage.multipliers[k]||0)+(congress[k]||0)+(epoch.multipliers[k]||0)+(natural.mult[k]||0)+(national[k]||0)+(leaderBonus.multipliers[k]||0)+(ageBonus.multipliers[k]||0)+(suzBonus.multipliers[k]||0);if((traditionIndex(p)===0&&k==='science')||(traditionIndex(p)===2&&k==='food')||(traditionIndex(p)===7&&k==='production'))multiplier+=.2;if(traditionIndex(p)===3&&k==='gold'||traditionIndex(p)===4&&k==='culture')multiplier+=.25;if(traditionIndex(p)===6&&k==='faith')multiplier+=.3;
     y[k]*=multiplier*Math.max(.65,1+Math.max(-4,Math.min(3,amenities))*.03)*(c.occupation>0?(OCCUPATION_POLICIES[c.occupationPlan?.policy]?.yieldRate??.55):1)*(c.loyalty<25?.25:c.loyalty<50?.5:c.loyalty<75?.75:1);
@@ -1037,7 +1036,18 @@ function buildableItem(g,p,c,item){return itemReady(g,p,c,item)&&!rivalCityReser
 function hasProductionBuilding(c,item,building){
  return !building||hasBuilding(c,building)||item==='broadcast'&&hasBuilding(c,'archaeological_museum')||item==='archaeologist'&&!!c.legacyArtifactAnnex;
 }
+function blockedByCongress(g,p,item){
+  if(!g.congress?.resolutions.length)return false;
+  if(accord(g,'patronage',baseItem(item))<0)return true;
+  if(item==='coalplant'||item==='oilplant')return accord(g,'fuel',item.slice(0,-5))<0;
+  if(NUCLEAR_DEVICES.includes(item)||item==='missilesilo'){
+    const law=resolution(g,'nonproliferation');
+    return law?.target===p.id&&law.embargo;
+  }
+  return false;
+}
 function itemReady(g,p,c,item,releasedCity=null){
+  if(blockedByCongress(g,p,item))return false;
   if(item==='settler'&&p.ageEffects?.gate)return false;
   if(item===WALL_REPAIR)return !!wallRepairStatus(g,c)?.ready;
   const spec=PRODUCTION[item];if(item==='envoy'||spec?.heritage||!spec||spec.humanOnly&&!p.manual||!eligible(p,spec)||!contentEligible(p,spec))return false;const replacement=replacementFor(p,item);if(replacement!==item&&eligible(p,PRODUCTION[replacement])&&c.production?.item!==item)return false;
@@ -1176,7 +1186,7 @@ function preserveInnateVeteranTraining(u,previousType){
   if(u.innateTraits===undefined&&original?.length)u.innateTraits=[...original];
 }
 export const UNIT_UPGRADE_SECONDS=4;
-export function unitUpgradeCost(g,from,to,player){const base=Math.ceil(Math.max(0,productionCost(g,to)-productionCost(g,from))*2+25*gamePace(g).factor),discount=player?Math.min(.4,(nationalEffects(player,gameTime(g)).upgradeDiscount||0)+(UNITS[from]?.upgradeDiscount||0)+(suzerainNationalEffects(g,player).upgradeDiscount||0)):0;return Math.ceil(base*(1-discount));}
+export function unitUpgradeCost(g,from,to,player){const base=Math.ceil(Math.max(0,productionCost(g,to)-productionCost(g,from))*2+25*gamePace(g).factor),discount=player?Math.min(.4,(nationalEffects(player,gameTime(g)).upgradeDiscount||0)+(UNITS[from]?.upgradeDiscount||0)+(suzerainNationalEffects(g,player).upgradeDiscount||0)):0;return Math.ceil(base*(1-discount)*(armsLaw(g,to)>0?.6:1));}
 // Quotes use only the owner's information and are revalidated at admission and completion.
 export function unitUpgradeOptions(g,p,u){return evaluate(g,()=>{
   if(!p||!u||u.owner!==p.id||u.hp<=0)return [];
@@ -1206,9 +1216,9 @@ export function productionOptions(g,p,c,{allSites=false}={}){return evaluate(g,(
       const frontier=item==='airport'?Object.values(p.knownCities||{}).filter(other=>other.owner!==p.id&&atWar(g,p.id,other.owner)).map(other=>g.map.tiles[other.tile]).filter(Boolean):[];
       const airPosition=frontier.length?new Map(nearby.map(t=>[t.id,Math.min(...frontier.map(target=>distance(g,t,target)))])):null;
       const possible=nearby.filter(t=>buildableTile(g,p,c,item,t.id,true)).map(t=>{const resource=RESOURCES[rememberedTile(p,t).resource];const clearResource=removableSiteResource(p,t);return {tile:t.id,...(clearResource&&!(c.production?.item===item&&c.production.tile===t.id)?{clearResource}:{}),adjacency:adjacency(g,p,t,item),placementLoss:placementLoss(g,p,c,t),siteRisk:climateSitePenalty(g,p,t,known),strategicDeposit:resource?.category==='strategic'&&(!resource.tech||has(p,resource.tech))};}).sort((a,b)=>(!p.manual?Number(a.strategicDeposit)-Number(b.strategicDeposit):0)||(airPosition?airPosition.get(a.tile)-airPosition.get(b.tile):0)||(p.manual?b.adjacency-a.adjacency:(b.adjacency-b.placementLoss*.75-b.siteRisk*.125)-(a.adjacency-a.placementLoss*.75-a.siteRisk*.125))||a.tile-b.tile).slice(0,allSites?nearby.length:3);
-      const itemCost=productionCost(g,item,p);
+      const itemCost=orderCost(g,c,{item,cost:productionCost(g,item,p)});
       for(const t of possible){const cur=c.production&&c.production.item===item&&c.production.tile===t.tile,shelved=cur?0:shelvedProgress(c,item,t.tile),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,...t,...(districtVariant(p,item)?{variant:districtVariant(p,item).id}:{}),...(queueBlocked?.has(t.tile)?{queueBlocked:QUEUED_SITE_IN_USE}:{}),cost:itemCost,turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
-    }else{const cur=c.production&&c.production.item===item&&(c.production.tile??null)===null,itemCost=productionCost(g,item,p,c),shelved=cur?0:shelvedProgress(c,item,null),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,cost:itemCost,...(item===WALL_REPAIR?{wallRepair:wallRepairStatus(g,c)}:{}),turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
+    }else{const cur=c.production&&c.production.item===item&&(c.production.tile??null)===null,itemCost=orderCost(g,c,{item,cost:productionCost(g,item,p,c)}),shelved=cur?0:shelvedProgress(c,item,null),rem=cur?Math.max(0,orderCost(g,c)-c.production.progress):Math.max(0,itemCost-c.storedProduction-shelved),rate=Math.max(.01,productionRate(g,c,cur?c.production:{item},production));result.push({item,cost:itemCost,...(item===WALL_REPAIR?{wallRepair:wallRepairStatus(g,c)}:{}),turns:Math.max(1,Math.ceil(rem/rate)),...(shelved?{shelved}:{})});}
   }
   const available=new Set(result.map(op=>op.item));
   const modern=key=>successorsFor(p,key).some(next=>available.has(next)||modern(next));
@@ -1220,9 +1230,6 @@ function placementLoss(g,p,c,t){
   const weights={food:2,production:1.4,gold:.4,science:1.5,culture:1.2,faith:1};
   return round(Object.entries(weights).reduce((sum,[key,weight])=>sum+weight*((natural[key]||0)+Math.max(0,withWeather[key]-withoutWeather[key])),0)*(cityWorked(g,c)?.includes(t.id)?1:.5));
 }
-function faithDeployment(g,p,c){
-  return tilesInRange(g.map,tileOf(g,c),2).find(t=>t.owner===p.id&&!isWater(t)&&t.terrain!=='mountain'&&deploymentFree(g,t.id));
-}
 function operationalHarborSites(g,p,c){
   return c.districts.filter(d=>baseItem(d.item)==='harbor').map(d=>g.map.tiles[d.tile])
     .filter(t=>t?.owner===p.id&&t.district?.city===c.id&&!t.pillaged&&isWater(t));
@@ -1231,16 +1238,16 @@ function cityNavalAccess(g,p,c){
   return neighbors(g.map,tileOf(g,c)).some(isWater)||operationalHarborSites(g,p,c).length>0;
 }
 export function unitDeployment(g,p,c,item,work={}){
-  const spec=UNITS[item];if(!spec||g.units.length>=2000)return null;
+  const spec=UNITS[item],entrant={owner:p.id,type:item};if(!spec||g.units.length>=2000)return null;
   const center=work.fortress!==undefined&&operationalFortress(g,c,work.fortress)?g.map.tiles[work.fortress]:tileOf(g,c);
   if(spec.domain==='air')return c.districts.map(d=>g.map.tiles[d.tile]).find(t=>airportSpace(g,p,t));
   if(spec.domain==='sea'){
     const harbors=operationalHarborSites(g,p,c),coast=neighbors(g.map,center).filter(isWater);
     const shore=tilesInRange(g.map,center,2).filter(t=>isWater(t)&&coast.some(water=>distance(g,water,t)<=1));
     return [...harbors,...coast,...harbors.flatMap(t=>neighbors(g.map,t).filter(isWater)),...shore].find(t=>
-      t.owner===p.id&&(t.terrain!=='ocean'||has(p,oceanTech(g)))&&deploymentFree(g,t.id));
+      t.owner===p.id&&(t.terrain!=='ocean'||has(p,oceanTech(g)))&&deploymentFree(g,t.id,entrant));
   }
-  return [center,...tilesInRange(g.map,center,2).filter(t=>t.owner===p.id)].find(t=>t.terrain!=='mountain'&&!isWater(t)&&deploymentFree(g,t.id));
+  return [center,...tilesInRange(g.map,center,2).filter(t=>t.owner===p.id)].find(t=>t.terrain!=='mountain'&&!isWater(t)&&deploymentFree(g,t.id,entrant));
 }
 function monumentUnit(p,item){return p.ageEffects?.monument&&['settler','builder','trader'].includes(item);}
 function civilianFaithCost(g,p,item){
@@ -1255,7 +1262,10 @@ function goldPurchaseQuote(g,p,item,c){
 export function cityPurchases(g,p,c){return evaluate(g,()=>{
   if(c.owner!==p.id)return [];
   const rows=[],supplies=playerResources(g,p),ownedCount=ownedCities(g,p).length,deployCache={};
-  const canDeploy=item=>{const dom=UNITS[item].domain||'land';if(deployCache[dom]===undefined)deployCache[dom]=!!unitDeployment(g,p,c,item);return deployCache[dom];};
+  const canDeploy=item=>{
+    const spec=UNITS[item],slot=(spec.domain||'land')+(spec.civilian?':civilian':':military');
+    return deployCache[slot]??=!!unitDeployment(g,p,c,item);
+  };
   for(const [item,spec]of Object.entries(PRODUCTION)){
     if(!(UNITS[item]||BUILDINGS[item]?.kind==='building')||spec.heritage||spec.religious||spec.faithOnly||item==='envoy'||!eligible(p,spec)||!contentEligible(p,spec))continue;
     if(UNITS[item]&&retiredUnit(p,item)||replacementFor(p,item)!==item&&eligible(p,PRODUCTION[replacementFor(p,item)])||BUILDINGS[item]&&hasBuilding(c,item))continue;
@@ -1276,14 +1286,13 @@ export function cityPurchases(g,p,c){return evaluate(g,()=>{
     if(p.gold<cost)reasons.push('金币不足：还差 '+Math.ceil(cost-p.gold));
     rows.push({item,currency:'gold',cost,...(rushFee?{rushFee}:{}),...(stockRules(g)&&stockCost(item,p)?{stockCost:stockCost(item,p),stockResource:spec.resource}:{}),available:!reasons.length,reasons,action:{type:'purchase',city:c.id,item}});
   }
-  const hasFaithDeploy=!!faithDeployment(g,p,c);
   for(const item of ['missionary','apostle','inquisitor','guru','naturalist','rockband','warriormonk']){
     const spec=UNITS[item],{cost,rushFee}=religiousRecruitmentQuote(g,p,item,c),reasons=[];
     if(spec.religious&&!g.players[c.religion]?.religion)reasons.push('需要城市主流宗教');
     const building=spec.religious?(item==='missionary'?'shrine':'temple'):spec.building;if(building&&!operationalBuilding(g,c,building))reasons.push('需要完好的'+BUILDINGS[building].name);
     if(spec.civic&&!has(p,spec.civic))reasons.push('需要'+CIVICS[spec.civic].name);
     if(!reasons.length&&!canRecruitReligious(g,p,item,c))reasons.push('尚不满足宗教招募条件');
-    if(!hasFaithDeploy)reasons.push('没有合法部署空间');
+    if(!canDeploy(item))reasons.push('没有合法部署空间');
     if(p.faith<cost)reasons.push('信仰不足：还差 '+Math.ceil(cost-p.faith));
     rows.push({item,currency:'faith',cost,...(rushFee?{rushFee}:{}),available:!reasons.length,reasons,religionOwner:c.religion,action:{type:'recruitFaith',city:c.id,item}});
   }
@@ -1291,7 +1300,11 @@ export function cityPurchases(g,p,c){return evaluate(g,()=>{
   const reasons=[],spyCap=spyCapacity(p,g);if(!spyCap)reasons.push('需要外交部门市政');else if((g.espionage?.agents||[]).filter(a=>a.owner===p.id&&a.status!=='dead').length>=spyCap)reasons.push('间谍名额已满');if(p.gold<120)reasons.push('需要 120 金币');rows.push({item:'spy',currency:'gold',cost:120,available:!reasons.length,reasons,action:{type:'recruitSpy'}});
   return rows;
 });}
-export function orderCost(g,c,work=c.production){if(work?.item===WALL_REPAIR)return productionCost(g,WALL_REPAIR,null,c);const base=work?.cost??productionCost(g,work?.item);const pen=(NUCLEAR_DEVICES.includes(work?.item)||work?.item==='missilesilo')?(congressEffects(g).nuclearCostPenalty||0):0;return Math.ceil(base*(1+pen));}
+export function orderCost(g,c,work=c.production){if(work?.item===WALL_REPAIR)return productionCost(g,WALL_REPAIR,null,c);const base=work?.cost??productionCost(g,work?.item);const pen=(NUCLEAR_DEVICES.includes(work?.item)||work?.item==='missilesilo')?(congressEffects(g).nuclearCostPenalty||0):0;
+ const nuke=resolution(g,'nonproliferation');
+ const levy=nuke?.choice==='support'&&nuke.target!==c.owner&&NUCLEAR_DEVICES.includes(work?.item);
+ return Math.ceil(base*(1+pen+(levy||armsLaw(g,work?.item)<0?.5:0)));
+}
 export function operationalSpaceport(g,p,c){return c.owner===p.id&&c.districts.some(d=>d.item==='spaceport'&&g.map.tiles[d.tile]?.owner===p.id&&!g.map.tiles[d.tile].pillaged);}
 // A launch milestone is national. Parallel ground/orbital support remains legal.
 function spaceReservation(g,p,c,item,releasedCity=null){
@@ -1318,10 +1331,18 @@ function ageIndustry(g,p,item){
   if(e.eye&&(space||automated(item)))return 1.35;
   return 1;
 }
+function sponsored(g,item){
+  const r=resolution(g,'patronage');
+  if(r?.choice!=='support'||!BUILDINGS[item])return false;
+  let key=baseItem(item);
+  for(let i=0;i<8&&BUILDINGS[key]?.building;i++)key=baseItem(BUILDINGS[key].building);
+  return r.target===key;
+}
 export function productionRate(g,c,work=c.production,baseProduction){
+  if(work&&!work.repair&&blockedByCongress(g,g.players[c.owner],work.item))return 0;
   if(work?.item==='settler'&&g.players[c.owner]?.ageEffects?.gate)return 0;
   if(work?.item===WALL_REPAIR&&!wallRepairStatus(g,c)?.ready)return 0;
-  const p=g.players[c.owner],effects=leaderFor(p).passive?.effects||{},echo=work&&c.id!==p.capital&&BUILDINGS[work.item]&&g.cities.some(cap=>cap.id===p.capital&&cap.owner===p.id&&hasBuilding(cap,baseItem(work.item)))?1+(effects.capitalBuildingEcho||0):1,local=work&&UNITS[work.item]&&operationalBuilding(g,c,'harbor')&&operationalBuilding(g,c,'workshop')&&(UNITS[work.item].domain==='sea'||['bombard','cannon','artillery','rocketartillery'].includes(baseItem(work.item)))?1+c.buildings.reduce((n,k)=>Math.max(n,BUILDINGS[k]?.harborMilitaryProduction||0),0):1,cg=congressEffects(g),conference=1+(work&&UNITS[work.item]&&!UNITS[work.item].civilian?(cg.militaryProduction||0):0)+(work&&PRODUCTION[work.item]?.kind==='district'?(cg.districtProduction||0):0),ancestral=work?.item==='settler'&&ownedCities(g,p).some(o=>operationalBuilding(g,o,'ancestralhall'))?1.35:1,valletta=work&&BUILDINGS[work.item]?.wallLevel?1+(suzerainNationalEffects(g,p).wallProduction||0):1,fort=work?.fortress!==undefined&&operationalFortress(g,c,work.fortress)&&!!UNITS[work.item]&&!UNITS[work.item].civilian&&(UNITS[work.item].domain||'land')==='land'?(domesticState(g,g.players[c.owner]).invaded?2:1.25):1,natProd=work?naturalCityBonuses(g,p,c):null,natMult=natProd?1+(['wonder','district'].includes(PRODUCTION[work.item]?.kind)?natProd.wonderAndDistrictProd:0)+(UNITS[work.item]&&!UNITS[work.item].civilian?natProd.militaryProd+(UNITS[work.item].domain==='sea'?natProd.navalProd:0):0)+(PROJECTS[work.item]?.stage?natProd.spaceProd:0):1;return work?(baseProduction??cityYields(g,c).production)*productionMultiplier(g.players[c.owner],work.item,gameTime(g))*ageIndustry(g,p,work.item)*echo*local*conference*ancestral*valletta*natMult*(work.funded?1.5+(leaderFor(g.players[c.owner]).passive?.effects?.purchaseSpeedBonus||0):1)*fort*heritageProductionMultiplier(g,c,work)*religionWonderMultiplier(g,p,work.item)*governorProduction(g,c,work):0;}
+  const p=g.players[c.owner],effects=leaderFor(p).passive?.effects||{},echo=work&&c.id!==p.capital&&BUILDINGS[work.item]&&g.cities.some(cap=>cap.id===p.capital&&cap.owner===p.id&&hasBuilding(cap,baseItem(work.item)))?1+(effects.capitalBuildingEcho||0):1,local=work&&UNITS[work.item]&&operationalBuilding(g,c,'harbor')&&operationalBuilding(g,c,'workshop')&&(UNITS[work.item].domain==='sea'||['bombard','cannon','artillery','rocketartillery'].includes(baseItem(work.item)))?1+c.buildings.reduce((n,k)=>Math.max(n,BUILDINGS[k]?.harborMilitaryProduction||0),0):1,cg=congressEffects(g),conference=1+(work&&UNITS[work.item]&&!UNITS[work.item].civilian?(cg.militaryProduction||0):0)+(work&&PRODUCTION[work.item]?.kind==='district'?(cg.districtProduction||0):0),ancestral=work?.item==='settler'&&ownedCities(g,p).some(o=>operationalBuilding(g,o,'ancestralhall'))?1.35:1,valletta=work&&BUILDINGS[work.item]?.wallLevel?1+(suzerainNationalEffects(g,p).wallProduction||0):1,fort=work?.fortress!==undefined&&operationalFortress(g,c,work.fortress)&&!!UNITS[work.item]&&!UNITS[work.item].civilian&&(UNITS[work.item].domain||'land')==='land'?(domesticState(g,g.players[c.owner]).invaded?2:1.25):1,natProd=work?naturalCityBonuses(g,p,c):null,natMult=natProd?1+(['wonder','district'].includes(PRODUCTION[work.item]?.kind)?natProd.wonderAndDistrictProd:0)+(UNITS[work.item]&&!UNITS[work.item].civilian?natProd.militaryProd+(UNITS[work.item].domain==='sea'?natProd.navalProd:0):0)+(PROJECTS[work.item]?.stage?natProd.spaceProd:0):1;return work?(baseProduction??cityYields(g,c).production)*productionMultiplier(g.players[c.owner],work.item,gameTime(g))*ageIndustry(g,p,work.item)*(sponsored(g,work.item)?1.35:1)*echo*local*conference*ancestral*valletta*natMult*(work.funded?1.5+(leaderFor(g.players[c.owner]).passive?.effects?.purchaseSpeedBonus||0):1)*fort*heritageProductionMultiplier(g,c,work)*religionWonderMultiplier(g,p,work.item)*governorProduction(g,c,work):0;}
 export function fortressRecruitment(g,c){const cache=evaluationCaches.get(g);let forts=cache?.forts;if(!forts){forts=new Map();for(const t of g.map.tiles)if(t.fort&&t.territoryCity!=null){const list=forts.get(t.territoryCity)||[];list.push(t);forts.set(t.territoryCity,list);}if(cache)cache.forts=forts;}const bonus=domesticState(g,g.players[c.owner]).invaded?100:25;return (forts.get(c.id)||[]).filter(t=>operationalFortress(g,c,t.id)).map(t=>({tile:t.id,city:c.id,bonus}));}
 export function healingTargets(g,p,u){
   if(!u||u.owner!==p.id||u.hp<=0||!UNITS[u.type]?.medical||unitTransport(u,tileOf(g,u))||(u.supportUntil||0)>gameTime(g))return [];
@@ -1362,7 +1383,7 @@ export function resolveCityDisposition(g,p,action){
   transferCityTerritory(g,c,orig.id);for(const d of c.districts)g.map.tiles[d.tile].owner=orig.id;
   const cityState=c.cityStateOrigin&&g.cityStates.states.find(s=>s.id===c.cityStateOrigin);if(cityState)cityState.capturedBy=orig.id;
   for(const w of Object.values(g.wonders).filter(w=>w.city===c.id))w.owner=orig.id;
-  for(const u of g.units)if(u.tile===c.tile&&u.owner===p.id){const spot=neighbors(g.map,tileOf(g,c)).find(t=>!isWater(t)&&t.terrain!=='mountain'&&deploymentFree(g,t.id));if(spot)u.tile=spot.id;}
+  for(const u of g.units)if(u.tile===c.tile&&u.owner===p.id){const spot=neighbors(g.map,tileOf(g,c)).find(t=>!isWater(t)&&t.terrain!=='mountain'&&deploymentFree(g,t.id,u));if(spot)u.tile=spot.id;}
   if(p.relations[orig.id]){p.relations[orig.id].openBorders=true;orig.relations[p.id].openBorders=true;delete p.relations[orig.id].tradeBorderUntil;delete orig.relations[p.id].tradeBorderUntil;orig.relations[p.id].grievances=0;}
   p.diplomaticFavor=Math.min(1e7,(p.diplomaticFavor||0)+100);p.planRevision++;orig.planRevision++;
   event(g,'diplomacy',`${p.short} 解放了 ${c.name} 并归还给 ${orig.short}${revived?'（重燃文明之火）':''}，获得 +100 外交支持！`,p.id,c.tile,[orig.id]);
@@ -1429,7 +1450,7 @@ export function jumpTargets(g,p,u){
     if(from.owner!==p.id||isWater(from)||u.moveOrder)return [];
     const radius=operationalAirport(g,p,from)?spec.airportDropRange:drop;
     return tilesInRange(g.map,from,radius).filter(t=>t.id!==from.id&&visible.has(t.id)&&
-      !isWater(t)&&t.terrain!=='mountain'&&t.cityId===null&&!t.cityState&&deploymentFree(g,t.id)&&
+      !isWater(t)&&t.terrain!=='mountain'&&t.cityId===null&&!t.cityState&&deploymentFree(g,t.id,u)&&
       canEnterTerritory(g,u,t)&&flightAllowed(g,p,u,t,true)).map(t=>({tile:t.id}));
   }
   return g.map.tiles.filter(t=>visible.has(t.id)&&distance(g,from,t)===2&&!isWater(t)&&t.terrain!=='mountain'&&t.cityId===null&&Number.isFinite(movementCost(g,p,u,from,t))).map(t=>({tile:t.id}));
@@ -1443,8 +1464,8 @@ export function movementCost(g,p,u,from,to){
   if(to.cityId!==null&&to.owner!==u.owner&&!capture&&!(u.type==='envoy'&&u.envoy?.capital===to.cityId))return Infinity;
   const partner=linkedPartner(g,u);
   const index=occupancyFor(g);
-  if((index?index.byTile.get(to.id)||[]:g.units).some(x=>x.id!==u.id&&x.id!==partner?.id&&x.tile===to.id&&x.hp>0&&!cityAircraft(to,x)&&!(x.greatPerson&&displacesGreatPerson(u)&&atWar(g,u.owner,x.owner))&&!(capture&&x.owner===city.owner&&!protectedEnvoy(x))&&!canCaptureCivilian(g,u,x)))return Infinity;
-  if(tileReserved(g,to.id,[u.id,...(partner?[partner.id]:[])]))return Infinity;
+  if((index?index.byTile.get(to.id)||[]:g.units).some(x=>x.id!==u.id&&x.id!==partner?.id&&x.tile===to.id&&x.hp>0&&!cityAircraft(to,x)&&!canShareUnitTile(u,x)&&!(x.greatPerson&&displacesGreatPerson(u)&&atWar(g,u.owner,x.owner))&&!(capture&&x.owner===city.owner&&!protectedEnvoy(x))&&!canCaptureCivilian(g,u,x)))return Infinity;
+  if(tileReserved(g,to.id,[u.id,...(partner?[partner.id]:[])],u))return Infinity;
   const pilgrim=p?.ageEffects?.lantern&&spec.religious&&to.owner!==u.owner;
   const terrainCost=!pilgrim&&(to.hill||to.feature)&&!UNITS[u.type].ignoreTerrain&&!u.veteranTraits?.includes('terrain')&&!heritageAura(g,u).ignoreTerrainPenalty&&!religionIgnoresTerrain(g,u,to)?1:0;
   const crossing=(from.river||to.river)&&(Array.isArray(from.riverEdges)&&Array.isArray(to.riverEdges)?riverBlocks(g,from,to):to.river&&!from.river);
@@ -1541,6 +1562,10 @@ export function unitCombatProfile(g,u,defending=false,opponent=null,{viewer=null
   let base=s.strength;add('supplyShortage',stockRules(g)&&u.supplyShortage&&maintenanceResource(u.type,p)?-8:0);add('training',u.training||0);add('experience',veteranCombatBonus(u));add('wounded',s.ignoreWounds||heritageAura(g,u,viewer).woundedCombatPenaltyImmunity?0:-Math.floor((maxUnitHp(u.type)-u.hp)/20));
   if(unitTransport(u,t)){const strength=Math.max(5,Math.min(18,(base+sum(modifiers,'value'))*.22));add('embarked',strength-base-sum(modifiers,'value'));add('homeland',homelandCombatBonus(g,u,viewer));return {base,strength:base+sum(modifiers,'value'),modifiers};}
   if(ranged)base=s.ranged||base;
+  if(p&&!s.civilian){
+   const role=unitRoleClass(u.type);
+   add('congress',4*accord(g,'forces',['naval','siege','air'].includes(role)?role:'land'));
+  }
   if(u.formation==='corps')add('formation',10);else if(u.formation==='army')add('formation',17);
   if(u.levied&&p&&ownedCities(g,p).some(o=>operationalBuilding(g,o,'foreignministry')))add('foreignMinistry',4);
   if(!defending&&u.veteranTraits?.includes('assault'))add('assault',2);
@@ -1699,7 +1724,11 @@ function attackTargetFailure(g,p,u,target,city,{spec,source,embarked,air,visible
   if(!target||!city&&target.hp<=0)return 'missing';
   if(!visible.has(target.tile)||!city&&!unitDetected(g,target,p.id))return 'hidden';
   if(target.owner===p.id)return 'friendly';
-  if(!atWar(g,p.id,target.owner))return 'peace';
+  // Condemnation only covers a visible adjacent missionary. It cannot be used
+  // for general attacks, air strikes or bypassing escort protection.
+  if(!atWar(g,p.id,target.owner)&&(city||target.type!=='missionary'||p.id<0||air||embarked||
+      spec.consumable||distance(g,source,tileOf(g,target))!==1||
+      accord(g,'doctrine',g.players[target.religionOwner??target.owner]?.religion)>=0))return 'peace';
   if(!city&&(target.greatPerson||protectedEnvoy(target)||!canTargetUnit(g,u,target)))return 'protected';
   const tile=tileOf(g,target);
   if(embarked?distance(g,source,tile)>1:!fleetReach(g,u,tile,p.id))return 'range';
@@ -1877,7 +1906,7 @@ export function harvestOrder(g,p,u){
 const chopCity=(g,p,t)=>ownedCities(g,p).filter(c=>distance(g,tileOf(g,c),t)<=3).sort((a,b)=>distance(g,tileOf(g,a),t)-distance(g,tileOf(g,b),t)||a.id-b.id)[0];
 const chopYield=(g,p,t)=>t.plantedForest?0:Math.ceil((t.feature==='forest'?20:16)*gamePace(g).factor*(1+Math.max(0,...p.techs.map(k=>TECHS[k]?.era||0))*.15)*(1+(nationalEffects(p,gameTime(g)).chopMultiplier||0)));
 export function policySlots(g,p){return governmentSlots(g,p).length;}
-export function tradeCapacity(g,p){return Math.max(0,1+(activeGovernor(g,p,'gov_merchant')?1:0)+(heritageEffects(g,p).tradeCapacity||0)+(operationalWonder(g,'colossus',p.id)?1:0)+(p.uniqueTradeBonus||0)+(nationalEffects(p,gameTime(g)).tradeCapacity||0)+ownedCities(g,p).reduce((s,c)=>s+(civ6Rules(g)?Number(operationalBuilding(g,c,'market')||operationalBuilding(g,c,'lighthouse')):Number(hasBuilding(c,'commercial'))+Number(hasBuilding(c,'harbor'))),0));}
+export function tradeCapacity(g,p){return Math.max(0,1+Number(accord(g,'charter',p.id)>0)+(activeGovernor(g,p,'gov_merchant')?1:0)+(heritageEffects(g,p).tradeCapacity||0)+(operationalWonder(g,'colossus',p.id)?1:0)+(p.uniqueTradeBonus||0)+(nationalEffects(p,gameTime(g)).tradeCapacity||0)+ownedCities(g,p).reduce((s,c)=>s+(civ6Rules(g)?Number(operationalBuilding(g,c,'market')||operationalBuilding(g,c,'lighthouse')):Number(hasBuilding(c,'commercial'))+Number(hasBuilding(c,'harbor'))),0));}
 function tradeSight(g,p){
  const visible=visibleSet(p);
  return id=>visible.has(id)||g.map.tiles[id]?.owner===p.id?g.map.tiles[id]:p.knownTiles?.[id];
@@ -1889,6 +1918,7 @@ function tradeNetworkFrom(g,p,c){
 }
 
 export function tradeQuote(g,p,c,target,known=new Set(p.explored),capacityChecked=false){
+ if(target&&target.owner!==p.id&&(accord(g,'charter',p.id)<0||accord(g,'charter',target.owner)<0))return null;
  if(p.ageEffects?.iron&&target&&target.owner!==p.id&&g.routes.filter(r=>r.owner===p.id&&countsForTrade(g,r,'foreignRoute')).length>=tradeCapacity(g,p)-2)return null;
  if(!c||!target||target.id===c.id||!has(p,'trade')||c.owner!==p.id||
     (!capacityChecked&&g.routes.filter(r=>r.owner===p.id).length>=tradeCapacity(g,p))||
@@ -1933,7 +1963,9 @@ function combatEstimate(g,p,u,target){
   }
   const retaliation=ranged||city&&cityEntryOpen(g,u,enemy)||!city&&UNITS[enemy.type].civilian?0:typical(defense,attack);
   const occupationEligible=city&&!ranged&&canOccupyCity(g,u,{...enemy,hp:0,walls:0}),supportCapturers=city?g.units.filter(other=>other.owner===p.id&&other.hp>25&&occupationUnit(other.type)&&(UNITS[other.type].domain!=='sea'||navalTile(g,tileOf(g,enemy)))&&!unitTransport(other,tileOf(g,other))&&distance(g,tileOf(g,other),tileOf(g,enemy))<=4).length:0;
-  return {civilianCapture:target.targetUnit!==undefined&&!ranged&&canCaptureCivilian(g,u,enemy),attackModifiers:pair.attack.modifiers,defenseModifiers:pair.defense.modifiers,consumable:!!spec.consumable,interception:spec.domain==='air'?airDefenders(g,p.id,tileOf(g,enemy),{visibleOnly:true}).reduce((n,v)=>n+Math.round(Math.round(combatDamage((UNITS[v.type].ranged||0)+fleetStrength(g,v,p.id)+homelandCombatBonus(g,v,p.id),spec.strength+fleetStrength(g,u,p.id)+homelandCombatBonus(g,u,p.id)))*(spec.stealth?.55:1)),0):0,strength:attack,defense,expectedDamage:city?Math.min(expectedDamage,enemy.hp+enemy.walls):expectedDamage,retaliation,ranged,siege:!!spec.siege,cityDamageMultiplier:city?cityDamageMultiplier(u.type):1,wallMultiplier:city&&enemy.walls>0?wallDamageMultiplier(u.type,enemy,p,wallContext):0,wallTier:city?WALL_TIERS.indexOf(cityWallTier(enemy)):0,walls:city?enemy.walls:0,cityHp:city?enemy.hp:undefined,occupationEligible,danger:g.units.filter(other=>other.owner!==p.id&&other.hp>0&&atWar(g,p.id,other.owner)&&p.visible.includes(other.tile)&&!UNITS[other.type].civilian&&distance(g,tileOf(g,u),tileOf(g,other))<=1).length,captureNow:occupationEligible&&cityEntryOpen(g,u,enemy),supportCapturers,...(city?{wallDamage,cityDamage,...(openCityDamage!==undefined?{openCityDamage}:{}),...(wallContext.tower?{siegeAid:'tower'}:wallContext.ram?{siegeAid:'ram'}:{})}:{})};
+  const expel=!city&&enemy.type==='missionary'&&!atWar(g,p.id,enemy.owner);
+  if(expel)expectedDamage=enemy.hp;
+  return {...(expel?{expel:true}:{}),civilianCapture:!expel&&target.targetUnit!==undefined&&!ranged&&canCaptureCivilian(g,u,enemy),attackModifiers:pair.attack.modifiers,defenseModifiers:pair.defense.modifiers,consumable:!!spec.consumable,interception:spec.domain==='air'?airDefenders(g,p.id,tileOf(g,enemy),{visibleOnly:true}).reduce((n,v)=>n+Math.round(Math.round(combatDamage((UNITS[v.type].ranged||0)+fleetStrength(g,v,p.id)+homelandCombatBonus(g,v,p.id),spec.strength+fleetStrength(g,u,p.id)+homelandCombatBonus(g,u,p.id)))*(spec.stealth?.55:1)),0):0,strength:attack,defense,expectedDamage:city?Math.min(expectedDamage,enemy.hp+enemy.walls):expectedDamage,retaliation,ranged,siege:!!spec.siege,cityDamageMultiplier:city?cityDamageMultiplier(u.type):1,wallMultiplier:city&&enemy.walls>0?wallDamageMultiplier(u.type,enemy,p,wallContext):0,wallTier:city?WALL_TIERS.indexOf(cityWallTier(enemy)):0,walls:city?enemy.walls:0,cityHp:city?enemy.hp:undefined,occupationEligible,danger:g.units.filter(other=>other.owner!==p.id&&other.hp>0&&atWar(g,p.id,other.owner)&&p.visible.includes(other.tile)&&!UNITS[other.type].civilian&&distance(g,tileOf(g,u),tileOf(g,other))<=1).length,captureNow:occupationEligible&&cityEntryOpen(g,u,enemy),supportCapturers,...(city?{wallDamage,cityDamage,...(openCityDamage!==undefined?{openCityDamage}:{}),...(wallContext.tower?{siegeAid:'tower'}:wallContext.ram?{siegeAid:'ram'}:{})}:{})};
 }
 export function legalActions(g,p,options={}){return withObservedEpochSpecs(()=>evaluate(g,()=>legalActionsInternal(g,p,options)));}
 // Build a per-candidate projection, before target-specific legality and combat modifiers.
@@ -2147,7 +2179,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,onlyUnit,incl
       const airThreat=airEnemies.some(enemy=>distance(g,tileOf(g,enemy),ct)<=24);
       for(const op of productionOptions(g,p,c)){const spec=PRODUCTION[op.item];if(militarySwitch&&(!UNITS[op.item]||spec.civilian||spec.domain==='sea'||spec.domain==='air'))continue;actions.push({type:'produce',city:c.id,item:op.item,...(op.tile!==undefined?{tile:op.tile}:{}),...(op.clearResource?{clearResource:op.clearResource}:{}),hint:{baseItem:baseItem(op.item),...(op.wallRepair?{wallRepair:op.wallRepair,cost:op.cost}:{}),...(op.item==='trader'?{tradeOpportunity:markets.some(target=>tradeQuote(g,p,c,target,known,true))}:{}),...(spec.accelerator?{spaceAccelerator:spec.accelerator,spaceRemaining:expeditionProgress(g,p).remaining,spaceSpeed:flightSpeed(p.spaceExpedition),spaceSupportSlots:remainingSupportSlots(p,spec.accelerator)}:{}),...stockHint(g,p,op.item,c),...parkAdvice(g,p,c,op),placementLoss:op.placementLoss||0,siteRisk:op.siteRisk||0,climateUtility:climateProductionUtility(g,c,op.item)+powerInvestment(g,p,c,op.item),...(spec.nationalLimit?{nationalLimit:spec.nationalLimit}:{}),...(WONDERS[op.item]?{wonderUtility:wonderAIUtility(g,p,c,op.item)}:{}),...(UNITS[op.item]?{unitPreference:unitPreference(pers,UNITS[op.item])}:{}),economicFoodNeed,economicWorkerTarget,economicDistance,resourceWorkerTarget,resourceDistance,strategicDeposit:!!op.strategicDeposit,emergency,captureNeeded,captureTargets,recruitment,militaryTarget:domestic.target,reserveTarget:domestic.reserveTarget,preparation:domestic.preparation,regionalRisk:domestic.regional.risk,preparationSwitch,surplusMilitary,spaceBuilt,spacePending,spaceLimit,spaceRank,scienceGoal:plan.goal==='science',homelandInvaded:domestic.invaded,defenseUrgency:defense.urgency,defenseShortfall:defense.shortfall,frontlineNeeded:defense.frontline===0,minDefenseStrength:defense.minStrength,switchOrder,upkeep:productionUpkeep(g,p,op.item),currentUpkeep,support:spec.support||'',civilian:!!spec.civilian,recon:!!spec.recon,...(spec.support&&spec.support!=='spotter'?{assaultSupport:enemyWalledCities.some(c=>siegeAidFits(spec.support,c))&&units.some(v=>v.hp>0&&siegeSupportEligible(v.type))}:{}),specialty:!!spec.support||!!spec.civilian&&!!spec.engineer||op.item==='archaeologist',knownRuins:knownRuinsCount,...(op.item==='archaeologist'?{artifactRoom}:{}),kind:spec.kind||'unit',strength:spec.strength||0,ranged:spec.ranged||0,siege:!!spec.siege,siegeTier:spec.siegeTier||0,medical:!!spec.medical,medicalTier:spec.medical||0,wounded:woundedCount,wallMatch:spec.siegeTier?enemyWalledCities.some(enemy=>siegeMatchesWall(op.item,enemy,p)):false,airfield:op.item==='airport'&&!!bestAircraft,canCapture:occupationUnit(op.item),domain:spec.domain||'land',nuclearLaunchers:nuclearLauncherCount,antiAir:!!spec.antiAir,airOnly:!!spec.airOnly,submarine:!!spec.submarine,antiSubmarine:spec.antiSubmarine||0,carrier:!!spec.airCapacity,carrierAirReady,carrierSlots,carrierTech,navalTargets:navalTargetsFor(op.item,c),submarineThreat,airThreat,airTargets:op.item==='airport'?airportTargetsFor(g.map.tiles[op.tile]):airTargetsFor(op.item,c),airBaseNeeded,airInfrastructurePending,military:!!UNITS[op.item]&&!spec.civilian,obsolete:op.obsolete,turns:op.turns,adjacency:op.adjacency||0,population:c.population,food:cityNetFood,housing:cityHousing}});}
     }
-    const fort=fortressRecruitment(g,c).filter(f=>deploymentFree(g,f.tile)).sort((a,b)=>distance(g,g.map.tiles[a.tile],tileOf(g,c))-distance(g,g.map.tiles[b.tile],tileOf(g,c)))[0];
+    const fort=fortressRecruitment(g,c).filter(f=>deploymentFree(g,f.tile,{owner:p.id,type:'warrior'})).sort((a,b)=>distance(g,g.map.tiles[a.tile],tileOf(g,c))-distance(g,g.map.tiles[b.tile],tileOf(g,c)))[0];
     if(fort)for(const action of actions.filter(a=>a.type==='produce'&&a.city===c.id&&a.hint.military&&a.hint.domain==='land'))actions.push({...action,fortress:fort.tile,hint:{...action.hint,fortressBonus:fort.bonus,turns:Math.ceil(Math.max(0,productionCost(g,action.item)-c.storedProduction)/productionRate(g,c,{item:action.item,fortress:fort.tile}))}});
     if(ownRoutesCount<routeTradeCap){
       const traders=usesTraders(g)?tradersReady.filter(u=>u.tradeHome===c.id):[null];
@@ -2173,9 +2205,17 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,onlyUnit,incl
     const work=c.production,spawn=work&&UNITS[work.item]?unitDeployment(g,p,c,work.item):null;
     if(p.ageEffects?.monument||p.ageEffects?.postcard)for(const item of ['builder','settler','trader','archaeologist']){
       const cost=civilianFaithCost(g,p,item);
-      if(cost!==null&&p.faith>=cost&&buildable(g,p,c,item)&&unitDeployment(g,p,c,item))actions.push({type:'recruitFaith',item,city:c.id,hint:{faithCost:cost,dedication:item==='archaeologist'?'g4_postcard':'g4_monument'}});
+      if(cost===null||p.faith<cost||!buildable(g,p,c,item))continue;
+      const spot=unitDeployment(g,p,c,item);
+      if(spot)actions.push({type:'recruitFaith',item,city:c.id,hint:{...(nativeRoutes&&visible.has(spot.id)?{deploymentTile:spot.id}:{}),faithCost:cost,dedication:item==='archaeologist'?'g4_postcard':'g4_monument'}});
     }
-    if(work&&buildable(g,p,c,work.item)&&!stockShortfall(g,p,work.item,null)&&!UNITS[work.item]?.religious&&!UNITS[work.item]?.faithOnly&&(UNITS[work.item]?!!spawn:BUILDINGS[work.item]?.kind==='building')&&p.gold>=goldPurchaseQuote(g,p,work.item,c).cost)actions.push({type:'purchase',city:c.id,item:work.item,hint:{...(nativeRoutes&&spawn&&UNITS[work.item].domain!=='air'&&visible.has(spawn.id)?{deploymentTile:spawn.id}:{}),baseItem:baseItem(work.item),...stockHint(g,p,work.item,null),domain:UNITS[work.item]?.domain||'land',canCapture:occupationUnit(work.item),siege:!!UNITS[work.item]?.siege,unit:!!UNITS[work.item],civilian:!!UNITS[work.item]?.civilian,upkeep:productionUpkeep(g,p,work.item),goldCost:goldPurchaseQuote(g,p,work.item,c).cost,remaining:Math.ceil(Math.max(0,orderCost(g,c)-work.progress)/Math.max(.01,productionRate(g,c))),defenseUrgency:defenses.get(c.id).urgency,military:!!UNITS[work.item]&&!UNITS[work.item].civilian}});const faithSpawn=faithDeployment(g,p,c);if(faithSpawn)for(const [item,spec]of Object.entries(UNITS))if(canRecruitReligious(g,p,item,c)&&p.faith>=religiousRecruitmentCost(g,p,item,c))actions.push({type:'recruitFaith',city:c.id,item,hint:{...(nativeRoutes&&visible.has(faithSpawn.id)?{deploymentTile:faithSpawn.id}:{}),religionOwner:spec.religious?c.religion:p.id,faithOnly:!!spec.faithOnly,upkeep:productionUpkeep(g,p,item),defenseUrgency:defenses.get(c.id).urgency,faithCost:religiousRecruitmentCost(g,p,item,c),religiousUnits:religiousUnitCount,converted:convertedCityCount,cities:ownCityCount}});}
+    if(work&&buildable(g,p,c,work.item)&&!stockShortfall(g,p,work.item,null)&&!UNITS[work.item]?.religious&&!UNITS[work.item]?.faithOnly&&(UNITS[work.item]?!!spawn:BUILDINGS[work.item]?.kind==='building')&&p.gold>=goldPurchaseQuote(g,p,work.item,c).cost)actions.push({type:'purchase',city:c.id,item:work.item,hint:{...(nativeRoutes&&spawn&&UNITS[work.item].domain!=='air'&&visible.has(spawn.id)?{deploymentTile:spawn.id}:{}),baseItem:baseItem(work.item),...stockHint(g,p,work.item,null),domain:UNITS[work.item]?.domain||'land',canCapture:occupationUnit(work.item),siege:!!UNITS[work.item]?.siege,unit:!!UNITS[work.item],civilian:!!UNITS[work.item]?.civilian,upkeep:productionUpkeep(g,p,work.item),goldCost:goldPurchaseQuote(g,p,work.item,c).cost,remaining:Math.ceil(Math.max(0,orderCost(g,c)-work.progress)/Math.max(.01,productionRate(g,c))),defenseUrgency:defenses.get(c.id).urgency,military:!!UNITS[work.item]&&!UNITS[work.item].civilian}});
+    for(const [item,spec]of Object.entries(UNITS)){
+      if(!canRecruitReligious(g,p,item,c)||p.faith<religiousRecruitmentCost(g,p,item,c))continue;
+      const faithSpawn=unitDeployment(g,p,c,item);
+      if(faithSpawn)actions.push({type:'recruitFaith',city:c.id,item,hint:{...(nativeRoutes&&visible.has(faithSpawn.id)?{deploymentTile:faithSpawn.id}:{}),religionOwner:spec.religious?c.religion:p.id,faithOnly:!!spec.faithOnly,upkeep:productionUpkeep(g,p,item),defenseUrgency:defenses.get(c.id).urgency,faithCost:religiousRecruitmentCost(g,p,item,c),religiousUnits:religiousUnitCount,converted:convertedCityCount,cities:ownCityCount}});
+    }
+  }
 
   const capital=own.find(c=>c.id===p.capital);
   const unitsByTile=new Map();for(const unit of g.units){let bucket=unitsByTile.get(unit.tile);if(!bucket)unitsByTile.set(unit.tile,bucket=[]);bucket.push(unit);}
@@ -2188,7 +2228,8 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,onlyUnit,incl
     if(!spec||(spec.domain||'land')!=='land'||work.progress<orderCost(g,c)||!buildable(g,p,c,work.item,work.tile))return [];
     const center=work.fortress!==undefined&&operationalFortress(g,c,work.fortress)?g.map.tiles[work.fortress]:tileOf(g,c);
     const cells=[center,...tilesInRange(g.map,center,2).filter(t=>t.owner===p.id)].filter(t=>!isWater(t)&&t.terrain!=='mountain');
-    return cells.some(t=>deploymentFree(g,t.id))?[]:[new Set(cells.map(t=>t.id))];
+    const entrant={owner:p.id,type:work.item};
+    return cells.some(t=>deploymentFree(g,t.id,entrant))?[]:[new Set(cells.map(t=>t.id))];
   });
   const enemyCities=Object.values(p.knownCities||{}).filter(c=>c.owner!==p.id&&atWar(g,p.id,c.owner));
   const siegeCities=g.cities.filter(c=>c.owner!==p.id&&atWar(g,p.id,c.owner)&&visible.has(c.tile)),threatenedCities=own.filter(c=>enemies.some(e=>!UNITS[e.type].civilian&&distance(g,tileOf(g,e),tileOf(g,c))<=3));
@@ -2219,7 +2260,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,onlyUnit,incl
     for(const city of patrolTargets(g,p,u))if(city.id!==u.airPatrolCity)actions.push({type:'patrol',unit:u.id,targetCity:city.id,hint:{currentlyPatrolling:own.some(c=>c.id===u.airPatrolCity),airThreat:enemies.some(e=>UNITS[e.type].domain==='air'&&distance(g,tileOf(g,e),tileOf(g,city))<=24),capital:city.id===p.capital}});
     const partner=linkedPartner(g,u);
     if(!partner){for(const v of units)if(canLinkUnits(g,u,v))actions.push({type:'linkUnits',unit:u.id,targetUnit:v.id,hint:{escort:true}});}
-    else if(!partner.activity&&!receivingTreatment(g,partner)){if(partner.tile!==u.tile)actions.push({type:'unlinkUnits',unit:u.id});else for(const m of reachable(g,p,u,pathsForUnit===u.id,false)){
+    else if(!partner.activity&&!receivingTreatment(g,partner)){actions.push({type:'unlinkUnits',unit:u.id});if(partner.tile===u.tile)for(const m of reachable(g,p,u,pathsForUnit===u.id,false)){
       if(m.tile===partner.tile||!visible.has(m.tile))continue;
       const {path,...step}=m;
       actions.push({type:'separate',unit:u.id,...step,...(path?.every(id=>visible.has(id))?{path}:{})});
@@ -2329,7 +2370,7 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,onlyUnit,incl
       actions.push({type:'swap',unit:u.id,targetUnit:post.guard.id,tile:post.city.tile,hint:{cost:1,guardRelief:true}});
     }
     for(const other of units)if(canMergeCorps(g,p,u,other))actions.push({type:'mergeCorps',unit:u.id,targetUnit:other.id,tile:other.tile,hint:{nextFormation:(u.formation==='corps'||other.formation==='corps')?'army':'corps',utility:120}});
-    for(const op of unitUpgradeOptions(g,p,u).filter(op=>op.available))actions.push({type:'upgrade',unit:u.id,item:op.item,hint:{...stockHint(g,p,op.item,null),upkeepDelta:unitUpkeep(op.item,p).total-unitUpkeep(u.type,p).total,goldCost:op.goldCost,strengthGain:op.strengthGain,healingGain:op.healingGain,wallMatch:UNITS[op.item].siegeTier?siegeCities.some(c=>c.walls>0&&siegeMatchesWall(op.item,c,p)):false,oldWallMatch:spec.siegeTier?siegeCities.some(c=>c.walls>0&&siegeMatchesWall(u.type,c,p)):false,defenseDuty:!!defenseTarget,danger:enemies.some(e=>distance(g,t,tileOf(g,e))<=2)}});
+    for(const op of unitUpgradeOptions(g,p,u).filter(op=>op.available))actions.push({type:'upgrade',unit:u.id,item:op.item,hint:{...stockHint(g,p,op.item,null),upkeepDelta:unitUpkeep(op.item,p,g).total-unitUpkeep(u.type,p,g).total,goldCost:op.goldCost,strengthGain:op.strengthGain,healingGain:op.healingGain,wallMatch:UNITS[op.item].siegeTier?siegeCities.some(c=>c.walls>0&&siegeMatchesWall(op.item,c,p)):false,oldWallMatch:spec.siegeTier?siegeCities.some(c=>c.walls>0&&siegeMatchesWall(u.type,c,p)):false,defenseDuty:!!defenseTarget,danger:enemies.some(e=>distance(g,t,tileOf(g,e))<=2)}});
     if((spec.domain!=='air'||operationalAirBase(g,p,u))&&(!g.realtime||(u.healUntil||0)<=g.realtime.time))actions.push({type:'fortify',unit:u.id,hint:{health:u.hp,...(holdSiege?{holdSiege:true}:{}),siegeStation:!!siegeTarget&&siegeTarget.distance<=(spec.range||1),temperature:posture.temperature,defenseDuty:!!defenseTarget,...(quietHomeGuard?{quietHomeGuard:true}:{}),danger:enemies.some(e=>distance(g,t,tileOf(g,e))<=2)}});
     if(!spec.civilian){const currentIncomingDamage=visibleIncomingDamage(g,p,u,t,incomingAt),localCombat=enemies.some(e=>!UNITS[e.type].civilian&&distance(g,t,tileOf(g,e))<=4&&(tileOf(g,e).owner===p.id||currentIncomingDamage>0));
       const exposure=new Map([[t.id,currentIncomingDamage]]);
@@ -2425,7 +2466,7 @@ export function moveFailureReason(g,p,u,tileId){return diagnoseMoveFailure(g,p,u
 function diagnoseMoveFailure(g,p,u,tileId){
   if(!Number.isInteger(tileId)||!g.map.tiles[tileId])return '目的地不可到达。目标地块无效。';
   if(!p.explored.includes(tileId))return '目的地不可到达。目标地块尚未探索。';
-  const to=g.map.tiles[tileId],from=tileOf(g,u),d=dist(from,to,g.map),partner=linkedPartner(g,u),occupant=g.units.find(x=>x.id!==u.id&&x.id!==partner?.id&&x.tile===to.id&&x.hp>0&&!cityAircraft(to,x));
+  const to=g.map.tiles[tileId],from=tileOf(g,u),d=dist(from,to,g.map),partner=linkedPartner(g,u),occupant=g.units.find(x=>x.id!==u.id&&x.id!==partner?.id&&x.tile===to.id&&x.hp>0&&!cityAircraft(to,x)&&!canShareUnitTile(u,x));
   if(partner?.tile===u.tile&&(partner.activity||partner.acted||partner.moves<=0))return `目的地不可到达。编队伙伴（#${partner.id}）本回合已行动或移动力耗尽，编队无法移动。`;
   if(d>1&&occupant&&!canCaptureCivilian(g,u,occupant))return occupant.owner===u.owner?`目的地不可到达。目标地块已有己方单位（#${occupant.id}）。`:`目的地不可到达。目标地块被其他单位（#${occupant.id}）占据。`;
   if(d>1){
@@ -2443,7 +2484,7 @@ function diagnoseMoveFailure(g,p,u,tileId){
   if(spec.domain==='sea'&&distance(g,from,to)===1&&!navalStepAllowed(g,from,to))return '目的地不可到达。船只需要从运河的入口通行。';
   if(spec.domain!=='sea'&&isWater(to)&&!(to.district?.item==='golden_gate'&&!to.pillaged)&&!canEmbark(p,u.type,g))return civ6Rules(g)?(baseItem(u.type)==='builder'?'目的地不可到达。建造者登船需要航海术。':'目的地不可到达。陆地单位登船需要造船科技。'):'目的地不可到达。尚未解锁下水登船科技。';
   if(to.terrain==='ocean'&&!has(p,oceanTech(g)))return '目的地不可到达。进入远洋需要'+TECHS[oceanTech(g)].name+'科技。';
-  const blocker=g.units.find(x=>x.id!==u.id&&x.tile===to.id&&x.hp>0);
+  const blocker=occupant;
   if(blocker)return blocker.owner===u.owner?`目的地不可到达。目标地块已有己方单位（#${blocker.id}）。`:`目的地不可到达。目标地块被其他单位（#${blocker.id}）占据。`;
   if(u.moves<movementCost(g,p,u,from,to))return '目的地不可到达。剩余移动力不足以进入该地块（地形或渡河消耗较高）。';
   return '目的地不可到达。';
@@ -2528,7 +2569,7 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     resolveNuclear(g,p,carrier,action.tile,device);if(u){u.moves=0;u.acted=true;}else c.attacked=true;carrier.attackUntil=gameTime(g)+20;return;
   }
   if(type==='linkUnits'){checkUnit();const v=g.units.find(v=>v.id===action.targetUnit);if(!canLinkUnits(g,u,v))throw Error(v?linkFailureReason(g,u,v):'编队伙伴已不存在。');u.linkedUnit=v.id;v.linkedUnit=u.id;return;}
-  if(type==='unlinkUnits'){checkUnit();const v=linkedPartner(g,u);if(!v||v.activity||v.tile===u.tile)throw Error('同格编队需要先分离移动。');delete u.linkedUnit;delete v.linkedUnit;return;}
+  if(type==='unlinkUnits'){checkUnit();const v=linkedPartner(g,u);if(!v||v.activity||receivingTreatment(g,v))throw Error('编队伙伴暂时无法解除链接。');delete u.linkedUnit;delete v.linkedUnit;return;}
   if(type==='swap'){checkUnit();const v=g.units.find(x=>x.id===action.targetUnit&&x.owner===p.id);if(!canSwapUnits(g,p,u,v))throw Error('这两个相邻己方单位当前无法互换位置。');const fromU=u.tile,fromV=v.tile;u.tile=fromV;v.tile=fromU;u.moves=Math.max(0,u.moves-1);v.moves=Math.max(0,v.moves-1);u.acted=u.moves<=0;v.acted=v.moves<=0;u.fortified=false;v.fortified=false;delete u.moveOrder;delete v.moveOrder;delete u.stance;delete v.stance;visual(g,'move',u,{from:fromU,path:[fromU,fromV]});visual(g,'move',v,{from:fromV,path:[fromV,fromU],linkedWith:u.id});refreshVisibility(g);return;}
   if(type==='mergeCorps'){
     checkUnit();const v=g.units.find(x=>x.id===action.targetUnit&&x.owner===p.id);
@@ -2796,6 +2837,11 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     if(action.declareAgainst!==undefined)applyAction(g,p,openingDeclaration(g,p,u,action));
     const {target:impactTarget,city,failure}=resolveAttackTarget(g,p,u,action);
     if(failure){const {reason,code}=describeAttackFailure(failure);throw Object.assign(new Error(reason),{code});}
+    if(!city&&!atWar(g,p.id,impactTarget.owner)){
+      impactTarget.hp=0;u.moves=0;u.acted=true;
+      event(g,'congress',`${p.short} 依据宗教公议驱逐了一支传教团。`,p.id,impactTarget.tile,[impactTarget.owner]);
+      cleanUnits(g);refreshVisibility(g);return;
+    }
     const spec=UNITS[u.type];if(spec.domain==='air'&&!flightAllowed(g,p,u,tileOf(g,impactTarget)))throw Object.assign(new Error('飞行路线经过未开放的中立领空。'),{code:'attack.airspace'});if(spec.domain==='air'&&interceptAir(g,p,u,tileOf(g,impactTarget))){cleanUnits(g);refreshVisibility(g);return;}if(spec.submarine)u.revealedUntil=gameTime(g)+20;const pair=combatStrengths(g,u,impactTarget),ranged=pair.ranged,strength=pair.attack.strength,defense=pair.defense.strength;
     if(!city){const enemy=impactTarget;if(!ranged&&canCaptureCivilian(g,u,enemy)){captureCivilian(g,p,u,enemy);u.moves=0;u.acted=true;refreshVisibility(g);return;}const enemyStart=enemy.tile;const dealt=heritageDamage(g,enemy,damage(g,strength,Math.max(8,defense))*(spec.consumable?1.5:1),u);
       if(!ranged&&enemy.owner!==u.owner&&enemy.tile===enemyStart&&!UNITS[enemy.type].civilian)heritageDamage(g,u,damage(g,defense,strength),enemy);
@@ -2858,7 +2904,7 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
     if(item==='trader'&&c.production?.item===item)advanceCityProduction(g,p,c,c.production.progress);
     refreshVisibility(g);return;
   }
-  if(type==='recruitFaith'){checkCity();const cost=religiousRecruitmentCost(g,p,item,c),spec=UNITS[item];if(!canRecruitReligious(g,p,item,c)||p.faith<cost)throw Error('Faith recruitment unavailable.');const spawn=faithDeployment(g,p,c);if(!spawn||g.units.length>=2000)throw Error('No religious recruitment space.');p.faith-=cost;p.faithOrders++;p.faithOrdersByType[item]=(p.faithOrdersByType[item]||0)+1;const unit=addUnit(g,p.id,item,spawn.id);if(spec.religious)unit.religionOwner=c.religion;if(governorHas(g,c,'gov_theologian','b')&&['missionary','apostle'].includes(item))unit.charges++;if(['missionary','apostle'].includes(item)&&worshipOperational(g,c)&&c.worship==='mosque')unit.charges++;recordPurchaseTempo(g,p,item,'faith');return;}
+  if(type==='recruitFaith'){checkCity();const cost=religiousRecruitmentCost(g,p,item,c),spec=UNITS[item];if(!canRecruitReligious(g,p,item,c)||p.faith<cost)throw Error('Faith recruitment unavailable.');const spawn=unitDeployment(g,p,c,item);if(!spawn||g.units.length>=2000)throw Error('No religious recruitment space.');p.faith-=cost;p.faithOrders++;p.faithOrdersByType[item]=(p.faithOrdersByType[item]||0)+1;const unit=addUnit(g,p.id,item,spawn.id);if(spec.religious)unit.religionOwner=c.religion;if(governorHas(g,c,'gov_theologian','b')&&['missionary','apostle'].includes(item))unit.charges++;if(['missionary','apostle'].includes(item)&&worshipOperational(g,c)&&c.worship==='mosque')unit.charges++;recordPurchaseTempo(g,p,item,'faith');return;}
   if(['pantheon','belief','worship','faithBuilding'].includes(type)){applyReligionAction(g,p,action,{addUnit,refreshVisibility,completeProduction});if(type==='faithBuilding'&&c&&!c.production)startQueuedProduction(g,p,c);return;}
   if(type==='affiliateReligion'){const city=ownedCities(g,p).find(c=>operationalBuilding(g,c,'holy'));affiliateReligion(g,p,action.player,city);event(g,'religion',`${p.short} 创立了 ${RELIGIONS[g.players[action.player].religion].name} 的支派。`,p.id,city.tile);refreshVisibility(g);return;}
   if(type==='religion'){const hasHolyOrHenge=ownedCities(g,p).some(c=>hasBuilding(c,'holy'))||operationalWonder(g,'stonehenge',p.id);if(p.religion||g.players.some(o=>o.religion===item)||independentReligions(g).length>=religionCapacity(g)||p.faith<120||!RELIGIONS[item]||!hasHolyOrHenge)throw new Error('创立信条需要圣地（或巨石阵）和 120 信仰。');p.faith-=120;p.religion=item;const capital=ownedCities(g,p).find(c=>hasBuilding(c,'holy'))||g.cities.find(c=>c.id===g.wonders.stonehenge?.city&&c.owner===p.id);capital.faithPressure={secular:30,[p.id]:Math.max(180,capital.population*80)};updateFollowers(g,capital);event(g,'religion',`${p.short} 创立了 ${RELIGIONS[item].name}。`,p.id,capital.tile);return;}
@@ -2879,7 +2925,20 @@ function countTrainedUnit(g,p,item,completedWork){
   p.unitsTrained={...p.unitsTrained,[base]:(p.unitsTrained?.[base]||0)+1};
   for(const c of ownedCities(g,p))if(c.production&&c.production!==completedWork&&baseItem(c.production.item)===base&&!c.production.funded)c.production.cost=productionCost(g,c.production.item,p);
 }
+function sponsoredExpansion(g,p,c,t){
+  // Leave occupied sites, reserved works, fortifications and independent markets intact.
+  const reserved=new Set(g.cities.flatMap(o=>[o.production,...(o.productionQueue?.items||[])].map(w=>w?.tile)));
+  for(const n of neighbors(g.map,t)){
+    if(n.owner===p.id||n.cityId!=null||n.cityState||n.cityStateTerritory||n.fort||n.district||reserved.has(n.id))continue;
+    if(n.owner!=null&&g.players[n.owner]){
+      const r=g.players[n.owner].relations[p.id];
+      if(r)r.grievances=Math.min(200,(r.grievances||0)+5);
+    }
+    claimCityTile(g,n,c);
+  }
+}
 function completeProduction(g,p,c,work,powerDispatch){
+  if(!work.repair&&blockedByCongress(g,p,work.item))return false;
   const {item}=work,spec=PRODUCTION[item];
   if(work.tile!==null&&work.tile!==undefined&&g.map.tiles[work.tile]&&coastalWorkBlocked(g,g.map.tiles[work.tile])&&(spec.kind==='district'||spec.kind==='wonder'))return false;
   if(work.repair&&WONDERS[item])return false;
@@ -2947,6 +3006,7 @@ function completeProduction(g,p,c,work,powerDispatch){
       if(placementIssue){work.raceRefund=true;event(g,'production',c.name+' 的'+spec.name+'选址失效，生产投入已返还。'+placementIssue,p.id,t.id);return true;}
       const mouths=item==='canal'?canalPorts(g.map,t):null,bank=item==='dam'?damSite(g.map,t):null;
       recordDeforestation(g,p,t.feature);t.territoryCity=c.id;t.district={item,city:c.id,kind:'district',...(mouths?{canalPorts:mouths}:{}),...(bank?{damEdges:bank.edges}:{})};t.improvement=null;clearTerrainFeature(g,t);c.districts.push({item,tile:t.id});connectRoad(g,c.tile,t.id,p.id);
+      if(accord(g,'patronage',baseItem(item))>0)sponsoredExpansion(g,p,c,t);
     }
     const priorLoss=g.settings.wallRepair===1&&spec.defense?Math.max(0,wallCapacity(c)-c.walls):0;
     c.buildings.push(item);if(item==='govplaza')grantGovernorPlazaTitle(g,p,c);if(spec.defense)c.walls=wallCapacity(c)-priorLoss;if(baseItem(item)==='walls')boost(g,p,'engineering');if(baseItem(item)==='workshop')boost(g,p,'gunpowder');if(item==='harbor')boost(g,p,'steam');if(item==='lab')boost(g,p,'rocketry');
@@ -2984,7 +3044,7 @@ const RESEARCH_QUEUES={research:'researchQueue',civic:'civicQueue'},PRODUCTION_S
 // Both turn production and an instant chop settle the same order once, at the pre-completion quote.
 function finishCurrentProduction(g,p,c,powerDispatch){
   const work=c.production,cost=orderCost(g,c,work);
-  if(work.item==='settler'&&p.ageEffects?.gate)return;
+  if(work.item==='settler'&&p.ageEffects?.gate||!work.repair&&blockedByCongress(g,p,work.item))return;
   // Old saves can have parallel or already completed milestones and blocked district sites.
   const stageDone=PROJECTS[work.item]?.stage&&spaceProjects(g).slice(0,p.spaceStage).includes(work.item);
   const siteLost=PRODUCTION[work.item]?.kind==='district'&&work.tile!=null&&g.map.tiles[work.tile]?.district;
@@ -3115,7 +3175,7 @@ function evictFreeCityOccupants(g,c,owner){
       u.tile=base.id;delete u.airPatrolCity;
     }else {
       const cells=u.greatPerson&&p?ownedCities(g,p).map(home=>tileOf(g,home)):tilesInRange(g.map,center,3).filter(t=>t.cityId==null);
-      const safe=t=>u.greatPerson&&t.owner===u.owner||deploymentFree(g,t.id)&&canEnterTerritory(g,u,t)&&(domain==='sea'?isWater(t):!isWater(t)&&t.terrain!=='mountain');
+      const safe=t=>u.greatPerson&&t.owner===u.owner||deploymentFree(g,t.id,u)&&canEnterTerritory(g,u,t)&&(domain==='sea'?isWater(t):!isWater(t)&&t.terrain!=='mountain');
       const cell=cells.filter(t=>t.id!==center.id&&safe(t)).sort((a,b)=>distance(g,center,a)-distance(g,center,b)||a.id-b.id)[0];
       if(!cell){if(!u.greatPerson)u.hp=0;continue;} // Great-Person dispersal uses the shared ledger cleanup.
       u.tile=cell.id;if(u.greatPerson)u.returnSequence=(u.returnSequence||0)+1;
@@ -3328,7 +3388,7 @@ function committedDiplomacyGold(g,p){
 }
 function observationInternal(g,p,options){
   const visible=new Set(p.visible),known=new Set(p.explored);
-  return {freeCities:g.cities.filter(c=>isFreeCity(c)&&visible.has(c.tile)).map(c=>({id:c.id,name:c.name,tile:c.tile,owner:c.owner,population:c.population,hp:c.hp,walls:c.walls,...freeCityView(g,c,p.id)})),scienceRace:spaceRaceView(g,p.id),naturalWonders:naturalWonderView(g,p.id),climate:climateView(g,p.id,usesPowerGrid(g)?powerGridFor(g,p).fuelByCity:null),greatPeople:heritageView(g,p),congress:congressView(g,p.id),governors:governorView(g,p.id),cityStates:cityStatesView(g,p.id),espionage:espionageView(g,p.id),cyber:cyberView(g,p.id),epoch:epochView(g,p),opinion:opinionView(g,p.id),tourism:tourismView(g,p.id),court:courtView(g,p.id),diplomacy:publicDiplomacy(g,p.id),fortresses:fortressStatus(g,p),playMode:g.settings?.playMode??(g.realtime?'realtime':'turns'),realtime:g.realtime?{time:g.realtime.time,period:g.realtime.period,nextEconomy:g.realtime.nextEconomy}:undefined,religions:religionView(g),religionIntelligence:religionIntelligence(g,p?.id??-1,{cityYields,empireYields,resources:playerResources,finance:militaryFinance}),protocol:VERSION,turn:g.turn,maxTurns:g.maxTurns,seed:g.seed,world:{width:g.map.width,height:g.map.height,wrapX:!!g.map.wrapX},player:{id:p.id,naturalDiscoveries:p.naturalDiscoveries,name:p.name,diplomaticFavor:p.diplomaticFavor,diplomaticFavorIncome:diplomaticFavorIncome(g,p,suzerain),diplomaticLedger:diplomaticLedger(g,p),aiAlgorithm:g.settings.aiAlgorithm,eraScore:eraScore(p),focus:p.focus,leaderKey:leaderFor(p).key,leaderRulesVersion:p.leaderRulesVersion,leaderAbility:p.leaderAbility,doctrine:p.doctrine||'balanced',strategy:p.strategy||'adaptive',plan:{...developmentPlan(g,p),campaign:campaignPosture(g,p,developmentPlan(g,p))},gold:p.gold,finance:militaryFinance(g,p),committedGold:committedUpgradeGold(g,p)+committedDiplomacyGold(g,p),faith:p.faith,techs:p.techs,civics:p.civics,research:p.research,researchProgress:p.researchProgress,civic:p.civic,civicProgress:p.civicProgress,...(p.researchQueue?{researchQueue:p.researchQueue}:{}),...(p.civicQueue?{civicQueue:p.civicQueue}:{}),government:p.government,policies:p.policies,politics:politicalStatus(g,p),resources:playerResources(g,p),strategicStock:stockSummary(g,p,playerResources(g,p),cachedCommittedStock(g,p)),villageResources:{...p.villageResources},pantheon:p.pantheon,beliefs:p.beliefs,religion:p.religion,religionParent:p.religionParent,affiliation:affiliationStatus(g,p),spaceStage:p.spaceStage,victory:victoryProgress(g,p),nuclearStockpile:nuclearStock(p),thermonuclearStockpile:nuclearStock(p,'hydrogenbomb'),nuclearProjects:p.nuclearProjects||[],pendingNuclearCells:committedNuclearCells(g,p),committedNukes:(g.realtime?.queues?.[p.id]||[]).filter(q=>q.action.type==="nuke"&&q.action.item!=='hydrogenbomb').length,committedFusion:(g.realtime?.queues?.[p.id]||[]).filter(q=>q.action.type==='nuke'&&q.action.item==='hydrogenbomb').length,tradeCapacity:tradeCapacity(g,p),...(usesTraders(g)?{traderSlots:traderSlotsUsed(g,p),tradingPosts:p.tradingPosts||[]}:{}),tradeRoutes:g.routes.filter(r=>r.owner===p.id).length,...(usesStateTrade(g)?{routes:ownTradeRoutes(g,p.id)}:{}),yields:empireYields(g,p)},cities:ownedCities(g,p).map(c=>{const yields=cityYields(g,c),wallRepair=wallRepairStatus(g,c);return {...c,...(wallRepair?{wallRepair}:{}),underSiege:cityUnderSiege(g,c),opinion:projectCityOpinion(g,c,p.id),growthStatus:cityGrowth(g,c,yields),loyaltyStatus:currentLoyaltyView(g,c,p.id),yields,productionBaseItem:baseItem(c.production?.item),productionMilitary:!!UNITS[c.production?.item]&&!UNITS[c.production.item].civilian,productionCapture:!!UNITS[c.production?.item]&&occupationUnit(c.production.item),productionDomain:UNITS[c.production?.item]?.domain||'land',productionSiege:!!UNITS[c.production?.item]?.siege};}),units:ownedUnits(g,p).map(u=>({...u,baseItem:baseItem(u.type),citySheltered:citySheltersUnit(g,u),garrisonThreat:citySheltersUnit(g,u)&&g.units.some(e=>e.owner!==u.owner&&visible.has(e.tile)&&atWar(g,p.id,e.owner)&&!UNITS[e.type].civilian&&distance(g,tileOf(g,u),tileOf(g,e))<=3),...transportStatus(g,u),domain:UNITS[u.type].domain||'land',ranged:unitHasRanged(p,u.type)&&!unitTransport(u,tileOf(g,u)),movementAllowance:movementAllowance(g,u),siege:!!UNITS[u.type].siege,siegeTier:UNITS[u.type].siegeTier||0,range:unitTransport(u,tileOf(g,u))?1:attackRange(g,u),maxHp:maxUnitHp(u.type),canCapture:occupationUnit(u.type)&&!unitTransport(u,tileOf(g,u)),fleet:fleetStatus(g,u,p.id),airCapacity:carrierCapacity(u)||undefined,deck:UNITS[u.type].airCapacity?deckAircraft(g,u).map(v=>v.id):undefined,strength:unitStrength(g,u)})),tiles:g.map.tiles.filter(t=>known.has(t.id)).map(real=>{const t=rememberedTile(p,real),projected={...publicEncounterTile(t),...naturalTileProjection(g,p,t),archaeology:archaeologyAt(g,p,t,{live:visible.has(t.id)}),battlefield:battlefieldAt(g,p,t,{live:visible.has(t.id)}),weather:visible.has(t.id)?climateTileState(g,real):undefined};return {...projected,resource:resourceRevealed(t.resource,p)?t.resource:null,visible:visible.has(t.id),yields:tileYield(projected,p,g)};}),opponents:g.players.filter(o=>p.met.includes(o.id)).map(o=>({id:o.id,name:o.name,alive:o.alive,score:score(g,o),victory:victoryProgress(g,o),eraScore:eraScore(o),era:civilizationEra(o),relation:p.relations[o.id],cities:g.cities.filter(c=>c.owner===o.id&&visible.has(c.tile)).map(c=>({id:c.id,name:c.name,tile:c.tile,population:c.population,hp:c.hp,walls:c.walls,wallLevel:WALL_TIERS.indexOf(cityWallTier(c)),wallMax:wallCapacity(c)}))})),rememberedCities:Object.values(p.knownCities||{}).map(c=>({...c,...(p.cityAppearances?.[c.id]?{appearance:{...p.cityAppearances[c.id]}}:{})})),enemies:g.units.filter(u=>u.owner!==p.id&&visible.has(u.tile)&&unitDetected(g,u,p.id)).map(u=>({...projectUnit(g,u,p.id),...transportStatus(g,u),canCapture:occupationUnit(u.type)&&!unitTransport(u,tileOf(g,u)),strength:unitCombatProfile(g,u,true,null,{viewer:p.id}).strength})),legalActions:legalActions(g,p,options),memory:p.memory};
+  return {freeCities:g.cities.filter(c=>isFreeCity(c)&&visible.has(c.tile)).map(c=>({id:c.id,name:c.name,tile:c.tile,owner:c.owner,population:c.population,hp:c.hp,walls:c.walls,...freeCityView(g,c,p.id)})),scienceRace:spaceRaceView(g,p.id),naturalWonders:naturalWonderView(g,p.id),climate:climateView(g,p.id,usesPowerGrid(g)?powerGridFor(g,p).fuelByCity:null),greatPeople:heritageView(g,p),congress:congressView(g,p.id),governors:governorView(g,p.id),cityStates:cityStatesView(g,p.id),espionage:espionageView(g,p.id),cyber:cyberView(g,p.id),epoch:epochView(g,p),opinion:opinionView(g,p.id),tourism:tourismView(g,p.id),court:courtView(g,p.id),diplomacy:publicDiplomacy(g,p.id),fortresses:fortressStatus(g,p),playMode:g.settings?.playMode??(g.realtime?'realtime':'turns'),realtime:g.realtime?{time:g.realtime.time,period:g.realtime.period,nextEconomy:g.realtime.nextEconomy}:undefined,religions:religionView(g),religionIntelligence:religionIntelligence(g,p?.id??-1,{cityYields,empireYields,resources:playerResources,finance:militaryFinance}),protocol:VERSION,turn:g.turn,maxTurns:g.maxTurns,seed:g.seed,world:{width:g.map.width,height:g.map.height,wrapX:!!g.map.wrapX},player:{id:p.id,naturalDiscoveries:p.naturalDiscoveries,name:p.name,diplomaticFavor:p.diplomaticFavor,diplomaticFavorIncome:diplomaticFavorIncome(g,p,suzerain),diplomaticLedger:diplomaticLedger(g,p),aiAlgorithm:g.settings.aiAlgorithm,eraScore:eraScore(p),focus:p.focus,leaderKey:leaderFor(p).key,leaderRulesVersion:p.leaderRulesVersion,leaderAbility:p.leaderAbility,doctrine:p.doctrine||'balanced',strategy:p.strategy||'adaptive',plan:{...developmentPlan(g,p),campaign:campaignPosture(g,p,developmentPlan(g,p))},gold:p.gold,finance:militaryFinance(g,p),committedGold:committedUpgradeGold(g,p)+committedDiplomacyGold(g,p),faith:p.faith,techs:p.techs,civics:p.civics,research:p.research,researchProgress:p.researchProgress,civic:p.civic,civicProgress:p.civicProgress,...(p.researchQueue?{researchQueue:p.researchQueue}:{}),...(p.civicQueue?{civicQueue:p.civicQueue}:{}),government:p.government,policies:p.policies,politics:politicalStatus(g,p),resources:playerResources(g,p),strategicStock:stockSummary(g,p,playerResources(g,p),cachedCommittedStock(g,p)),villageResources:{...p.villageResources},pantheon:p.pantheon,beliefs:p.beliefs,religion:p.religion,religionParent:p.religionParent,affiliation:affiliationStatus(g,p),spaceStage:p.spaceStage,victory:victoryProgress(g,p),nuclearStockpile:nuclearStock(p),thermonuclearStockpile:nuclearStock(p,'hydrogenbomb'),nuclearProjects:p.nuclearProjects||[],pendingNuclearCells:committedNuclearCells(g,p),committedNukes:(g.realtime?.queues?.[p.id]||[]).filter(q=>q.action.type==="nuke"&&q.action.item!=='hydrogenbomb').length,committedFusion:(g.realtime?.queues?.[p.id]||[]).filter(q=>q.action.type==='nuke'&&q.action.item==='hydrogenbomb').length,tradeCapacity:tradeCapacity(g,p),...(usesTraders(g)?{traderSlots:traderSlotsUsed(g,p),tradingPosts:p.tradingPosts||[]}:{}),tradeRoutes:g.routes.filter(r=>r.owner===p.id).length,...(usesStateTrade(g)?{routes:ownTradeRoutes(g,p.id)}:{}),yields:empireYields(g,p)},cities:ownedCities(g,p).map(c=>{const yields=cityYields(g,c),wallRepair=wallRepairStatus(g,c);return {...c,...(wallRepair?{wallRepair}:{}),underSiege:cityUnderSiege(g,c),opinion:projectCityOpinion(g,c,p.id),growthStatus:cityGrowth(g,c,yields),loyaltyStatus:currentLoyaltyView(g,c,p.id),yields,productionBaseItem:baseItem(c.production?.item),productionMilitary:!!UNITS[c.production?.item]&&!UNITS[c.production.item].civilian,productionCapture:!!UNITS[c.production?.item]&&occupationUnit(c.production.item),productionDomain:UNITS[c.production?.item]?.domain||'land',productionSiege:!!UNITS[c.production?.item]?.siege};}),units:ownedUnits(g,p).map(u=>({...u,baseItem:baseItem(u.type),citySheltered:citySheltersUnit(g,u),garrisonThreat:citySheltersUnit(g,u)&&g.units.some(e=>e.owner!==u.owner&&visible.has(e.tile)&&atWar(g,p.id,e.owner)&&!UNITS[e.type].civilian&&distance(g,tileOf(g,u),tileOf(g,e))<=3),...transportStatus(g,u),domain:UNITS[u.type].domain||'land',civilian:!!UNITS[u.type].civilian,ranged:unitHasRanged(p,u.type)&&!unitTransport(u,tileOf(g,u)),movementAllowance:movementAllowance(g,u),siege:!!UNITS[u.type].siege,siegeTier:UNITS[u.type].siegeTier||0,range:unitTransport(u,tileOf(g,u))?1:attackRange(g,u),maxHp:maxUnitHp(u.type),canCapture:occupationUnit(u.type)&&!unitTransport(u,tileOf(g,u)),fleet:fleetStatus(g,u,p.id),airCapacity:carrierCapacity(u)||undefined,deck:UNITS[u.type].airCapacity?deckAircraft(g,u).map(v=>v.id):undefined,strength:unitStrength(g,u)})),tiles:g.map.tiles.filter(t=>known.has(t.id)).map(real=>{const t=rememberedTile(p,real),projected={...publicEncounterTile(t),...naturalTileProjection(g,p,t),archaeology:archaeologyAt(g,p,t,{live:visible.has(t.id)}),battlefield:battlefieldAt(g,p,t,{live:visible.has(t.id)}),weather:visible.has(t.id)?climateTileState(g,real):undefined};return {...projected,resource:resourceRevealed(t.resource,p)?t.resource:null,visible:visible.has(t.id),yields:tileYield(projected,p,g)};}),opponents:g.players.filter(o=>p.met.includes(o.id)).map(o=>({id:o.id,name:o.name,alive:o.alive,score:score(g,o),victory:victoryProgress(g,o),eraScore:eraScore(o),era:civilizationEra(o),relation:p.relations[o.id],cities:g.cities.filter(c=>c.owner===o.id&&visible.has(c.tile)).map(c=>({id:c.id,name:c.name,tile:c.tile,population:c.population,hp:c.hp,walls:c.walls,wallLevel:WALL_TIERS.indexOf(cityWallTier(c)),wallMax:wallCapacity(c)}))})),rememberedCities:Object.values(p.knownCities||{}).map(c=>({...c,...(p.cityAppearances?.[c.id]?{appearance:{...p.cityAppearances[c.id]}}:{})})),enemies:g.units.filter(u=>u.owner!==p.id&&visible.has(u.tile)&&unitDetected(g,u,p.id)).map(u=>({...projectUnit(g,u,p.id),...transportStatus(g,u),canCapture:occupationUnit(u.type)&&!unitTransport(u,tileOf(g,u)),strength:unitCombatProfile(g,u,true,null,{viewer:p.id}).strength})),legalActions:legalActions(g,p,options),memory:p.memory};
 }
 function relationViews(g,p){const context=geopoliticalContext(g,p,{cached:true});return Object.fromEntries(Object.entries(p.relations).map(([id,r])=>[id,p.met.includes(+id)&&g.players[id]?.alive?{...r,bordersClosed:g.players[id].civics.includes('empire'),...diplomaticSummary(g,p,g.players[id],context)}:{...r}]));}
 function publicCapital(g,viewer,other){
