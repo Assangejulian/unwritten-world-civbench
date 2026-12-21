@@ -557,6 +557,30 @@
     },
     {
       "kind": "sfx",
+      "category": "desk-vote-down",
+      "file": "sfx/desk-vote-down.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "288d05c0f919ed08ab6471e8aec9762fa6af0d8658acf84bff7fb8cb5b9c5257",
+      "bytes": 6305
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-vote-seal",
+      "file": "sfx/desk-vote-seal.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "2abff6a55606907c304d13953814c7122af94a917fbe4cf75ba5763a90c994dd",
+      "bytes": 12444
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-vote-up",
+      "file": "sfx/desk-vote-up.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "847b4ed86da931ca68fce1eb65bf26c26fabec07477f7213aeb760b7aa08e8bc",
+      "bytes": 6186
+    },
+    {
+      "kind": "sfx",
       "category": "desk-wood",
       "file": "sfx/desk-wood.ogg",
       "original": "scripts/prepare-interface-audio.cjs",

@@ -80,9 +80,9 @@ One short cue per medium of the title reel (web/assets/audio/sfx/menu-*.ogg). Tr
 
 ## Map, company and desk effects - 2026-12-19
 
-These 38 one-shots use 32 kHz mono Ogg Vorbis. The source scripts render offline with Node and FFmpeg. The game streams individual effects on demand. Every runtime file has a source path and SHA-256 in `manifest.json`.
+These 41 one-shots use 32 kHz mono Ogg Vorbis. The source scripts render offline with Node and FFmpeg. The game streams individual effects on demand. Every runtime file has a source path and SHA-256 in `manifest.json`.
 
-- `desk-*.ogg` · Original synthesis for the CRT, plates, glass, press, paper, catches and controls. Run `node scripts/prepare-interface-audio.cjs`.
+- `desk-*.ogg` · Original synthesis for the CRT, plates, glass, press, paper, catches, controls, brass vote counters and the congress seal. Run `node scripts/prepare-interface-audio.cjs`.
 - `field-*.ogg` · Original procedural wind, water, ash, seismic transients and storm textures. Run `node scripts/prepare-disaster-audio.cjs`.
 - `company-*.ogg` · Original music motifs and synthesis layered with the CC0 field recordings credited above from Kenney, Jan Schupke, rubberduck and congusbongus (D4XX and StephenSaldanha). Run `node scripts/prepare-company-audio.cjs` with the local source archive. The script identifies each clip and its mix settings.
 

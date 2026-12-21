@@ -289,6 +289,7 @@ export class GameAudio {
       'harvestResource','clearMarsh','removeImprovement','plunderTrade'].includes(action.type))return;
     if(['patrol','cancelPatrol'].includes(action.type))return this.accent('gear-radio');
     if(['mergeCorps','linkUnits','unlinkUnits','levyCityState'].includes(action.type))return this.accent('company-orders');
+    if(action.type==='voteCongress'&&immediate)return this.accent('desk-vote-seal');
     if(action.type==='cyberOp')return this.accent('desk-data');
     if(['purchase','buyTile','trade','donateDisasterRelief'].includes(action.type))return this.accent('trade',.85);
     if(action.type==='relocateTrader')return this.accent('desk-wood');
