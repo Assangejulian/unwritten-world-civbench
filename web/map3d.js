@@ -2151,6 +2151,9 @@ export class MapRenderer extends BaseRenderer{
             this.riverlands?.freight(r.id,cycle,wx,wy,heading))continue;
           const journey={position,heading,stage:moving?'move':'idle',weight:moving?1:0,phase:step*1.7*Math.PI*2};
           const merchant={type:'trader',id:`route:${r.id}`,hp:100};
+          // Foreign routes only expose the owner's public era. Never use the viewer's techs.
+          const owner=this.game.players[r.owner];
+          const transport=naval?((owner?.era??civilizationEra(owner))>=4?'cargo':'wood'):null;
           const saved=this.renderOffset;
           this.renderOffset=cycle*(this.cameraBounds?.period||0);
           try{
@@ -2159,7 +2162,7 @@ export class MapRenderer extends BaseRenderer{
             Object.assign(p,this.project(wx+this.renderOffset+lane.x,wy+lane.z,this.surfaceHeight(wx,wy)));
             if(this.civilians.place(merchant,journey,p,journey.stage,moving?step*1.7:clock*.24,
               null,null,false,unitScaleAt(this.zoom),this.unitGroundShadowTrial&&!window.__noRelight,
-              null,null,{ground:position,transport:naval?'wood':null}))continue;
+              null,null,{ground:position,transport}))continue;
           }finally{this.renderOffset=saved;}
         }
       }
@@ -2215,7 +2218,7 @@ export class MapRenderer extends BaseRenderer{
         const p=this.screenNear(city,entry);
         if(Math.abs(p.y-y)<26&&Math.abs(p.x-x)<28)x=p.x+(x<p.x?-36:36);
       }
-      const badgeScale=Math.max(.53,Math.min(active ? .84:.74,scale*.79))*(this.strikeLens ? .86:1);
+      const badgeScale=Math.max(.53-.1*(entry.compact||0),Math.min(active ? .84:.74,scale*.79))*(this.strikeLens ? .86:1);
       const badge=drawUnitBadge(c,unit.type,x,y,color,{scale:badgeScale,active,ready,secondary:this.game.players[unit.owner]?.secondaryColor});
       if(unit.formation==='corps'||unit.formation==='army'){
         const stars=unit.formation==='army'?'★★★':'★★';
@@ -2321,6 +2324,15 @@ export class MapRenderer extends BaseRenderer{
           this.labelBlocks.push({x:foot.x-8.3*px,y:top,width:16.6*px,height:foot.y-top+2*px});
           // Give each aircraft a separate clickable pennant beyond the deck.
           let badgeX=foot.x,badgeY=(figure.badgeTop??top)-18*Math.min(1.18,scale)-4;
+          // At overview zoom the normal crest gap can put a cavalry badge
+          // directly over the head of a unit two rows behind it. Bring land
+          // badges toward their own figures without moving the pick target away.
+          let compact=0;
+          if(this.zoom<1.25&&!transport&&spec.domain!=='air'&&spec.domain!=='sea'&&!deck){
+            compact=Math.min(1,(1.25-this.zoom)/.55);
+            const gap=Math.max(20,(foot.y-top)*.62+10);
+            badgeY+=Math.max(0,foot.y-gap-badgeY)*compact;
+          }
           if(deck||mesh.company?.family==='fleet'&&!transport){
             // The aircraft's saved facing is not its host's heading. Place
             // pennants across the projected deck, even in a bow-on view.
@@ -2339,7 +2351,7 @@ export class MapRenderer extends BaseRenderer{
               if(deck)badgeY+=(deck.stern?-1:1)*Math.sign(s)*Math.max(0,21-5.8*rise*Math.abs(s)*deckPixel);
             }
           }
-          this.unitBadges.push({unit:u,x:badgeX,y:badgeY,scale,color,active,ready,promotion:promoAvailable,
+          this.unitBadges.push({unit:u,x:badgeX,y:badgeY,scale:scale*(1-.24*compact),compact,color,active,ready,promotion:promoAvailable,
             onDeck:!!deck||u===carrier});
           if(names||this.hoveredUnit===u.id)this.unitLabels.push({unit:u,screen:foot,color,active,ready,transport});
           continue;

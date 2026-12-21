@@ -289,6 +289,7 @@ export class GameAudio {
       'harvestResource','clearMarsh','removeImprovement','plunderTrade'].includes(action.type))return;
     if(['patrol','cancelPatrol'].includes(action.type))return this.accent('gear-radio');
     if(['mergeCorps','linkUnits','unlinkUnits','levyCityState'].includes(action.type))return this.accent('company-orders');
+    if(action.type==='voteCongress'&&immediate)return this.accent('desk-vote-seal');
     if(action.type==='cyberOp')return this.accent('desk-data');
     if(['purchase','buyTile','trade','donateDisasterRelief'].includes(action.type))return this.accent('trade',.85);
     if(action.type==='relocateTrader')return this.accent('desk-wood');
@@ -444,8 +445,9 @@ export class GameAudio {
     this.announcer.panel.remove();this.announcer=null;
     if(!this.menuShown&&this.music===this.gameMusic&&!this.gameMusic.paused&&!this.preferences.muted)this.gameMusic.volume=this.musicLevel;
   }
-  async play(kind,{gain=1,pan=0,endPan,launchAt,variant,valid=()=>true,ui=false,after,finish}={}){
+  async play(kind,{signal,gain=1,pan=0,endPan,launchAt,variant,valid=()=>true,ui=false,after,finish}={}){
     const spec=SOUND_SETS[kind]||CUES[kind]||MENU_CUES[kind],now=performance.now();
+    if(signal?.aborted)return false;
     const generation=ui?this.uiGeneration:this.soundGeneration;
     if(!spec||!this.unlocked||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects||!valid())return false;
     const speech=kind.startsWith('archive-');
@@ -464,9 +466,22 @@ export class GameAudio {
     const buffer=await this.buffer(file);
     if(after?.ready)await after.ready;
     if((ui?this.uiGeneration:this.soundGeneration)!==generation||performance.now()-now>(speech?8000:ui&&kind.startsWith('desk-')?450:1300))return false;
-    if(!buffer||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
-    const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=speech||kind==='alert-launch'?1:.97+Math.random()*.06;volume.gain.value=spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.output());
-    if(ui){const entry={sources:[source],nodes:[volume,panner],out:volume};this.uiVoices.add(entry);source.onended=()=>{this.uiVoices.delete(entry);source.disconnect();volume.disconnect();panner.disconnect();};}
+    if(!buffer||signal?.aborted||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
+    const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=speech||kind==='alert-launch'||kind.startsWith('era-')?1:.97+Math.random()*.06;volume.gain.value=spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.output());
+    if(ui){
+      const entry={sources:[source],nodes:[volume,panner],out:volume};
+      const release=()=>{
+        const at=this.context.currentTime;
+        volume.gain.setTargetAtTime(0,at,.009);
+        source.stop(at+.055);
+      };
+      signal?.addEventListener('abort',release,{once:true});
+      this.uiVoices.add(entry);
+      source.onended=()=>{
+        signal?.removeEventListener('abort',release);
+        this.uiVoices.delete(entry);source.disconnect();volume.disconnect();panner.disconnect();
+      };
+    }
     else{
       this.voices.add(source);
       if(kind==='launch')this.eventLaunch={source,volume};
@@ -498,7 +513,7 @@ export class GameAudio {
       horn.stop(this.context.currentTime+.045);
       this.warning=null;
     }
-    source.start(0,offset);this.played++;if(ui)this.uiPlayed++;this.lastCue=kind;return true;
+    source.start(0,kind.startsWith('era-')?(performance.now()-now)/1000:offset);this.played++;if(ui)this.uiPlayed++;this.lastCue=kind;return true;
   }
   // Title reel: play / pre-decode the medium cue of the next plate. Callers gate on a user gesture first.
   async cue(name){const kind='menu-'+name;if(!MENU_CUES[kind]||this.hidden||this.preferences.muted||!this.preferences.effects)return false;await this.unlock();return this.play(kind,{gain:1,ui:true});}

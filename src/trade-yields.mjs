@@ -1,4 +1,4 @@
-import {BUILDINGS,traditionIndex,nationalEffects} from './rules.mjs';
+import {accord,BUILDINGS,usesSpecialtySlot,traditionIndex,nationalEffects} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
 import {tilesInRange} from './world.mjs';
 import {CITY_STATE_TYPES,suzerain} from './city-states.mjs';
@@ -41,6 +41,7 @@ export function tradeLedger(g,p,from,to,route,{seen,settle=false,commercialOnly=
   if(modern&&!commercialOnly&&!settle)sources.push({label,yields:amounts});
  };
  seen??=id=>p.visible.includes(id)||g.map.tiles[id]?.owner===p.id?g.map.tiles[id]:p.knownTiles?.[id];
+ if(foreign&&accord(g,'charter',to.owner)>0)add('贸易宪章',{gold:4});
  add('基础',foreign?(to.state?{gold:5}:{gold:5,science:1,culture:1}):{food:3,production:2});
  if(modern){
   districtTrade(g,p,from,to,seen,add);
@@ -50,13 +51,25 @@ export function tradeLedger(g,p,from,to,route,{seen,settle=false,commercialOnly=
  add('国家政策',{gold:nationalEffects(p,g.realtime?.time??g.turn*20).routeGold||0});
  const production=!foreign&&heritageEffects(g,p).domesticRouteProduction;
  add('伟人与奇观',{gold:heritageRouteGold(g,p,route,yields.gold)-yields.gold,...(production?{production}:{})});
- if(commercialOnly)return {yields};
+ const e=p.ageEffects;
+ if(!foreign&&(e?.gate||e?.iron))add(e.gate?'闭关锁国':'铁幕集体化',{food:2,production:2});
+ if(foreign&&e?.league)add('万国之盟',{gold:2*(g.cityStates?.states||[]).filter(s=>suzerain(g,s)===p.id).length});
+ if(foreign&&e?.coinage){
+   const districts=to.state?0:tilesInRange(g.map,g.map.tiles[to.tile],3).filter(tile=>{
+     const t=seen(tile.id);
+     return t?.district?.city===to.id&&!t.pillaged&&usesSpecialtySlot(t.district.item);
+   }).length;
+   add('币制改革',{gold:3+districts});
+ }
+ if(commercialOnly){if(e?.corsair)yields.gold*=.5;return {yields};}
  const road=settle?id=>g.map.tiles[id]:seen;
  if(route.routing){
   add('铁路',{gold:railwayService(g.map,route.path,road).gold});
   if(modern||settle)add('运河',{gold:tradeCanalGold(route.path,road)});
  }else if(settle&&(operationalBuilding(g,from,'canal')||operationalBuilding(g,to,'canal')))add('运河',{gold:2});
  if(modern||settle)add('自然奇观',(natural??naturalCityBonuses(g,p,from)).routeBonus);
+ if(foreign&&e?.inquisition&&yields.science)add('异端审讯',{science:-yields.science});
+ if(e?.corsair)add('私掠许可证',Object.fromEntries(Object.entries(yields).map(([k,n])=>[k,-n*.5])));
  return {yields,...(modern&&!settle?{sources,newPost:!p.tradingPosts?.includes(to.id),...(to.state?{state:to.state.id}:{})}:{})};
 }
 

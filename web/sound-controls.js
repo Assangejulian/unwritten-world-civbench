@@ -37,6 +37,12 @@ export function bindSoundControls(audio){
     const button=event.target.closest?.(controls);
     if(!button||button.closest(inert)||!button.getClientRects().length||
        button.matches('#audio-preview,#settings-preview,[data-bead],[data-world-tab]'))return;
+    // The receipt owns the seal. Never play a generic click while the vote is pending.
+    if(button.matches('.wc [data-submit-slate]')){audio.prime('desk-vote-seal');return;}
+    if(button.matches('.wc-budget [data-step]')){
+      accent(button.dataset.step==='1'?'vote-up':'vote-down',()=>modal.open&&modal.dataset.page==='congress');
+      return;
+    }
     const time=performance.now();
     if(time-lastClick<74)return;
     lastClick=time;

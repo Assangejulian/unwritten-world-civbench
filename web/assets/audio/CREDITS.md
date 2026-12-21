@@ -80,9 +80,9 @@ One short cue per medium of the title reel (web/assets/audio/sfx/menu-*.ogg). Tr
 
 ## Map, company and desk effects - 2026-12-19
 
-These 38 one-shots use 32 kHz mono Ogg Vorbis. The source scripts render offline with Node and FFmpeg. The game streams individual effects on demand. Every runtime file has a source path and SHA-256 in `manifest.json`.
+These 41 one-shots use 32 kHz mono Ogg Vorbis. The source scripts render offline with Node and FFmpeg. The game streams individual effects on demand. Every runtime file has a source path and SHA-256 in `manifest.json`.
 
-- `desk-*.ogg` · Original synthesis for the CRT, plates, glass, press, paper, catches and controls. Run `node scripts/prepare-interface-audio.cjs`.
+- `desk-*.ogg` · Original synthesis for the CRT, plates, glass, press, paper, catches, controls, brass vote counters and the congress seal. Run `node scripts/prepare-interface-audio.cjs`.
 - `field-*.ogg` · Original procedural wind, water, ash, seismic transients and storm textures. Run `node scripts/prepare-disaster-audio.cjs`.
 - `company-*.ogg` · Original music motifs and synthesis layered with the CC0 field recordings credited above from Kenney, Jan Schupke, rubberduck and congusbongus (D4XX and StephenSaldanha). Run `node scripts/prepare-company-audio.cjs` with the local source archive. The script identifies each clip and its mix settings.
 
@@ -110,3 +110,9 @@ These cues are local mono Vorbis excerpts at 44.1 kHz. The game plays them at th
 - `archive-satellite.ogg` uses Yuri Gagarin's [Vostok 1 launch recording](https://commons.wikimedia.org/wiki/File:Gagarin-Poyekhali.ogg), April 12, 1961. The clip retains the Russian phrase “Поехали!” and original radio texture. The source lists public domain status in Russia.
 - `archive-moon.ogg` contains two consecutive lines (5.56 seconds) from John F. Kennedy's [Rice University address](https://commons.wikimedia.org/wiki/File:Jfk_rice_university_we_choose_to_go_to_the_moon.ogg), September 12, 1962, John F. Kennedy Presidential Library and Museum. The source is marked public domain in the United States.
 - The offline edit uses `node scripts/prepare-archive-audio.cjs interview.mp4 gagarin.ogg rice.ogg`. The launch warning, ignition crack and sustained air rush are original synthesis in `scripts/prepare-alert-audio.cjs`. The engine sound crossfades into the blast at impact.
+
+### Era instruments
+
+The original score for `era-stars.ogg` uses strings, French horns, harp, timpani and suspended cymbal from [Versilian Studios Chamber Orchestra 2 Community Edition](https://versilian-studios.com/vsco-community/) (CC0), with synthesized bells. The mechanical cue `era-gears.ogg` is synthesized from oscillators, envelopes and seeded noise. Run `node scripts/build-era-sounds.mjs --fetch` to populate the local cache from the pinned [VSCO CE sample library](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) and render both stereo cues. A populated cache also works offline without the flag.
+
+The original stereo cue `era-deal.ogg` uses synthesized paper friction, impacts and four pitched accents. Run `node scripts/build-era-sounds.mjs --deal-only` to rebuild it with FFmpeg and update the manifest without downloading samples.

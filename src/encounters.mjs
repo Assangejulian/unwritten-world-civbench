@@ -90,7 +90,8 @@ function rewardContext(g,p,u,ctx,tile=u.tile){
  const technologies=Object.keys(TECHS).filter(k=>!p.techs.includes(k)&&!p.boosts.includes(k)&&TECHS[k].requires.every(known));
  const civics=Object.keys(CIVICS).filter(k=>!p.civics.includes(k)&&!p.inspirations.includes(k)&&CIVICS[k].requires.every(known));
  const strategic=Object.keys(RESOURCES).filter(k=>RESOURCES[k].category==='strategic'&&(!RESOURCES[k].tech||known(RESOURCES[k].tech))&&(p.villageResources?.[k]||0)<=980);
- const spawn=city&&tilesInRange(g.map,g.map.tiles[city.tile],2).find(n=>n.owner===p.id&&!isWater(n)&&n.terrain!=='mountain'&&ctx.deploymentFree(g,n.id));
+ const sites=city?tilesInRange(g.map,g.map.tiles[city.tile],2).filter(n=>n.owner===p.id&&!isWater(n)&&n.terrain!=='mountain'):[];
+ const spawn={};
  const military=!UNITS[u.type].civilian&&!u.greatPerson,upgrades=military?ctx.freeUpgrades?.(g,p,u)||[]:[];
  const rewards=[{key:'gold',weight:20},{key:'faith',weight:16}];
  if(technologies.length)rewards.push({key:'eureka',weight:16});
@@ -99,7 +100,11 @@ function rewardContext(g,p,u,ctx,tile=u.tile){
  if(military&&u.hp<ctx.maxUnitHp(u.type))rewards.push({key:'healing',weight:8});
  if(upgrades.length)rewards.push({key:'upgrade',weight:6});
  if(city&&city.population<100)rewards.push({key:'population',weight:10});
- if(spawn&&g.units.length<2000)rewards.push({key:'builder',weight:10},{key:'scout',weight:5});
+ if(g.units.length<2000)for(const [key,weight] of [['builder',10],['scout',5]]){
+  const entrant={owner:p.id,type:key};
+  spawn[key]=sites.find(n=>ctx.deploymentFree(g,n.id,entrant));
+  if(spawn[key])rewards.push({key,weight});
+ }
  if(strategic.length)rewards.push({key:'resources',weight:10});
  return {rewards,city,spawn,technologies,civics,strategic,upgrades};
 }
@@ -118,7 +123,7 @@ export function visitVillage(g,p,u,ctx,tile=u.tile){
   case 'healing':u.hp=ctx.maxUnitHp(u.type);detail='探索单位恢复全部生命';break;
   case 'upgrade':{const item=choose(c.upgrades);u.type=item;u.hp=Math.min(u.hp,ctx.maxUnitHp(item));ctx.ageRecord?.(g,p,['upgrade'],`upgrade:${u.id}:${item}`);detail=`探索单位免费升级为${UNITS[item].name}`;break;}
   case 'population':c.city.population++;ctx.updateFollowers(g,c.city);detail=`${c.city.name} 增加 1 人口`;break;
-  case 'builder':case 'scout':ctx.addUnit(g,p.id,reward.key,c.spawn.id);detail=`${c.city.name} 获得 1 名${UNITS[reward.key].name}`;break;
+  case 'builder':case 'scout':ctx.addUnit(g,p.id,reward.key,c.spawn[reward.key].id);detail=`${c.city.name} 获得 1 名${UNITS[reward.key].name}`;break;
   case 'resources':{const key=choose(c.strategic);p.villageResources??={};p.villageResources[key]=(p.villageResources[key]||0)+20;detail=`获得 20 单位${RESOURCES[key].name}储备，每周期提供 1 份供应`;break;}
  }
  t.village=false;

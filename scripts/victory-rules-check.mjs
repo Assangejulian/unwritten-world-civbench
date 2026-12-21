@@ -14,7 +14,9 @@ const out='output/victories-20261019';fs.mkdirSync(out,{recursive:true});const c
 async function check(name,fn){try{await fn();checks.push(name);console.log('PASS '+name);}catch(e){fs.writeFileSync(out+'/engine-checks.json',JSON.stringify({passed:false,checks,failed:name,error:e.stack},null,2));throw e;}}
 function world(){const f=field();for(const p of f.g.players){p.civics=['code'];p.techs=[];p.research=p.civic=null;p.diplomaticFavor=p.diplomaticPoints=0;}f.g.settings.victories=[...V.VICTORY_TYPES];return f;}
 function session(f,{modern=false}={}){const {g,p}=f;p.techs.push(modern?'combustion':'education');g.turn=g.congress.nextTurn;C.congressTurn(g,E.event);assert(g.congress.current);return g.congress.current;}
-function vote(f,p,topic,choice,extra=0,target){const c=f.g.congress.current;E.applyAction(f.g,p,{type:'voteCongress',congress:c.id,topic,choice,extra,...(target===undefined?{}:{target})});}
+function vote(f,p,topic,choice,extra=0,target){const c=f.g.congress.current;
+ if(choice!=='abstain'&&target===undefined)target=c.agenda.find(a=>a.topic===topic)?.targets?.[0];
+ E.applyAction(f.g,p,{type:'voteCongress',congress:c.id,topic,choice,extra,...(target===undefined?{}:{target})});}
 function close(f){f.g.turn=f.g.congress.current.closesTurn;C.congressTurn(f.g,E.event);}
 await check('Six victory options are real, validated and preserve an explicit five-type subset',()=>{
  const g=E.createGame({players:2,size:'small',barbarians:false,victories:['science','score']});assert.deepEqual(g.settings.victories,['science','score']);assert.equal(E.serialize(E.restore(E.serialize(g))),E.serialize(g));assert.throws(()=>E.createGame({victories:[]}));assert.throws(()=>E.createGame({victories:['score','score']}));assert.throws(()=>E.createGame({victories:['unknown']}));
@@ -94,10 +96,10 @@ await check('Disabling diplomacy removes leadership agendas and suppresses a 20-
  const f=world(),{g,p}=f;g.settings.victories=['score'];V.awardDiplomaticPoints(g,p,20,'test:seed','Test seed');session(f,{modern:true});assert.equal(g.congress.current.agenda.length,2);E.finishTurn(g,{actions:false});assert.equal(g.winner,null);
 });
 await check('Pending paid ballots survive restore and the snapshot exposes only the viewer ballot and private favor',()=>{
- const f=world(),{g,p,q}=f,c=session(f,{modern:true});p.diplomaticFavor=q.diplomaticFavor=100;vote(f,p,c.agenda[0].topic,'support',2);vote(f,q,c.agenda[0].topic,'oppose',1);p.met=[];const restored=E.restore(E.serialize(g));assert.equal(restored.players[0].diplomaticFavor,70);const view=E.snapshot(restored,0);assert.deepEqual(Object.keys(view.congress.current.agenda[0].ballots),['0']);assert.equal(view.players[1].diplomaticFavor,undefined);assert.equal(view.players[1].victory,undefined);assert.equal(view.congress.current.standings[1],q.diplomaticPoints);assert.deepEqual(restored.players[0].met,[]);
+ const f=world(),{g,p,q}=f,c=session(f,{modern:true});p.diplomaticFavor=q.diplomaticFavor=100;vote(f,p,c.agenda[0].topic,'support',2);vote(f,q,c.agenda[0].topic,'oppose',1);p.met=[];const restored=E.restore(E.serialize(g));assert.equal(restored.players[0].diplomaticFavor,70);const view=E.snapshot(restored,0);assert.deepEqual(Object.keys(view.congress.current.agenda[0].ballots),['0']);assert.equal(view.players[1].diplomaticFavor,undefined);assert.equal(view.players[1].victory,undefined);assert.equal(view.congress.current.standings[1],undefined);assert.equal(E.snapshot(restored,1).congress.current.standings[1],q.diplomaticPoints);assert.deepEqual(restored.players[0].met,[]);
 });
 await check('Legacy string ballots normalize safely without retroactive favor cost',()=>{
- const f=world(),c=session(f);c.agenda[0].ballots[0]='support';const g=E.restore(E.serialize(f.g));assert.deepEqual(g.congress.current.agenda[0].ballots[0],{choice:'support',extra:0,cost:0});
+ const f=world();f.g.congress.version=2;const c=session(f);c.agenda[0].ballots[0]='support';const g=E.restore(E.serialize(f.g));assert.deepEqual(g.congress.current.agenda[0].ballots[0],{choice:'support',extra:0,cost:0});
 });
 await check('AI recommendations concentrate on a public approaching leader and allocate a real shared favor budget',()=>{
  const f=world(),{g,p,q}=f;session(f,{modern:true});p.strategy='diplomacy';p.diplomaticFavor=100;V.awardDiplomaticPoints(g,q,18,'test:seed','Test seed');const actions=C.congressActions(g,p);assert(actions.reduce((n,a)=>n+a.hint.favorCost,0)<=100);const leader=actions.find(a=>a.topic==='leadership');assert.equal(leader.choice,'lose');assert.equal(leader.target,q.id);for(const a of actions)E.applyAction(g,p,a);assert(p.diplomaticFavor>=0);assert.equal(C.congressActions(g,p).length,0);
@@ -111,7 +113,11 @@ await check('Adaptive diplomats invest like directed diplomats without overridin
  p.strategy='science';assert.equal(C.congressActions(g,p).find(a=>a.topic==='leadership').extra,2);
 });
 await check('Score is the sum of real GS-style construction/history parts and stockpiles do not inflate it',()=>{
- const {g,p,home,other}=world();home.population=4;home.buildings=['campus','library','granary'];home.districts=[{item:'campus',tile:home.tile+1}];p.techs=['pottery','writing'];p.civics=['code','state'];p.religion='sky';other.religion=0;g.heritage.recruited.hypatia={owner:0,turn:1,city:home.id};g.wonders.oracle={owner:1,city:home.id,tile:home.tile};p.age.score=7;p.age.history=[{score:5}];p.age.archivedScore=3;const x=scoreBreakdown(g,p);assert.equal(x.total,5+4+2+2+4+6+15+5+10+2+15);const before=E.score(g,p);p.gold=1e6;p.faith=1e6;p.tourism=1e6;assert.equal(E.score(g,p),before);assert.equal(x.parts.find(p=>p.key==='wonders').count,1);
+ const {g,p,home,other}=world();home.population=4;home.buildings=['campus','library','granary'];home.districts=[{item:'campus',tile:home.tile+1}];p.techs=['pottery','writing'];p.civics=['code','state'];p.religion='sky';other.religion=0;g.heritage.recruited.hypatia={owner:0,turn:1,city:home.id};g.wonders.oracle={owner:1,city:home.id,tile:home.tile};p.age.score=7;p.age.history=[{score:5}];p.age.archivedScore=3;const x=scoreBreakdown(g,p);
+ // The fixture's Seowon counts as both a district and a unique district.
+ assert.equal(R.districtVariant(p,'campus').id,'seowon');
+ assert.equal(x.parts.find(part=>part.key==='uniqueDistricts').score,2);
+ assert.equal(x.total,5+4+2+2+2+4+6+15+5+10+2+15);const before=E.score(g,p);p.gold=1e6;p.faith=1e6;p.tourism=1e6;assert.equal(E.score(g,p),before);assert.equal(x.parts.find(p=>p.key==='wonders').count,1);
 });
 await check('Archived era score remains in the total when the bounded age history drops its oldest entry',()=>{
  const {g,p}=world();g.turn=g.ages.startTurn+g.ages.length;p.age.history=Array.from({length:24},(_,index)=>({index,tier:'normal',score:2,moments:[]}));p.age.score=3;g.ages.lastEventId=g.eventId-1;const old=p.age.archivedScore||0;ageTurn(g,{event:E.event});assert.equal(p.age.archivedScore,old+2);assert.equal(p.age.history.length,24);assert.equal(scoreBreakdown(g,p).parts.find(s=>s.key==='era').score,old+48+p.age.history.at(-1).score);

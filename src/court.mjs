@@ -117,8 +117,9 @@ function dialogue(g,from,to,kind,accepted){g.court.dialogues.unshift({id:g.court
 export const isFriend=(g,a,b)=>Math.min(relation(g,a,b)?.friendUntil||0,relation(g,b,a)?.friendUntil||0)>now(g);
 export const denounced=(g,a,b)=>(relation(g,a,b)?.denouncedUntil||0)>now(g);
 export const allianceLevel=r=>1+Math.min(2,Math.floor((r.alliancePoints||0)/30));
-function allianceAvailable(g,a,b,key){return !!ALLIANCES[key]&&isFriend(g,a.id,b.id)&&[a,b].every((p)=>p.civics.includes('civilservice')&&Object.values(p.relations).filter(r=>r.status==='alliance').length<5&&!Object.entries(p.relations).some(([id,r])=>+id!==(p.id===a.id?b.id:a.id)&&r.status==='alliance'&&r.allianceType===key));}
+function allianceAvailable(g,a,b,key){return !a.ageEffects?.corsair&&!b.ageEffects?.corsair&&!!ALLIANCES[key]&&isFriend(g,a.id,b.id)&&[a,b].every((p)=>p.civics.includes('civilservice')&&Object.values(p.relations).filter(r=>r.status==='alliance').length<5&&!Object.entries(p.relations).some(([id,r])=>+id!==(p.id===a.id?b.id:a.id)&&r.status==='alliance'&&r.allianceType===key));}
 function renewableAlliance(g,a,b,key){
+ if(a.ageEffects?.corsair||b.ageEffects?.corsair)return false;
  const at=now(g),x=a.relations[b.id],y=b.relations[a.id];
  return !!ALLIANCES[key]&&[x,y].every(r=>r?.status==='alliance'&&r.allianceType===key&&r.allianceUntil>at&&r.allianceUntil-at<=COURT_RULES.renewalWindow);
 }

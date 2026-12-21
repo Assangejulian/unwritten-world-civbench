@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import * as E from '../src/engine.mjs';
-import {dist} from '../src/rules.mjs';
+import {cityStateEnvoyBlock,dist,dedicationOptions} from '../src/rules.mjs';
+import {ageTurn} from '../src/ages.mjs';
 import {initializeGovernors} from '../src/governors.mjs';
 import {playerTasks} from '../src/player-tasks.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
 import {MatchRuntime} from '../src/environment/match.mjs';
 import {listen} from '../src/environment/http.mjs';
-import {pendingSummary} from '../web/player-tasks.js';
+import {PlayerTaskDock,pendingSummary} from '../web/player-tasks.js';
 
 function fixture(){
  const g=E.createGame({players:2,size:'small',seed:'SEAL-123',playMode:'turns',autosaveEnabled:false,barbarians:false,climateEnabled:false,naturalWondersEnabled:false});
@@ -29,6 +30,31 @@ function fixture(){
  for(const s of [blocked,target])s.met.push(p.id);
  blocked.wars.push(p.id);p.envoys=1;
  return {g,p,home,away,merchant,blocked,target};
+}
+{
+ const {g,p,target,blocked}=fixture(),dock=new PlayerTaskDock({},{cityStateEnvoyBlock});
+ const view={game:E.snapshot(g,p.id),view:p.id};
+ const cs=view.game.cityStates,recipients=cs.states;
+ const visible=(review=false)=>{
+   const data={tasks:[{kind:'envoy',state:target.id}]};
+   dock.filterEnvoys(data,view,review);
+   return data.tasks.length;
+ };
+ cs.states=[];assert.equal(visible(),0);
+ cs.states=recipients;assert.equal(visible(),1);
+ assert.equal(visible(true),0);
+ view.game.turn++;assert.equal(visible(),0);
+ cs.reserves[0].envoys++;assert.equal(visible(),1);
+ assert.equal(visible(true),0);
+ cs.states.find(s=>s.id===blocked.id).wars=[];
+ assert.equal(visible(),1);
+ console.log('PASS no envelope with no visible recipient, review persists until new envoys or new eligible states');
+}
+function offer(g,tier){
+ const p=g.players[0],era=3,options=dedicationOptions(tier,era);
+ p.age.tier=tier;
+ p.age.pending={tier,count:tier==='heroic'?3:1,options,era,deadline:g.turn+3,index:g.ages.index};
+ return options;
 }
 const tasks=g=>playerTasks(g,0).tasks;
 const kinds=g=>tasks(g).map(t=>t.kind);
@@ -74,6 +100,23 @@ console.log('PASS read-only task generation, reload, title, vacant office, known
  assert.equal(tasks(g).filter(t=>t.kind==='trade'&&t.city&&!t.unit).length,2);
 }
 console.log('PASS no phantom tasks for uncontacted, hostile or capped states, idle capacity, fog, spent merchants or inactive seats, plus legacy routes');
+for(const tier of ['normal','golden','heroic','dark']){
+ const {g,p}=fixture();
+ const choices=offer(g,tier),saved=E.serialize(g);
+ assert.deepEqual(kinds(g),['age','governor','envoy','trade']);
+ assert.equal(tasks(g)[0].modal,'age');
+ assert.match(pendingSummary(tasks(g)),/时代献礼、总督/);
+ assert(!playerTasks(g,1).tasks.some(t=>t.kind==='age'));
+ assert.equal(E.serialize(g),saved);
+ const timed=E.restore(saved);
+ assert.deepEqual(tasks(timed),tasks(g));
+ timed.turn=timed.players[0].age.pending.deadline;
+ ageTurn(timed);
+ assert(!kinds(timed).includes('age'));
+ E.applyAction(g,p,{type:'ageBonus',items:choices.slice(0,p.age.pending.count)});
+ assert.deepEqual(kinds(g),['governor','envoy','trade']);
+}
+console.log('PASS one owner-only reminder per tier until confirmation or automatic choice');
 if(process.argv.includes('--render'))await render();
 async function render(){
  const {default:runtime}=await import('./browser-runtime.cjs');
@@ -81,6 +124,9 @@ async function render(){
  await mkdir(out,{recursive:true});
  const match=await MatchRuntime.create({players:2,size:'small',seats:[0,1].map(seat=>({seat,kind:'human'}))});
  const {g,target,home,away,merchant}=fixture();
+ const capacity=E.tradeCapacity(g,g.players[0]);
+ assert.equal(capacity,1);
+ const offerKeys=offer(g,'heroic');
  await match.hostLoad(match.hostToken,E.serialize(g),{record:false});
  const {token}=await match.reassign(match.hostToken,0,{kind:'human'},{record:false});
  const host=await listen(match,{port:0});
@@ -126,6 +172,42 @@ async function render(){
    await hidden();
   };
   const close=async()=>{await page.keyboard.press('Escape');await page.locator('#modal[open]').waitFor({state:'hidden'});};
+  const cards=page.locator('#b4-age[open] .era-card');
+  await cards.first().waitFor();
+  await cards.first().click();
+  await page.locator('[data-b4-agelater]').click();
+  await check('age');
+  assert.equal(await page.locator('.pt-end-count').innerText(),'4');
+  assert(await page.locator('.pt-end').isEnabled());
+  await page.locator('[data-pt-cycle="1"]').click();
+  await page.locator('.pt-main.k-governor').waitFor();
+  await page.locator('[data-pt-cycle="-1"]').click();
+  await page.locator('.pt-main.k-age').waitFor();
+  await page.evaluate(()=>{
+   const audio=__civ.audio,play=audio.play.bind(audio);
+   window.deals=[];
+   audio.play=async(...args)=>{
+    const ok=await play(...args);
+    if(args[0]==='era-deal')window.deals.push(ok);
+    return ok;
+   };
+   audio.setPreferences({music:0,effects:.7,muted:false});
+  });
+  await orb.click();
+  await cards.first().waitFor();
+  await page.waitForFunction(()=>window.deals.length>0);
+  assert.equal(await cards.first().getAttribute('aria-pressed'),'true');
+  await cards.nth(1).click();
+  await cards.nth(2).click();
+  await page.evaluate(()=>__civ.refresh(true));
+  assert.deepEqual(await page.evaluate(()=>window.deals),[true],'the whole deal plays once, including across selection and refresh');
+  await page.locator('[data-b4-ageconfirm]').click();
+  await page.locator('#b4-age[open]').waitFor({state:'hidden'});
+  await page.locator('.pt-main.k-governor').waitFor();
+  assert.deepEqual(match.game.players[0].age.bonuses,offerKeys.slice(0,3));
+  assert.equal(await page.locator('.pt-main.k-age').count(),0);
+  await page.evaluate(()=>__civ.audio.setPreferences({muted:true}));
+  console.log('PASS Later, cycling, partial heroic selection, deal cue and confirmation');
   await check('governor');
   await page.locator('[data-pt-cycle="-1"]').hover();
   await page.waitForTimeout(550);await hidden();
@@ -147,17 +229,23 @@ async function render(){
   await orb.click();await page.locator('#ic-governor-assign').click();
   await page.waitForFunction(()=>document.querySelector('.pt-main.k-envoy'));
   await close();
-  await page.evaluate(()=>__civ.openModal('worldsystems'));
-  await page.locator('[data-world-tab="opinion"]').click();await close();
   await orb.click();
   await page.locator('.ic-world[data-tab="states"]').waitFor();
   assert.equal(await page.locator('[data-cs-pick].on').getAttribute('data-cs-pick'),String(target.id));
+  await page.locator('.pt-main.k-trade').waitFor({state:'attached'});
+  await close();
+  await page.evaluate(()=>__civ.refresh(true));
+  assert.equal(await page.locator('.pt-main.k-envoy').count(),0,'Reading the states page retires the reminder without consuming an envoy');
+  assert.equal(match.game.players[0].envoys,1);
+  await page.evaluate(()=>__civ.openModal('worldsystems'));
   await page.locator('[data-imperial-action*="sendCityEnvoy"]').click();
   await page.waitForFunction(()=>document.querySelector('.pt-main.k-trade'));
   await close();await orb.click();
   const offer=page.locator('.offers button[data-trade]').first();
   await offer.waitFor();
-  assert.match(await page.locator('.trade-overview').innerText(),/0\s*\/\s*1/);
+  // The third card taken via the orb grants one extra trade route.
+  assert.equal(E.tradeCapacity(match.game,match.game.players[0]),capacity+1);
+  assert.match(await page.locator('.trade-overview').innerText(),/0\s*\/\s*2\b/);
   assert.match(await page.locator('.relocations').innerText(),/有可用线路/);
   assert((await offer.innerText()).includes(away.name));
   await offer.click();

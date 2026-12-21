@@ -1,3 +1,4 @@
+import {ageRecord,ageBoost} from './ages.mjs';
 import {TECHS,dist,nationalEffects,MAX_CIVILIZATIONS} from './rules.mjs';
 import {governorHas} from './governors.mjs';
 import {canDelayExpedition,delayExpedition,expeditionProgress} from './space-race.mjs';
@@ -16,7 +17,7 @@ function portOperational(g,c){
 }
 function rocketryTargets(g,p,tiles=null){
  if(!p?.alive)return [];
- const required=SPY_MISSIONS.rocketry.turns,pending=new Set((g.espionage?.agents||[]).filter(s=>s.owner===p.id&&s.status==='mission'&&s.mission==='rocketry').map(s=>s.targetOwner));
+ const required=SPY_MISSIONS.rocketry.turns*(p.ageEffects?.cipher?.7:1),pending=new Set((g.espionage?.agents||[]).filter(s=>s.owner===p.id&&s.status==='mission'&&s.mission==='rocketry').map(s=>s.targetOwner));
  const rivals=new Set(g.players.filter(q=>q.id!==p.id&&p.met?.includes(q.id)&&p.relations[q.id]?.status!=='alliance'&&!pending.has(q.id)&&
    canDelayExpedition(g,q)&&expeditionProgress(g,q).remaining>=required).map(q=>q.id));
  if(!rivals.size)return [];
@@ -35,7 +36,7 @@ export function spyActions(g,p,{reassign=false}={}){
  if(reassign&&!canRecruit&&!idle.length){
    // A peacetime counterspy can stay in place forever. Reassign one low-priority
    // posting when its replacement has time to matter; never strip a guarded active port.
-   const canIntercept=targets.some(c=>expeditionProgress(g,g.players[c.owner]).remaining>SPY_MISSIONS.rocketry.turns);
+   const canIntercept=targets.some(c=>expeditionProgress(g,g.players[c.owner]).remaining>SPY_MISSIONS.rocketry.turns*(p.ageEffects?.cipher?.7:1));
    const replacement=(unguarded||canIntercept)&&agents.find(a=>a.status==='mission'&&a.mission!=='rocketry'&&
      !(a.mission==='counterspy'&&spaceports.has(a.city)));
    if(replacement)actions.push({type:'recallSpy',spy:replacement.id,hint:{utility:175}});
@@ -69,7 +70,7 @@ export function applySpyAction(g,p,a,event){
      if(rocketry&&!target)throw Error('须已侦察到仍在竞赛的非同盟文明的航天中心，并留足任务时间。');
      if(!m||!target||target.owner<0||!rocketry&&(a.mission==='counterspy'?target.owner!==p.id:!known||known.owner!==target.owner||target.owner===p.id||p.relations[target.owner]?.status==='alliance'))
        throw Error('只能派往本国或已知非同盟城市。');
-     spy.status='mission';spy.city=target.id;spy.targetOwner=target.owner;spy.mission=a.mission;spy.readyAt=time(g)+m.turns*20;
+     spy.status='mission';spy.city=target.id;spy.targetOwner=target.owner;spy.mission=a.mission;spy.readyAt=time(g)+m.turns*(p.ageEffects?.cipher?14:20);
    }
  }
  p.planRevision++;event(g,'espionage','情报部门已接收新的调遣文书。',p.id);return true;
@@ -83,7 +84,8 @@ export function espionageTurn(g,event){initializeEspionage(g);for(const spy of g
    spyReport(g,spy,event,false,'任务未能成功。');spy.readyAt=time(g)+20;
  }
  spy.status='idle';spy.city=null;spy.mission=null;continue;}if(spy.mission==='counterspy'){spy.readyAt=time(g)+320;continue;}const defended=counterspyStrength(g,c),valid=spy.mission==='rocketry'?canDelayExpedition(g,g.players[c.owner])&&portOperational(g,c):!m.building||c.buildings.some(k=>k===m.building)||c.districts.some(d=>d.item===m.building),chance=Math.max(.05,Math.min(.95,(m.chance+spy.level*.08+(spy.sourcesCity===c.id&&spy.sourcesUntil>time(g)?.15:0))*defended.multiplier-defended.penalty)),success=valid&&(m.chance===1||roll(g)<chance);let text='任务未能成功。';
- if(success){text=m.name+'成功。';if(spy.mission==='rocketry')text+=' 对方远征将晚 '+delayExpedition(g,g.players[c.owner],event)+' 轮抵达。';if(spy.mission==='sources'){spy.sourcesCity=c.id;spy.sourcesUntil=time(g)+600;}if(spy.mission==='listening'){spy.listeningOwner=c.owner;spy.listeningUntil=time(g)+200;}if(spy.mission==='funds'){const n=Math.min(g.players[c.owner].gold,100+spy.level*40);g.players[c.owner].gold-=n;p.gold+=n;text+=` 获得 ${Math.floor(n)} 金币。`;}if(spy.mission==='technology'){const keys=g.players[c.owner].techs.filter(k=>!p.techs.includes(k)&&!p.boosts.includes(k)&&TECHS[k]?.requires.every(r=>p.techs.includes(r)));if(keys[0])p.boosts.push(keys[0]);else text+=' 没有可窃取的新尤里卡。';}if(spy.mission==='sabotage'){if(c.production)c.production.progress=Math.max(0,c.production.progress-40-20*spy.level);}if(spy.mission==='unrest'){c.loyalty=Math.max(0,c.loyalty-15);delete c.loyaltyStatus;}if(spy.mission==='governor'){const gov=Object.values(g.players[c.owner].governors?.roster||{}).find(r=>r.city===c.id);if(gov)gov.establishedAt=Math.max(gov.establishedAt,time(g)+100);}spy.successes++;spy.level=Math.min(3,Math.floor(spy.successes/2));}
+ if(valid)ageRecord(g,success?p:g.players[c.owner],[success?'operation':'defense'],'spy:'+spy.id+':'+spy.readyAt);
+ if(success){text=m.name+'成功。';if(spy.mission==='rocketry')text+=' 对方远征将晚 '+delayExpedition(g,g.players[c.owner],event)+' 轮抵达。';if(spy.mission==='sources'){spy.sourcesCity=c.id;spy.sourcesUntil=time(g)+600;}if(spy.mission==='listening'){spy.listeningOwner=c.owner;spy.listeningUntil=time(g)+200;}if(spy.mission==='funds'){const n=Math.min(g.players[c.owner].gold,100+spy.level*40);g.players[c.owner].gold-=n;p.gold+=n;text+=` 获得 ${Math.floor(n)} 金币。`;}if(spy.mission==='technology'){const keys=g.players[c.owner].techs.filter(k=>!p.techs.includes(k)&&!p.boosts.includes(k)&&TECHS[k]?.requires.every(r=>p.techs.includes(r)));if(keys[0]){p.boosts.push(keys[0]);ageBoost(g,p,keys[0]);}else text+=' 没有可窃取的新尤里卡。';}if(spy.mission==='sabotage'){if(c.production)c.production.progress=Math.max(0,c.production.progress-40-20*spy.level);}if(spy.mission==='unrest'){c.loyalty=Math.max(0,c.loyalty-15);delete c.loyaltyStatus;}if(spy.mission==='governor'){const gov=Object.values(g.players[c.owner].governors?.roster||{}).find(r=>r.city===c.id);if(gov)gov.establishedAt=Math.max(gov.establishedAt,time(g)+100);}spy.successes++;spy.level=Math.min(3,Math.floor(spy.successes/2));}
  else if(roll(g)<Math.min(.8,.2+defended.capture)){spy.status='captured';spy.captor=c.owner;text='间谍被捕，可通过外交交易交换。';const chancery=g.cities.some(o=>o.owner===c.owner&&o.buildings?.includes('chancery')&&o.districts?.some(d=>d.item==='diplomatic_quarter'&&!g.map.tiles[d.tile]?.pillaged));if(chancery)g.players[c.owner].scienceBank=(g.players[c.owner].scienceBank||0)+50;event(g,'espionage','反谍部门拘捕了境外间谍'+(chancery?'（大使办公厅 +50 科技）':'')+'。',c.owner,c.tile);}else if(roll(g)<.15){spy.status='dead';text='间谍在撤离时失踪。';}
  if(!['captured','dead'].includes(spy.status))spy.status='idle';spy.readyAt=time(g)+20;spyReport(g,spy,event,success,text);}
  for(const p of g.players)if(p.alive&&!p.manual){const best=spyActions(g,p,{reassign:true}).filter(a=>a.hint.utility>0).sort((a,b)=>b.hint.utility-a.hint.utility)[0];if(best)try{applySpyAction(g,p,best,event);}catch{}}

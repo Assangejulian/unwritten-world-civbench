@@ -7,7 +7,7 @@ import {militaryDistrict} from './fortification-models.js';
 import {beacon,facade,illuminate} from './miniature-light.js';
 import {INVENTORY} from './riverlands-catalog.js';
 import {Wayside} from './wayside.js';
-import {activeFarm,adjoiningFarm,fieldCrop,structureDensity,airfield,airfieldWidth,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
+import {MODEL_ZOOM,activeFarm,adjoiningFarm,fieldCrop,structureDensity,airfield,airfieldWidth,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
 import {cityBodyCondition} from './facility-condition.js';
 import {uniqueCityKeys} from './unique-structures.js';
 import {Streetscape} from './streetscape.js';
@@ -21,7 +21,7 @@ import {crownPivot} from './woodland.js';
 const catalog=new Map(INVENTORY.map(e=>[e.key,e]));
 export const TREE_ZOOM=1.6;
 export const FRINGE_ZOOM=2.25;
-export const MODEL_ZOOM=1.35;
+export {MODEL_ZOOM};
 const ports=new Set(['harbor','shipyard','lighthouse','seaport','fishery','royal_dockyard']);
 const winds=`
   float tag=motionTag.x;
@@ -628,6 +628,7 @@ export class Riverlands{
     if(t.district||siteWork||t.cityId!=null)width=miniatureWidth(key,width,density);
     if(key==='furrows')width*=.91+.085*Math.sin(t.id*42.39);
     const site=seat(r,t,key,width,model.geometry,!!entry&&entry===resource);
+    if(t.district?.variant&&!siteWork&&detailed&&!memory&&!stage&&r.zoom>=TREE_ZOOM)this.streets.district(r,t,site);
     if(!siteWork&&detailed&&!memory&&activeFarm(t))this.streets.crops(r,t,key,site);
     if(detailed&&!memory&&!stage&&!siteWork&&r.zoom>=TREE_ZOOM&&isWater(t)&&
       (key==='harbor'||key==='shipyard'||key==='seaport'))this.streets.gangway(r,t,key,site);

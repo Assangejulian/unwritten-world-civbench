@@ -1,4 +1,4 @@
-import {dist,PLANT_FUEL,POWER_DEMAND,POWER_PLANTS} from './rules.mjs';
+import {accord,dist,PLANT_FUEL,POWER_DEMAND,POWER_PLANTS} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {naturalCityBonuses} from './natural-wonders.mjs';
 
@@ -28,8 +28,11 @@ export function dispatchPower(g,cities,fuelBudget){
   const cityById=new Map(cities.map(c=>[c.id,c]));
   plants.sort((a,b)=>Number(!!a.fuel)-Number(!!b.fuel)||a.city.id-b.city.id);
   for(const p of plants){
-    const unit=p.fuel?POWER_PER_FUEL[p.fuel]:0;
-    const limit=unit?Math.min(p.capacity,Math.max(0,fuel[p.fuel]||0)*unit):p.capacity;
+    const law=p.fuel?accord(g,'fuel',p.fuel):0;
+    if(law>0)p.capacity*=2;
+    const unit=p.fuel?POWER_PER_FUEL[p.fuel]*(law>0?2:1):0;
+    const price=law<0?2:1;
+    const limit=unit?Math.min(p.capacity,Math.floor(Math.max(0,fuel[p.fuel]||0)/price)*unit):p.capacity;
     if(limit<=0)continue;
     let capacity=limit;
     const locations=[...needs.entries()].filter(([,s])=>s.unserved).map(([id,s])=>({
@@ -42,7 +45,7 @@ export function dispatchPower(g,cities,fuelBudget){
       if(!capacity)break;
     }
     if(p.fuel&&limit!==capacity){
-      const cost=Math.ceil((limit-capacity)/unit);
+      const cost=Math.ceil((limit-capacity)/unit)*price;
       fuel[p.fuel]-=cost;usedFuel[p.fuel]=(usedFuel[p.fuel]||0)+cost;
       fuelByCity.set(p.city.id,{fuel:p.fuel,units:cost});
     }

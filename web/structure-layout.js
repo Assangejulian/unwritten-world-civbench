@@ -1,4 +1,5 @@
 // Map-only footprints, in projected world units (before zoom).
+export const MODEL_ZOOM=1.35;
 const NEIGHBORS=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const EXTRACTIVE=new Set(['mine','quarry','well']);
 const BROAD_WONDERS=new Set(['colosseum','knossos_palace','weiyang_palace','great_zimbabwe']);
@@ -82,11 +83,16 @@ export function cityCoreWidth(walled,density){return walled?(density===2?39:dens
 export function fortificationWidth(density){return density===2?34:density===1?39:45;}
 export function aqueductWidth(density){return density===2?37:density===1?43:49;}
 export function airfieldWidth(density){return density===2?53:density===1?56:59;}
-// Local model units. The sprite atlas uses the same resting pose as the 3D model.
+// Local model units. The baked atlases use span 22.6 even when the live
+// airframe is scaled down for its berth.
 export const airfield={x:1.3,z:6.6,y:.76,span:22.6,crop:28,
   types:['bomber','stealthbomber','fighter','jetfighter','stealthfighter']};
-export const deckAircraftSpan=type=>type==='stealthbomber'?10.56:type==='bomber'?10.14:type==='drone'?6.82:8.93;
 export const deckSpriteScale=3.68;
+const deckSpans={bomber:9.3,stealthbomber:9.5,drone:6.2,swarmdrone:6.8};
+const runwaySpans={fighter:16.2,jetfighter:16.9,stealthfighter:17.5,bomber:19,stealthbomber:19.5,swarmdrone:12.5};
+
+export const deckAircraftSpan=type=>deckSpans[type]??8.1;
+export const runwayAircraftSpan=type=>runwaySpans[type];
 
 export function facilityFootprintWidth(frame,width,density){
   if(EXTRACTIVE.has(frame))return Math.min(width,density===2?28:density===1?31:34);
@@ -97,12 +103,14 @@ export function facilityFootprintWidth(frame,width,density){
 // City era changes don't replant trees, so also use this upper bound for clearance.
 export function metropolisWidth(width){return Math.min(56,width+4);}
 export function largeDistrictModel(key){return LANDMARKS.has(key)||LARGE_BUILDINGS.has(key);}
-export const miniatureScaleLimit=key=>key==='statue_of_liberty'?2.09:1.48;
+export const miniatureScaleLimit=key=>key==='statue_of_liberty'?1.55:1.48;
 export const worksiteWidth=(site,density)=>site.kind==='wonder'?paintedStructureSize('wonder',site.item,density).width:38;
 
 export function miniatureWidth(key,width,density){
   if(key==='big_ben')return density===2?52:density===1?56:58;
-  if(key==='statue_of_liberty')return density===2?49:density===1?52:55;
+  // The island is much narrower than other wonder bases. Keep the torch on
+  // the bell tower skyline, with extra breathing room beside a diagonal port.
+  if(key==='statue_of_liberty')return density===2?40:42;
   if(key==='cern_lhc'||key==='iter_reactor')return density===2?48:density===1?51:54;
   if(METROPOLIS.has(key))return metropolisWidth(width);
   if(LANDMARKS.has(key))return Math.max(width,density===2?42:density===1?46:49);

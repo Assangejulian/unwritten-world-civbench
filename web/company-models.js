@@ -1,7 +1,7 @@
 import * as T from './vendor/three/three.module.js';
 import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
 import {useFieldDetail} from './map-effects.js';
-import {deckAircraftSpan} from './structure-layout.js';
+import {deckAircraftSpan,runwayAircraftSpan} from './structure-layout.js';
 import {hullWash,rowCrew} from './company-marine.js';
 import {flightGlow,rotorWash} from './company-rotors.js';
 import {crawler,workshop} from './company-workshop.js';
@@ -1271,29 +1271,47 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
   mesh.bowWash?.(legTime,walk,fall,still);
 }
 
-const sizeFor={foot:1.91,ride:1.58,chariot:1.43,elephant:1.42,fleet:1.48,air:1.39,works:1.65};
+// Longest horizontal axis [normal, overview cap]. The flight deck corners
+// sweep a 30.23 radius at 57, just inside the 30.31 apothem at any bearing.
+const flightAndFleetSpans={
+  quadrireme:[31,36],athenian_trireme:[31,36],ptolemaic_flagship:[32,37],
+  punt_expedition_ship:[31,36],caravel:[30,35],great_admiral:[20,25],
+  frigate:[35,41],privateer:[34,40],sea_dog:[35,41],ironclad:[36,42],
+  submarine:[33,39],nuclearsubmarine:[36,42],destroyer:[38,44],
+  missilecruiser:[42,48],assaultship:[45,50],battleship:[47,52],aircraftcarrier:[57,57],
+  'passage-wood':[28,33],'passage-cargo':[30,36],
+  // A drone includes its ground station and rotors. Keep the body readable.
+  drone:[18.5,22],observationdrone:[18.5,22],swarmdrone:[21,25],helicopter:[29,35],
+  fighter:[24,31],jetfighter:[25,32],stealthfighter:[26,33],bomber:[35,39],stealthbomber:[37,41]
+};
+function flightOrFleetSize(type,card,compensation){
+  const [span,limit]=flightAndFleetSpans[type]??(card.family==='fleet'?[35,41]:[24,31]);
+  return Math.min(limit,span*compensation)/card.width;
+}
+// Use a common human rig scale. Weapon tips, banners and the availability of
+// a legacy fallback say nothing about the actor's stature.
+const sizeFor={foot:1.6,ride:1.58,chariot:1.43,elephant:1.42,fleet:1.48,air:1.39,works:1.65};
 // Long axis on a 60.62-wide hex, independent of the sculpt's authoring scale.
 // For vehicles the other two measurements are axle and tyre offsets in rig
 // space, not the bounds of the barrel, antennas or open rear doors.
 const chassis={
-  tank:[27.5,3.32,1.84],modernarmor:[31.5,3.79,2.24],mechanized:[25,3.41,2.16],
-  rocketartillery:[25.5,3.71,2.16],antiair:[24,3.71,2.16],sam:[25,3.71,2.16],
+  tank:[31,3.32,1.84],modernarmor:[34,3.79,2.24],mechanized:[27,3.41,2.16],
+  rocketartillery:[27.5,3.71,2.16],antiair:[24,3.71,2.16],sam:[25,3.71,2.16],
   ambulance:[22,3.42,1.86]
 };
-const spans={
-  aircraftcarrier:57,assaultship:46,battleship:47,missilecruiser:43,destroyer:41,
-  submarine:37,nuclearsubmarine:40,helicopter:31,fighter:26,jetfighter:27,
-  stealthfighter:28,bomber:37,stealthbomber:40,giantdeathrobot:23
+const groundSpans={
+  catapult:22,trebuchet:22.5,cannon:22,bombard:22,artillery:24,
+  siegetower:15.5,giantdeathrobot:29
 };
 export function motorVehicle(type){return !!chassis[type];}
 function mapSize(type,card,zoom){
   const compensation=Math.min(1.49,Math.sqrt(Math.max(1,1.29/zoom)));
-  const span=chassis[type]?.[0]??spans[type];
-  if(!span)return (proceduralBackup(type)?1.55:sizeFor[card.family])*compensation;
-  // Leave a visible channel between neighbours, even on overview and at
-  // the wrap seam. Parked aircraft are sized by their host instead.
-  const limit=card.family==='fleet'?57.6:card.family==='air'?45:35;
-  return Math.min(limit,span*compensation)/card.width;
+  if(card.family==='fleet'||card.family==='air')return flightOrFleetSize(type,card,compensation);
+  const span=chassis[type]?.[0]??groundSpans[type];
+  // Leave room for adjoining ranks. Larger vehicles need less help at
+  // overview distance and should retain their relative silhouettes.
+  const boost=Math.min(chassis[type]?1.16:1.24,compensation);
+  return (span?span/card.width:sizeFor[card.family])*boost;
 }
 
 function seatChassis(r,m,x,z,y,heading,size,axles){
@@ -1578,11 +1596,11 @@ export class CompanyLayer{
     if(work)this.working?.add(work);
     const a=m.company;
     const crew=type==='builder'||type==='settler';
-    const parked=plot.district?.item==='airport'&&a.family==='air'&&!altitude&&!deck&&
+    const parked=plot.district?.item==='airport'&&runwayAircraftSpan(type)&&!altitude&&!deck&&
       !attack&&!ghost&&pose.stage!=='move'&&r.riverlands?.runways?.get(plot.id);
     // Size against the actual flight deck, independently of camera distance.
     // The catalogue width is the longer horizontal axis (span or length).
-    const size=parked?parked.span/a.width:deck?deck.ship.scale.y*deckAircraftSpan(type)/a.width:mapSize(type,a,r.zoom);
+    const size=parked?parked.unit*runwayAircraftSpan(type)/a.width:deck?deck.ship.scale.y*deckAircraftSpan(type)/a.width:mapSize(type,a,r.zoom);
     const event=ghost?.kind==='death'?ghost.charge:action==='attack'?attack:null;
     const contact=event?.target&&!r.reduced&&companyCharge(event.actor)&&!opts.transport
       ?encounter(r,u,m,pose,event,ghost,size):null;

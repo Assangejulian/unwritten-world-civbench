@@ -31,7 +31,8 @@ export const MAX_CIVILIZATIONS=16;
 // Shared by the engine, legal-action projection and the city-state bookmark.
 export const CITY_STATE_ENVOY_CAP=100;
 export const cityStateTruceActive=(s,id,now)=>(s.truces?.[id]??0)>now;
-export function cityStateEnvoyBlock(s,id,reserve){
+export function cityStateEnvoyBlock(s,id,reserve,g){
+  if(s.envoysFrozen||accord(g,'protection',s.type)<0)return '城邦保护法生效中，暂停派遣使节';
   if(s.wars.includes(id))return '交战中无法派遣使节';
   if((s.envoys[id]||0)>=CITY_STATE_ENVOY_CAP)return '该城邦使节已达上限';
   return reserve>=1?'':'没有可用使节';
@@ -442,7 +443,30 @@ const equipmentCosts={autonomousinfantry:24,swarmdrone:7,aircraftcarrier:120,fig
 for(const [type,spec]of Object.entries(UNITS)){const era=TECHS[spec.tech]?.era??CIVICS[spec.civic]?.era??0;spec.salary=spec.robotic?0:!spec.civilian||spec.medical?[3.6,4.2,5,6,8,10,12,14,16][era]:0;spec.maintenance=spec.salary||spec.robotic?Math.round((equipmentCosts[baseItem(type)]??[0,.6,1.2,1.92,3.12,4.8,6.72,8.88,10.8][era])*100)/100:0;}
 const heritageCommanderKeys=new Set(GREAT_PEOPLE.filter(p=>['general','admiral'].includes(p.classKey)).map(p=>p.key));
 export function militaryPolicyMultiplier(player){let m=0;const h=player?.heritageEffects;if(h)for(const k in h){const v=h[k].militaryPolicyEffectiveness||0;if(v>m)m=v;}return 1+m;}
-export function unitUpkeep(type,player={}){
+export const automated=type=>['giantdeathrobot','autonomousinfantry','swarmdrone','drone','observationdrone'].includes(type);
+export function queueTraderReturn(g,r){
+ const p=g.players[r.owner];
+ if(!p?.alive||!r.trader)return;
+ const current=p.traderReturns??=[];
+ if(!current.some(v=>v.id===r.trader))current.push({id:r.trader,home:r.from});
+}
+export function removeTradeRoutes(g,test){
+ g.routes=g.routes.filter(r=>{if(!test(r))return true;queueTraderReturn(g,r);return false;});
+}
+// Flat lookups keep production, movement previews and settlement on the same clock.
+export function resolution(g,topic){
+ const rules=g?.congress?.resolutions;
+ if(rules?.length)for(const r of rules)if(r.topic===topic&&r.expires>g.turn)return r;
+}
+export function accord(g,topic,target){
+ const r=resolution(g,topic);
+ return r&&r.target===target?(r.choice==='support'?1:-1):0;
+}
+export function armsLaw(g,type){
+ return g?.congress?.resolutions?.length&&UNITS[type]&&!UNITS[type].civilian?accord(g,'arms',unitRoleClass(type)):0;
+}
+export function unitUpkeep(type,player={},g){
+ if(player.ageEffects?.automata&&automated(type))return {salary:0,maintenance:0,total:0};
  const spec=UNITS[type],effects=leaderFor(player).passive?.effects||{},land=(spec?.domain||'land')==='land',melee=land&&!spec?.civilian&&!spec?.ranged&&!spec?.siege&&spec?.class!=='cavalry'&&baseItem(type)!=='scout';
  let war=false;if(player.relations)for(const k in player.relations)if(player.relations[k]?.status==='war'){war=true;break;}
  let leaderDiscount=spec?.class==='cavalry'?effects.cavalryUpkeepDiscount||0:melee?effects.meleeUpkeepDiscount||0:spec?.domain==='sea'?effects.navalUpkeepDiscount||0:0;
@@ -456,7 +480,7 @@ export function unitUpkeep(type,player={}){
   }
  }
  const heritage=commander+other;leaderDiscount=1-(1-leaderDiscount)*(1-Math.min(.6,heritage));
- const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*Math.max(0,1-Math.min(.75,nationalEffects(player,0).upkeepDiscount||0))),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*100)/100;
+ const multiplier=Math.max(.2,Math.max(.4,(spec?.upkeepMultiplier||1)*(1-Math.min(.6,leaderDiscount)))*Math.max(0,1-Math.min(.75,nationalEffects(player,0).upkeepDiscount||0))),salary=Math.round((spec?.salary||0)*multiplier*100)/100,maintenance=Math.round((spec?.maintenance||0)*multiplier*(player.ageEffects?.elite?1.35:1)*(armsLaw(g,type)<0?1.35:1)*100)/100;
  return {salary,maintenance,total:Math.round((salary+maintenance)*100)/100};
 }
 const district=(name,cost,yields,requires,description) => ({name,cost,kind:'district',yields,...requires,description});
@@ -532,6 +556,7 @@ export const BUILDINGS = {
   canal:district('运河',110,{gold:2},{tech:'steam',industrialAdjacency:2},'在平地连接两片水域，或连接水域和市中心；船只可从两端通行。相邻工业区 +2 生产力。')
 };
 export const POWER_DEMAND={factory:2,lab:2,nuclear:2,exchange:2,broadcast:2,stadium:2,aquaticscenter:3,seaport:2,airport:2,spaceport:3};
+export const CITY_STATE_TYPES={science:{color:'#8db9db',name:'学术',yield:'science',district:'campus'},culture:{color:'#c5a0db',name:'文化',yield:'culture',district:'theater'},religion:{color:'#e1d8bc',name:'宗教',yield:'faith',district:'holy'},trade:{color:'#e1c268',name:'商业',yield:'gold',district:'commercial'},industry:{color:'#d6a16c',name:'工业',yield:'production',district:'industrial'},military:{color:'#d69391',name:'军事',yield:'production',district:'barracks'}};
 export const PLANT_FUEL={coalplant:'coal',oilplant:'oil',powerplant:'uranium'};
 export function tileAppeal(g,t){
   if(!t||t.hidden||isWater(t))return 0;
@@ -620,6 +645,22 @@ export function canEmbark(player,type,g){const techs=player?.techs||[];if(UNITS[
 export const oceanTech=g=>civ6Rules(g)?'cartography':'celestial';
 // Derive transport state instead of mutating units or introducing independent ships.
 // Existing embarked units can always land, even when a legacy save lacks the new prerequisite.
+// One independent civilian and one military unit per friendly surface tile.
+// Aircraft use the existing base and carrier rules instead of either slot.
+export function canShareUnitTile(a,b){
+ if(!a||!b||a.owner!==b.owner||!(a.owner>=0))return false;
+ const x=UNITS[a.type],y=UNITS[b.type];
+ return !!x&&!!y&&x.domain!=='air'&&y.domain!=='air'&&!!x.civilian!==!!y.civilian;
+}
+// City-based aircraft and inbound flights only consume their own air slots.
+export function cityAircraft(tile,u){
+ return tile.cityId!=null&&u.owner===tile.owner&&UNITS[u.type].domain==='air';
+}
+export function deploymentFree(g,id,entrant=null){
+ const tile=g.map.tiles[id];
+ return !g.units.some(v=>v.hp>0&&(v.tile===id||v.activity?.to===id&&['move','rebase'].includes(v.activity.action.type))&&
+  !cityAircraft(tile,v)&&!canShareUnitTile(entrant,v));
+}
 export function unitTransport(unit,tile){return isWater(tile)&&!(tile.district?.item==='golden_gate'&&!tile.pillaged)?transportKind(unit.type):null;}
 export const SHALLOW_WATER_LIMIT=.24;
 export const VETERAN_TRAITS={
@@ -692,6 +733,21 @@ export function waterDepths(map){
   const levels=[0,.05,SHALLOW_WATER_LIMIT,.58,1];
   return new Map(tiles.filter(t=>!t.hidden&&isWater(t)).map(t=>[t.id,levels[distances.get(t.id)??4]]));
 }
+// District identity follows the administering civilization. Keep the base order ID for
+// placement, trade, adjacency, AI clients, prerequisite chains and captured cities.
+export const DISTRICT_VARIANTS={
+  dockyard:{leader:'elizabeth',base:'harbor',name:'皇家海军船坞',requires:'lighthouse',yield:'production',amount:1},
+  seowon:{leader:'sejong',base:'campus',name:'书院',requires:'library',yield:'culture',amount:1},
+  suguba:{leader:'mansa-musa',base:'commercial',name:'撒哈拉商埠',requires:'market',yield:'faith',amount:1},
+  lavra:{leader:'peter',base:'holy',name:'大修道院',requires:'shrine',yield:'culture',amount:1},
+  acropolis:{leader:'pericles',base:'theater',name:'卫城',requires:'amphitheater',yield:'culture',amount:1},
+  jokamachi:{leader:'tokugawa',base:'industrial',name:'城下町',requires:'workshop',yield:'gold',amount:2}
+};
+const variantByLeader=new Map(Object.entries(DISTRICT_VARIANTS).map(([id,s])=>[s.leader,{id,...s}]));
+export function districtVariant(player,item){
+  const v=player?.leaderRulesVersion===2&&variantByLeader.get(player.leaderKey);
+  return v&&v.base===item?v:null;
+}
 export function districtStage(item,city){
   const buildings=city?.buildings||[],levels=DISTRICT_LEVELS[item]||[];
   for(let i=levels.length-1;i>=0;i--)for(const key of [...levels[i]].reverse())if(buildings.includes(key))return key;
@@ -699,11 +755,13 @@ export function districtStage(item,city){
 }
 // Completed stages are independent of technology availability; power choices share a tier.
 export const POWER_PLANTS=['coalplant','oilplant','powerplant','hydroplant','windplant','solarplant'];
-export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','opera'],['broadcast']],entertainment:[['entertainment'],['stadium']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
+export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear','datacenter']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','archaeological_museum','opera'],['broadcast'],['mediahub']],entertainment:[['entertainment'],['stadium']],govplaza:[['govplaza'],['ancestralhall','warlords_throne','foreignministry']],diplomatic_quarter:[['diplomatic_quarter'],['consulate'],['chancery']],preserve:[['preserve'],['grove'],['sanctuary']],barracks:[['barracks'],['cybercommand']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
 for(const [key,spec]of Object.entries(UNIQUE_BUILDINGS))for(const levels of Object.values(DISTRICT_LEVELS))for(const group of levels)if(group.includes(spec.replaces))group.push(key);
 export function districtStatus(item,city,district){
   const levels=DISTRICT_LEVELS[item],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
-  return {item,stage,level:Math.max(1,level),name:BUILDINGS[stage]?.name||BUILDINGS[item]?.name||item,chain:levels?.map(group=>group.map(key=>BUILDINGS[key].name).join(' / '))||[],built:city?.buildings?.filter(key=>levels?.some(group=>group.includes(key)))||[]};
+  const variant=DISTRICT_VARIANTS[district?.variant];
+  const nameOf=key=>variant?.base===key?variant.name:BUILDINGS[key]?.name||key;
+  return {item,stage,level:Math.max(1,level),name:nameOf(stage),chain:levels?.map(group=>group.map(nameOf).join(' / '))||[],built:city?.buildings?.filter(key=>levels?.some(group=>group.includes(key)))||[]};
 }
 export function civilizationEra(player){return Math.max(0,...(player?.techs||[]).map(k=>TECHS[k]?.era||0),...(player?.civics||[]).map(k=>CIVICS[k]?.era||0));}
 export function cityEraStyle(era){return era<1?'ancient':era<2?'classical':era<4?'medieval':era<5?'industrial':era<7?'modern':'information';}
@@ -1912,12 +1970,13 @@ export function naturalTileBonus(tile,player={}) {
 
 // Use the same yields in simulation, map labels and tile inspection.
 // Identical arithmetic for engine settlement and projected human tile labels.
-export function applyClimateTileYield(tile, base) {
+export function applyClimateTileYield(tile, base, protectedYield=false) {
   const weather = tile.weather;
   if (!weather || tile.district) return base;
   const y = {...base};
   y.food = Math.max(0, (y.food || 0) + (weather.fertility?.food || 0));
   y.production = Math.max(0, (y.production || 0) + (weather.fertility?.production || 0));
+  if (protectedYield) return y;
   if (weather.drought) y.food = Math.max(0, y.food - 2);
   if (weather.inundated) {y.food *= .5; y.production *= .5;}
   return y;
@@ -1947,7 +2006,7 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1},game=null) {
   const resource=tile.pillaged?null:RESOURCES[tile.resource],imp=tile.pillaged?null:IMPROVEMENTS[tile.improvement];
   if(resource&&resourceRevealed(tile.resource,player))for(const k of YIELD_KEYS)y[k]+=resource[k]||0;
   if(imp){for(const k of YIELD_KEYS)y[k]+=imp[k]||0;y.tourism=improvementTourism(tile,player);}
-  if(!tile.pillaged&&tile.improvement==='farm'&&traditionIndex(player)===2)y.food++;
+  if(!tile.pillaged&&tile.improvement==='farm')y.food+=Number(traditionIndex(player)===2)+Number(!!player.ageEffects?.iron&&tile.owner===player.id);
   if(!tile.pillaged&&tile.improvement==='mine'&&traditionIndex(player)===7)y.production++;
   for(const r of epochPlayerSpecs(player).tiles){if(r.imp&&(tile.pillaged||tile.improvement!==r.imp)||r.resource&&(tile.pillaged||tile.resource!==r.resource||!tile.improvement||!resourceRevealed(tile.resource,player))||r.feature&&tile.feature!==r.feature||r.terrain&&tile.terrain!==r.terrain||r.hill&&!tile.hill||r.river&&!tile.river)continue;const n=r.adjacentFarms&&civ6Rules(game)?Math.floor(adjacentOwnFarms(tile,player,game.map)/r.adjacentFarms):1;for(const k in r.flat)y[k]=(y[k]||0)+r.flat[k]*n;}
   if(player.leaderRulesVersion===2&&tile.terrain==='tundra'){const n=leaderFor(player).passive?.effects?.tundraBonus||0;y.production+=n;y.faith+=n;}
@@ -1955,7 +2014,7 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1},game=null) {
   if(natural&&!natural.workable)return Object.fromEntries(YIELD_KEYS.map(key=>[key,0]));
   for(const [key,value]of Object.entries(naturalTileBonus(tile,player)))y[key]+=value;
   if(tile.district){y.food=0;y.production=0;}
-  return applyClimateTileYield(tile,y);
+  return applyClimateTileYield(tile,y,player.ageEffects?.ark&&tile.owner===player.id);
 }
 // A movement order has both an action-point budget and a model-specific cell limit.
 // Aircraft use their separate transfer radius rather than ordinary ground movement.
@@ -1965,7 +2024,7 @@ export function movementDuration(type,cost,moves=UNITS[type].moves){return Math.
 export function cityGrowth(g,city,yields){
   const capacity=(14+city.population*8)*gamePace(g).factor;
   const multiplier=city.population>=yields.housing?.35:city.population>=yields.housing-1?.7:1;
-  const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=yields.netFood>0?yields.netFood*multiplier*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)):yields.netFood,food=city.food||0;
+  const gardens=g.wonders?.hanging_gardens,growthBonus=gardens&&g.cities.some(c=>c.id===gardens.city&&c.owner===city.owner)&&!g.map.tiles[gardens.tile]?.pillaged?.15:0;const rate=g.players[city.owner]?.ageEffects?.eye&&yields.netFood>0?0:yields.netFood>0?yields.netFood*multiplier*(accord(g,'borders',city.owner)>0?1.25:1)*(1+growthBonus+(g.players[city.owner].pantheon==='fertility_rites'?.1:0)):yields.netFood,food=city.food||0;
   return {capacity,multiplier,rate,turns:rate>0?Math.max(1,Math.ceil((capacity-food)/rate)):null,starvationTurns:rate<0&&city.population>1?Math.max(1,Math.ceil(food/-rate)):null};
 }
 export function gamePace(g){return GAME_SPEEDS[g.settings?.gameSpeed]||{name:'旧版快速',factor:1,maxTurns:g.maxTurns,legacy:true};}
@@ -1988,7 +2047,7 @@ function scaledCost(g,key,player,gold){
   // Finishing the first builder can span several turns. Keep calendar
   // inflation out of the gold quote, even at a cost rounding boundary.
   const turn=gold&&baseItem(key)==='builder'&&civ6Rules(g)?1:g.turn;
-  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold);
+  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold)*(districtVariant(player,key) ? .85 : 1);
   return scale===1?cost:Math.ceil(cost*scale);
 }
 export function productionCost(g,key,player,city){
@@ -2007,7 +2066,7 @@ function baseProductionCost(g,key,turn){
   if(g.settings?.balanceVersion>=2)curve*=1.25+era*.1+Math.min(1.2,(turn-1)/gamePace(g).factor/400)*(kind==='district'?1.4:.5);
   return Math.ceil(spec.cost*curve*pace.factor);
 }
-export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;return Math.ceil(scaledCost(g,key,player,true)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
+export function purchaseCost(g,key,player,city){const effects=player?leaderFor(player).passive?.effects||{}:{},discount=Math.min(.4,effects.purchaseDiscount||0),local=city?.buildings.reduce((m,k)=>Math.max(m,buildingOperational(g,city,k,BUILDINGS)?BUILDINGS[k]?.purchaseDiscount||0:0),0)||0;const law=armsLaw(g,key);return Math.ceil(scaledCost(g,key,player,true)*(law>0?.6:law<0?1.5:1)*(g.settings?.balanceVersion>=2?4.5:4)*(1-discount)*(1-Math.min(.2,local))*(UNITS[key]?.civilian?1-Math.min(.8,Object.values(player?.heritageEffects||{}).reduce((n,e)=>n+(e.civilianPurchaseDiscount||0),0)):1));}
 export function calendarYear(g){const pace=gamePace(g),turn=(g.turn-1)/pace.factor;if(pace.legacy)return -4000+Math.min(turn,50)*50+Math.max(0,Math.min(turn-50,60))*35+Math.max(0,turn-110)*25;const stops=[[0,-4000],[80,-1000],[140,0],[230,1400],[300,1800],[380,2000],[500,2050]];for(let i=1;i<stops.length;i++)if(turn<=stops[i][0]){const [a,year]=stops[i-1],[b,next]=stops[i];return Math.round((year+(next-year)*(turn-a)/(b-a))/5)*5;}return 2050+Math.floor((turn-500)/4);}
 
 // Ages (时代系统): tiers and dedications. Effects merge into nationalEffects() so every existing yield/combat path applies them symmetrically.
@@ -2017,10 +2076,10 @@ export const AGE_TIERS={
   golden:{name:'黄金时代',effects:{culture:.05}},
   heroic:{name:'英雄时代',effects:{culture:.05}}
 };
-import {ERA_DEDICATIONS} from './age-data.mjs';
+import {ERA_DEDICATIONS,CHRONICLE_DEDICATIONS,RECURRING_DEDICATIONS} from './age-data.mjs';
 export {AGE_THEMES,dedicationOptions} from './age-data.mjs';
 export const AGE_BONUSES={
-  ...ERA_DEDICATIONS,
+  ...ERA_DEDICATIONS,...CHRONICLE_DEDICATIONS,...RECURRING_DEDICATIONS,
   g_inquiry:{tier:'golden',name:'自由探索',icon:'inquiry',effects:{science:.15},description:'科技 +15%。'},
   g_monument:{tier:'golden',name:'丰碑工程',icon:'monument',effects:{production:.12,builderCharges:1},description:'生产力 +12%，新建造者 +1 次使用。'},
   g_pax:{tier:'golden',name:'万国和平',icon:'pax',effects:{culture:.12,faith:.1,congressVotes:1},description:'文化 +12%，信仰 +10%，世界议会每议题 +1 票。'},

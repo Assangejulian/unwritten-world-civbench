@@ -10,6 +10,7 @@ function bank(prefix,rows){
     CUES[id]={files:[id+'.ogg'],cooldown,volume};
   }
 }
+bank('era',[['stars',100,.69],['gears',100,.76],['deal',80,.64]]);
 bank('field',[
   ['eruption',2300,.76],['flood',2100,.61],['blizzard',2300,.52],
   ['duststorm',2100,.51],['hurricane',2400,.62],['drought',1900,.49]
@@ -17,7 +18,8 @@ bank('field',[
 bank('desk',[
   ['boot',480,.47],['off',240,.35],['data',74,.28],['wood',370,.46],['glass',320,.38],
   ['press',320,.36],['scroll',190,.34],['hall',330,.38],['inlay',75,.22],
-  ['seal',120,.32],['latch',105,.24],['switch',100,.24]
+  ['seal',120,.32],['latch',105,.24],['switch',100,.24],
+  ['vote-up',48,.3],['vote-down',48,.3],['vote-seal',240,.48]
 ]);
 bank('company',[
   ['armor',160,.39],['tack',220,.43],['quiver',170,.42],['tools',150,.39],

@@ -2,7 +2,7 @@
 import {reportDisasterDamage,settleDisasterRelief,disasterReliefView,validateDisasterRelief} from './disaster-relief.mjs';
 import {damSite,riverSystems} from './waterworks.mjs';
 import {CLIMATE_VERSION, CLIMATE_PHASES, DISASTERS, CLEAN_POWER, CLIMATE_BUILDINGS} from './climate-data.mjs';
-import {UNITS, BUILDINGS, POWER_PLANTS, NATURAL_WONDERS, WORLD_RAINFALL, gamePace, isWater, dist, applyClimateTileYield, nationalEffects} from './rules.mjs';
+import {accord, UNITS, BUILDINGS, POWER_PLANTS, NATURAL_WONDERS, WORLD_RAINFALL, gamePace, isWater, dist, applyClimateTileYield, nationalEffects} from './rules.mjs';
 import {neighbors, tilesInRange, seedNumber} from './world.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {naturalNationalBonuses} from './natural-wonders.mjs';
@@ -65,13 +65,13 @@ export function climateCityEmissions(g, city, dispatchedFuel) {
   const plant = [...POWER_PLANTS].reverse().find(key => operational(g, city, key));
   const factor = 1 - Math.min(.9, (nationalEffects(player, g.realtime?.time ?? g.turn * 20).emissionCut || 0) + (naturalNationalBonuses(g, player).emissionCut || 0));
   if (dispatchedFuel === undefined) {
-    if (plant === 'coalplant') sources.coal = 8 * factor;
-    if (plant === 'oilplant') sources.oil = 5 * factor;
+    if (plant === 'coalplant') sources.coal = 8 * factor * (accord(g,'fuel','coal')<0 ? 2 : 1);
+    if (plant === 'oilplant') sources.oil = 5 * factor * (accord(g,'fuel','oil')<0 ? 2 : 1);
   } else {
     if (dispatchedFuel?.fuel === 'coal') sources.coal = 8 * factor * dispatchedFuel.units;
     if (dispatchedFuel?.fuel === 'oil') sources.oil = 5 * factor * dispatchedFuel.units;
   }
-  if (operational(g, city, 'factory')) sources.industry = CLEAN_POWER.includes(plant) ? .5 : 2;
+  if (operational(g, city, 'factory')) sources.industry = (CLEAN_POWER.includes(plant) ? .5 : 2) * (g.players[city.owner]?.ageEffects?.baron ? 2 : 1);
   return {current: round(Object.values(sources).reduce((n, v) => n + v, 0)), sources};
 }
 
@@ -341,10 +341,11 @@ export function climateTileState(g, tile) {
 }
 
 export function climateTileYield(g, tile, base) {
-  return applyClimateTileYield({...tile, weather: climateTileState(g, tile)}, base);
+  return applyClimateTileYield({...tile, weather: climateTileState(g, tile)}, base, g.players[tile.owner]?.ageEffects?.ark);
 }
 
 export function climateCityYield(g, city, base) {
+  if (g.players[city.owner]?.ageEffects?.ark) return base;
   const c = g.climate;
   if (!c?.enabled || !c.disasters.some(disaster => disaster.type === 'drought' && disaster.tiles.includes(city.tile)) || climateProtection(g, g.map.tiles[city.tile], 'drought')) return base;
   return {...base, food: Math.max(0, base.food - 2)};

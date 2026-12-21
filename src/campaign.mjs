@@ -1,6 +1,6 @@
 import {navalTile,navalStepAllowed} from './waterworks.mjs';
 import {unitDetected} from './movement-rules.mjs';
-import {UNITS,DIRECTIONS,canonicalTileKey,dist,isWater,canEmbark,oceanTech,leaderFor,unitTransport,occupationUnit} from './rules.mjs';
+import {canShareUnitTile,UNITS,DIRECTIONS,canonicalTileKey,dist,isWater,canEmbark,oceanTech,leaderFor,unitTransport,occupationUnit} from './rules.mjs';
 import {canEnterTerritory,protectedEnvoy} from './warfare.mjs';
 
 const hostile=(p,owner)=>owner===-1||p.relations[owner]?.status==='war';
@@ -145,7 +145,8 @@ export function routeGuidance(g,p,u,goals,{explore=true,avoidOccupied=false}={})
   const revision=[g.turn,p.planRevision||0,p.techs.length,p.explored.length,knowledgeVersions.get(g)?.get(p.id)||0,JSON.stringify(p.relations)].join(':');
   let cache=nations.get(p.id);if(!cache||cache.revision!==revision||cache.visible!==p.visible||cache.known!==p.knownTiles){cache={revision,visible:p.visible,known:p.knownTiles,fields:new Map()};nations.set(p.id,cache);}
   const visibleTiles=cache.visibleSet||(cache.visibleSet=new Set(p.visible));
-  const contacts=avoidOccupied?g.units.filter(v=>v.hp>0&&(v.owner===p.id||visibleTiles.has(v.tile)&&unitDetected(g,v,p.id))):[];
+  const paired=avoidOccupied&&u.linkedUnit!==undefined&&g.units.some(v=>v.id===u.linkedUnit&&v.tile===u.tile&&v.hp>0);
+  const contacts=avoidOccupied?g.units.filter(v=>v.hp>0&&(v.owner===p.id?paired||!canShareUnitTile(u,v):visibleTiles.has(v.tile)&&unitDetected(g,v,p.id))):[];
   const occupancy=contacts.map(v=>v.id+','+v.owner+','+v.tile).join(';');
   const embark=canEmbark(p,u.type,g),sea=UNITS[u.type].domain==='sea',deepSea=p.techs.includes(oceanTech(g));
   const key=[UNITS[u.type].domain||'land',embark,u.veteranTraits?.includes('terrain'),u.borderExitOwner,u.envoy?.capital,explore,avoidOccupied,occupancy,goals.map(t=>t.tile+','+(t.range||0)+','+(t.cost||0)+','+!!t.capture).sort().join(';')].join(':');

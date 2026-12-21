@@ -7,7 +7,7 @@ import {removeTradeRoutes} from './traders.mjs';
 import {ageRecord} from './ages.mjs';
 import {heritageEffects,heritageAura,heritageWarWearinessReduction} from './heritage.mjs';
 import {affiliationStatus} from './religion.mjs';
-import {UNITS,TECHS,CIVICS,RESOURCES,dist,isWater,canonicalTileKey,resourceRevealed} from './rules.mjs';
+import {deploymentFree,UNITS,TECHS,CIVICS,RESOURCES,dist,isWater,canonicalTileKey,resourceRevealed} from './rules.mjs';
 import {BUILDINGS} from './rules.mjs';
 import {epochHooks} from './epoch-hooks.mjs';
 import {buildingOperational} from './unique-content.mjs';
@@ -140,6 +140,7 @@ function settlePeace(g,a,b,emit){
 export function propose(g,p,to,kind,emit,details={}){
   initializeWarfare(g);const d=g.diplomacy,time=timeOf(g);
   if(kind==='jointWar'&&(!jointWarAllowed(g,p.id,to,details.enemy,details.warId)||!g.units.some(u=>u.id===details.envoy&&u.owner===p.id&&u.envoy?.purpose==='jointWar'&&u.envoy.enemy===details.enemy&&u.envoy.warId===details.warId&&u.envoy.state==='arrived'&&u.envoy.target===to)))throw Error('求援须由有效的来使抵达首都后提出。');
+  if(kind==='alliance'&&(p.ageEffects?.corsair||g.players[to]?.ageEffects?.corsair))throw Error('私掠许可证生效期间不能结盟。');
   if(kind==='alliance'&&[p,g.players[to]].some(o=>!o||Object.values(o.relations).filter(r=>r.status==='alliance').length>=5))throw Error('联盟上限为五个文明。');
   if(d.proposals.some(x=>x.from===p.id&&x.to===to&&x.kind===kind&&x.status==='pending'))throw new Error('已有同类提议等待答复。');
   const proposal={id:d.nextId++,from:p.id,to,kind,createdAt:time,expiresAt:time+(details.envoy?peaceRemaining(g,p.id,to)+PEACE_RULES.proposalSeconds:WAR_RULES.proposalSeconds),status:'pending',...(kind==='jointWar'?{enemy:details.enemy}:{}),...(details.envoy?{envoy:details.envoy,warId:details.warId,terms:normalizeTerms(details.terms),cityNames:(details.terms?.cities||[]).map(id=>({id,name:g.cities.find(c=>c.id===id)?.name||'城池'}))}:{})};d.proposals.push(proposal);d.proposals=d.proposals.slice(-64);emit(g,'diplomacy',`${p.short} 向 ${g.players[to].short} 提议${{peace:'和谈',alliance:'联盟',openBorders:'相互开放边界',jointWar:'联合对敌'}[kind]}。`,p.id);return proposal;
@@ -175,7 +176,7 @@ export function envoyDispatch(g,p,target,enemy,budget=envoyBudget(g,p.id,enemy??
  if(g.units.some(u=>u.owner===p.id&&u.type==='envoy'&&u.envoy.target===target))return {reason:'已派来使前往该国，可先召回。'};
  const home=envoyDestination(g,null,p.id),capital=envoyDestination(g,p,target);
  if(!home||!capital)return {reason:'双方须有城池，且至少发现一座对方城市。'};
- const spawn=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].find(t=>!isWater(t)&&t.owner===p.id&&!g.units.some(u=>u.hp>0&&(u.tile===t.id||['move','rebase'].includes(u.activity?.action.type)&&u.activity.to===t.id)));
+ const spawn=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].find(t=>!isWater(t)&&t.owner===p.id&&deploymentFree(g,t.id,{owner:p.id,type:'envoy'}));
  if(!spawn)return {reason:'首都附近无来使部署位置。请腾出市中心或相邻的本国陆地。'};
  return {capital,spawn,reason:null};
 }
@@ -205,7 +206,7 @@ export function jointWarAssessment(g,p,offer,finance){
  return {accept:score>=30,score:Math.round(score),compensation:Math.round(compensation),powerRatio:Number(coalition.toFixed(2)),distance,reason:score>=30?'补偿、共同敌人和可见战力足以承担联合战争。':'补偿不足以弥补新战线与军费风险。'};
 }
 function missionValid(g,offer){if(!offer.envoy)return true;const u=g.units.find(u=>u.id===offer.envoy),c=g.cities.find(c=>c.id===u?.envoy?.capital);return u?.type==='envoy'&&u.owner===offer.from&&u.envoy?.target===offer.to&&u.envoy.state==='arrived'&&c?.owner===offer.to&&u.tile===c.tile&&(offer.kind!=='jointWar'||u.envoy.purpose==='jointWar'&&u.envoy.enemy===offer.enemy&&u.envoy.warId===offer.warId&&jointWarAllowed(g,offer.from,offer.to,offer.enemy,offer.warId));}
-function agreementAllowed(g,offer){const a=g.players[offer.from],b=g.players[offer.to],r=a?.relations[b?.id];if(offer.kind==='jointWar')return missionValid(g,offer)&&jointWarAllowed(g,offer.from,offer.to,offer.enemy,offer.warId);if(offer.kind==='alliance'&&([a,b].some(p=>Object.values(p.relations).filter(r=>r.status==='alliance').length>=5)))return false;return a?.alive&&b?.alive&&missionValid(g,offer)&&(offer.kind==='peace'?r?.status==='war'&&peaceRemaining(g,a.id,b.id)===0:r?.status==='peace'&&(offer.kind!=='alliance'||a.civics.includes('civilservice')&&b.civics.includes('civilservice')));}
+function agreementAllowed(g,offer){const a=g.players[offer.from],b=g.players[offer.to],r=a?.relations[b?.id];if(offer.kind==='jointWar')return missionValid(g,offer)&&jointWarAllowed(g,offer.from,offer.to,offer.enemy,offer.warId);if(offer.kind==='alliance'&&([a,b].some(p=>p?.ageEffects?.corsair||Object.values(p.relations).filter(r=>r.status==='alliance').length>=5)))return false;return a?.alive&&b?.alive&&missionValid(g,offer)&&(offer.kind==='peace'?r?.status==='war'&&peaceRemaining(g,a.id,b.id)===0:r?.status==='peace'&&(offer.kind!=='alliance'||a.civics.includes('civilservice')&&b.civics.includes('civilservice')));}
 export function answerProposal(g,p,id,accept,emit){const offer=g.diplomacy?.proposals.find(o=>o.id===id&&o.to===p.id&&o.status==='pending');if(!offer||offer.expiresAt<timeOf(g))throw new Error('外交提议已失效。');if(accept&&!agreementAllowed(g,offer))throw new Error('尚未满足和谈或条约条件。');if(accept&&offer.terms)validateTerms(g,offer,{accept:true});offer.status=accept?'accepted':'rejected';offer.answeredAt=timeOf(g);
   if(accept){if(offer.kind==='jointWar'){beginWar(g,p,g.players[offer.enemy],emit,{defensive:g.players[offer.enemy].relations[offer.from]?.aggressor===offer.enemy});fulfillTerms(g,offer);g.units=g.units.filter(u=>u.id!==offer.envoy);g.players[offer.from].planRevision++;}else if(offer.kind==='peace'){if(offer.terms)fulfillTerms(g,offer);settlePeace(g,offer.from,offer.to,emit);}else for(const [x,y]of [[offer.from,offer.to],[offer.to,offer.from]]){const r=g.players[x].relations[y];r.openBorders=true;if(offer.kind==='openBorders')delete r.tradeBorderUntil;if(offer.kind==='alliance'){r.status='alliance';r.since=g.turn;ageRecord(g,g.players[x],['alliance'],`alliance:${y}`);}r.grievances=Math.max(0,r.grievances-8);g.players[x].planRevision++;}}
   if(!accept&&offer.envoy)g.units=g.units.filter(u=>u.id!==offer.envoy);
@@ -250,7 +251,7 @@ export function diplomacyTurn(g,emit,{finance}={}){
   initializeWarfare(g);expirePacts(g);const time=timeOf(g);
   // Relations use remembered borders and visible troops, never hidden opponent armies.
   for(const p of g.players){if(!p.alive)continue;const context=geopoliticalContext(g,p,{cached:true});
-    const fighting=Object.values(p.relations).some(r=>r.status==='war');p.warWeariness=clamp((p.warWeariness||0)+(fighting?1.5*(1-heritageWarWearinessReduction(g,p)):-3),0,65);
+    const fighting=Object.values(p.relations).some(r=>r.status==='war');p.warWeariness=clamp((p.warWeariness||0)+(fighting?1.5*(p.ageEffects?.arms&&Object.values(p.relations).some(r=>r.status==='war'&&r.aggressor===p.id)?.5:1)*(1-heritageWarWearinessReduction(g,p)):-3),0,65);
     for(const id of p.met){const r=p.relations[id];if(!r||!g.players[id]?.alive)continue;const geo=geopoliticalPressure(g,p,g.players[id],context);r.borderPressure=geo.borderPressure;r.militaryPressure=geo.militaryPressure;
       const trade=g.routes.some(route=>route.owner===p.id&&g.cities.some(c=>c.id===route.to&&c.owner===id)),tension=r.borderPressure+r.militaryPressure;
       const growth=r.status==='war'?0:clamp((tension-12)*.07,0,3.5),recovery=(r.status==='alliance'?.4:.25)+(trade?.65:0);
@@ -335,7 +336,7 @@ export function fieldActions(g,p,u){if(UNITS[u.type].domain==='air'||!canBuildTr
   if(g.settings.fieldLogistics===1&&t.depot&&t.owner==null&&!UNITS[u.type].civilian&&UNITS[u.type].strength>0&&
     !t.roadPillaged&&ownersAtWar(g,p.id,t.depot.owner))actions.push({type:'destroyRoad',unit:u.id,hint:{utility:175}});
   if(UNITS[u.type]?.engineer&&!isWater(t)&&(t.owner===p.id||t.owner===null)&&(!t.depot||t.depot.owner===p.id)){
-    if(p.techs.includes('steam')&&!t.railroad&&t.terrain!=='mountain'&&(stockRules(g)?availableStock(g,p,'coal')>=1:p.gold>=15))actions.push({type:'buildRailroad',unit:u.id,hint:{utility:95,...(stockRules(g)?{strategicResource:'coal',amount:1}:{goldCost:15})}});
+    if(p.techs.includes('steam')&&!t.railroad&&t.terrain!=='mountain'&&(stockRules(g)?p.ageEffects?.steam||availableStock(g,p,'coal')>=1:p.gold>=15))actions.push({type:'buildRailroad',unit:u.id,hint:{utility:95,...(stockRules(g)?{strategicResource:'coal',amount:p.ageEffects?.steam?0:1}:{goldCost:15})}});
     if(u.charges>0&&p.techs.includes('steel')&&p.gold>=35&&neighbors(g.map,t).some(n=>n.terrain==='mountain'&&canBuildTransportOn(n)&&!n.tunnel&&(n.owner===p.id||n.owner===null)))actions.push({type:'buildTunnel',unit:u.id,hint:{utility:85,goldCost:35}});
   }
   if(!UNITS[u.type].civilian&&UNITS[u.type].strength>0&&(!isWater(t)||UNITS[u.type].domain==='sea')&&t.owner>=0&&t.owner!==p.id&&war(g,p.id,t.owner)){if(t.district?.kind!=='wonder'&&(t.improvement||t.district)&&!t.pillaged)actions.push({type:'pillage',unit:u.id,hint:{utility:145,resource:!!(t.resource&&resourceRevealed(t.resource,p))}});if(t.road&&!t.roadPillaged)actions.push({type:'destroyRoad',unit:u.id,hint:{utility:130}});if(t.fort?.hp>0)actions.push({type:'destroyFort',unit:u.id,hint:{utility:160}});}return actions;
@@ -345,7 +346,11 @@ export function applyFieldAction(g,p,u,type,emit){const t=g.map.tiles[u.tile];if
   const crew=g.settings.fieldLogistics===1&&UNITS[u.type]?.engineer;
   if(type==='buildDepot'){p.gold-=DEPOT_COST;t.depot={owner:p.id};t.road=true;t.roadPillaged=false;u.charges--;}
   if(type==='buildRoad'){t.road=true;t.roadPillaged=false;if(!crew)u.charges--;}
-  if(type==='buildRailroad'){if(stockRules(g))p.strategicStock.coal=Math.max(0,(p.strategicStock?.coal||0)-1);else p.gold-=15;t.road=true;t.railroad=true;t.roadPillaged=false;}
+  if(type==='buildRailroad'){
+    ageRecord(g,p,['rail'],'rail:'+t.id);
+    if(!stockRules(g))p.gold-=15;
+    else if(!p.ageEffects?.steam)p.strategicStock.coal=Math.max(0,(p.strategicStock?.coal||0)-1);
+    t.road=true;t.railroad=true;t.roadPillaged=false;}
   if(type==='buildTunnel'){const m=neighbors(g.map,t).find(n=>n.terrain==='mountain'&&canBuildTransportOn(n)&&!n.tunnel&&(n.owner===p.id||n.owner===null));if(!m)throw Error('周围没有可开凿隧道的山脉。');p.gold-=35;m.tunnel=true;m.road=true;u.charges--;}
   if(type==='repair'){
     // Builders restore roads and improvements with movement alone. Keep structural repairs separate.

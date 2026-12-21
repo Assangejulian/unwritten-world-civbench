@@ -19,6 +19,89 @@ const eligible=t=>t&&!t.hidden&&t.visible!==false&&!isWater(t)&&!t.pillaged&&!t.
   (t.cityId!=null||t.district?.kind==='wonder'&&civicGardens.has(t.district.item)||
     t.district?.kind==='district'&&!rural.has(t.district.item)&&!rural.has(t.district.stage));
 
+// Small, instanced landmarks on the outer apron leave the main upgrade readable.
+function landmark(style,face,band){
+  const ivory=0xf3e1bf,gold=0xebaf38,timber=0x69402e,slate=0x334459,brick=0xaa4631;
+  const stone=0xab9682;
+  function lathe(x,z,rings){
+    for(let i=1;i<rings.length;i++){
+      const point=(j,[y,r])=>[x+r*Math.sin(j*Math.PI/6),y,z+r*Math.cos(j*Math.PI/6)];
+      for(let j=0;j<12;j++)face([point(j,rings[i-1]),point(j+1,rings[i-1]),point(j+1,rings[i]),point(j,rings[i])],rings[i][2],.86+.15*Math.sin(j*Math.PI/6));
+    }
+  }
+  if(style==='dockyard'){
+    band(0,-2,0,10,2.6,8,timber);
+    for(let j=-4;j<=4;j++)band(j,.6,0,.93,.24,8,0xbc8855);
+    for(const i of [-1,1])for(const j of [-1,1])band(4.5*i,-1.4,3.6*j,.7,3.2,.7,stone);
+    // A stepped dry dock and a ship under rigging, distinct from the ordinary harbour beacon.
+    for(const side of [-1,1]){
+      band(0,.82,side*3.5,13,1.45,1.25,stone);
+      for(let j=-2;j<=2;j++)band(2.75*j,2.25,side*3.5,.48,.77,.56,slate);
+    }
+    band(0,.88,0,9,2.7,1.1,0x42291d,13,4.3);
+    band(0,3.6,0,13.3,.45,4.56,gold);
+    band(-3.78,4,0,4.55,1.61,3.93,slate);
+    for(let j=0;j<4;j++)band(-5.48+j*1.11,4.35,1.98,.65,.8,.16,0xffbd53);
+    band(-3.78,5.58,0,4.97,.54,4.25,brick);
+    for(const i of [-1,0,1]){
+      const x=i*4.5,h=i===0?16:i===-1?11:12.5;
+      band(x,3.98,0,.49,h,.46,timber,.22,.22);
+      band(x-1,h+1,0,2.72,.34,.54,gold);
+      band(x,h-.25,0,.31,.3,6.84,timber);
+      if(i!==-1)for(const j of [-1,1]){
+        face([[x,h-.5,0],[x,h-.5,3.1*j],[x+1.2,h-3,3.44*j],[x,h-5.3,2.68*j],[x,h-5.5,0]],ivory);
+      }
+    }
+    face([[0,19.8,0],[3.3,19.6,.68],[6,19.9,.19],[6,17.7,.19],[3.3,17.4,.68],[0,17.6,0]],brick);
+    face([[0,19.6,.2],[4.4,18.5,.9],[0,17.9,.2]],ivory);
+    return;
+  }
+  band(-1,.01,-2,14,.26,12,0x98836a);
+  for(let i=0;i<3;i++)band(0,.43*i,0,12-i,.45,7-i*.6,stone);
+  if(style==='lavra'){
+    for(const i of [-1,1,0]){
+      const x=i*3.75,k=i?7:11,c=i?0x32828a:gold;
+      band(x,1.25,0,3.65,k-1,4,ivory);
+      band(x,k-3,2,.8,2.3,.2,slate);
+      lathe(x,0,[[k,2.35],[k+.6,2.4,slate],[k+.8,1.45,c],[k+1.65,2.16,c],
+        [k+2.65,2.24,c],[k+3.55,1.76,c],[k+5.45,.1,c]]);
+      band(x,k+5,0,.22,1.95,.22,gold);band(x,k+6.2,0,1.25,.22,.22,gold);
+    }
+  }else if(style==='acropolis'){
+    band(0,1.3,-1.2,9,6,2,0xc09775);
+    for(let i=-2;i<=2;i++){
+      band(i*2,1.3,2,1.3,.45,1.3,ivory);
+      band(i*2,1.75,2,.95,5,.95,ivory,.71,.71);
+      band(i*2,6.75,2,1.32,.6,1.32,ivory);
+    }
+    band(0,7.35,0,11,.8,5.8,ivory);band(0,8.15,0,11,.42,5.9,0x344e7c);
+    band(0,8.57,0,11.7,3,6.3,ivory,.2,6.3);
+    face([[-4,9,3.2],[4,9,3.2],[0,11,3.2]],brick);
+  }else if(style==='suguba'){
+    band(0,1.2,0,10,4,5,0xd08a4a);
+    for(const i of [-1,0,1]){
+      const x=i*3.6,h=i?7:10;
+      band(x,1,0,3.25,h,4.5,0xc47235,2,3.5);
+      band(x,h+1,0,2,2,2,0xe8a851,.38,.38);
+      for(let j=4;j<h+1;j+=2)band(x,j,0,3.88,.32,5.6,timber);
+      band(x,1.32,2.54,1.4,2.45,.1,0x552c1a);
+      band(x,3.78,3,3.3,.39,2.4,i?0x2d7380:ivory);
+    }
+  }else{
+    const korea=style==='seowon',roof=korea?0x29747b:slate;
+    for(let i=0;i<(korea?1:3);i++){
+      const y=1.3+i*4.2,w=10-i*1.7,h=korea?6:3.4;
+      band(0,y,-.45,w,h,4,ivory);
+      for(let x=-2;x<=2;x++)band(x*w*.21,y,2,.46,h,.46,korea?brick:timber);
+      band(0,y,1.57,w*.72,h*.73,.07,timber);
+      band(0,y+h-.5,0,w+1,.62,6,korea?0x439778:ivory);
+      band(0,y+h,0,w+2,2.1,6.9,roof,w*.65,.3);
+      band(0,y+h+2,0,w*.71,.41,.59,gold);
+      for(const j of [-1,1])band((w/2+.66)*j,y+h,0,.64,.82,6.9,roof,.12,6.9);
+    }
+  }
+}
+
 function streetModel(key,clock,sky,fieldWaves){
   const [style,pattern]=key.split(':');
   key=style;
@@ -39,7 +122,9 @@ function streetModel(key,clock,sky,fieldWaves){
     face(cap,c,1.22);
   }
   const wall=['breach','rampart','stair','gate','bastion','turret','stump'].includes(key);
-  if(wall){
+  if(key==='landmark'){
+    landmark(pattern,face,band);
+  }else if(wall){
     cityMasonry(key,variation,face,band);
   }else if(key==='gangway'){
     // Local Z runs from the rear of the wharf to the beach. Only the
@@ -237,6 +322,10 @@ function streetModel(key,clock,sky,fieldWaves){
   geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   geometry.computeVertexNormals();
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+  if(key==='landmark'){
+    material.emissive.set(0xffe6bc);
+    material.emissiveIntensity=.038;
+  }
   if(lanterns.length){
     const lit=new Float32Array(xyz.length/3);
     for(const i of lanterns)lit[i]=1;
@@ -294,6 +383,14 @@ export class Streetscape{
     matrix.setPosition(x+(r.renderOffset||0),r.surfaceHeight(x,z)+.09,z);
     this.sites.get(key).push({id,matrix});
     return matrix;
+  }
+  district(r,t,site){
+    const id=t.district.variant,e=site.matrix.elements;
+    const yaw=Math.atan2(e[8],e[0]),co=Math.cos(yaw),si=Math.sin(yaw);
+    const side=id==='dockyard'?-17:13,front=id==='dockyard'?7:13;
+    const x=e[12]-(r.renderOffset||0)+co*side+si*front,z=e[14]-si*side+co*front;
+    const matrix=this.add(r,'landmark:'+id,t.id,x,z,yaw+(id==='dockyard'?1.2:-.42),1.13,1.13);
+    if(id==='dockyard')matrix.elements[13]=e[13];
   }
   gangway(r,t,key,site){
     // Quay sockets are in harbour.py's local coordinates. Derive the

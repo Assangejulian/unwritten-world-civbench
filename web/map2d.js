@@ -11,7 +11,7 @@ import {drawSunShadow,relitFrame} from './sprite-relight.js';
 import {drawCityWalls,drawAirport,drawMissileSilo,ensureWallArt} from './siege-art.js';
 import {parkedAircraft} from './structure-bitmaps.js';
 import {structureShadowCasterKind} from './structure-shadow.js';
-import {airfield,airfieldWidth,deckAircraftSpan,deckSpriteScale,structureDensity} from './structure-layout.js';
+import {airfield,airfieldWidth,deckAircraftSpan,runwayAircraftSpan,deckSpriteScale,structureDensity} from './structure-layout.js';
 import {drawCityDam,drawDamWaterContact} from './climate-weather.js';
 import {cityDams,projectDam} from './dam-placement.js';
 import {requestTraderAtlas,traderPose,TRADER_POSES} from './trader-poses.js';
@@ -187,7 +187,7 @@ export class MapRenderer extends TerrainRenderer {
       const flightDeck=u.type==='aircraftcarrier'&&!attack&&!ghost;
       const resting=(parked||flightDeck||deckHost)&&parkedAircraft(this,u.type,!parked);
       const deckUnit=deckSpriteScale*deckScale;
-      const scale=parked?runway/(44*3):deckHost?(resting?deckUnit*deckAircraftSpan(u.type)/(airfield.span*3):deckScale*.446):spec.airCapacity?deckScale:baseScale;
+      const scale=parked?runway/(44*3)*(runwayAircraftSpan(u.type)??airfield.span)/airfield.span:deckHost?(resting?deckUnit*deckAircraftSpan(u.type)/(airfield.span*3):deckScale*.446):spec.airCapacity?deckScale:baseScale;
       if(parked)pose.heading=0;
       if(u.type==='drone'&&attack){const target=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)target.x+=Math.round((ground.x-target.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(target.y-ground.y,target.x-ground.x);}
       let flightGround=ground;if(['bomber','stealthbomber','fighter','jetfighter','stealthfighter'].includes(u.type)&&attack&&!this.reduced){const f=Math.max(0,Math.min(1,(this.actionTime-attack.started)/1.1)),dest=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)dest.x+=Math.round((ground.x-dest.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(dest.y-ground.y,dest.x-ground.x)+(f>.70?Math.PI:0);const reach=f<.375?f/.375:f<.70?1:(1-f)/.30;flightGround={x:ground.x+(dest.x-ground.x)*reach,y:ground.y+(dest.y-ground.y)*reach};}if(spec.domain==='air'&&this.tileAtWorld(flightGround.x,flightGround.y)?.hidden)continue;

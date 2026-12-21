@@ -52,7 +52,7 @@ for(const [speed,interval,voting,effect] of [
  const c=h.congress.current;
  assert.equal(c.closesTurn,h.turn+voting);
  assert.equal(h.congress.nextTurn,h.turn+interval);
- for(const p of h.players)castCongressVote(h,p,{congress:c.id,topic:c.agenda[0].topic,choice:'support'});
+ for(const p of h.players)castCongressVote(h,p,{congress:c.id,topic:c.agenda[0].topic,choice:'support',target:c.agenda[0].targets[0]});
  const active=restore(serialize(h));
  assert.deepEqual(active.congress,h.congress);
  active.turn=c.closesTurn;congressTurn(active,()=>{});

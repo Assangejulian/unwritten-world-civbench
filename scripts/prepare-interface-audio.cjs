@@ -19,6 +19,7 @@ const shell = [[292, .6, 15], [458, .32, 15], [735, .36, 14], [1312, .24, 9], [2
 const slab = [[101, .7, 49], [156, .46, 42], [275, .44, 32], [471, .26, 25], [856, .11, 20]];
 
 function render(name, length, room, perform) {
+  if (process.argv.includes('--congress-only') && !name.startsWith('vote-')) return;
   const mix = new Float64Array(length * ms);
   let seed = [...name].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0), 73);
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
@@ -238,4 +239,34 @@ render('switch', 161, 16, ({ hit, burst }) => {
   burst(12, 7, 460, 2400, .132);
   hit(25, shell, 1.05, .86, .72);
   hit(31, brass, .86, .36, .48);
+});
+
+/* A brass counter crosses the lip of a wooden voting tray. Keep the interval
+   audible even at low volume or when alternating the two controls quickly. */
+for (const [name, first, last, pitch] of [['up', 587.33, 880, 1.06], ['down', 659.25, 440, .82]]) {
+  render('vote-' + name, 190, 18, ({ hit, tone, slide }) => {
+    hit(1, brass, pitch, .36, .56);
+    tone(2, first, .32, 18, 1.1);
+    slide(4, 37, 390, 2250, .043);
+    hit(38, oak, pitch * 1.38, .45, .59);
+    hit(40, brass, pitch * .85, .21, .72);
+    tone(39, last, .37, 32, 1.4);
+    tone(40, last * 2.61, .064, 21, 1.9);
+  });
+}
+
+// The folded paper lands, the seal strikes the desk, then the chamber rings.
+render('vote-seal', 1030, 92, ({ hit, tone, paper, burst }) => {
+  paper(0, 135, .14);
+  hit(10, brass, .84, .27);
+  hit(109, slab, 1.09, .97, 1.15);
+  hit(111, oak, .95, .93, .89);
+  burst(111, 17, 170, 1570, .28);
+  hit(119, brass, .8, .39);
+  hit(169, shell, .86, .22, .8);
+  for (const [at, f, gain] of [[120, 293.66, .18], [168, 440, .14], [211, 587.33, .13]]) {
+    tone(at, f, gain, 174, 5);
+    tone(at, f * 2.01, gain * .32, 103, 3);
+    tone(at, f * 3.77, gain * .17, 72, 2);
+  }
 });

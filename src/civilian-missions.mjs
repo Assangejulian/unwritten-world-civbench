@@ -1,3 +1,4 @@
+import {ageRecord} from './ages.mjs';
 import {resourceRevealed,specialtyDistrictSlots,usesSpecialtySlot,UNITS,dist,unitTransport,civilizationEra,siegeAidFits,siegeSupportEligible,isWater} from './rules.mjs';
 import {initializeCyber} from './cyber.mjs';
 import {baseItem} from './unique-content.mjs';
@@ -50,7 +51,7 @@ function concertAt(g,p,u,t){
  const venue=venueFor(t),c=g.cities.find(c=>c.id===(t.cityId??t.district?.city));
  if(!venue||!c||c.owner===p.id||!p.knownCities?.[c.id]||!p.visible.includes(t.id)||u.concertHistory?.includes(t.id)||p.relations[c.owner]?.status==='war'||t.pillaged)return null;
  const level=u.concertLevel||0;
- return {venue:venue.name,tourism:venue.value+level*75,risk:Math.max(5,venue.risk-level*7),targetPlayer:c.owner};
+ return {venue:venue.name,tourism:Math.round((venue.value+level*75)*(p.ageEffects?.postcard?1.4:1)),risk:Math.max(5,venue.risk-level*7),targetPlayer:c.owner};
 }
 export function siegeSupport(g,u,city,viewer=null){
  if(!city?.walls||!siegeSupportEligible(u.type)||unitTransport(u,g.map.tiles[u.tile]))return {};
@@ -138,6 +139,7 @@ export function applyCivilianMission(g,p,a,{buildable,completeProduction,event})
  if(a.type==='concert'){
   const {tourism,risk,targetPlayer:id,venue}=valid.hint,history=u.concertHistory??=[];
   const retired=seedNumber([g.seed,'concert',u.id,t.id,history.length].join(':'))%100<risk;
+  ageRecord(g,p,['concert'],'concert:'+u.id+':'+t.id);
   history.push(t.id);p.tourism+=tourism;p.tourists.lastTourism+=tourism;p.tourists.visiting[id]=(p.tourists.visiting[id]||0)+tourism/(200*Math.max(1,g.players.length-1));
   if(retired)u.charges=1;else u.concertLevel=Math.min(2,(u.concertLevel||0)+1);
   message=venue+'巡演：+'+tourism+' 旅游'+(retired?' · 乐队解散。':'。');

@@ -1,7 +1,7 @@
 // P1 batch intent: one request expands into ordinary per-unit orders that go through the normal manual
 // enqueue path (same replacement/eviction/128-entry rules, same 24/16/4 admission, reservations and legal
 // revalidation at start/impact). There is no army entity and no merged capacity slot.
-import {UNITS,dist} from './rules.mjs';
+import {canShareUnitTile,UNITS,dist} from './rules.mjs';
 import {reachable,linkedPartner} from './engine.mjs';
 import {unitDetected} from './movement-rules.mjs';
 
@@ -59,14 +59,17 @@ function operative(g,list){
 export function planBatchMoves(g,p,ids,target){
   const {results,units}=parseItems(g,p,ids),{world,visible}=perspectiveWorld(g,p),assignments=[];
   if(!visible.has(target)){for(const x of units){x.r.status='rejected';x.r.reason='targetNotVisible';}return {results,assignments};}
-  const T=g.map.tiles[target],ops=operative(g,units).sort((a,b)=>dist(g.map.tiles[a.u.tile],T,g.map)-dist(g.map.tiles[b.u.tile],T,g.map)||a.u.id-b.u.id),taken=new Set();
+  const T=g.map.tiles[target],ops=operative(g,units).sort((a,b)=>dist(g.map.tiles[a.u.tile],T,g.map)-dist(g.map.tiles[b.u.tile],T,g.map)||a.u.id-b.u.id),taken=new Map();
   for(const op of ops){
-    const options=reachable(world,p,op.u,true).filter(m=>!taken.has(m.tile)&&m.path.every(t=>visible.has(t)));
+    const options=reachable(world,p,op.u,true).filter(m=>{
+      const previous=taken.get(m.tile);
+      return (previous===undefined||op.partner===undefined&&canShareUnitTile(op.u,previous))&&m.path.every(t=>visible.has(t));
+    });
     options.sort((a,b)=>dist(g.map.tiles[a.tile],T,g.map)-dist(g.map.tiles[b.tile],T,g.map)||a.cost-b.cost||a.tile-b.tile);
     const pick=options[0];
     const busy=op.u.activity||(op.u.moveUntil||0)>g.realtime.time||(op.u.cooldownUntil||0)>g.realtime.time;
     if(!pick){op.r.status='rejected';op.r.reason=UNITS[op.u.type]?.domain==='air'||op.u.type==='envoy'?'cannotMove':busy?'unitBusy':'noVisibleDestination';continue;}
-    taken.add(pick.tile);op.r.tile=pick.tile;if(op.partner!==undefined)op.r.partner=op.partner;if(op.implicitLead)op.r.operativeUnit=op.u.id;
+    taken.set(pick.tile,op.partner!==undefined||taken.has(pick.tile)?null:op.u);op.r.tile=pick.tile;if(op.partner!==undefined)op.r.partner=op.partner;if(op.implicitLead)op.r.operativeUnit=op.u.id;
     assignments.push({r:op.r,action:{type:'move',unit:op.u.id,tile:pick.tile}});
   }
   return {results,assignments};

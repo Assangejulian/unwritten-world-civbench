@@ -557,6 +557,30 @@
     },
     {
       "kind": "sfx",
+      "category": "desk-vote-down",
+      "file": "sfx/desk-vote-down.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "288d05c0f919ed08ab6471e8aec9762fa6af0d8658acf84bff7fb8cb5b9c5257",
+      "bytes": 6305
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-vote-seal",
+      "file": "sfx/desk-vote-seal.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "2abff6a55606907c304d13953814c7122af94a917fbe4cf75ba5763a90c994dd",
+      "bytes": 12444
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-vote-up",
+      "file": "sfx/desk-vote-up.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "847b4ed86da931ca68fce1eb65bf26c26fabec07477f7213aeb760b7aa08e8bc",
+      "bytes": 6186
+    },
+    {
+      "kind": "sfx",
       "category": "desk-wood",
       "file": "sfx/desk-wood.ogg",
       "original": "scripts/prepare-interface-audio.cjs",
@@ -2233,6 +2257,30 @@
       "sha256": "98db1fb2b1c8605785ba68c6b4d05dd8d80139e3981e239a5303fc226ba3d756",
       "bytes": 621805,
       "duration": 61.4
+    },
+    {
+      "kind": "sfx",
+      "category": "era-stars",
+      "file": "sfx/era-stars.ogg",
+      "original": "scripts/build-era-sounds.mjs",
+      "sha256": "caa6a8702f97e5a7f6ea3dc4ffcd550f6779941e4a352b20af6fa51707cd6885",
+      "bytes": 116380
+    },
+    {
+      "kind": "sfx",
+      "category": "era-gears",
+      "file": "sfx/era-gears.ogg",
+      "original": "scripts/build-era-sounds.mjs",
+      "sha256": "3bc8cb76362197248149dea6fb8ab894d6fa98b5f58c66104628968eebf1371b",
+      "bytes": 65507
+    },
+    {
+      "kind": "sfx",
+      "category": "era-deal",
+      "file": "sfx/era-deal.ogg",
+      "original": "scripts/build-era-sounds.mjs",
+      "sha256": "6ae536247622c672b27867b88e72dc8f47aa3c26fb239418f65a4a75fd403c66",
+      "bytes": 26623
     }
   ]
 }

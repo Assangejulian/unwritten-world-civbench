@@ -161,7 +161,6 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
         const int uid = u["id"].integer(), ut = u["tile"].integer();
         unitsById[uid] = &u;
         positions[uid] = ut;
-        if (isRealtime) realtimeReservedTiles.insert(ut);
         if (u["domain"].str() == "air" && u["carrierId"].isNull()) airportUsed[ut]++;
         if (u["deck"].type == Json::Array) carrierUsed[uid] = static_cast<int>(u["deck"].array.size());
     }
@@ -198,12 +197,17 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     auto movementValid = [&](const Json& action) {
         const int id = action["unit"].integer(), dest = action["tile"].integer();
         const auto& unit = unitAt(id);
+        const int partner = unit["linkedUnit"].integer(-1);
+        const bool paired = positions.count(id) && positions.count(partner) && positions.at(partner) == positions.at(id);
         // Engine actions already validate costs, traits, borders and terrain.
         // Recheck only reservations changed by earlier orders in this response.
         auto free = [&](int tile) {
             for (const auto& other : obs["units"].array) {
                 const int otherId = other["id"].integer();
-                if (otherId != id && otherId != unit["linkedUnit"].integer(-1) && positions.count(otherId) && positions[otherId] == tile) return false;
+                if (otherId == id || otherId == partner || !positions.count(otherId) || positions.at(otherId) != tile) continue;
+                // The observation contains owned units. A linked pair needs both surface slots.
+                if (other["domain"].str() == "air") continue;
+                if (paired || unit["civilian"].flag(civilian(baseKind(unit))) == other["civilian"].flag(civilian(baseKind(other)))) return false;
             }
             if (deploymentTiles.count(tile) || (isRealtime && realtimeReservedTiles.count(tile) && tile != positions[id])) return false;
             return true;

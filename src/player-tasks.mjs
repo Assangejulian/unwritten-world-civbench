@@ -11,7 +11,7 @@ import {fieldActions} from './warfare.mjs';
 import {civilianMissionActions} from './civilian-missions.mjs';
 
 // Owner-scoped, derived UI work. There is no saved task queue and no foreign army scan.
-export const TASK_RANK={capture:0,defense:1,pantheon:2,production:3,research:4,civic:5,congress:6,governor:7,envoy:8,trade:9,unit:10};
+export const TASK_RANK={capture:0,defense:1,age:2,pantheon:3,production:4,research:5,civic:6,congress:7,governor:8,envoy:9,trade:10,unit:11};
 
 // One reminder per decision, not per potential office, city-state or market.
 function councilTasks(g,p,tasks){
@@ -22,7 +22,7 @@ function councilTasks(g,p,tasks){
  const choice=assign||appoint||promote;
  if(choice)tasks.push({id:'governor',kind:'governor',modal:'governors',governor:choice.governor,
   title:assign?'派驻总督':appoint&&promote?'使用总督头衔':appoint?'任命总督':'晋升总督'});
- const state=g.cityStates?.states.find(s=>s.capturedBy===null&&s.met.includes(p.id)&&!cityStateEnvoyBlock(s,p.id,p.envoys));
+ const state=g.cityStates?.states.find(s=>s.capturedBy===null&&s.met.includes(p.id)&&!cityStateEnvoyBlock(s,p.id,p.envoys,g));
  if(state)tasks.push({id:'envoy',kind:'envoy',modal:'worldsystems',state:state.id,title:'派遣使节'});
 }
 
@@ -53,6 +53,8 @@ export function playerTasks(g,view){
  const active=!!p?.manual&&p.alive&&(!g.turnOrder||g.turnOrder.order[g.turnOrder.index]===view);
  const result={player:view,active,tasks:[],unitActions:{}};if(!active||g.winner)return result;
  const own=g.cities.filter(c=>c.owner===view),visible=new Set(p.visible),traders=[];
+ const offer=p.age?.pending;
+ if(offer)result.tasks.push({id:'age:'+offer.index,kind:'age',modal:'age',title:'时代献礼'});
  councilTasks(g,p,result.tasks);
  for(const c of E.cityDispositionOptions(g,p))result.tasks.push({id:'capture:'+c.city,kind:'capture',city:c.city,tile:c.tile,title:'城市占领处置',subtitle:c.name,choices:[{label:'占领城市',action:{type:'keepCity',city:c.city}},...(c.canLiberate?[{label:'解放归还 '+c.originalName,action:{type:'liberateCity',city:c.city}}]:[]),{label:'摧毁城市',disabled:!c.canRaze,reason:c.reason||'摧毁城市及其中的建筑、巨作，原有领土恢复无主。',action:{type:'razeCity',city:c.city}}]});
  if(religionActions(g,p).some(a=>a.type==='pantheon'))result.tasks.push({id:'pantheon',kind:'pantheon',title:'选择万神殿',subtitle:'信仰已足够',modal:'religion'});

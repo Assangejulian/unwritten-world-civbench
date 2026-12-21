@@ -243,16 +243,16 @@ export const REWORKED_LEADERS={
           "when": "campus",
           "flat": {
             "culture": 2,
-            "food": 2
+            "food": 1
           },
           "multipliers": {
-            "science": 0.15
+            "science": 0.1
           }
         },
         {
           "when": "capital",
           "flat": {
-            "science": 3
+            "science": 1
           },
           "multipliers": {}
         }
@@ -260,14 +260,14 @@ export const REWORKED_LEADERS={
     },
     "active": {
       "effects": {
-        "science": 0.2
+        "science": 0.15
       },
       "cities": [
         {
           "when": "campus",
           "flat": {},
           "multipliers": {
-            "science": 0.15,
+            "science": 0.1,
             "culture": 0.25
           }
         }
@@ -430,7 +430,7 @@ export const REWORKED_LEADERS={
     "key": "augustus",
     "passive": {
       "effects": {
-        "settlerProduction": 0.2,
+        "settlerProduction": 0.1,
         "capitalBuildingEcho": 0.2,
         "freeMonumentOnFound": 1
       },
@@ -439,13 +439,13 @@ export const REWORKED_LEADERS={
           "when": "peace",
           "flat": {},
           "multipliers": {
-            "production": 0.12
+            "production": 0.06
           }
         },
         {
           "when": "capital",
           "flat": {
-            "culture": 3,
+            "culture": 1,
             "gold": 3
           },
           "multipliers": {}
@@ -1070,14 +1070,14 @@ export const REWORKED_LEADERS={
     "passive": {
       "effects": {
         "militaryProduction": -0.1,
-        "purchaseDiscount": 0.25,
-        "purchaseSpeedBonus": 0.5
+        "purchaseDiscount": 0.15,
+        "purchaseSpeedBonus": 0.25
       },
       "cities": [
         {
           "when": "workedMine",
           "flat": {
-            "gold": 3
+            "gold": 2
           },
           "multipliers": {}
         },
@@ -1288,7 +1288,7 @@ export const REWORKED_LEADERS={
         {
           "when": "workedHill",
           "flat": {
-            "food": 2,
+            "food": 1,
             "production": 1
           },
           "multipliers": {}
@@ -1309,7 +1309,7 @@ export const REWORKED_LEADERS={
         {
           "when": "workedHill",
           "flat": {
-            "production": 2,
+            "production": 1,
             "gold": 1
           },
           "multipliers": {}
