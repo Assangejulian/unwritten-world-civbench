@@ -25,6 +25,22 @@ if(!base){
     for(const f of [.01,.25,.5,.75,1])assert(Math.cos(arc.point(f).angle)*(target-x)>0);
   }
   console.log('PASS strike heading and shortest path across both map seams');
+
+  // Exercise the renderer with public foreign route snapshots and an own route.
+  const tile={id:0,terrain:'coast',visible:true},ships=[];
+  const map={tiles:[tile]},players=[{era:3},{era:4},{techs:['steam']},{}];
+  const merchants={time:0,reduced:true,zoom:1,width:100,height:100,visibleCopies:[0],
+    game:{players,map,routes:[{id:1,owner:0,path:[0,0]}],
+      tradeRoutes:[1,2,3].map(owner=>({id:owner+1,owner,currentTile:0,foreign:true}))},
+    tileAtWorld:()=>tile,position:()=>({x:0,y:0}),project:()=>({x:0,y:0}),
+    projectGround:()=>({}),surfaceHeight:()=>0,
+    civilians:{place(...args){ships.push(args.at(-1).transport);return true;}}};
+  MapRenderer.prototype.drawTraders.call(merchants,ctx);
+  assert.deepEqual(ships,['wood','cargo','cargo','wood']);
+  tile.visible=false;ships.length=0;
+  MapRenderer.prototype.drawTraders.call(merchants,ctx);
+  assert.deepEqual(ships,[]);
+  console.log('PASS merchant ships follow the route owner and respect fog of war');
 }
 const g=createGame({seed:'MAP-RENDER-CACHE-CHECK',playMode:'turns',size:'small',players:2,barbarians:false,climateEnabled:false,naturalWondersEnabled:false,wrapX:true});
 g.cities=[];g.units=[];g.cityStates={version:1,states:[],seeded:true};

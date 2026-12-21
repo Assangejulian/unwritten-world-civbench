@@ -14,7 +14,7 @@ const profiles={
   scout:{events:['fortify'],stride:9.3},missionary:{events:['spread'],stride:5.9},
   trader:{events:['lead'],height:13.62,size:1.293},
   horseman:{events:['fortify'],stride:14.7,height:14.8,size:1.36},
-  galley:{events:['tack'],stride:13,height:14.1,size:1.59,sea:true}
+  galley:{events:['tack'],stride:13,height:14.1,size:1.4,sea:true}
 };
 export const hasMiniature=type=>Object.hasOwn(profiles,type)||hasCompany(type);
 const ray=new T.Raycaster();
@@ -159,7 +159,8 @@ export class CivilianLayer{
     if(ghost&&!death&&ghost.kind!=='work')return null;
     if(attack&&!hasCharge(u.type)&&!death)attack=null;
     const {events,stride=7,height:rise=10,size:base=1.55,sea=false}=profiles[u.type];
-    const size=base*Math.min(1.45,Math.sqrt(Math.max(1,1.26/r.zoom)));
+    // The carved galley is 20.93 units long. Keep it below the quadrireme.
+    const size=base*Math.min(sea?1.18:1.45,Math.sqrt(Math.max(1,1.26/r.zoom)));
     if(sea&&!attack&&!death&&!work){
       attack=r.effects.find(e=>e.pursuit?.actor.id===u.id&&e.actor.tile===u.tile&&
         r.actionTime<e.started+.79*e.duration)?.pursuit;

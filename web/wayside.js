@@ -2,6 +2,7 @@ import * as T from './vendor/three/three.module.js';
 import {DIRECTIONS,civilizationEra,cityWallTier,isWater} from '/rules.mjs';
 import {roadRiverCrossing} from './river-contact.js';
 import {cityBodyCondition} from './facility-condition.js';
+import {MODEL_ZOOM} from './structure-layout.js';
 
 const clear=t=>t&&!t.hidden&&t.visible!==false;
 const road=t=>clear(t)&&t.road&&!t.roadPillaged&&!isWater(t);
@@ -34,7 +35,7 @@ export class Wayside{
   }
   dam(site){
     const r=this.library.renderer;
-    if(r.zoom<1.6||!site.contact)return false;
+    if(r.zoom<MODEL_ZOOM||!site.contact)return false;
     const {x,z,contact:c}=site;
     if(!this.models.has('dam')){this.library.request('dam');return false;}
     const key=site.pillaged?this.library.stage('dam','ruin'):'dam';
@@ -134,22 +135,27 @@ export class Wayside{
         if(placed.size)l.attachments.set(t.id,placed);
       }
     }
-    if(home&&model&&!home.remembered&&!cityBodyCondition(home)&&!cityWallTier(home)&&!l.attachments.has(t.id)){
-      const keys=['monument','granary'].filter(k=>home.buildings?.includes(k));
-      const placed=new Set();
+    if(home&&model&&!home.remembered&&!cityBodyCondition(home)){
+      // The inner bank belongs to ramparts and unique annexes. An open
+      // shoreline still has room for a shorter quay or a sea defence.
+      const occupiedBank=!!cityWallTier(home)||l.attachments.has(t.id);
+      const keys=occupiedBank?[]:['monument','granary'].filter(k=>home.buildings?.includes(k));
+      const placed=l.attachments.get(t.id)||new Set();
       for(const [i,k] of keys.entries()){
         const u=x+(i?9:-9),v=z+21;
         if(!r.riverContact?.(u,v,0,0,10)&&this.add(k,t,u,v,r.surfaceHeight(u,v),0,.47))placed.add(k);
       }
       if(placed.size)l.attachments.set(t.id,placed);
       const has=k=>home.buildings?.includes(k);
-      if(has('watermill')||has('reservoir')||has('floodbarrier')||era>=2){
+      if(has('floodbarrier')||era>=2||!occupiedBank&&(has('watermill')||has('reservoir'))){
         let mill=false,basin=false;
         for(let i=0;i<6;i++){
           const n=neighbor(i);
           if(!clear(n)||occupied(n)||n.district||n.cityId!=null||n.improvement||n.resource||road(n))continue;
-          const a=i*Math.PI/3,dx=Math.cos(a),dz=-Math.sin(a),u=x+dx*29,v=z+dz*29;
+          if(occupiedBank&&!isWater(n))continue;
+          const a=i*Math.PI/3,dx=Math.cos(a),dz=-Math.sin(a),reach=occupiedBank?30.2:29,u=x+dx*reach,v=z+dz*reach;
           const wet=r.riverContact?.(u,v,-dz,dx,7);
+          if(occupiedBank&&wet)continue;
           if(wet&&!mill&&has('watermill')){
             const b=wet.halfWidth+1.4,xx=wet.x-dx*b,zz=wet.z-dz*b;
             // Local +Z carries the wheel. Point it at the river, not uphill.
@@ -159,7 +165,9 @@ export class Wayside{
             basin=this.add('reservoir',t,u-dx*4,v-dz*4,r.surfaceHeight(u-dx*4,v-dz*4),a+Math.PI/2,.56);
           }else if(isWater(n)&&!wet){
             const key=has('floodbarrier')?'floodbarrier':'quay';
-            this.add(key,t,u,v,r.surfaceHeight(u,v),a+Math.PI/2,key==='quay'?.88:.99,.56,.79);
+            // Clear both corner towers and the outer face of the wall at 27.83.
+            const width=key==='quay'?.88:occupiedBank?.72:.99;
+            this.add(key,t,u,v,r.surfaceHeight(u,v),a+Math.PI/2,width,.56,occupiedBank?.5:.79);
           }
         }
       }

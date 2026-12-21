@@ -7,7 +7,7 @@ import {militaryDistrict} from './fortification-models.js';
 import {beacon,facade,illuminate} from './miniature-light.js';
 import {INVENTORY} from './riverlands-catalog.js';
 import {Wayside} from './wayside.js';
-import {activeFarm,adjoiningFarm,fieldCrop,structureDensity,airfield,airfieldWidth,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
+import {MODEL_ZOOM,activeFarm,adjoiningFarm,fieldCrop,structureDensity,airfield,airfieldWidth,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
 import {cityBodyCondition} from './facility-condition.js';
 import {uniqueCityKeys} from './unique-structures.js';
 import {Streetscape} from './streetscape.js';
@@ -21,7 +21,7 @@ import {crownPivot} from './woodland.js';
 const catalog=new Map(INVENTORY.map(e=>[e.key,e]));
 export const TREE_ZOOM=1.6;
 export const FRINGE_ZOOM=2.25;
-export const MODEL_ZOOM=1.35;
+export {MODEL_ZOOM};
 const ports=new Set(['harbor','shipyard','lighthouse','seaport','fishery','royal_dockyard']);
 const winds=`
   float tag=motionTag.x;

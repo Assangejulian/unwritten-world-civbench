@@ -84,6 +84,10 @@ def add(entry):
     points, colors, faces = read(entry)
     target = 670 if entry['group'] in ('人造奇观', '自然奇观', '城市') else 355
     step = max(np.ptp(points, axis=0)) / 12
+    if entry['key'] == 'statue_of_liberty':
+        # Keep the crown and torch from collapsing into the shoulders. The
+        # broad plinth still uses the normal grid and the same triangle budget.
+        step = np.where(points[:, 1:2] >= 22, step * .5, step)
     for _ in range(6):
         p, color, f = cluster(points, colors, faces, step)
         if .72*target < len(f) < target*1.24:
