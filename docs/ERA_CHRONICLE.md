@@ -2,15 +2,22 @@
 
 ## Inspect a game
 
-Open the score gauge in the bottom bar. The outer ring and long hand follow the world age. The short hand advances one division per technology or civic era, with fractional progress through the current age. The lower bar measures the player's score against the next thresholds. The first four eras use the celestial relief. Industrial and later eras use the mechanical dial. An offer keeps the era it had when dealt.
+Open the score gauge in the bottom bar to see the chronicle, including while a choice is pending. The outer ring and long hand track turns in the current world age. The short hand advances one division per civilization era. The ledger compares the player's score with the next thresholds. The current effects and recorded moments flank the central dial on wide screens and move below it on narrow screens.
 
-| Screen | Wide | Narrow |
-| --- | --- | --- |
-| Offer | Dial on the left, four cards on the right | Dial above a two-by-two grid |
-| History | Dial with active effects, objective and timeline | Stacked sections with scrolling |
-| Interaction | Cards enter from the right at 110 ms intervals | Reduced motion skips the deal at any size |
+- Before Industrial, the lunar, terrestrial and solar reliefs spring out of the center, staggered by 130 ms. The sky fades in at 1.04 s. The reliefs then orbit once per 48 s while keeping their faces upright.
+- From Industrial onward, five wheels turn at speeds based on their tooth counts. The train and balance settle after 2.25 s. The time hands remain tied to game progress.
+- A snapshot updates the pointers and history without restarting the dial. The two original stereo cues respect mute and effect volume. Closing the chronicle or switching to the offer fades the current cue. To rebuild the Vorbis files and refresh the audio manifest, run `node scripts/build-era-sounds.mjs` with FFmpeg on PATH.
+- Reduced motion skips the moving parts and the card deal. Gameplay, turn progress and audio preferences are independent of this setting.
 
-The nine original WebP plates under `web/assets/ui/eras/` are indexed by era. Each contains four paintings in reading order. The celestial and mechanical faces are separate plates. Only the current plate and dial are needed. Keep role descriptions and numerals in the DOM.
+## Dedication screen
+
+Age changes present a separate hand of four arched cards over the desaturated game. The cards enter from the right at 110 ms intervals. Wide screens use a single row. Narrow screens use a two-by-two grid with sticky actions. Filled diamonds count selected cards. Dark, normal, golden and heroic hands use increasing brightness with crimson, bronze, gold and violet-gold trim. Choose Later to defer. The chronicle then offers a route back to the hand.
+
+The nine existing WebP sheets under `web/assets/ui/eras/` each hold four paintings in reading order. A card defaults to its locked offer era and its `slot`, falling back to the offer position. A recurring illustration can set `artEra` and `slot` to refer to a different sheet, or `artFile` to reference an individual WebP in the same directory. Keep lettering and selection feedback in the DOM.
+
+The second design review proposes 14 recurring positive subjects and 12 independent dark subjects. The two additional motifs are international diplomacy and a future ecological refuge. Use period-specific artifacts, scenes or archival compositions with one dominant hue and one accent. The proposed pool and its effects are still a separate design task. This UI change retains the current paintings, selection rules and save data.
+
+Checking each proposed interval gives four positive and four dark candidates in all nine eras. Bind art by stable card key. The draft labels the international diplomacy card as 13 in the mechanics section and 9 in the art list, where 13 refers to automated warfare.
 
 ## Rules and saves
 
@@ -58,7 +65,8 @@ node scripts/age-system-check.mjs
 node scripts/age-frontier-check.mjs
 node scripts/leader-rework-check.mjs
 node scripts/ages2-ui-check.cjs
-node scripts/age-frontier-ui-check.mjs
+node scripts/age-frontier-ui-check.mjs --2d
+node scripts/field-audio-check.mjs
 node scripts/release-quick.mjs
 ```
 

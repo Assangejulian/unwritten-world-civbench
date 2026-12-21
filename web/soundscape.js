@@ -10,6 +10,7 @@ function bank(prefix,rows){
     CUES[id]={files:[id+'.ogg'],cooldown,volume};
   }
 }
+bank('era',[['stars',100,.69],['gears',100,.76]]);
 bank('field',[
   ['eruption',2300,.76],['flood',2100,.61],['blizzard',2300,.52],
   ['duststorm',2100,.51],['hurricane',2400,.62],['drought',1900,.49]

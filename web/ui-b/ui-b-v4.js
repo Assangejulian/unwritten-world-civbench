@@ -1,4 +1,4 @@
-import {clockPanel} from './era-clock.js';
+import {eraClock} from './era-clock.js';
 import {language,matchesText} from '../i18n.js';
 import {congressOpeningLabel} from '/congress.mjs';
 import {TREE_CARD_MEDAL as MED,progressionTreeLayout,bindProgressionTreeFocus} from '/ui-b/progression-tree-layout.js';
@@ -121,7 +121,7 @@ function build(){
   const codexEl=document.createElement('section');codexEl.id='b4-codex';codexEl.hidden=true;codexEl.setAttribute('role','dialog');codexEl.setAttribute('aria-modal','true');
   const menu=document.createElement('dialog');menu.id='b4-mainmenu-dlg';
   menu.innerHTML=`<div class="b4-dlg"><i class="b4-orn-top"></i><small>THE GRAND COUNCIL</small><h2>返回主菜单？</h2><p>对局将暂停。快速保存会写入一个新的手动存档，不覆盖自动存档。</p><div class="b4-dlg-actions"><button data-b4-menu="back" class="b4-btn">返回游戏</button><button data-b4-menu="save" class="b4-btn gold">快速保存并回到菜单</button><button data-b4-menu="leave" class="b4-btn ghost">回到菜单</button></div><p class="b4-dlg-msg" role="status"></p></div>`;
-  const age=document.createElement('dialog');age.id='b4-age';
+  const age=document.createElement('dialog');age.id='b4-age';age.addEventListener('close',()=>{if(!age.open)stopDial();});
   const mms=document.createElement('div');mms.id='b4-mmsearch';mms.className='b-layer';mms.innerHTML=`<label>${ic('search')}<input id="b4-mm-input" placeholder="搜索单位、资源、地形、城市" autocomplete="off" aria-label="小地图搜索"></label><ul id="b4-mm-results" role="listbox"></ul>`;
   const pulse=document.createElement('div');pulse.id='b4-pulse';pulse.hidden=true;const tip=document.createElement('div');tip.id='b4-tip';tip.hidden=true;tip.setAttribute('role','tooltip');document.body.append(tip);const rp=document.createElement('aside');rp.id='b4-rpanel';rp.className='b-layer';rp.setAttribute('aria-labelledby','nations-heading');rp.hidden=true;
   const ageDock=document.createElement('aside');ageDock.id='b4-age-dock';ageDock.className='b-layer';ageDock.setAttribute('aria-label','时代进度');
@@ -398,40 +398,97 @@ function agCard(c,i,t,m){const on=agePick.includes(c.key),tier=c.tier||t,art=AGE
 <span class="ag-more" id="${did}" role="tooltip"><b>${esc(c.name)}</b>${esc(c.description)}${c.eraMin!=null?`<small>适用：${esc(ERAS[c.eraMin]||c.eraMin)}${c.eraMax!=null&&c.eraMax!==c.eraMin?' – '+esc(ERAS[c.eraMax]||c.eraMax):''}</small>`:''}</span></button>`;}
 // test/preview only: renders arbitrary card keys with the production card markup (no state, no actions)
 export function ages2CardSheet(keys){const keep=agePick;agePick=[];try{return keys.map((k,i)=>{const c=ageChoiceModel({age:{pending:{tier:'normal',count:1,options:[k]}}},AGE_BONUSES,AGE_TIERS).cards[0];return c?agCard(c,100+i,c.tier||'normal',{semantic:c.semantic,semanticLabel:''}):'';}).join('');}finally{agePick=keep;}}
-let agePick=[];
-const historyKey=me=>[S.game.id,me.id,S.game.turn,me.age?.score,language()].join('/');
-function ageDialog(me,mode){const d=$('b4-age');if(!d)return;const g=S.game,a=me.age,A=g.ages;
-  if(mode==='pick'&&a.pending){const m=ageChoiceModel(me,AGE_BONUSES,AGE_TIERS),t=m.tier,keys=m.cards.map(c=>c.key);agePick=agePick.filter(k=>keys.includes(k));
-    if(m.overflow||m.countMismatch)console.warn('[AGES2] pending contract violation',{options:a.pending.options,count:a.pending.count});
-    const era=m.era??me.era??0,picked=m.cards.filter(c=>agePick.includes(c.key)),err=selectionError(m,agePick);
-    const replay=!d.open||!d.classList.contains('ag2')||d.dataset.deal!==me.id+':'+a.pending.index;
-    d.dataset.deal=me.id+':'+a.pending.index;d.dataset.historyKey=historyKey(me);
+let agePick=[],dialSound;
+const offerKey=me=>[S.game.id,me.id,me.age?.pending?.index].join(':');
+const historyKey=me=>[S.game.id,me.id,S.game.turn,me.era,me.age?.tier,me.age?.score,me.age?.pending?.index,me.age?.bonuses?.join(),language()].join('/');
+function stopDial(){
+  dialSound?.abort();
+  dialSound=null;
+}
+async function soundDial(d,era){
+  stopDial();
+  const audio=window.__civ?.audio;
+  if(!audio||audio.hidden||audio.preferences?.muted||!audio.preferences?.effects)return;
+  dialSound=new AbortController();
+  const {signal}=dialSound;
+  await audio.unlock();
+  if(signal.aborted||!d.open||!d.classList.contains('t-hist'))return;
+  await audio.play(era>=4?'era-gears':'era-stars',{ui:true,signal});
+}
+function cardPainting(key,era,position){
+  // Recurring cards may share a single illustration or a slot on an earlier plate.
+  const b=AGE_BONUSES[key],slot=b.slot??position;
+  if(/^[a-z0-9_-]+[.]webp$/.test(b.artFile||''))return `background-image:url('/assets/ui/eras/${b.artFile}');background-size:cover;background-position:center;--crop:50%`;
+  const atlas=Number.isInteger(b.artEra)?b.artEra:era;
+  return `background-image:url('/assets/ui/eras/${atlas}.webp');background-position:${slot%2?100:0}% ${slot>1?100:0}%;--crop:${slot>1?92:8}%`;
+}
+function ageDialog(me,mode){
+  const d=$('b4-age');if(!d)return;
+  const g=S.game,a=me.age,A=g.ages;
+  const prior=d.open&&d.classList.contains('t-hist');
+  d.dataset.historyKey=historyKey(me);
+  if(mode==='pick'&&a.pending){
+    stopDial();
+    const m=ageChoiceModel(me,AGE_BONUSES,AGE_TIERS),t=m.tier,keys=m.cards.map(c=>c.key);
+    const deal=offerKey(me);
+    const replay=!d.open||prior||d.dataset.deal!==deal;
+    agePick=d.dataset.deal===deal?agePick.filter(k=>keys.includes(k)):[];
+    const era=m.era??me.era??0,err=selectionError(m,agePick);
+    d.dataset.deal=deal;
     d.className='ag2 era-stage t-'+t+(replay?' is-dealing':'');d.dataset.era=era;
+    d.setAttribute('aria-label',m.tierName);
     const cards=m.cards.map((c,i)=>{
       const active=agePick.includes(c.key);
-      return `<button type="button" class="era-card ${active?'on':''}" data-b4-bonus="${esc(c.key)}" aria-pressed="${active}" style="--i:${i};--turn:${[-2.2,-.7,.7,2.2][i]}deg;--rise:${i===0||i===3?8:0}px">
-        <span class="era-paint" style="background-image:url('/assets/ui/eras/${era}.webp');background-position:${i%2?100:0}% ${i>1?100:0}%"><i>${['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][i]}</i></span>
+      return `<button type="button" class="era-card ${active?'on':''}" data-b4-bonus="${esc(c.key)}" aria-pressed="${active}" style="--i:${i};--turn:${[-3,-1,1,3][i]}deg;--rise:${i===0||i===3?11:0}px">
+        <span class="era-paint" style="${cardPainting(c.key,era,i)}"><i aria-hidden="true">${['Ⅰ','Ⅱ','Ⅲ','Ⅳ'][i]}</i></span>
         <strong>${esc(c.name)}</strong>
         <span class="era-detail">${esc(c.description)}</span>
-        <span class="era-seal">${active?'✓ ':''}${esc(c.tags.map(tagLabel).join(' · ')||m.semanticLabel)}</span>
+        <span class="era-seal">${esc(c.tags.map(tagLabel).join(' · ')||m.semanticLabel)}</span>
+        <span class="era-check" aria-hidden="true">✓</span>
       </button>`;
     }).join('');
-    d.innerHTML=`<div class="era-layout" role="document">${clockPanel(g,me,era)}
-      <section class="era-hand"><header><h2>时代献礼</h2><span>${t==='heroic'?'选择三项，效果同时生效':t==='normal'?'选择一项，完成目标积累时代分':t==='dark'?'选择一项，权衡代价与收益':'选择一项，持续至下次时代更替'}</span></header>
+    d.innerHTML=`<section class="era-layout era-hand">
+      <header><h2>${esc(m.tierName)}</h2>
+      <div class="era-picked" aria-live="polite"><span>${agePick.length} / ${m.count}</span>${Array.from({length:m.count},(_,i)=>`<i class="${i<agePick.length?'filled':''}"></i>`).join('')}</div></header>
       <div class="era-cards" role="group" aria-label="时代献礼候选">${cards}</div>
-      <footer><span class="era-picked" aria-live="polite">${agePick.length} / ${m.count} ${picked.map(c=>esc(c.name)).join(' · ')}</span>
-      <button class="b4-btn ghost" data-b4-agelater>稍后（${Math.max(0,m.deadline-g.turn)}）</button><button class="b4-btn gold" data-b4-ageconfirm ${err||!control(me)?'disabled':''}>确认献礼</button></footer></section></div>`;
+      <footer><button class="era-action later" data-b4-agelater>稍后（${Math.max(0,m.deadline-g.turn)}）</button><button class="era-action confirm" data-b4-ageconfirm ${err||!control(me)?'disabled':''}>确认献礼</button></footer>
+    </section>`;
   }else{
     const hist=[{index:A.index,tier:a.tier,score:a.score,moments:a.moments,current:true},...(a.history||[]).slice().reverse()];
-    const era=a.pending?.era??me.era??0;
-    d.dataset.historyKey=historyKey(me);
+    const era=me.era??a.pending?.era??0;
+    const showMotion=!prior||(Number(d.dataset.era)>=4)!==(era>=4);
+    const score=a.score??0,th=A.thresholds;
     d.className='era-stage t-hist t-'+a.tier;d.dataset.era=era;
-    d.innerHTML=`<div class="era-layout era-log">${clockPanel(g,me,era)}
-    <section class="era-hand"><header><h2>时代史册 · ${esc(me.name)}</h2></header>
-    ${(a.bonuses||[]).map(k=>`<div class="era-effect"><strong>${esc(AGE_BONUSES[k]?.name||k)}</strong> ${esc(AGE_BONUSES[k]?.description||'')}</div>`).join('')}
-    ${agObjPanel(me)}<ol class="b4-timeline">${hist.map(h=>`<li class="t-${h.tier} ${h.current?'cur':''}"><i class="b4-wax">${ic(h.tier==='dark'?'moon':h.tier==='normal'?'hourglass':'sun')}</i><strong>第 ${h.index+1} 时代 · ${esc(AGE_TIERS[h.tier]?.name)}</strong><b>${h.score??'—'} 分${h.current?' · 进行中':''}</b><ul>${(h.moments||[]).map(m=>`<li><em>+${m.points}</em>${esc(momentText(m))}</li>`).join('')||'<li class="none">暂无历史时刻</li>'}</ul></li>`).join('')}</ol><footer>${a.pending&&control(me)?'<button class="b4-btn gold" data-b4-ageopen>选择时代加成</button>':''}<button class="b4-btn" data-b4-ageclose>合上史册</button></footer></section></div>`;}
-  if(!d.open)d.showModal();}
-
+    d.setAttribute('aria-label',AGE_TIERS[a.tier].name+' · '+ERAS[era]);
+    const record=`<aside class="era-ledger">
+      <div class="era-score"><b>${score}</b> / ${th.golden} 时代分</div>
+      <div class="era-track" style="--floor:${100*th.dark/th.golden}%;--filled:${Math.min(100,100*score/th.golden)}%"><i></i></div>
+      <div class="era-targets"><span>普通 ${th.dark}</span><span>${a.tier==='dark'?'英雄':'黄金'} ${th.golden}</span></div>
+      ${(a.bonuses||[]).map(k=>`<div class="era-effect"><strong>${esc(AGE_BONUSES[k]?.name||k)}</strong>${esc(AGE_BONUSES[k]?.description||'')}</div>`).join('')}
+      ${agObjPanel(me)}
+    </aside>
+    <section class="era-histories"><h3>时代史册 · ${esc(me.name)}</h3>
+    <ol class="b4-timeline">${hist.map(h=>`<li class="t-${h.tier} ${h.current?'cur':''}"><strong>第 ${h.index+1} 时代 · ${esc(AGE_TIERS[h.tier]?.name)}</strong> <b>${h.score??'—'} 分</b><ul>${(h.moments||[]).map(m=>`<li><em>+${m.points}</em>${esc(momentText(m))}</li>`).join('')||'<li class="none">暂无历史时刻</li>'}</ul></li>`).join('')}</ol></section>`;
+    const html=`<section class="era-layout era-log">
+      <header><div class="era-chapter">${ERAS[era]}</div><h2>${AGE_TIERS[a.tier].name}</h2></header>
+      ${eraClock(g,era)}${record}
+      <footer>${a.pending&&control(me)?'<button class="era-action confirm" data-b4-ageopen>选择献礼</button>':''}<button class="era-action later" data-b4-ageclose>合上史册</button></footer>
+    </section>`;
+    if(showMotion)d.innerHTML=html;
+    else{
+      // Preserve the live plate and its local animation clock across economy ticks.
+      const update=document.createElement('template');update.innerHTML=html;
+      const find=selector=>update.content.querySelector(selector);
+      const scroll=d.querySelector('.b4-timeline').scrollTop;
+      for(const selector of ['.era-chapter','h2','.ec-pointer','.b4-age-countdown','.era-ledger','.era-histories','footer'])
+        d.querySelector(selector).replaceWith(find(selector));
+      for(const attr of ['aria-label','aria-valuenow'])d.querySelector('.era-dial').setAttribute(attr,find('.era-dial').getAttribute(attr));
+      d.querySelector('.b4-timeline').scrollTop=scroll;
+    }
+    if(showMotion)void soundDial(d,era);
+  }
+  if(!d.open)d.showModal();
+}
 /* ---------------- events ---------------- */
 // A click makes one explicit choice: ready research starts now, locked research uses the normal queue.
 const pendingResearch=new Set();
@@ -485,7 +542,7 @@ async function onClick(e){const t=e.target;
   const ao=t.closest('[data-b4-ageopen]');if(ao){const me=viewer();if(me)ageDialog(me,'pick');return;}
   const bn=t.closest('[data-b4-bonus]');if(bn){const me=viewer(),pd=me?.age?.pending;if(!pd)return;const k=bn.dataset.b4Bonus;agePick=agePick.includes(k)?agePick.filter(x=>x!==k):pd.count===1?[k]:[...agePick,k].slice(-pd.count);ageDialog(me,'pick');$('b4-age')?.querySelector(`[data-b4-bonus="${CSS.escape(k)}"]`)?.focus({preventScroll:true});return;}
   const ac=t.closest('[data-b4-ageconfirm]');if(ac){const me=viewer();ac.disabled=true;try{await UI().act?.({type:'ageBonus',items:agePick.slice()},me.id);agePick=[];$('b4-age').close();}catch{ac.disabled=false;}return;}
-  const al=t.closest('[data-b4-agelater]');if(al){const me=viewer();ageDismissed.add(me.id+':'+me.age.pending?.index);$('b4-age').close();return;}
+  const al=t.closest('[data-b4-agelater]');if(al){const me=viewer();ageDismissed.add(offerKey(me));$('b4-age').close();return;}
   if(t.closest('[data-b4-ageclose]')){$('b4-age').close();return;}
   if(!t.closest('#b4-mmsearch'))$('b4-mm-results')&&($('b4-mm-results').hidden=true);
 }
@@ -520,7 +577,7 @@ export function paint(state,force){if(!on||!state?.game)return;S=state;build();c
   if(historyDialog?.open&&historyDialog.classList.contains('t-hist')&&me.age&&historyDialog.dataset.historyKey!==historyKey(me))ageDialog(me,'hist');
   if(historyDialog?.open&&historyDialog.classList.contains('ag2')&&historyDialog.classList.contains('era-stage')){
     const offer=me.age?.pending;
-    if(!offer||historyDialog.dataset.deal!==me.id+':'+offer.index){
+    if(!offer||historyDialog.dataset.deal!==offerKey(me)){
       historyDialog.close();agePick=[];
     }else if(historyDialog.dataset.historyKey!==historyKey(me)){
       const focus=document.activeElement?.dataset?.b4Bonus;
@@ -533,5 +590,5 @@ export function paint(state,force){if(!on||!state?.game)return;S=state;build();c
   set(track.querySelector('.b4-tr-body'),tracker(me));
   set($('b4-ribbon'),ribbon(me));set($('b4-feed'),feed(me));
   codexPaint(me);
-  const pd=me.age?.pending,key=me.id+':'+pd?.index;if(!state.game.winner&&pd&&control(me)&&!ageDismissed.has(key)&&lastAgeShown!==key&&!$('b4-age')?.open&&!document.querySelector('#modal[open],#peace-audience[open]')&&$('start-menu')?.hidden!==false){lastAgeShown=key;agePick=[];ageDialog(me,'pick');}
+  const pd=me.age?.pending,key=offerKey(me);if(!state.game.winner&&pd&&control(me)&&!ageDismissed.has(key)&&lastAgeShown!==key&&!$('b4-age')?.open&&!document.querySelector('#modal[open],#peace-audience[open]')&&$('start-menu')?.hidden!==false){lastAgeShown=key;agePick=[];ageDialog(me,'pick');}
   if(force)return;}

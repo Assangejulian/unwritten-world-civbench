@@ -2233,6 +2233,22 @@
       "sha256": "98db1fb2b1c8605785ba68c6b4d05dd8d80139e3981e239a5303fc226ba3d756",
       "bytes": 621805,
       "duration": 61.4
+    },
+    {
+      "kind": "sfx",
+      "category": "era-stars",
+      "file": "sfx/era-stars.ogg",
+      "original": "scripts/build-era-sounds.mjs",
+      "sha256": "8adb2fc51367a85d16d5bc3ba09442a6e4467d09c35d44352adba76bdb59a564",
+      "bytes": 45776
+    },
+    {
+      "kind": "sfx",
+      "category": "era-gears",
+      "file": "sfx/era-gears.ogg",
+      "original": "scripts/build-era-sounds.mjs",
+      "sha256": "36414a24734c0447eaf8297322310f9728270c68477ccdfaf999449ded195b78",
+      "bytes": 78741
     }
   ]
 }

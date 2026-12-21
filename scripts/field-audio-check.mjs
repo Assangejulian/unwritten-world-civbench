@@ -182,10 +182,21 @@ try{
     let peak=0,decoded=0;
     for(const id of Object.keys(CUES)){
       const b=await a.buffer(CUES[id].files[0]);
-      check(b&&b.duration>.08&&b.duration<(id.startsWith('archive-')||id==='alert-launch'?6:4)&&b.numberOfChannels===1,'decode '+id);
-      const top=b.getChannelData(0).reduce((v,x)=>Math.max(v,Math.abs(x)),0);
-      check(top>.2&&top<1,'invalid samples '+id);peak=Math.max(peak,top);decoded++;
+      const channels=id.startsWith('era-')?2:1;
+      check(b&&b.duration>.08&&b.duration<(id.startsWith('archive-')||id==='alert-launch'?6:4)&&b.numberOfChannels===channels,'decode '+id);
+      for(let i=0;i<channels;i++){
+        const top=b.getChannelData(i).reduce((v,x)=>Math.max(v,Math.abs(x)),0);
+        check(top>.2&&top<1,'invalid samples '+id);peak=Math.max(peak,top);
+      }
+      decoded++;
       check(a.bufferBytes<=AUDIO_LIMITS.pcmBytes&&a.buffers.size<=AUDIO_LIMITS.buffers,'cache');
+    }
+    for(const id of ['era-stars','era-gears']){
+      const dialog=new AbortController(),options={ui:true,signal:dialog.signal};
+      check(await a.play(id,options)&&a.uiVoices.size===1,'chronicle playback '+id);
+      dialog.abort();
+      for(let i=0;i<50&&a.uiVoices.size;i++)await wait(20);
+      check(!a.uiVoices.size&&!await a.play(id,options),'closed chronicle '+id);
     }
     const g={id:'sound-check',turn:2,players:[{id:0,met:[],relations:{}}],cities:[],events:[],
       visuals:{view:0,epoch:1,sequence:0,events:[]},map:{tiles:[{id:0,visible:true},{id:1,hidden:true},{id:2,visible:true}]},

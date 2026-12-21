@@ -110,3 +110,7 @@ These cues are local mono Vorbis excerpts at 44.1 kHz. The game plays them at th
 - `archive-satellite.ogg` uses Yuri Gagarin's [Vostok 1 launch recording](https://commons.wikimedia.org/wiki/File:Gagarin-Poyekhali.ogg), April 12, 1961. The clip retains the Russian phrase “Поехали!” and original radio texture. The source lists public domain status in Russia.
 - `archive-moon.ogg` contains two consecutive lines (5.56 seconds) from John F. Kennedy's [Rice University address](https://commons.wikimedia.org/wiki/File:Jfk_rice_university_we_choose_to_go_to_the_moon.ogg), September 12, 1962, John F. Kennedy Presidential Library and Museum. The source is marked public domain in the United States.
 - The offline edit uses `node scripts/prepare-archive-audio.cjs interview.mp4 gagarin.ogg rice.ogg`. The launch warning, ignition crack and sustained air rush are original synthesis in `scripts/prepare-alert-audio.cjs`. The engine sound crossfades into the blast at impact.
+
+### Era instruments
+
+Original procedural audio for `era-stars.ogg` and `era-gears.ogg`. Both sounds use oscillators, envelopes and seeded noise in `scripts/build-era-sounds.mjs`. No third-party samples.

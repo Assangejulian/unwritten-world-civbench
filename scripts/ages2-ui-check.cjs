@@ -5,7 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const {chromium}=require('./browser-runtime.cjs').load('playwright');
 const root=path.resolve(__dirname,'..'),OUT=process.env.OUT||path.resolve(root,'output/playwright/ages2');fs.mkdirSync(OUT,{recursive:true});
-const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.mp3':'audio/mpeg','.woff2':'font/woff2','.jpg':'image/jpeg'};
+const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.ogg':'audio/ogg','.mp3':'audio/mpeg','.woff2':'font/woff2','.jpg':'image/jpeg'};
 const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const E=await import(pathToFileURL(path.join(root,'src/engine.mjs'))),A=await import(pathToFileURL(path.join(root,'src/ages.mjs'))),R=await import(pathToFileURL(path.join(root,'src/rules.mjs')));
@@ -58,13 +58,21 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
     if(tier==='heroic')assert(keys.every(k=>k.startsWith('g3_')),'heroic offers golden variants');
     const faces=await cards.evaluateAll(n=>n.map(x=>({name:x.querySelector('strong').textContent,desc:x.querySelector('.era-detail').textContent,paint:getComputedStyle(x.querySelector('.era-paint')).backgroundImage})));
     keys.forEach((k,i)=>{const bo=R.AGE_BONUSES[k];assert.equal(faces[i].name,bo.name);assert.equal(faces[i].desc,bo.description);assert(faces[i].paint.includes('/eras/'+era+'.webp'));});
-    assert.equal(await b.page.locator('#b4-age .era-dial').getAttribute('data-dial'),era>=4?'mechanical':'celestial');
+    assert.equal(await b.page.locator('#b4-age .era-dial').count(),0,'offer never includes the progress clock');
+    assert.equal(await b.page.locator('#b4-age h2').innerText(),R.AGE_TIERS[tier].name);
     if(w===1440){
      const timing=await cards.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).animationDelay));
      assert.deepEqual(timing,['0s','0.11s','0.22s','0.33s']);
      await b.page.mouse.move(0,0);await shot(b.page,`deal-${tier}`);}
     assert.equal(await b.page.locator('[data-b4-ageconfirm]').isDisabled(),true);
     if(w===1440&&tier==='golden'){ // era lock: learning a later-era tech while the choice is open must not change era/options
+     await b.page.locator('[data-b4-agelater]').click();
+     await b.page.locator('[data-b4-agehist]').first().click();
+     assert.equal(await b.page.locator('#b4-age .era-dial').count(),1);
+     assert.equal(await cards.count(),0,'the chronicle does not show the hand');
+     await b.page.locator('#b4-age [data-b4-ageopen]').click();
+     assert.equal(await cards.count(),4);
+     assert.equal(await b.page.locator('#b4-age .era-dial').count(),0);
      b.g.players[0].techs.push(techOfEra(5));await b.page.evaluate(()=>window.__civ.refresh(true));await wait(300);
      assert.equal(b.g.players[0].age.pending.era,3);assert.deepEqual(await cards.evaluateAll(n=>n.map(x=>x.dataset.b4Bonus)),pd.options);checks.push('Era lock: a later-era tech during an open golden choice keeps pending.era=3 and the same four cards.');}
     const need=pd.count;for(let i=0;i<need;i++)await cards.nth(i).click();
@@ -94,6 +102,16 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
      const pts=b.g.players[0].age.objectiveProgress.points;assert(pts>0);await b.page.evaluate(()=>window.__civ.refresh(true));await b.page.waitForFunction(t=>document.querySelector('.b4-agobj')?.textContent.trim()===t,`${pts}/${goal.cap}`);
      const mr=await b.page.locator('#b4-agemeter').boundingBox();await b.page.screenshot({path:path.join(OUT,'ages2-B-objective-meter-1440.png'),clip:{x:Math.max(0,mr.x-260),y:0,width:760,height:Math.max(60,mr.y+mr.height+12)}});
      await b.page.locator('[data-b4-agehist]').first().click();await b.page.waitForSelector('#b4-age .ag-objpanel');
+     const plate=b.page.locator('.era-dial[data-dial=celestial] .ec-plate');
+     assert.equal(await plate.locator('.ec-body').count(),3);
+     assert.equal(await plate.evaluate(n=>getComputedStyle(n).stroke),'none','no inherited icon stroke on the stars');
+     const motion=await plate.evaluate(n=>{
+       const starts=e=>parseFloat(getComputedStyle(e).animationDelay);
+       const ends=e=>starts(e)+parseFloat(getComputedStyle(e).animationDuration);
+       const sky=n.querySelector('.ec-sky');
+       return [Math.max(...Array.from(n.querySelectorAll('.ec-body'),ends)),starts(sky),ends(sky),starts(n.querySelector('.ec-orbit'))];
+     });
+     assert(motion[0]>0&&motion[0]<=motion[1]&&motion[1]<motion[2]&&motion[2]<=motion[3],'reliefs, stars and orbit play in sequence');
      assert.equal(await b.page.locator('#b4-age .ag-objpanel [role=progressbar]').getAttribute('aria-valuenow'),String(pts));
      const mt=await b.page.locator('#b4-age .b4-timeline li.cur ul li').first().textContent();assert(mt.includes('献礼目标达成')&&mt.includes(goal.label),'dedication moment shows Chinese label + authoritative text');geo.dedicationMoment=mt;
      await shot(b.page,'ages2-B-objective-chronicle-1440');await b.page.keyboard.press('Escape');await wait(200);
@@ -143,6 +161,8 @@ const checks=[],errors=[],geo={};const wait=ms=>new Promise(r=>setTimeout(r,ms))
    const dial=a.page.locator('.era-dial');await dial.waitFor();
    assert.equal(await dial.getAttribute('aria-valuenow'),'50');
    assert.equal(await dial.getAttribute('data-dial'),'mechanical');
+   assert.equal(await dial.locator('.ec-gear').count(),5);
+   assert.equal(await dial.evaluate(e=>e.getAnimations({subtree:true}).length),0,'reduced motion shows the resting mechanism');
    await shot(a.page,`industrial-chronicle-${w}`);await a.page.keyboard.press('Escape');
    const pn=forceAge(a.g,'normal',5);await a.page.evaluate(()=>window.__civ.refresh(true));
    await cards.first().waitFor();
