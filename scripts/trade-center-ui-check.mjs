@@ -30,9 +30,17 @@ try{
   const button=page.locator('.b-nav [data-trade-center]');
   await button.waitFor();
   await page.evaluate(()=>{window.__civ.renderer.menuOpen=true;return document.fonts.ready;});
-  const icon=button.locator('svg use');
-  assert.equal(await icon.getAttribute('href'),'#i-trade-cycle');
   assert.equal(await button.evaluate(b=>b.previousElementSibling.dataset.b4Codex),'gp');
+  const emblem=await button.evaluate(async b=>{
+    const art=getComputedStyle(b,'::before');
+    const img=new Image();
+    img.src='/assets/ui/chronicle/trade-cycle.webp';
+    await img.decode();
+    return art.backgroundImage.includes(img.src)&&art.content!=='none'&&
+      art.width===getComputedStyle(b.previousElementSibling,'::before').width&&
+      getComputedStyle(b.querySelector('svg')).display==='none';
+  });
+  assert(emblem,'The painted trade arrows should match the adjacent shortcut size');
   await page.locator('.b-nav').screenshot({path:path.join(out,'CivBench-trade-row.png')});
   await button.hover();
   await button.screenshot({path:path.join(out,'CivBench-trade-arrows.png')});
@@ -46,6 +54,11 @@ try{
   assert.equal(await rack.locator('[data-bead].ready').count(),2);
   assert.equal(await rack.locator('[data-bead].working').count(),1);
   assert.equal(await selected.getAttribute('data-current-merchant'),String(second.id));
+  const matchesOverview=()=>selected.evaluate(el=>{
+    const label=getComputedStyle(el),overview=getComputedStyle(el.closest('.trade-overview'));
+    return label.color===overview.color&&label.webkitTextFillColor===overview.webkitTextFillColor;
+  });
+  assert(await matchesOverview(),'Selected merchant should use the trade summary color');
   assert.equal(await running.locator('.market-crest').count(),1);
   assert(await running.locator('.market-income img[alt="食物"]').count());
   const images=center.locator('.market-body img');
@@ -57,6 +70,7 @@ try{
   await center.locator('.picked-route').waitFor();
   await rack.locator('[data-merchant="'+third.id+'"]').click();
   await center.locator('[data-current-merchant="'+third.id+'"]').waitFor();
+  assert(await matchesOverview(),'Switching merchants should preserve the summary color');
   await center.locator('[data-trade]').filter({hasText:'迁往'}).first().click();
   await center.locator('[data-current-merchant="'+second.id+'"]').waitFor();
   assert.equal(await rack.locator('.ready').count(),1);

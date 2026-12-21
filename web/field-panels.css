@@ -107,6 +107,7 @@ html #modal #modal-body:has(.trade-overview),html #modal #modal-body:has(.missio
  }
  & .trade-overview{display:flex;align-items:center;gap:9px;font-size:14px;white-space:nowrap;color:#f5e1b6!important;
    font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000b}
+ & .trade-overview [data-current-merchant]{color:inherit!important;-webkit-text-fill-color:currentColor!important}
  & .trade-overview img{width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 1px 3px #000)}
  & .bead-legend{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-weight:600;color:#f0e4cd!important;-webkit-text-fill-color:#f0e4cd!important;white-space:nowrap;margin-left:2px;opacity:1!important;text-shadow:0 1px 3px #000c}
  & .bead-legend span{display:inline-flex;align-items:center;gap:4px;color:#f0e4cd!important;-webkit-text-fill-color:#f0e4cd!important;opacity:1!important}
