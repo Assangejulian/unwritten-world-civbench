@@ -32,4 +32,5 @@ for(const algorithm of ['A','B']){
  try{for(let i=0;i<6;i++)await sim.endTurn(0,{force:true});assert.equal(g.turn,7);assert.equal(peak,1);assert(g.players.slice(1).every(p=>p.driver.failures===0));const saved=E.serialize(g);assert.equal(E.serialize(E.restore(saved)),saved);campaigns.push({algorithm,rounds:6,peakNativeConcurrency:peak,failures:g.players.map(p=>p.driver.failures)});}finally{sim.dispose();pool.dispose();}
 }
 const binaries=await Promise.all(R.CIVS.map(async c=>{const d=await driverInfo(c.file);assert.equal(d.status,'ready');return {file:c.file,status:d.status,binary:d.binary,sha256:crypto.createHash('sha256').update(fs.readFileSync(d.binary)).digest('hex')};}));
+fs.mkdirSync('output/victories-20261019',{recursive:true});
 fs.writeFileSync('output/victories-20261019/native-checks.json',JSON.stringify({passed:true,calls,campaigns,binaries},null,2));console.log(JSON.stringify({passed:true,calls:calls.length,campaigns}));

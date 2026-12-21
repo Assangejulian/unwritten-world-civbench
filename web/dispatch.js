@@ -18,7 +18,7 @@ export function abacus(g,p){
   if(!total)return '';
   const beads=Array.from({length:total},(_,i)=>{
     const r=running[i],u=available[i-running.length],label=r?(city(g,r.from)?.name||'')+' → '+(city(g,r.to)?.name||'目的地')+' · 余 '+r.remaining+' 回合':u?'待命 · '+(city(g,u.tradeHome)?.name||'商人'):g.settings?.traderRules?'空位 · 暂无待命商人':'选择商路';
-    return `<button type="button" data-bead="${i}" class="${r?'working':u||!g.settings?.traderRules?'ready':'empty'}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
+    return `<button type="button" data-bead="${i}"${u?' data-merchant="'+u.id+'"':''} class="${r?'working':u||!g.settings?.traderRules?'ready':'empty'}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
   }).join('');
   return `<div class="trade-rack" role="group" aria-label="商路 ${running.length} / ${cap}"><span>${running.length}<small> / ${cap}</small></span><div>${beads}</div></div>`;
 }

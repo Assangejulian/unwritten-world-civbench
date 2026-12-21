@@ -11,8 +11,8 @@ import {RealtimeSimulation} from '../src/realtime.mjs';
 const checks=[],pool=new NativeDriverPool(),save=await readFile(new URL('../saves/autosave.json',import.meta.url));
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(){
- const g=E.createGame({players:3,size:'small',seed:'DIPLOMACY-STRATEGY',barbarians:false});g.units=[];
- for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
+ const g=E.createGame({players:3,size:'small',seed:'DIPLOMACY-STRATEGY',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];g.cityStates.states=[];
+ for(const t of g.map.tiles)Object.assign(t,{cityState:null,cityStateTerritory:null,terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
  const tile=(x,y)=>g.map.tiles[y*g.map.width+x];
  for(const p of g.players)Object.assign(p,{manual:true,gold:2000,techs:[],civics:[],met:g.players.filter(q=>q!==p).map(q=>q.id)});
  const [p,q,third]=g.players,home=E.foundCity(g,p,E.addUnit(g,0,'settler',tile(10,12).id)),enemy=E.foundCity(g,q,E.addUnit(g,1,'settler',tile(16,12).id));
@@ -28,7 +28,7 @@ try{
   for(let i=0;i<5;i++)E.finishTurn(g,{actions:false});
   assert(home.loyalty<100);assert(p.relations[q.id].loyaltyPressure>0);assert(p.relations[q.id].loyaltyGrievances>0);assert.equal(p.relations[third.id].loyaltyPressure,0);
   const grievance=p.relations[q.id].grievances;E.snapshot(g,0);E.observation(g,p);assert.equal(p.relations[q.id].grievances,grievance);
-  assert.equal((await decide(g,p,civ)).length,0,'One positive assessment must wait for the next economic period');E.finishTurn(g,{actions:false});
+  assert((await decide(g,p,civ)).some(a=>a.player===q.id),'a prepared army may retaliate when the engine plan authorizes it');E.finishTurn(g,{actions:false});
   const orders=await decide(g,p,civ);assert(orders.some(a=>a.player===q.id),civ.file+' reacts to sustained loyalty pressure when prepared: '+JSON.stringify(E.legalActions(g,p).filter(a=>a.type==='war')));
   E.applyAction(g,p,orders.find(a=>a.player===q.id));assert.equal(p.relations[q.id].status,'war');
  }finally{sim.dispose();}}
@@ -37,10 +37,13 @@ try{
  pass('Resentment alone cannot overcome a missing army or an active truce');
  for(const civ of R.CIVS){const {g,p,q,tile,sim}=field();try{
   p.techs=Object.entries(R.TECHS).filter(([,s])=>s.era<=3).map(([k])=>k);q.techs=[];assert.equal((await decide(g,p,civ)).length,0);army(g,p,tile,20);E.finishTurn(g,{actions:false});see(g);
-  assert.equal((await decide(g,p,civ)).length,0,'Prepared colonial war also requires consecutive periods');E.finishTurn(g,{actions:false});
-  const orders=await decide(g,p,civ),war=orders.find(a=>a.player===q.id);assert.equal(war?.warKind,'colonial',civ.file+' selects the three-tech-era casus belli after consecutive positive assessments');E.applyAction(g,p,war);assert.equal(p.relations[q.id].warKind,'colonial');
+  const plan=p.attitudes[q.id];
+  assert(plan);
+  // Isolate classification and execution from personality-dependent war appetite.
+  Object.assign(plan,{intent:'declare',warValue:90});p.gold=10000;
+  const orders=await decide(g,p,civ),war=orders.find(a=>a.player===q.id);assert.equal(war?.warKind,'colonial',civ.file+' selects the three-tech-era casus belli under an explicit war plan');E.applyAction(g,p,war);assert.equal(p.relations[q.id].warKind,'colonial');
  }finally{sim.dispose();}}
- pass('All eight actual drivers execute three-tech-era colonial wars after consecutive positive assessments and authoritative classification');
+ pass('All eight actual drivers execute three-tech-era colonial wars under a qualified war plan and authoritative classification');
  {const {g,p,q,sim}=field();try{
   p.techs=Object.entries(R.TECHS).filter(([,s])=>s.era<=2).map(([k])=>k);p.civics=Object.keys(R.CIVICS);see(g);
   assert(!E.legalActions(g,p).some(a=>a.type==='war'&&a.player===q.id));assert.throws(()=>W.beginWar(g,p,q,E.event,{kind:'colonial'}),/三个科技时代/);

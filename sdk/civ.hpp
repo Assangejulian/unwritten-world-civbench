@@ -129,7 +129,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     std::unordered_map<int, const Json*> tiles, unitsById, citiesById;
     std::unordered_map<int, int> positions, airportUsed, carrierUsed;
     std::set<int> peaceful, reservedCaptures, reservedDistricts, reservedNuclearCells;
-    std::unordered_set<int> atWarOwners, realtimeReservedTiles, deploymentTiles;
+    std::unordered_set<int> atWarOwners, realtimeReservedTiles, deploymentTiles, movedTo;
     const std::string playMode = obs["playMode"].str();
     const bool isRealtime = playMode == "realtime" || (playMode != "turns" && !obs["realtime"].isNull());
     atWarOwners.insert(-1);
@@ -209,6 +209,11 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             return true;
         };
         if (!free(dest)) return false;
+        // A nearby advance may reveal a zone of control at a frontier waypoint.
+        // Prefer a legal shorter move to marching through that uncertain tile.
+        for (const auto& step : action["hint"]["exposedTransit"].array)
+            for (int tile : movedTo)
+                if (hexDistance(step.integer(), tile) <= 1) return false;
         for (const auto& step : action["hint"]["transit"].array) if (step.integer() != positions[id] && !free(step.integer())) return false;
         return true;
     };
@@ -245,6 +250,8 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
     const bool scienceVictory = plan["scienceVictory"].flag(true);
     int spaceCommitments = 0;
     int spaceProjects = 0;
+    int reservedForts = 0;
+    std::set<int> releasedProjects, capturedUnits, spreadCities;
     const auto spaceMilestone = [](const std::string& item) {
         return item == "satellite" || item == "moon" || item == "colony" || item == "mars_colony" || item == "exoplanet";
     };
@@ -267,6 +274,12 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
         else if (type == "cityAttack" || type == "nuke") group = "attack:" + std::to_string(action["city"].integer());
         else if (type == "war" || type == "peace" || type == "alliance" || type == "openBorders" || type == "sendEnvoy" || type == "closeBorders" || type == "endAlliance") group = "diplomacy";
         groups[group].push_back(action);
+    }
+    // These alternatives become legal only after a selected defense order
+    // actually releases the national project in this batch.
+    for (const auto& project : obs["spaceRelief"].array) {
+        const auto key = "city:" + std::to_string(project["city"].integer());
+        if (groups.count(key)) groups[key].push_back(project);
     }
     // Use the seat's own campaign assignments. The legal move list remains authoritative.
     std::unordered_map<int, const Json*> columns;
@@ -458,6 +471,14 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             const bool captureNeeded = h["captureNeeded"].flag() && (!h.contains("captureTargets") || std::any_of(h["captureTargets"].array.begin(), h["captureTargets"].array.end(), [&](const Json& id) { return !captureRecruitments.count(id.integer()); }));
             // Another city's selected capturer already covers this interruption.
             if (type == "produce" && h["captureNeeded"].flag() && !captureNeeded && h["defenseUrgency"].num() == 0 && !cityAt(a["city"].integer())["production"].isNull()) { veto("covered_capture"); continue; }
+            if (type == "produce" && h.contains("releaseCity") &&
+                (spaceProjects || !releasedProjects.count(h["releaseCity"].integer()))) { veto("space_reserved"); continue; }
+            // The first spread can change the city's majority. Re-evaluate
+            // subsequent missionaries against a fresh observation next time.
+            if (type == "spread" && spreadCities.count(a["targetCity"].integer())) { veto("spread_reserved"); continue; }
+            if (type == "buildFort" && h.contains("limit") && h["used"].integer() + reservedForts >= h["limit"].integer()) { veto("fort_limit"); continue; }
+            if ((type == "attack" || type == "cityAttack") && capturedUnits.count(a["targetUnit"].integer(-1))) { veto("already_captured"); continue; }
+            if (h.contains("deploymentTile") && deploymentTiles.count(h["deploymentTile"].integer())) { veto("deployment_reserved"); continue; }
             if (type == "move" && !movementValid(a)) { veto("occupancy"); continue; }
             if (h.contains("engineerPriority")) {
                 if (h["engineerPriority"].num() <= 0) { veto("engineer_assignment"); continue; }
@@ -1082,6 +1103,10 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if (obs["memory"]["lastTiles"][mkey].integer(-1) == a["tile"].integer()) score -= 24;
                 for (const auto& visit : obs["memory"]["visits"][mkey].array) if (visit.integer(-1) == a["tile"].integer()) score -= mk == "envoy" ? 12 : 22;
             }
+            // Keep a safe passage out of the capital available to visible envoys.
+            if (type == "move" && h["envoyPassage"].flag() && h["danger"].num() == 0 &&
+                h["incomingDamage"].num() == 0 && h["hazardDamage"].num() == 0)
+                score = std::max(score, 500.0);
             const double tacticalScore = score;
             if ((type == "produce" || type == "upgrade" || type == "purchase" || type == "recruitFaith") && finance.contains("projectedUpkeep")) {
                 const double delta = type == "produce" ? h["upkeep"].num() - cityUpkeep[a["city"].integer()] : type == "purchase" || type == "recruitFaith" ? h["upkeep"].num() : h["upkeepDelta"].num();
@@ -1143,7 +1168,11 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                     if (reserveRole(previous, city["productionDomain"].str(), city["productionSiege"].flag(), city["productionMilitary"].flag())) reserveDefenders--;
                     if (medical(previous)) medicalCount--;
                     if (previous == "spaceport") spaceCommitments--;
-                    if (spaceMilestone(previous)) spaceProjects--;
+                    if (spaceMilestone(previous)) {
+                        --spaceProjects;
+                        if (best["hint"]["emergency"].flag() && best["hint"]["military"].flag())
+                            releasedProjects.insert(best["city"].integer());
+                    }
                 }
             }
             const bool militaryProduction = best["type"].str() == "produce" && best["hint"]["military"].flag();
@@ -1187,7 +1216,17 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
             else if (bestType == "donateDisasterRelief" || bestType == "governCity" || bestType == "buildDepot" || bestType == "buildRailroad" || bestType == "buildTunnel") goldBudget -= spentGold;
             else if (bestType == "voteAid" && best["choice"].str() == "aid") goldBudget -= 30;
             else if (bestType == "recruitSpy" || bestType == "levyCityState" || bestType == "government" || bestType == "policies" || bestType == "upgrade" || bestType == "purchase" || bestType == "buildFort" || bestType == "delegation" || bestType == "embassy" || bestType == "tradeDeal") goldBudget -= spentGold;
-            if (!isRealtime && bestType == "recruitFaith" && best["hint"].contains("deploymentTile"))
+            if (bestType == "spread") spreadCities.insert(best["targetCity"].integer());
+            if (bestType == "buildFort") ++reservedForts;
+            if (bestType == "attack" && best["hint"]["civilianCapture"].flag()) {
+                const int id = best["targetUnit"].integer();
+                capturedUnits.insert(id);
+                const auto& target = entity(obs["enemies"], id);
+                if (target.contains("tile")) deploymentTiles.insert(target["tile"].integer());
+            }
+            if ((bestType == "move" || bestType == "jump") && best["hint"].contains("captureUnit"))
+                capturedUnits.insert(best["hint"]["captureUnit"].integer());
+            if (best["hint"].contains("deploymentTile"))
                 deploymentTiles.insert(best["hint"]["deploymentTile"].integer());
             best.object.erase("hint"); if (bestType != "sendEnvoy") best.object.erase("enemy"); best.object.erase("health"); best.object.erase("distance");
             orders.array.push_back(best);
@@ -1215,6 +1254,7 @@ inline Json decide(const Json& obs, const Strategy& base, ScoreAdjustment adjust
                 if (!isRealtime) { if (!ru["carrierId"].isNull()) carrierUsed[ru["carrierId"].integer()]--; else airportUsed[positions[id]]--; }
                 if (best.contains("carrier")) carrierUsed[best["carrier"].integer()]++; else airportUsed[best["tile"].integer()]++;
             }
+            if (bestType == "move" || bestType == "jump") movedTo.insert(best["tile"].integer());
             if (bestType == "move" || bestType == "jump" || bestType == "rebase") { const int id = best["unit"].integer(), partner = unitAt(id)["linkedUnit"].integer(-1), destTile = best["tile"].integer(); if (isRealtime) { realtimeReservedTiles.insert(positions[id]); realtimeReservedTiles.insert(destTile); } if (positions.count(partner) && positions[partner] == positions[id]) { positions[partner] = destTile; orderedUnits.insert(partner); } positions[id] = destTile; }
             if (bestType == "found") { reservedCities.push_back(positions[best["unit"].integer()]); positions.erase(best["unit"].integer()); }
             if (bestType == "produce" && best.contains("tile")) reservedDistricts.insert(best["tile"].integer());

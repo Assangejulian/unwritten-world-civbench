@@ -34,17 +34,19 @@ try{
  for(const civ of CIVS){
   const {g,p}=field();p.driver.file=civ.file;for(let i=0;i<5;i++)addUnit(g,p.id,'warrior',g.cities[0].tile);const obs=observation(g,p);Object.assign(obs.player.finance,{grossGold:1000,projectedUpkeep:10,arrears:0});
   obs.legalActions=[{type:'war',player:1,hint:{nearbyPower:500,theirPower:50,powerRatio:5,empireRatio:2,confidence:1,distance:6,landTarget:true,opportunity:80,discontent:90,warWeariness:0,aVictoryThreat:1}}];
-  obs.memory=null;const first=await pool.execute(p,obs);assert(!first.orders.some(a=>a.type==='war'));assert.equal(first.memory.warIntent['1'].count,1);
-  obs.memory=first.memory;const same=await pool.execute(p,obs);assert(!same.orders.some(a=>a.type==='war'));assert.equal(same.memory.warIntent['1'].count,1);
-  obs.turn++;obs.memory=same.memory;const second=await pool.execute(p,obs);assert(second.orders.some(a=>a.type==='war'),civ.file+' commits after a second consecutive period');
-  obs.player.finance.arrears=20;obs.memory=second.memory;obs.turn++;const debt=await pool.execute(p,obs);assert(!debt.orders.some(a=>a.type==='war'));assert.equal(debt.memory.warIntent['1'].count,0);assert(Buffer.byteLength(JSON.stringify(debt.memory))<=32*1024);
+  obs.memory=null;const first=await pool.execute(p,obs);assert(!first.orders.some(a=>a.type==='war'));assert.equal(first.memory.warIntent,undefined);
+  obs.memory=first.memory;const same=await pool.execute(p,obs);assert(!same.orders.some(a=>a.type==='war'));assert.equal(same.memory.warIntent,undefined);
+  obs.legalActions[0].hint.warPlan={declare:true,value:80};
+  obs.turn++;obs.memory=same.memory;const second=await pool.execute(p,obs);assert(second.orders.some(a=>a.type==='war'),civ.file+' accepts the engine declaration plan');
+  obs.player.finance.arrears=20;obs.memory=second.memory;obs.turn++;const debt=await pool.execute(p,obs);assert(!debt.orders.some(a=>a.type==='war'));assert.equal(debt.memory.warIntent,undefined);assert(Buffer.byteLength(JSON.stringify(debt.memory))<=32*1024);
   evidence.push({driver:civ.file,warFirst:false,warSecond:true,debtVeto:true,memoryBytes:Buffer.byteLength(JSON.stringify(debt.memory))});
  }
- checks.push('All eight A policies require consecutive periods, do not count repeat decisions twice and retain the debt veto');
- for(const mode of ['A','B']){const {g,p}=field(mode);p.driver.file=CIVS[0].file;const result=await pool.execute(p,observation(g,p));assert(Array.isArray(result.orders));assert.equal(!!result.memory.warIntent,mode==='A');evidence.push({mode,orders:result.orders.length});}
- checks.push('A upgrades and B remain independently selected by the actual saved-world observation');
+ checks.push('All eight policies wait for the war plan on repeated calls and retain the debt veto');
+ for(const mode of ['A','B']){const {g,p}=field(mode);p.driver.file=CIVS[0].file;const result=await pool.execute(p,observation(g,p));assert(Array.isArray(result.orders));assert.equal(result.memory.warIntent,undefined);evidence.push({mode,orders:result.orders.length});}
+ checks.push('Legacy A and B saves both run the unified policy');
  const sourceFiles=[...fs.readdirSync('src').filter(f=>f.endsWith('.mjs')).map(f=>'src/'+f),'web/visuals.js','web/unit-combat.js','sdk/civ.hpp','scripts/leader-native-check.mjs'];
 const sources=Object.fromEntries(sourceFiles.map(file=>[file,createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
 const binaries=await Promise.all(CIVS.map(async c=>{const d=await driverInfo(c.file);assert.equal(d.status,'ready');return {file:c.file,path:d.binary,sha256:createHash('sha256').update(fs.readFileSync(d.binary)).digest('hex'),sourceHash:d.hash};}));
+ fs.mkdirSync('output/leader-rework-20261012',{recursive:true});
  fs.writeFileSync('output/leader-rework-20261012/native.json',JSON.stringify({passed:true,calls:50+aliasCalls,checks,evidence,sources,binaries},null,2));for(const name of checks)console.log('PASS '+name);
 }finally{pool.dispose();}

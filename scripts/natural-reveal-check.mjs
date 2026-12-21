@@ -11,7 +11,8 @@ import {field} from './imperial-fixture.mjs';
 import {prepareSite} from './natural-wonders-fixture.mjs';
 const checks=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
 function fixture(sourceX=10){
-  const f=field(),{g,p,home,tile}=f;p.techs=Object.keys(TECHS);
+  const f=field(),{g,p,home,tile}=f;// Isolate the natural discovery reward from printing and recorded history.
+  p.techs=[];p.civics=['code'];
   const district=tile(4,3);district.district={item:'commercial',kind:'district',city:home.id};home.districts.push({item:'commercial',tile:district.id});home.buildings.push('commercial');
   g.settings.naturalWondersEnabled=true;delete g.naturalWonders;N.initializeNaturalWonders(g);const source=prepareSite(g,'mount_etna',tile(sourceX,5));N.placeNaturalWonder(g,'mount_etna',source.id);C.initializeClimate(g);
   const plot=neighbors(g.map,source).find(t=>t.terrain==='grass'&&dist(t,g.map.tiles[home.tile],g.map)<=8&&dist(t,g.map.tiles[home.tile],g.map)>3);assert(plot);

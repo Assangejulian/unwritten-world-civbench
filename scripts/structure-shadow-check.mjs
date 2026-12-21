@@ -57,8 +57,8 @@ globalThis.document={createElement(){
   };}};canvases++;return canvas;
 }};
 const old=bakeWorldLighting(makeRenderer(0,{structureShadowTrial:false}));
-assert.equal(canvases,2);assert.equal(polygons,0);assert.equal(old.stats.projectedStructures,0);assert.equal(old.stats.projectedBytes,0);assert.equal(old.projectedTexture,null);
-const trial=bakeWorldLighting(r);assert.equal(canvases,5);assert(polygons>=10,'trial must paint the projected geometry into the old atlas');
+assert.equal(canvases,0);assert.equal(polygons,0);assert.equal(old.stats.projectedStructures,0);assert.equal(old.stats.projectedBytes,0);assert.equal(old.projectedTexture,null);
+const trial=bakeWorldLighting(r);assert.equal(canvases,1);assert(polygons>=10,'trial must paint the projected geometry into a separate single-channel mask');
 assert.equal(trial.stats.projectedStructures,3);
 assert.deepEqual(trial.stats.shadowTrial.counts,{mine:1,wall:1,colosseum:1});
 assert(Object.values(trial.stats.shadowTrial.samples).every(s=>s.dx>0&&s.dz>0&&s.patches>0));

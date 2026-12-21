@@ -967,7 +967,7 @@ function buildableItem(g,p,c,item){return itemReady(g,p,c,item)&&!rivalCityReser
 function hasProductionBuilding(c,item,building){
  return !building||hasBuilding(c,building)||item==='broadcast'&&hasBuilding(c,'archaeological_museum')||item==='archaeologist'&&!!c.legacyArtifactAnnex;
 }
-function itemReady(g,p,c,item){
+function itemReady(g,p,c,item,releasedCity=null){
   if(item===WALL_REPAIR)return !!wallRepairStatus(g,c)?.ready;
   const spec=PRODUCTION[item];if(item==='envoy'||spec?.heritage||!spec||spec.humanOnly&&!p.manual||!eligible(p,spec)||!contentEligible(p,spec))return false;const replacement=replacementFor(p,item);if(replacement!==item&&eligible(p,PRODUCTION[replacement])&&c.production?.item!==item)return false;
   if(UNITS[item]&&retiredUnit(p,item)&&!(uniqueEnabled(p)&&replacementFor(p,item)!==item&&c.production?.item===item))return false;
@@ -986,7 +986,7 @@ function itemReady(g,p,c,item){
   if(item==='trader'&&(!usesTraders(g)||traderSlotsUsed(g,p,c.id)>=tradeCapacity(g,p)))return false;
   if((spec.religious||spec.faithOnly)&&c.production?.item!==item)return false;
   if(spec.domain==='sea'&&!cityNavalAccess(g,p,c))return false;
-  if(PROJECTS[item]?.stage&&(!readySpaceMilestone(g,p,c,item)||spaceReservation(g,p,c,item)))return false;
+  if(PROJECTS[item]?.stage&&(!readySpaceMilestone(g,p,c,item)||spaceReservation(g,p,c,item,releasedCity)))return false;
   if(spec.accelerator&&!accelerationSite(g,p,c,item))return false;
   if(WONDERS[item]&&g.wonders[item])return false;
   if(usesSpecialtySlot(item)&&c.districts.filter(d=>usesSpecialtySlot(d.item)).length>=specialtyDistrictSlots(g,c))return false;
@@ -1206,8 +1206,8 @@ export function cityPurchases(g,p,c){return evaluate(g,()=>{
 export function orderCost(g,c,work=c.production){if(work?.item===WALL_REPAIR)return productionCost(g,WALL_REPAIR,null,c);const base=work?.cost??productionCost(g,work?.item);const pen=(work?.item==='atomicbomb'||work?.item==='missilesilo')?(congressEffects(g).nuclearCostPenalty||0):0;return Math.ceil(base*(1+pen));}
 export function operationalSpaceport(g,p,c){return c.owner===p.id&&c.districts.some(d=>d.item==='spaceport'&&g.map.tiles[d.tile]?.owner===p.id&&!g.map.tiles[d.tile].pillaged);}
 // A launch milestone is national. Parallel ground/orbital support remains legal.
-function spaceReservation(g,p,c,item){
-  return ownedCities(g,p).find(other=>other.id!==c.id&&(other.production?.item===item||
+function spaceReservation(g,p,c,item,releasedCity=null){
+  return ownedCities(g,p).find(other=>other.id!==c.id&&((other!==releasedCity&&other.production?.item===item)||
     (other.productionQueue?.owner===p.id&&other.productionQueue.items.some(o=>o.item===item))));
 }
 function readySpaceMilestone(g,p,c,item){
@@ -2051,7 +2051,9 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,includeNeutra
     }
   }
   const religiousUnitCount=units.filter(u=>UNITS[u.type].religious).length,convertedCityCount=own.filter(city=>city.religion===p.id).length,ownCityCount=own.length;
-  for(const c of own){const work=c.production;if(work&&buildable(g,p,c,work.item)&&!stockShortfall(g,p,work.item,null)&&!UNITS[work.item]?.religious&&!UNITS[work.item]?.faithOnly&&(UNITS[work.item]?!!unitDeployment(g,p,c,work.item):BUILDINGS[work.item]?.kind==='building')&&p.gold>=goldPurchaseQuote(g,p,work.item,c).cost)actions.push({type:'purchase',city:c.id,item:work.item,hint:{baseItem:baseItem(work.item),...stockHint(g,p,work.item,null),domain:UNITS[work.item]?.domain||'land',canCapture:occupationUnit(work.item),siege:!!UNITS[work.item]?.siege,unit:!!UNITS[work.item],civilian:!!UNITS[work.item]?.civilian,upkeep:productionUpkeep(g,p,work.item),goldCost:goldPurchaseQuote(g,p,work.item,c).cost,remaining:Math.ceil(Math.max(0,orderCost(g,c)-work.progress)/Math.max(.01,productionRate(g,c))),defenseUrgency:defenses.get(c.id).urgency,military:!!UNITS[work.item]&&!UNITS[work.item].civilian}});const faithSpawn=faithDeployment(g,p,c);if(faithSpawn)for(const [item,spec]of Object.entries(UNITS))if(canRecruitReligious(g,p,item,c)&&p.faith>=religiousRecruitmentCost(g,p,item,c))actions.push({type:'recruitFaith',city:c.id,item,hint:{...(nativeRoutes&&visible.has(faithSpawn.id)?{deploymentTile:faithSpawn.id}:{}),religionOwner:spec.religious?c.religion:p.id,faithOnly:!!spec.faithOnly,upkeep:productionUpkeep(g,p,item),defenseUrgency:defenses.get(c.id).urgency,faithCost:religiousRecruitmentCost(g,p,item,c),religiousUnits:religiousUnitCount,converted:convertedCityCount,cities:ownCityCount}});}
+  for(const c of own){
+    const work=c.production,spawn=work&&UNITS[work.item]?unitDeployment(g,p,c,work.item):null;
+    if(work&&buildable(g,p,c,work.item)&&!stockShortfall(g,p,work.item,null)&&!UNITS[work.item]?.religious&&!UNITS[work.item]?.faithOnly&&(UNITS[work.item]?!!spawn:BUILDINGS[work.item]?.kind==='building')&&p.gold>=goldPurchaseQuote(g,p,work.item,c).cost)actions.push({type:'purchase',city:c.id,item:work.item,hint:{...(nativeRoutes&&spawn&&UNITS[work.item].domain!=='air'&&visible.has(spawn.id)?{deploymentTile:spawn.id}:{}),baseItem:baseItem(work.item),...stockHint(g,p,work.item,null),domain:UNITS[work.item]?.domain||'land',canCapture:occupationUnit(work.item),siege:!!UNITS[work.item]?.siege,unit:!!UNITS[work.item],civilian:!!UNITS[work.item]?.civilian,upkeep:productionUpkeep(g,p,work.item),goldCost:goldPurchaseQuote(g,p,work.item,c).cost,remaining:Math.ceil(Math.max(0,orderCost(g,c)-work.progress)/Math.max(.01,productionRate(g,c))),defenseUrgency:defenses.get(c.id).urgency,military:!!UNITS[work.item]&&!UNITS[work.item].civilian}});const faithSpawn=faithDeployment(g,p,c);if(faithSpawn)for(const [item,spec]of Object.entries(UNITS))if(canRecruitReligious(g,p,item,c)&&p.faith>=religiousRecruitmentCost(g,p,item,c))actions.push({type:'recruitFaith',city:c.id,item,hint:{...(nativeRoutes&&visible.has(faithSpawn.id)?{deploymentTile:faithSpawn.id}:{}),religionOwner:spec.religious?c.religion:p.id,faithOnly:!!spec.faithOnly,upkeep:productionUpkeep(g,p,item),defenseUrgency:defenses.get(c.id).urgency,faithCost:religiousRecruitmentCost(g,p,item,c),religiousUnits:religiousUnitCount,converted:convertedCityCount,cities:ownCityCount}});}
 
   const capital=own.find(c=>c.id===p.capital);
   const unitsByTile=new Map();for(const unit of g.units){let bucket=unitsByTile.get(unit.tile);if(!bucket)unitsByTile.set(unit.tile,bucket=[]);bucket.push(unit);}
@@ -2180,7 +2182,19 @@ function legalActionsInternal(g,p,{pathsForUnit,nativeRoutes=false,includeNeutra
       // Reveal a preview only when every waypoint is currently visible.
       const clearRoute=move.path?.every(id=>visible.has(id));
       const preview=clearRoute&&u.id===pathsForUnit?{path:move.path,seconds:move.path.slice(1).reduce((s,id,i)=>s+Math.max(movementDuration(u.type,movementCost(g,p,u,g.map.tiles[move.path[i]],g.map.tiles[id]),partner?.tile===u.tile&&(spec.escortMovement||UNITS[partner.type].escortMovement)?movementAllowance(g,u):spec.moves),partner?.tile===u.tile?movementDuration(partner.type,movementCost(g,p,partner,g.map.tiles[move.path[i]],g.map.tiles[id]),spec.escortMovement||UNITS[partner.type].escortMovement?movementAllowance(g,partner):UNITS[partner.type].moves):0),0)}:{};
-      if(nativeRoutes&&clearRoute)preview.transit=move.path;
+      if(nativeRoutes&&clearRoute){
+        preview.transit=move.path;
+        // A second mover can discover a new zone of control along this path.
+        // Derive uncertainty solely from the seat's visibility, never enemy positions.
+        if(move.path.length>2){
+          const exposed=move.path.slice(1,-1).filter(id=>neighbors(g.map,g.map.tiles[id]).some(t=>!visible.has(t.id)));
+          if(exposed.length)preview.exposedTransit=exposed;
+        }
+      }
+      if(nativeRoutes&&visible.has(dest.id)){
+        const captive=unitsByTile.get(dest.id)?.find(v=>canCaptureCivilian(g,u,v));
+        if(captive)preview.captureUnit=captive.id;
+      }
       const exploration=tilesInRange(g.map,dest,spec.vision||2).filter(n=>!known.has(n.id)).length;
       actions.push({type:move.jump?'jump':'move',unit:u.id,tile:dest.id,hint:{...(network&&network.seen(dest.id)?{supplyState:supplyRank(network,dest.id),supplyChange:supplyRank(network,dest.id)-supplyRank(network,u.tile)}:{}),hazardDamage:climateDanger(g,p,dest),captureCivilian:unitsByTile.get(dest.id)?.find(v=>canCaptureCivilian(g,u,v))?.type||'',specialty:!!spec.support||['guru','naturalist','archaeologist','rockband'].includes(u.type),...(specialtyGoals[0]?.assaultSupport?{assaultSupport:true}:{}),specialtyDistance:specialtyRoute?.distance(dest.id)??999,specialtyProgress:specialtyRoute?.progress(u.tile,dest.id)||0,siegeCity:siegeTarget?.city.id??-1,...projectSiege?.(dest),...(holdSiege?{holdSiege:true}:{}),carrierAwaitingAircraft:!!spec.airCapacity&&deckAircraft(g,u).length===0&&units.some(plane=>UNITS[plane.type].domain==='air'&&plane.carrierId===undefined&&distance(g,t,tileOf(g,plane))<=UNITS[plane.type].rebaseRange),fleetProgress:spec.domain==='sea'&&!spec.airCapacity&&['battleship','missilecruiser','destroyer','assaultship','submarine','nuclearsubmarine'].includes(u.type)&&fleetCarriers.length?Math.min(...fleetCarriers.map(c=>distance(g,t,tileOf(g,c))))-Math.min(...fleetCarriers.map(c=>distance(g,dest,tileOf(g,c)))):0,fleetDistance:fleetCarriers.length?Math.min(...fleetCarriers.map(c=>distance(g,dest,tileOf(g,c)))):999,fleetActive:!!groupFor(g,u,p.id),airDefenseDuty:!!airDefenseCity,landingCapturer:embarked&&occupationUnit(u.type)&&!isWater(dest),trafficYield:distance(g,t,dest)===1&&(recruitmentExits.some(cells=>!cells.has(dest.id))&&!recruitmentThreatened(dest)||!!(trafficCity||envoyEvacuation)&&(envoyEvacuation||distance(g,dest,tileOf(g,trafficCity))>1)),yieldWater:!!envoyEvacuation&&isWater(dest),temperature:posture.temperature,defenseDuty:!!defenseTarget,...(quietHomeGuard?{quietHomeGuard:true}:{}),routeProgress:enemyRoute?.progress(u.tile,dest.id)||0,envoyPassage:envoyPassage&&distance(g,t,dest)===1,...(incomingEnvoy&&dest.id===capital.tile?{blocksIncomingEnvoy:true}:{}),medical:!!spec.medical,patientDistance:patientRoute?.distance(dest.id)??50,patientProgress:patientRoute?.progress(u.tile,dest.id)||0,cost:move.cost,...preview,captureDistance:captureRoute?.distance(dest.id)??999,captureProgress:captureRoute?.progress(u.tile,dest.id)||0,captureCity:dest.cityId!==null&&canOccupyCity(g,u,g.cities.find(c=>c.id===dest.cityId))?dest.cityId:null,siegeDistance:siegeRoute?.distance(dest.id)??999,siegeProgress:siegeRoute?.progress(u.tile,dest.id)||0,siegeWalls:observedTarget?.walls||0,firingPosition:!!spec.ranged&&!spec.navalOnly&&!unitTransport(u,dest)&&!!observedTarget&&observedTarget.hp+observedTarget.walls>0&&distance(g,dest,tileOf(g,observedTarget))<=(spec.range||1),homeThreatDistance:homeRoute?.distance(dest.id)??50,homeDefenseProgress:homeRoute?.progress(u.tile,dest.id)||0,envoyDistance:envoyRoute?.distance(dest.id)??999,envoyProgress:envoyRoute?.progress(u.tile,dest.id)||0,exploration,ruin:dest.ruin||dest.village,village:!!dest.village,camp:dest.camp,settlement:canSettle(g,p,dest)?settlementValue(g,p,dest,known):-100,settleDistance:settleRoute?.distance(dest.id)??999,settleProgress:settleRoute?.progress(u.tile,dest.id)||0,settleExploring:!!settlementPlan?.exploring,improveTarget:bestImprove?.tile,improvementValue:bestImprove?.value||0,resourceCategory:bestImprove?.resourceCategory,resourceType:bestImprove?.resourceType,resourceFirstValue:bestImprove?.resourceFirstValue||0,improveDistance:improveRoute?Math.max(0,improveRoute.distance(dest.id)-(resourceTarget?0:(180-bestImprove.value)/4)):999,improveProgress:bestImprove?.tile===u.tile?0:improveRoute?.progress(u.tile,dest.id)||0,enemyDistance:targetEnemies.length?Math.min(...targetEnemies.map(e=>distance(g,dest,tileOf(g,e)))):50,religionDistance:religionRoute?.distance(dest.id)??999,religionProgress:religionRoute?.progress(u.tile,dest.id)||0,homeDistance:own.length?Math.min(...own.map(c=>distance(g,dest,tileOf(g,c)))):0,defenseBonus:(dest.hill?3:0)+(dest.feature==='marsh'?-2:dest.feature?3:0),rangedThreat:enemies.filter(e=>canTargetUnit(g,e,{...u,tile:dest.id})&&UNITS[e.type].ranged&&distance(g,dest,tileOf(g,e))<=(UNITS[e.type].range||2)).length,danger:enemies.filter(e=>distance(g,dest,tileOf(g,e))<=1).length,strategicResource:!!resourceTarget,strategicProgress:resourceTarget?(improveRoute?.progress(u.tile,dest.id)||0):0,improvable:dest.owner===p.id&&(u.type==='builder'?!!projects.get(dest.id)&&projects.get(dest.id).charges<=u.charges:!!(improvementFor(p,dest)||dest.pillaged||dest.roadPillaged||dest.fort&&dest.fort.hp<160))}});
     }
@@ -3067,6 +3081,31 @@ function projectUnit(g,u,view=-1){
 const transportStatus=(g,u)=>{const transport=unitTransport(u,tileOf(g,u));return {embarked:!!transport,transport};};
 export function observation(g,p,options={}){return withObservedEpochSpecs(()=>evaluate(g,()=>{
   const obs=observationInternal(g,p,{nativeRoutes:true,...options});
+  // A dispatched envoy immediately occupies its spawn, just like a purchased unit.
+  if(!p.manual&&options.nativeRoutes!==false){
+    for(const action of obs.legalActions){
+      if(action.type!=='sendEnvoy'&&action.type!=='peace')continue;
+      const {spawn}=envoyDispatch(g,p,action.player,action.enemy);
+      if(spawn&&p.visible.includes(spawn.id))action.hint={...action.hint,deploymentTile:spawn.id};
+    }
+  }
+  // A relief project is conditional, never a legal standalone command. Do not
+  // expose it to manual clients or waive a reservation held by a queued order.
+  if(!p.manual&&options.nativeRoutes!==false&&p.spaceStage!=null){
+    const item=nextSpaceProject(g,p);
+    const home=item&&ownedCities(g,p).find(c=>c.production?.item===item);
+    const choices=home&&obs.legalActions.filter(a=>a.type==='produce');
+    if(home&&choices.some(a=>a.city===home.id&&a.hint.emergency&&a.hint.military)){
+      const relief=[];
+      for(const c of ownedCities(g,p)){
+        if(c===home||c.production||!choices.some(a=>a.city===c.id&&!a.hint.emergency&&!a.hint.captureNeeded))continue;
+        if(!itemReady(g,p,c,item,home))continue;
+        const turns=Math.ceil(Math.max(0,productionCost(g,item,p,c)-c.storedProduction-shelvedProgress(c,item,null))/Math.max(.01,productionRate(g,c,{item})));
+        relief.push({type:'produce',city:c.id,item,hint:{kind:'project',scienceGoal:true,turns:Math.max(1,turns),releaseCity:home.id}});
+      }
+      if(relief.length)obs.spaceRelief=relief;
+    }
+  }
   contactExploration(g,p,obs);
   showSupply(g,obs.units,p.id,false);
   // Only the native seat gets its own assignments. Exclude forecasts, enemy records and stale objectives.

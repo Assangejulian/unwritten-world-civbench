@@ -18,7 +18,8 @@ const serverURL=pathToFileURL(path.join(root,'server.mjs')).href;
 const hooks=registerHooks({load(url,context,next){const result=next(url,context);if(url!==serverURL)return result;
   let source=result.source.toString().replaceAll('\r\n','\n');
   source=source.replace("const saveDir=path.join(ROOT,'saves')",'const saveDir='+JSON.stringify(work)).replace('http.createServer(','globalThis.__unifiedServer(');
-  source=source.replace(/^const timer=setInterval[^\n]+$/m,'const timer=undefined;').replace(/^for\(const signal of \['SIGINT','SIGTERM'\]\)[^\n]+$/m,'export function disposeFixture(){simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();}');
+  assert(source.includes('const timer=setInterval('));
+  source=source.replace('const timer=setInterval(','const timer=(()=>undefined)(').replace(/^for\(const signal of \['SIGINT','SIGTERM'\]\)[^\n]+$/m,'export function disposeFixture(){simulation.dispose();pool.dispose();observations.dispose();setupLobby.dispose();}');
   source+='\nexport const fixture={get world(){return game;},get simulation(){return simulation;}};\n';return{...result,source};
 }});
 let server;try{server=await import(serverURL);}finally{hooks.deregister();}

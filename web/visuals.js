@@ -54,6 +54,10 @@ export const RESOURCE_MARKS={
   spices:{kind:'luxury',color:'#e29a71',path:'M-6-4Q9-8 6 2Q1 9-8 7Q-1 4-2-1 M-6-4L-4-8L1-9'},
   silk:{kind:'luxury',color:'#e6c0d6',path:'M-8-6Q0-2 8-6V6Q0 2-8 6Z M-4-4V4 M1-3V3'},
   oil:{kind:'strategic',color:'#b1a6df',path:'M0-10Q-10 1-6 6Q0 12 6 6Q10 1 0-10Z M-4 2Q-5 6-1 7'},
+  // Reuse the existing rules glyphs for resources without an etched path.
+  niter:{kind:'strategic',color:'#dae2d3',icon:'❖'},
+  coal:{kind:'strategic',color:'#dae2d3',icon:'◼'},
+  aluminum:{kind:'strategic',color:'#dae2d3',icon:'◈'},
   uranium:{kind:'strategic',color:'#b8df72',path:'M0-1L-5-8Q0-11 5-8Z M-1 1L-9 1Q-8 7-3 9Z M1 1L9 1Q8 7 3 9Z'}
 };
 Object.assign(UNIT_MOTIONS,{slinger:{family:'arrow',cadence:13,bob:1.8,swing:.12},pikeman:{family:'melee',cadence:12,bob:1.8,swing:.09},manatarms:{family:'melee',cadence:13,bob:2,swing:.2},courser:{family:'cavalry',cadence:17,bob:3.2,swing:.1},cuirassier:{family:'cavalry',cadence:15,bob:2.7,swing:.14},cavalry:{family:'cavalry',cadence:17,bob:3,swing:.12},artillery:{family:'shell',cadence:20,bob:.7,swing:.1},battleship:{family:'shell',cadence:6,bob:.6,swing:.045}});
@@ -63,7 +67,14 @@ export function drawResource(c,t,p,zoom,name){
   const mark=RESOURCE_MARKS[t.resource];if(!mark)return;
   const radius=Math.max(5,Math.min(10,zoom*5)),x=p.x,y=p.y;
   c.save();c.shadowColor='#102422';c.shadowBlur=4;c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fillStyle='#14292bf0';c.fill();c.shadowBlur=0;c.strokeStyle=mark.color;c.lineWidth=mark.kind==='strategic'?2:1.2;c.stroke();
-  c.translate(x,y);c.scale(radius/14,radius/14);c.lineWidth=1.7;c.lineCap='round';c.lineJoin='round';if(!paths.has(t.resource))paths.set(t.resource,new Path2D(mark.path));c.stroke(paths.get(t.resource));c.restore();
+  c.translate(x,y);c.scale(radius/14,radius/14);c.lineWidth=1.7;c.lineCap='round';c.lineJoin='round';
+  if(mark.icon){
+    c.font='18px Georgia';c.textAlign='center';c.fillStyle=mark.color;c.fillText(mark.icon,0,6);
+  }else{
+    if(!paths.has(t.resource))paths.set(t.resource,new Path2D(mark.path));
+    c.stroke(paths.get(t.resource));
+  }
+  c.restore();
   if(name&&zoom>RESOURCE_NAME_ZOOM)drawResourceLabel(c,t,p,name);
 }
 

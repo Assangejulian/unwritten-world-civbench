@@ -12,7 +12,17 @@ check('Seeded maps reproduce exactly and distinct seeds differ',()=>{assert.deep
 check('Forty random maps support eight separated land starts',()=>{for(let i=0;i<40;i++){const map=generateMap('CHECK-'+i,38,26,8);assert.equal(new Set(map.starts).size,8);for(const id of map.starts){assert(!['ocean','coast','mountain'].includes(map.tiles[id].terrain));for(const other of map.starts)if(other!==id)assert(dist(map.tiles[id],map.tiles[other])>=4);}}});
 const basic=createGame({seed:'RULES',players:2,barbarians:false});
 check('Founding creates territory, capital, population and finite economy',()=>{for(const p of basic.players){const u=basic.units.find(u=>u.owner===p.id&&u.type==='settler');applyAction(basic,p,{type:'found',unit:u.id});}assert.equal(basic.cities.length,2);for(const c of basic.cities){assert.equal(c.population,1);assert.equal(basic.map.tiles[c.tile].owner,c.owner);assert(Number.isFinite(cityYields(basic,c).science));}});
-check('Illegal orders are rejected without blocking later valid orders',()=>{const p=basic.players[0],report=applyOrders(basic,p,[{type:'research',item:'nanotech'},{type:'research',item:'mining'}]);assert.equal(report.rejected.length,1);assert.equal(report.accepted,1);assert.equal(p.research,'mining');});
+check('Locked research queues prerequisites, invalid research is rejected, and a direct selection clears the queue',()=>{
+  const p=basic.players[0];
+  applyAction(basic,p,{type:'research',item:'nanotech'});
+  assert.notEqual(p.research,'nanotech');
+  assert(p.researchQueue?.includes('nanotech'));
+  const report=applyOrders(basic,p,[{type:'research',item:'unknown-tech'},{type:'research',item:'mining'}]);
+  assert.equal(report.rejected.length,1);
+  assert.equal(report.accepted,1);
+  assert.equal(p.research,'mining');
+  assert(!p.researchQueue?.length);
+});
 check('Production, research and city growth advance through real turns',()=>{const p=basic.players[0],c=basic.cities[0];applyAction(basic,p,{type:'produce',city:c.id,item:'monument'});for(let i=0;i<40;i++)finishTurn(basic);assert(c.buildings.includes('monument'));assert(p.techs.includes('mining'));assert(c.population>1);});
 check('Fog projection hides unexplored tiles and unseen opponents',()=>{const p=basic.players[0],obs=observation(basic,p),visible=new Set(p.visible),snap=snapshot(basic,0);assert(snap.map.tiles.some(t=>t.hidden));assert(obs.enemies.every(u=>visible.has(u.tile)));assert(snap.units.every(u=>u.owner===0||visible.has(u.tile)));assert.equal(snap.players[1].gold,undefined);});
 check('Save round trip preserves random state and next-turn outcome',()=>{const copy=restore(serialize(basic));assert.equal(serialize(copy),serialize(basic));finishTurn(copy);finishTurn(basic);assert.equal(serialize(copy),serialize(basic));});
@@ -43,4 +53,5 @@ for(let turn=0;turn<turns&&!g.winner;turn++){
 assert(g.players.every(p=>p.driver.calls>0));assert(g.cities.length>=8);assert(g.players.filter(p=>p.techs.length>=3).length>=6);assert(g.players.filter(p=>p.civics.length>=2).length>=6);
 if(turns>=80){assert(g.cities.length>8);assert(Object.keys(g.wonders).length>0);assert(g.players.some(p=>p.religion));}
 report.native={turn:g.turn,calls,rejected,elapsedSeconds:Math.round((performance.now()-started)/1000),cities:g.cities.length,units:g.units.length,wonders:Object.keys(g.wonders),religions:g.players.filter(p=>p.religion).map(p=>p.short),wars:g.players.flatMap(p=>Object.entries(p.relations).filter(([,r])=>r.grievances>0).map(([id])=>[p.id,Number(id)])).filter(([a,b])=>a<b),players:g.players.map(p=>({name:p.name,calls:p.driver.calls,cities:g.cities.filter(c=>c.owner===p.id).length,technologies:p.techs.length,civics:p.civics.length,gold:p.gold})),winner:g.winner};
-report.passed=true;await mkdir(path.join(ROOT,'output'),{recursive:true});await writeFile(path.join(ROOT,'output','engine-checks.json'),JSON.stringify(report,null,2));await writeFile(path.join(ROOT,'output','verified-game.json'),serialize(g));console.log(JSON.stringify(report.native,null,2));console.log('All engine and native-driver checks passed.');
+report.passed=rejected===0;await mkdir(path.join(ROOT,'output'),{recursive:true});await writeFile(path.join(ROOT,'output','engine-checks.json'),JSON.stringify(report,null,2));await writeFile(path.join(ROOT,'output','verified-game.json'),serialize(g));console.log(JSON.stringify(report.native,null,2));assert.equal(rejected,0,'Unexpected native order rejection(s). See output/engine-checks.json');
+console.log('All engine and native-driver checks passed.');

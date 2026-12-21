@@ -17,7 +17,7 @@ const fixtureName=file=>String(file).split(/[\\/]/).at(-1);
 Object.assign(globalThis.__RealtimeRoutesFixture.fs,{
  createReadStream:(file,{start,end})=>Readable.from([Buffer.from(files.get(fixtureName(file))).subarray(start,end+1)]),
  rename:async(from,to)=>{files.set(fixtureName(to),files.get(fixtureName(from)));files.delete(fixtureName(from));},
- stat:async file=>({mtimeMs:Date.now(),size:Buffer.byteLength(files.get(fixtureName(file))||'')}),
+ stat:async file=>({isFile:()=>files.has(fixtureName(file)),mtimeMs:Date.now(),size:Buffer.byteLength(files.get(fixtureName(file))||'')}),
  unlink:async file=>{files.delete(fixtureName(file));},
 });
 let source=await readFile(new URL('../server.mjs',import.meta.url),'utf8');

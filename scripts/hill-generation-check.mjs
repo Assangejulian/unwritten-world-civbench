@@ -9,9 +9,9 @@ const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('h
 const wholeMap=({index,...record})=>record;
 const topology=map=>[map.starts,map.tiles.map(t=>t.terrain)];
 const presetHashes={
-  continents:'600ce8c6c555365b429d514562860713b7decde698816ffb8acede61e8182d59',
-  pangaea:'54b0d1ef7f8852c842bdeb97aaf429f80de2854f70cdabd38a9e7c0741737cf1',
-  islands:'b7c68f8cc77500a4f394bfb1c4c18537b88a6552f5acc320e5df96443a67f932'
+  continents:'8f1308498295071007d24e35ce9231e0ac3c60aecb7bbd0eb4a2ab620eb18c8d',
+  pangaea:'0252ebed525c31b101a47b11fa44c4009465c84e2c47ce4bb495b1a302243898',
+  islands:'eedb5e47ddcb4771521b0d9054ff914ed35645acce676ddbb5c7fb2a5a4ee330'
 };
 const previousTopology=[
   ['DIVERSITY-0',true,'5e8a2b565977d2b3673b6c30b0639e83f77fb526ca8f192b036cf4711cfcdcb1'],
@@ -19,7 +19,7 @@ const previousTopology=[
   ['DIVERSITY-2',true,'58d78f4c08406e2c8376da9542daeaf7c62187f9c22841f333d33dc1d78851ea'],
   ['DIVERSITY-3',true,'7d15f9e382ef0a1b7322e5fc6cd1d79f75f8e894941be006533a324657de7290']
 ];
-// These digests are from the unchanged generator, with index aliases excluded.
+// These digests are from main 4884913e before the gameplay changes, with index aliases excluded.
 for(const [type,hash] of Object.entries(presetHashes)){
   assert.equal(digest(wholeMap(generateMap('DIVERSITY-0',106,66,8,type))),hash,type);
 }

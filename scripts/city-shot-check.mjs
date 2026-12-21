@@ -8,7 +8,7 @@ import {RealtimeSimulation} from '../src/realtime.mjs';
 const out=new URL('../output/city-shot-20261016/',import.meta.url),checks=[];
 await fs.mkdir(out,{recursive:true});
 function field(type='manatarms'){
- const g=E.createGame({players:2,size:'small',seed:'CITY-SHOT',barbarians:false});g.units=[];g.cities=[];
+ const g=E.createGame({players:2,size:'small',seed:'CITY-SHOT',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});g.units=[];g.cities=[];
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,river:false,riverEdges:[],camp:false});
  const t=g.map.tiles.find(t=>t.q===10&&t.r===10),p=g.players[0],q=g.players[1];
  const c=E.foundCity(g,p,E.addUnit(g,0,'settler',t.id));c.buildings.push('walls');c.walls=100;

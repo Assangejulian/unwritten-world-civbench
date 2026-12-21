@@ -22,9 +22,34 @@ async function expectedTriangles(key,field){
   const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
   return gltf.accessors[gltf.meshes[0].primitives[0].indices].count/3;
 }
-assert.deepEqual([...Object.keys(roster),...'builder settler scout missionary trader horseman galley warrior spearman swordsman'.split(' ')].sort(),Object.keys(UNITS).sort());
+assert.deepEqual([...Object.keys(roster),...'builder settler scout missionary trader galley warrior spearman swordsman'.split(' ')].sort(),Object.keys(UNITS).sort());
 const paintings=JSON.parse(await fs.readFile(path.join(root,'art-source/map-3d/companies/paintings.json'),'utf8'));
 assert.deepEqual(Object.keys(paintings).sort(),[...Object.keys(UNITS),...Object.keys(visitors)].sort());
+// Detect an incomplete checkout before spawning a preview server or browser.
+async function missingModel(){
+  for(const key of all){
+    assert(Object.hasOwn(companies,key),'Unknown company '+key);
+    const asset=figures[key]?'figures/gallery/'+key+'.glb':'companies/'+key+'.glb';
+    const file=path.join(root,'web/assets',asset);
+    let handle;
+    try{
+      handle=await fs.open(file,'r');
+      const {buffer}=await handle.read(Buffer.alloc(48),0,48,0);
+      if(buffer.toString().startsWith('version https://git-lfs.github.com/spec/v1'))return asset;
+    }catch(e){
+      if(e.code!=='ENOENT')throw e;
+      return asset;
+    }finally{await handle?.close();}
+  }
+}
+const catalogOnly=keys.length===1&&keys[0]==='--catalog-only';
+const absent=catalogOnly?null:await missingModel();
+if(catalogOnly){
+  console.log('PASS company and visitor catalogs match the rules and painting registry');
+}else if(absent){
+  console.error('NOT RUN: the model preview needs Git LFS assets, starting with web/assets/'+absent);
+  process.exitCode=2;
+}else{
 const server=spawn(process.execPath,[path.join(root,'art-source/map-3d/preview.mjs'),'0'],{stdio:['ignore','pipe','inherit']});
 let browser;
 try{
@@ -125,3 +150,4 @@ try{
   await fs.writeFile(path.join(out,'poses.json'),JSON.stringify(records,null,2));
   assert.deepEqual(errors,[]);console.log('PASS',all.length,'units, two skinned levels, six actions plus giant melee, studio renders');
 }finally{await browser?.close();server.kill();}
+}

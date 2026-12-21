@@ -192,6 +192,54 @@ npm run check:publication
 
 界面皮肤 `web/ui-b/epic.css` 由 `npm run build:epic-css` 生成，请修改生成器 `scripts/gen-epic-css.cjs` 而不是产物。
 
+### 贸易路线与回归检查
+
+顶栏的双箭头位于伟人名录与世界奇观之间。打开后可以查看本国在途路线、剩余回合与每回合收益。拨动算盘上的绿珠可以定位在途路线，拨动待命珠可选择商人，再点目的地开通路线或改驻。改驻后下回合再派遣。观察者只能查看。原有城市和商人入口保留。
+
+在项目根目录下使用 Node.js 24 和 C++ 编译器执行以下检查。浏览器检查另需 Playwright 和 Chromium，可用 `CIV_CHROMIUM_EXECUTABLE` 指定浏览器路径。
+
+```sh
+npm run check:trade-hub
+npm run check:trade-center-ui
+npm run check:native-frontier
+npm run check:production-balance
+npm run check:clean-regressions
+npm run check
+```
+
+- 商路界面测试需要 Git LFS 中的城市徽章和收益图标。测试使用临时对局，依次验证算珠、图像解码、不选地图单位直接改驻、开通路线和观察者权限。截图写入 `output/trade-center/`。
+- `check:native-frontier` 检查移动后发现敌军控制区以及同城重复传教。总检查会把原生批次拒单写入 `output/engine-checks.json` 并以非零状态结束。
+- `check:clean-regressions` 在临时项目里生成固定种子的第 2 回合存档，验证 13 个旧脚本。也可运行 `npm run check:clean-regressions -- medical occupancy`。它不读写日常存档，不代替历史验证。
+- `check:company-catalog` 检查兵种、美术名录和裁图清单。完整的 `node scripts/company-studio-check.mjs` 另需 Git LFS 模型与美术资源。
+
+生产、装甲、科技扩展、单位扩展、旧奇观队列、战争清理、动画和领袖迁移的原始回放分别使用以下命令。每一项都须提供其对应的原始材料。缺文件时输出 `NOT RUN` 并返回状态码 2，断言错误仍然失败。
+
+```sh
+npm run check:production-balance-replay
+npm run check:armor-ai-replay
+npm run check:expansion-replay
+npm run check:visual-expansion-replay
+npm run check:long-game-ai-replay
+npm run check:elimination-war-replay
+npm run check:animation-replay
+npm run check:historical-leaders-replay
+```
+
+### 空军招募回归
+
+在仓库根目录使用 Node.js 24 或更高版本。以下两个命令只用固定种子创建内存战局，无需启动游戏、下载美术资源或准备存档。
+
+```powershell
+npm run check:air-bases
+npm run check:air-recruitment
+```
+
+第一项只需 Node.js，检查机场、机库、航站楼、转场与机位预留。第二项包含第一项，按需编译 8 个内置 C++ 对手，检查战时选址、招募、库存、军费和欠饷。Windows 可先运行 `Setup-Compiler.ps1`。Linux 可直接运行 `CIV_CPP_COMPILER=g++ npm run check:air-recruitment`。结果写入 `output/air-recruitment-checks.json`，其中 `passed` 仅表示确定性回归结果。
+
+历史存档另用 `npm run check:air-recruitment-replay` 验证。准备原始 `output/air-recruitment-inspection.json` 及其 `file` 字段指定的冻结存档（相对仓库根目录）。脚本先核对 `sha256`，再在内存中回放。结果写入 `output/air-recruitment-replay-checks.json`。缺少任一输入时报告 `not-run`、`passed: false` 并以 2 退出。输入损坏、哈希不符或断言失败时以 1 退出。仅回放通过时返回 0。
+
+原有 `check:air-regressions` 是需要多份本地历史资料的综合检查。
+
 ## 许可
 
 项目自有的代码、文档和素材采用 [Apache-2.0](LICENSE)，除非文件本身或其附带声明另有说明；第三方材料保留各自原有的许可，再分发时请保留相应的许可与署名。运行时美术在 `web/assets/`，美术源文件与来源记录在 `art-source/`。

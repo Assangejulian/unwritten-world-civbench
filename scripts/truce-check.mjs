@@ -10,7 +10,7 @@ function alliedFixture(g,p,id){const other=g.players[id],time=g.realtime?.time??
 const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),checks=[],pass=s=>{checks.push(s);console.log('PASS '+s);};
 function clock(g,t){g.realtime.time=t;g.realtime.nextEconomy=(Math.floor(t/20)+1)*20;g.turn=Math.floor(t/20)+1;}
 function field(){
- const g=createGame({seed:'TRUCE-EXPERIENCE',players:3,size:'small',barbarians:false});
+ const g=createGame({seed:'TRUCE-EXPERIENCE',players:3,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false});
  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,river:false,riverEdges:[],cityId:null,owner:null,district:null,improvement:null,camp:false,ruin:false});g.units=[];
  for(const p of g.players){p.manual=true;p.gold=1000;p.civics=['civilservice'];p.met=g.players.filter(o=>o!==p).map(o=>o.id);foundCity(g,p,addUnit(g,p.id,'settler',(10+p.id*8)*g.map.width+12));}
  g.units=[];const sim=new RealtimeSimulation(g);clock(g,0);see(g);return {g,sim,p:g.players[0],q:g.players[1]};

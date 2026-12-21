@@ -10,7 +10,7 @@ assert.equal(new Set(frames).size,8);
 assert.equal(traderPose(1,13,false),frames[0]);
 assert.equal(traderPose(200,3,true),0);
 assert.equal(greatPersonArtClass({type:'great_person',greatPersonClass:'merchant'}),'merchant');
-assert.equal(UNITS.trader,undefined); // Route renderer, not a simulation unit.
+assert.equal(UNITS.trader.civilian,true,'Route traders have a civilian unit definition');
 
 const foot1=sourceAt(132,267,0,1,0,.25),foot2=sourceAt(191,248,0,1,0,.25);
 assert(foot1[0]<124 && foot2[0]>199, 'opposing grounded vs swinging legs');

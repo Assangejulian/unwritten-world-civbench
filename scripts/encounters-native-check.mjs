@@ -1,6 +1,6 @@
 // Real rebuilt C++ calls for village exploration and religious recruitment identity.
 import assert from 'node:assert/strict';
-import {writeFile} from 'node:fs/promises';
+import {mkdir,writeFile} from 'node:fs/promises';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
 import * as F from '../src/religion.mjs';
@@ -19,5 +19,6 @@ try{
   const origin=neighbors(g.map,g.map.tiles[c.tile]).find(t=>t!==holy&&!R.isWater(t)&&t.terrain!=='mountain'),target=neighbors(g.map,origin).find(t=>t!==holy&&t.cityId==null&&!R.isWater(t)&&t.terrain!=='mountain');Object.assign(origin,{feature:null});Object.assign(target,{village:true,ruin:false,camp:false,feature:null,owner:null});const scout=E.addUnit(g,0,'scout',origin.id);E.refreshVisibility(g);obs=E.observation(g,p);obs.legalActions=obs.legalActions.filter(a=>a.type==='move'&&a.unit===scout.id&&a.tile===target.id);assert.equal(obs.legalActions.length,1);assert(obs.legalActions[0].hint.village&&obs.legalActions[0].hint.ruin);const village=await pool.execute(p,obs),move=village.orders.find(a=>a.type==='move');assert(move);E.applyAction(g,p,move);assert.equal(target.village,false);
   calls.push({algorithm,driver:driver.file,foreignFaithRefused:true,ownFaithRecruited:true,villageVisited:true});checks.push(algorithm+' '+driver.file);console.log('PASS '+algorithm+' '+driver.file+' village exploration and faith ownership');
  }
+ await mkdir(new URL('../output/encounters-faith-20261018/',import.meta.url),{recursive:true});
  await writeFile(new URL('../output/encounters-faith-20261018/native-checks.json',import.meta.url),JSON.stringify({passed:true,checks,calls,realNativeCalls:calls.length*3,saveWritten:false,liveGameControlled:false},null,2)+'\n');
 }finally{pool.dispose();}

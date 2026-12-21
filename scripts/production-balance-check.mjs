@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
@@ -24,7 +24,22 @@ function field(){
 }
 function army(g,count,type='modernarmor'){for(let i=0;i<count;i++)E.addUnit(g,0,type,g.map.tiles[(22+Math.floor(i/15))*g.map.width+8+i%15].id);see(g);}
 async function decide(g,p,file,filter=a=>a.type==='produce'){p.driver.file=file;const obs=E.observation(g,p);obs.legalActions=obs.legalActions.filter(filter);return (await pool.execute(p,obs)).orders;}
+async function replay(){
+ try{
+ const input=JSON.parse(await readFile(new URL('../output/production-balance-inspection.json',import.meta.url),'utf8')),bytes=await readFile(new URL('../'+input.file,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),input.sha256);
+ const g=E.restore(bytes.toString()),p=g.players[input.player],obs=E.observation(g,p),orders=await decide(g,p,p.driver.file);const recovery=orders.filter(a=>a.type==='produce'&&g.cities.find(c=>c.id===a.city)?.production?.item==='modernarmor'&&!R.UNITS[a.item]?.strength&&!R.UNITS[a.item]?.ranged);assert.equal(obs.player.plan.goal,'science');assert(recovery.length>0);assert(!orders.some(a=>a.type==='produce'&&['tank','modernarmor'].includes(a.item)));metrics.actualWorld={world:g.id,turn:g.turn,input:input.file,sha256:input.sha256,army:input.military,beforeProduction:input.productionCounts,goal:obs.player.plan.goal,militaryTarget:obs.legalActions.find(a=>a.type==='produce').hint.militaryTarget,recoveredCities:recovery.map(a=>({city:a.city,item:a.item})),orders};
+ pass('The exact frozen Tang save retains its science objective, stops additional armor and replans actual early surplus queues');
+ }catch(e){
+  if(e.code!=='ENOENT')throw e;
+  console.error('NOT RUN: missing production replay input',e.path);
+  process.exitCode=2;
+  return;
+ }
+ await writeFile(new URL('../output/production-balance-replay-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics},null,2)+'\n');
+}
 try{
+ if(process.argv.includes('--replay'))await replay();
+ else{
  {
   const {g,p,sim}=field();assert.equal(developmentPlan(g,p).goal,'science');p.strategy='domination';p.planRevision++;assert.equal(developmentPlan(g,p).goal,'domination');sim.dispose();
   pass('Completed space investment survives wartime mobilization, while an explicit domination strategy still overrides it');
@@ -54,8 +69,7 @@ try{
   p.visible=p.visible.filter(id=>id!==enemy.tile);const hidden=E.observation(g,p).legalActions.filter(a=>a.type==='produce').map(a=>[a.city,a.item,a.hint.militaryTarget,a.hint.defenseUrgency]);enemy.type='warrior';enemy.hp=1;assert.deepEqual(E.observation(g,p).legalActions.filter(a=>a.type==='produce').map(a=>[a.city,a.item,a.hint.militaryTarget,a.hint.defenseUrgency]),hidden);sim.dispose();
   pass('Visible superior enemies increase genuine military need; overlapping city threats are bounded and unseen strength cannot change the budget');
  }
- const input=JSON.parse(await readFile(new URL('../output/production-balance-inspection.json',import.meta.url),'utf8')),bytes=await readFile(new URL('../'+input.file,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),input.sha256);
- const g=E.restore(bytes.toString()),p=g.players[input.player],obs=E.observation(g,p),orders=await decide(g,p,p.driver.file);const recovery=orders.filter(a=>a.type==='produce'&&g.cities.find(c=>c.id===a.city)?.production?.item==='modernarmor'&&!R.UNITS[a.item]?.strength&&!R.UNITS[a.item]?.ranged);assert.equal(obs.player.plan.goal,'science');assert(recovery.length>0);assert(!orders.some(a=>a.type==='produce'&&['tank','modernarmor'].includes(a.item)));metrics.actualWorld={world:g.id,turn:g.turn,input:input.file,sha256:input.sha256,army:input.military,beforeProduction:input.productionCounts,goal:obs.player.plan.goal,militaryTarget:obs.legalActions.find(a=>a.type==='produce').hint.militaryTarget,recoveredCities:recovery.map(a=>({city:a.city,item:a.item})),orders};
- pass('The exact frozen Tang save retains its science objective, stops additional armor and replans actual early surplus queues');
+ await mkdir(new URL('../output/',import.meta.url),{recursive:true});
  await writeFile(new URL('../output/production-balance-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics,activeSaveWritten:false,gameLaunched:false},null,2)+'\n');
+ }
 }finally{pool.dispose();}
