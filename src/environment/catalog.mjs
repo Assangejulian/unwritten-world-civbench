@@ -25,7 +25,7 @@ export const PLAYER_ACTIONS = [
   {type: 'patrol', fields: ['unit', 'targetCity'], group: 'air', test: 'T11'},
   {type: 'cancelPatrol', fields: ['unit'], group: 'air', test: 'T11'},
   {type: 'rebase', fields: ['unit', 'tile', 'carrier'], group: 'air', test: 'T11'},
-  {type: 'nuke', fields: ['unit', 'city', 'tile'], group: 'combat', test: 'T09'},
+  {type: 'nuke', fields: ['unit', 'city', 'tile', 'item'], group: 'combat', test: 'T09'},
   {type: 'found', fields: ['unit'], group: 'civilian', test: 'T11'},
   {type: 'improve', fields: ['unit', 'item'], group: 'civilian', test: 'T09'},
   {type: 'removeImprovement', fields: ['unit', 'tile', 'city', 'item', 'pillaged', 'turn'], group: 'civilian', test: 'T09'},

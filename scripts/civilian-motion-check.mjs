@@ -45,7 +45,7 @@ let browser;
 try{
   const url=String((await once(server.stdout,'data'))[0]).trim(),errors=[];
   browser=await runtime.load('playwright').chromium.launch({executablePath:runtime.chromiumExecutable(),
-    args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+    args:process.env.HCX_CHECK_GPU?['--use-angle=d3d11','--ignore-gpu-blocklist','--enable-gpu','--force_high_performance_gpu']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:960,height:640},reducedMotion:'reduce'});
   await missingFigureSkins(page);
   page.on('pageerror',e=>errors.push(e.message));
@@ -76,7 +76,11 @@ try{
     }
     assert.fail('Diorama assets did not settle');
   }
-  const snap=name=>page.screenshot({path:path.join(out,name+'.png')});
+  async function snap(name){
+    // Let Chromium present the settled draw, not the previous placeholder city.
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.screenshot({path:path.join(out,name+'.png')});
+  }
   await settle();
   const hit=await page.evaluate(async()=>{
     const T=await import('/vendor/three/three.module.js');
@@ -151,7 +155,7 @@ try{
   await settle();
   const result=await page.evaluate(({arrived,retired})=>{
     const u=arrived.units[0],saved=JSON.stringify(u);
-    const start=bodies()[0].ground.x;
+    const start=bodies()[0].ground;
     r.setState(arrived);
     const j=r.unitJourneys.get(u.id);
     draw(j.started+j.turn+j.travel*.32);
@@ -160,8 +164,11 @@ try{
     const moves=boot.distanceTo(rigs()[0].joints.shoe1.position)>.2&&bodies()[0].pose.action==='move';
     const cached=r.staticFrames===rev,mid=bodies()[0].ground.x;
     draw(j.started+j.duration+.1);
-    const end=bodies()[0].ground.x;
-    const wrapped=bodies().length===1&&start>mid&&mid>end&&Math.abs(start-end-35*Math.sqrt(3)*r.zoom)<.01;
+    const end=bodies()[0].ground;
+    // The neighbouring copy is one hex west in world space. Its projected
+    // width also depends on elevation and the perspective camera.
+    const expected=r.screenNear(r.game.map.tiles[u.tile],start);
+    const wrapped=bodies().length===1&&start.x>mid&&mid>end.x&&Math.hypot(end.x-expected.x,end.y-expected.y)<.01;
     const pristine=JSON.stringify(u)===saved;
     r.setState(retired);
     const e=r.effects.find(e=>e.actor.id===u.id&&e.retired);

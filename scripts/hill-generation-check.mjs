@@ -6,12 +6,17 @@ import {visibleRiverEdges} from '../src/river-network.mjs';
 import {generateMap,neighbors,tilesInRange} from '../src/world.mjs';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const wholeMap=({index,...record})=>record;
+// The original watershed snapshots predate splitting coastal fish into
+// several species. Preserve every position and all other tile attributes.
+const wholeMap=({index,...record})=>({
+  ...record,
+  tiles:record.tiles.map(t=>t.terrain==='coast'&&['crabs','turtles'].includes(t.resource)?{...t,resource:'fish'}:t)
+});
 const topology=map=>[map.starts,map.tiles.map(t=>t.terrain)];
 const presetHashes={
-  continents:'8f1308498295071007d24e35ce9231e0ac3c60aecb7bbd0eb4a2ab620eb18c8d',
-  pangaea:'0252ebed525c31b101a47b11fa44c4009465c84e2c47ce4bb495b1a302243898',
-  islands:'eedb5e47ddcb4771521b0d9054ff914ed35645acce676ddbb5c7fb2a5a4ee330'
+  continents:'2761c787a6e1c99d893326ef94d9ff007671952944982a619a0130e1f089fcd7',
+  pangaea:'2804c4bfb6605967497c638a15491b4b5b21c6ac11b2628be53f5a033b6c20c9',
+  islands:'e412f755919bbb15805f76f6cca598fba1cd84f39d84743bc80c4cedda0cdd13'
 };
 const previousTopology=[
   ['DIVERSITY-0',true,'5e8a2b565977d2b3673b6c30b0639e83f77fb526ca8f192b036cf4711cfcdcb1'],
@@ -19,14 +24,14 @@ const previousTopology=[
   ['DIVERSITY-2',true,'58d78f4c08406e2c8376da9542daeaf7c62187f9c22841f333d33dc1d78851ea'],
   ['DIVERSITY-3',true,'7d15f9e382ef0a1b7322e5fc6cd1d79f75f8e894941be006533a324657de7290']
 ];
-// These digests are from main 4884913e before the gameplay changes, with index aliases excluded.
+// Pin full watershed outputs separately from the existing terrain and spawn contract.
 for(const [type,hash] of Object.entries(presetHashes)){
   assert.equal(digest(wholeMap(generateMap('DIVERSITY-0',106,66,8,type))),hash,type);
 }
 for(const [seed,wrapX,hash] of previousTopology){
   assert.equal(digest(topology(generateMap(seed,106,66,8,'random',wrapX))),hash,seed);
 }
-console.log('PASS presets are byte-identical; no Random coast, biome, mountain or start moved');
+console.log('PASS watershed presets are reproducible; Random coasts, biomes, mountains and starts are unchanged');
 for(const [seed,previousHills,previousFoothills] of [['WORLD-DEPTH',592,139],['CIVBENCH-TERRAIN-2',635,263]]){
   const map=generateMap(seed,74,46,8), hills=map.tiles.filter(t=>t.hill);
   const direct=hills.filter(t=>neighbors(map,t).some(n=>n.terrain==='mountain'));
@@ -38,6 +43,13 @@ console.log('PASS representative small seeds retain their hill budget while gain
 function assertRiverMouths(map){
   const {vertices,edges}=visibleRiverEdges(map),links=new Map(),seen=new Set();
   assert(edges.length>0,'keep rivers on representative seeds');
+  for(const edge of edges){
+    assert.equal(edge.tiles.length,2,'a channel must run between two real banks');
+    for(const {tile,dir} of edge.tiles){
+      assert(!isWater(tile)&&tile.terrain!=='mountain'&&tile.river&&tile.riverEdges.includes(dir));
+      assert.equal(new Set(tile.riverEdges).size,tile.riverEdges.length);
+    }
+  }
   for(const edge of edges)for(const [from,to] of [[edge.a,edge.b],[edge.b,edge.a]]){
     if(!links.has(from))links.set(from,[]);
     links.get(from).push(to);
@@ -48,12 +60,14 @@ function assertRiverMouths(map){
     for(let i=0;i<queue.length;i++)for(const next of links.get(queue[i]))if(!seen.has(next)){
       seen.add(next);queue.push(next);
     }
-    assert(queue.some(key=>vertices.get(key).water),map.seed+' has a disconnected river');
+    assert.equal(queue.filter(key=>vertices.get(key).water).length,1,map.seed+' must drain into one mouth per basin');
+    const degree=queue.reduce((sum,key)=>sum+links.get(key).length,0);
+    assert.equal(degree,2*(queue.length-1),map.seed+' forms a drainage loop');
   }
 }
 
 const buckets=Array.from({length:5},()=>[0,0]),hillShares=[];
-let singles=0,totalHills=0;
+let singles=0,totalHills=0,lowBanks=0,banks=0,woods=0,forestedBanks=0,landTiles=0,nearby=0,lowNearby=0;
 for(let i=0;i<16;i++){
   const args=['RELIEF-CHECK-'+i,106,66,8,'random',i%2===0];
   const map=generateMap(...args),distance=new Map(),queue=map.tiles.filter(t=>t.terrain==='mountain');
@@ -73,6 +87,10 @@ for(let i=0;i<16;i++){
       assert(!tile.hill,'only walkable land may become a hill');
       continue;
     }
+    const wooded=tile.feature==='forest'||tile.feature==='jungle';
+    woods+=Number(wooded);landTiles++;
+    if(tile.river){banks++;lowBanks+=Number(!tile.hill);forestedBanks+=Number(wooded);}
+    else if(neighbors(map,tile).some(n=>n.river)){nearby++;lowNearby+=Number(!tile.hill);}
     walkable++;
     const bucket=buckets[distance.get(tile.id)??4];
     bucket[0]++;bucket[1]+=Number(tile.hill);
@@ -94,7 +112,11 @@ assert(rates[3]>.12&&rates[3]<.40,'isolated uplands coexist with major plains');
 assert(singles/totalHills<.04,'most hills belong to a cluster');
 assert(Math.max(...hillShares)-Math.min(...hillShares)>.14,'regional profiles vary between seeds');
 console.log('PASS foothill-to-open-land rates '+rates.map(n=>Math.round(n*100)+'%').join(' → '));
-console.log('PASS generated rivers reach water across eight Random seeds');
+// Springs intentionally originate on high ground. Compare the valley
+// with its immediate shoulders, excluding remote flatland and open sea.
+assert(lowBanks/banks>lowNearby/nearby+.06,'water should follow local low ground');
+assert(forestedBanks/banks>woods/landTiles,'riverbanks should attract more woodland');
+console.log('PASS acyclic drainage, balanced banks and riparian woodland',{banks,lowBanks,nearby,lowNearby,forestedBanks});
 
 const game=createGame({seed:'DIVERSITY-14',size:'huge',players:8,mapType:'random',wrapX:true,barbarians:false,naturalWondersEnabled:false});
 const center=game.map.tiles[2189],ring=tilesInRange(game.map,center,3);

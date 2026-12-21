@@ -1,3 +1,6 @@
+import {language} from './i18n.js';
+import {UNIT_SOUNDS} from './unit-sounds.js';
+import {CUES,sceneCues,weatherCues,selectionCue,audibleAt,soundForEvent} from './soundscape.js';
 import {historicalNation} from '/nations.mjs';
 import {TRACKS,PLAYLISTS,SOUND_SETS} from './audio-catalogue.js';
 
@@ -5,6 +8,11 @@ import {TRACKS,PLAYLISTS,SOUND_SETS} from './audio-catalogue.js';
 // audio-catalogue.js so the catalogue scripts never drop them.
 const MENU_CUES=Object.freeze(Object.fromEntries([['stone',.72],['brush',.6],['flash',.62],['heavy',.66],['slr',.6],['digicam',.58],['phone',.55]].map(([k,volume])=>['menu-'+k,{files:['menu-'+k+'.ogg'],cooldown:1200,volume}])));
 export const AUDIO_LIMITS=Object.freeze({voices:6,pending:2,buffers:24,pcmBytes:8*1024*1024,eventsPerSnapshot:2});
+const ARCHIVE={
+  atomicbomb:[['奥本海默 · 1965','如今我成了死神，世界的毁灭者。'],['J. Robert Oppenheimer · 1965','Now I am become Death, the destroyer of worlds.']],
+  satellite:[['加加林 · 1961','出发！'],['Yuri Gagarin · 1961','Let’s go!']],
+  moon:[['肯尼迪 · 1962','我们选择登月。'],['John F. Kennedy · 1962','We choose to go to the Moon.']]
+};
 const TITLE_TRACK='lake-aria';
 const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
 const shuffled=items=>{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;};
@@ -20,13 +28,14 @@ export class GameAudio {
     this.preferences={music:.25,effects:.55,muted:false,mood:'auto'};
     try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-audio'));if(saved){this.preferences.music=clamp(saved.music);this.preferences.effects=clamp(saved.effects);this.preferences.muted=!!saved.muted;if(['auto','soft','majestic','heroic'].includes(saved.mood))this.preferences.mood=saved.mood;}}catch{}
     this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Set();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
+    this.cueTimers=new Set();this.soundGeneration=0;this.uiGeneration=0;
     this.film=null;this.launchSerial=0;
     this.preview=null;this.previewResume=null;this.previewError='';this.previewSerial=0;this.previewLoading=false;
     this.gameMusic=this.makeMusicElement();this.music=this.gameMusic;
     this.nations=[];this.nationBag=[];this.contactQueue=[];this.trackBags=new Map();this.musicScope=null;
     document.addEventListener('visibilitychange',()=>{
       this.hidden=document.hidden;this.transition++;clearInterval(this.fadeTimer);clearTimeout(this.switchTimer);
-      if(this.hidden){this.pauseMusic();this.stopVoices();void this.context?.suspend().catch(()=>{});}
+      if(this.hidden){this.watching=false;this.pauseMusic();this.stopVoices();void this.context?.suspend().catch(()=>{});}
       else if(this.unlocked&&!this.preferences.muted){void this.context?.resume().catch(()=>{});this.updateMusic();}
     });
   }
@@ -52,7 +61,7 @@ export class GameAudio {
     for(const media of [this.gameMusic,this.titleMusic])if(media&&media!==except){media.pause();if(except)media.volume=0;}
     if(!except)this.handoff=null;
   }
-  get musicLevel(){return this.preferences.music*(this.film?(this.film.music?0:.17):1);}
+  get musicLevel(){return this.preferences.music*(this.announcer ? .23 : 1)*(this.film?(this.film.music?0:.17):1);}
   playMusic({fade=false}={}){
     const media=this.music,token=this.transition,alternate=media===this.titleMusic?this.gameMusic:this.titleMusic;
     if(this.handoff?.media===media&&this.handoff.token===token)return;
@@ -114,14 +123,16 @@ export class GameAudio {
   setMenuScene(menuShown){
     if(menuShown)this.film?.stop();
     this.menuShown=menuShown;
+    if(menuShown&&this.watching){this.watching=false;this.stopVoices({ui:false});}
     if(this.desired?.menu===menuShown)return;
     this.stopPreview({resume:false});
     this.desired={mood:this.desired?.mood||'soft',menu:menuShown};
     this.updateMusic(true);this.onChange?.();
   }
   sync(game,session,player,menuShown,renderer,view=game.visuals?.view??player){
+    const lastWorld=this.world;
     this.world=game;this.session=session;this.player=player;this.menuShown=menuShown;this.renderer=renderer;this.view=view;
-    if(menuShown||!session?.running)this.stopVoices({ui:false,film:menuShown});
+    const live=!!(session?.running||session?.mode==='turns');
     const p=game.players.find(p=>p.id===(view>=0?view:player))||game.players[0];
     const war=Object.values(p.relations||{}).some(r=>r.status==='war');
     const mood=this.preferences.mood==='auto'?(war&&!menuShown?'heroic':game.cities.filter(c=>c.owner===p.id).length>=5?'majestic':'soft'):this.preferences.mood;
@@ -129,7 +140,6 @@ export class GameAudio {
     const reset=this.musicScope!==scope,previous=new Set(this.nations.map(p=>p.id)),eligible=new Set(nations.map(p=>p.id));
     if(this.desired&&this.desired.menu!==menuShown)this.stopPreview({resume:false});
     if(reset){
-      if(this.musicScope!==null)this.film?.stop();
       const keepTitle=menuShown&&this.desired?.menu;
       if(!keepTitle){this.stopPreview({resume:false});this.transition++;clearTimeout(this.switchTimer);clearInterval(this.fadeTimer);this.gameMusic.pause();this.gameMusic.volume=0;if(this.music===this.gameMusic)this.track=null;}
       this.musicScope=scope;this.nationBag=[];this.contactQueue=[];this.trackBags.clear();this.failed.clear();
@@ -142,38 +152,168 @@ export class GameAudio {
     this.nations=nations;
     const desired={mood,menu:menuShown},changed=reset||this.desired?.menu!==menuShown||this.track?.nationId!==undefined&&!eligible.has(this.track.nationId);
     this.desired=desired;if(changed)this.updateMusic(true);this.onChange?.();
-    const journal=game.visuals,key=[game.id,journal?.epoch,journal?.view].join(':');
-    const events=this.worldKey===key?(journal?.events||[]).filter(e=>e.id>this.sequence):[];
-    const chronicleKey=game.id+':'+journal?.view,newest=game.events?.[0]?.id||0;
-    const notices=this.chronicleKey===chronicleKey?(game.events||[]).filter(e=>e.id>(this.noticeSequence||0)&&(e.player===p.id||e.type==='space'&&e.player===null)):[];
+    const journal=game.visuals,key=[scope,journal?.epoch,journal?.view].join(':');
+    const fresh=this.worldKey!==key||(journal?.sequence||0)<this.sequence||game.turn<this.lastTurn;
+    const watching=live&&!menuShown&&!this.hidden&&!renderer?.liveSpectatorSuspended;
+    if(fresh||!watching&&this.watching)this.stopVoices({ui:false});
+    const follow=!fresh&&this.watching&&watching;
+    this.watching=watching;this.lastTurn=game.turn;
+    const events=follow?(journal?.events||[]).filter(e=>e.id>this.sequence):[];
+    const hazards=weatherCues(game.climate);
+    const enabled=follow&&this.unlocked&&!this.preferences.muted&&this.preferences.effects>0;
+    // Retain a new off-camera storm until it enters the viewport. Never replay
+    // an old one on loading, unmuting or when it moves into the recent list.
+    const weather=enabled&&renderer?hazards.filter(d=>!this.hazards.has(d.id)&&
+      d.tiles.some(id=>audibleAt(game,renderer,id))):[];
+    this.hazards=new Set(hazards.filter(d=>!enabled||this.hazards.has(d.id)||weather.includes(d)).map(d=>d.id));
+    const chronicleKey=key,newest=game.events?.[0]?.id||0;
+    const notices=follow&&this.chronicleKey===chronicleKey?(game.events||[]).filter(e=>e.id>(this.noticeSequence||0)&&(e.player===p.id||e.type==='space'&&e.player===null)):[];
     this.chronicleKey=chronicleKey;this.noticeSequence=newest;
     this.worldKey=key;this.sequence=journal?.sequence||0;
-    const live=!!(session?.running||session?.mode==='turns'),stillLive=()=>this.worldKey===key&&!this.menuShown&&!this.hidden&&!!(this.session?.running||this.session?.mode==='turns');
-    if(!menuShown&&!this.hidden&&this.unlocked&&live&&!this.film&&notices.some(e=>e.type==='space')){
+    const firsts=game.worldFirsts||[];
+    const premieres=firsts.filter(k=>Object.hasOwn(ARCHIVE,k)&&!this.knownFirsts?.has(k));
+    this.knownFirsts=new Set(firsts);
+    // Advance all cursors even when muted, hidden, loading or changing seats.
+    if(!enabled)return;
+    const stillLive=()=>this.worldKey===key&&this.watching&&!this.menuShown&&!this.hidden;
+    const seen=new Set(),releases=new Map();
+    if(notices.some(e=>e.type==='space')&&!this.film){
       const serial=this.launchSerial;
-      const valid=()=>serial===this.launchSerial&&!this.film&&stillLive();
-      clearTimeout(this.launchTimer);
-      this.launchTimer=setTimeout(()=>{if(valid())void this.play('launch',{gain:1,pan:0,valid});},320);
+      this.schedule('launch',{valid:()=>stillLive()&&serial===this.launchSerial&&!this.film,gain:premieres.length ? .42 : 1},.32);
     }
-    if(!menuShown&&!this.hidden&&this.unlocked&&live)for(const notice of notices.filter(e=>e.type!=='space').slice(0,1)){
-      const kind={tech:'research',civic:'research',leader:'ability',trade:'trade',religion:'faith',wonder:'ability',victory:'ability'}[notice.type];
-      if(kind)void this.play(kind,{gain:.5,valid:stillLive});
+    if(premieres.length)this.announce(premieres,stillLive);
+    // Compare known city footprints only. Losing sight of an intact district
+    // or transferring ownership must not sound like a demolition.
+    if(renderer&&lastWorld!==game&&lastWorld?.cities?.length){
+      const previousCities=new Map(lastWorld.cities.map(c=>[c.id,c]));
+      for(const c of game.cities){
+        const old=previousCities.get(c.id);
+        if(!old||old.owner!==c.owner)continue;
+        const damaged=(tile,category)=>events.push({kind:'site',action:'damage',category,actor:{tile}});
+        if(old.buildings?.length>c.buildings?.length&&c.owner===view)
+          damaged(c.tile,'rubble');
+        for(const d of old.districts||[]){
+          const before=lastWorld.map.tiles[d.tile],after=game.map.tiles[d.tile];
+          if(before?.hidden||before?.visible===false||!before?.district||!after||after.hidden||after.visible===false)continue;
+          if(!after.district||after.pillaged&&!before.pillaged)damaged(d.tile,'districtfall');
+        }
+      }
     }
-    // Consume every sequence, including muted/hidden/menu events. Never replay a backlog.
-    if(menuShown||this.hidden||!live||!renderer||!this.unlocked)return;
-    let admitted=0;
-    for(const event of events){
-      if(admitted>=AUDIO_LIMITS.eventsPerSnapshot)break;
-      if(event.kind==='nuke'){const ground=game.map.tiles[event.target?.tile];if(ground&&!ground.hidden&&!(journal.view>=0&&ground.visible===false)){void this.feedback('nuke');admitted++;}continue;}
-      const tile=game.map.tiles[event.actor?.tile];if(!tile||tile.hidden||journal.view>=0&&tile.visible===false)continue;
-      const center={x:renderer.width/2,y:renderer.height/2},screen=renderer.screenNear?renderer.screenNear(tile,center):renderer.screen(tile);
-      if(screen.x<0||screen.y<0||screen.x>renderer.width||screen.y>renderer.height)continue;
-      if(Number.isFinite(event.time)&&Math.abs((session.time||0)-event.time)>1.5)continue;
-      const kind=soundForEvent(event);if(!kind)continue;
-      const distance=Math.hypot((screen.x-center.x)/renderer.width,(screen.y-center.y)/renderer.height);
-      const valid=stillLive;
-      void this.play(kind,{gain:Math.max(.25,.8-distance),pan:Math.max(-.8,Math.min(.8,(screen.x-center.x)/center.x)),valid});admitted++;
+    // Movement activities have no journal entry in realtime. A new transfer
+    // or march gets one cue, even when the journey takes several updates.
+    if(renderer&&lastWorld!==game&&lastWorld?.units&&game.units){
+      const active=game.units.filter(u=>(view<0||u.owner===view)&&(
+        ['move','rebase'].includes(u.activity?.action?.type)||
+        (!game.realtime||game.settings?.playMode==='turns')&&UNIT_SOUNDS[u.type]?.surface==='air'));
+      if(active.length){
+        const prior=new Map(lastWorld.units.map(u=>[u.id,u]));
+        const moved=new Set(events.filter(e=>e.kind==='move').map(e=>e.actor.id));
+        for(const u of active){
+          const old=prior.get(u.id),activity=u.activity;
+          if(!old||old.type!==u.type||moved.has(u.id)||old.returnSequence!==u.returnSequence)continue;
+          if(activity?.action?.type==='move'){
+            if(!activity.index&&old.activity?.started!==activity.started)
+              events.push({kind:'move',actor:u,path:activity.path});
+          }else if(activity?.action?.type==='rebase'?old.activity?.started!==activity.started:
+            old.carrierId!==u.carrierId||u.carrierId==null&&old.tile!==u.tile){
+            events.push({kind:'work',action:'rebase',actor:{...old,carrierId:old.carrierId??activity?.action?.carrier??u.carrierId}});
+          }
+        }
+      }
     }
+    if(renderer&&(events.length||weather.length)){
+      for(const cue of sceneCues(game,session,renderer,events,weather)){
+        if(seen.size>=AUDIO_LIMITS.eventsPerSnapshot)break;
+        const {id,tile,pan,gain,variant,delay=0}=cue;
+        if(seen.has(id)||delay>(cue.follows!=null&&id.startsWith('alert-')?9:3)||this.cooling(id))continue;
+        const valid=()=>stillLive()&&audibleAt(this.world,this.renderer,tile);
+        // Keep each contact behind its own weapon on cold decodes.
+        const release=cue.attack!=null?{}:null;
+        // Match perceived contact to the screen. Only pre-roll events that
+        // have a real wind-up. Direct clicks stay immediate.
+        const output=Math.min(.09,(this.context?.outputLatency||0)+(this.context?.baseLatency||0));
+        const transient=id==='alert-atomic'||id==='alert-fusion' ? .031 : 0;
+        const lead=Math.min(delay*.45,output+transient);
+        if(!this.schedule(id,{pan,endPan:cue.endPan,launchAt:cue.launchAt,gain,variant,valid,after:releases.get(cue.follows)},delay-lead,release))continue;
+        if(release)releases.set(cue.attack,release);
+        seen.add(id);
+      }
+    }
+    // Work announcements can arrive together with a character animation.
+    for(const notice of notices){
+      const kind={tech:'research',civic:'research',science:'research',exploration:'company-inspire',leader:'company-edict',trade:'trade',religion:'company-hymn',
+        wonder:'company-inspire',victory:'ability',cyber:'desk-data',greatPerson:'company-inspire',espionage:'desk-seal'}[notice.type];
+      if(!kind||seen.has(kind)||this.cooling(kind))continue;
+      void this.play(kind,{gain:.5,valid:stillLive});break;
+    }
+  }
+  cooling(id){
+    const spec=CUES[id]||SOUND_SETS[id]||MENU_CUES[id];
+    return spec&&performance.now()-(this.cooldowns.get(id)??-Infinity)<spec.cooldown;
+  }
+  schedule(id,options,delay,release){
+    const start=()=>{
+      const ready=this.play(id,options);
+      if(release)release.ready=ready;
+    };
+    if(delay<.025){start();return true;}
+    if(this.cueTimers.size>=AUDIO_LIMITS.voices)return false;
+    // Start the decode during the wind-up. Recheck the camera at contact.
+    const spec=CUES[id]||SOUND_SETS[id];
+    if(spec&&this.context){
+      const i=spec.files.findIndex(f=>f!==this.lastVariant.get(id)&&this.buffers.has(f));
+      options.variant??=i>=0?i:Math.max(0,spec.files.findIndex(f=>f!==this.lastVariant.get(id)));
+      void this.buffer(spec.files[options.variant]);
+    }
+    const timer=setTimeout(()=>{
+      this.cueTimers.delete(timer);
+      if(options.valid())start();
+    },delay*1000);
+    this.cueTimers.add(timer);return true;
+  }
+  async accent(id,gain=1,valid=()=>true){
+    const now=performance.now();
+    if(this.hidden||this.preferences.muted||!this.preferences.effects||this.cooling(id))return false;
+    this.lastAccent=now;
+    if(!this.unlocked||this.context?.state!=='running')await this.unlock();
+    if(!valid()||performance.now()-now>(id.startsWith('desk-')?350:1000))return false;
+    return this.play(id,{ui:true,gain,valid});
+  }
+  receipt(action,tone,immediate){
+    if(tone!=='confirm')return this.feedback(tone);
+    // Successful map actions already have an audible animation. Avoid a second fanfare.
+    if(immediate&&['move','jump','attack','attackCityState','cityAttack','heal','found','chop','improve','leaderAbility',
+      'activateGreatPerson','establishPark','excavate','spread','theologicalDuel','concert','report',
+      'religiousHeal','repair','buildFort','buildRoad','plantForest','fortify','upgrade','nuke','rebase',
+      'buildDepot','buildTunnel','buildRailroad','destroyFort','destroyRoad','pillage','trainVeteran',
+      'harvestResource','clearMarsh','removeImprovement','plunderTrade'].includes(action.type))return;
+    if(['patrol','cancelPatrol'].includes(action.type))return this.accent('gear-radio');
+    if(['mergeCorps','linkUnits','unlinkUnits','levyCityState'].includes(action.type))return this.accent('company-orders');
+    if(action.type==='cyberOp')return this.accent('desk-data');
+    if(['purchase','buyTile','trade','donateDisasterRelief'].includes(action.type))return this.accent('trade',.85);
+    if(action.type==='relocateTrader')return this.accent('desk-wood');
+    if(['setCityWorkTile','setCityWorkFocus'].includes(action.type))return this.accent('desk-switch');
+    return this.accent('desk-seal',.9);
+  }
+  primeUnit(actor){
+    if(!actor||!this.context||this.hidden||this.preferences.muted||!this.preferences.effects)return;
+    const spec=CUES[selectionCue(actor)];
+    if(spec)void this.buffer(spec.files[0]);
+  }
+  selectUnit(actor,selected){
+    if(!actor)return;
+    this.primeUnit(actor);
+    const scope=this.worldKey;
+    const current=()=>scope===this.worldKey&&!this.menuShown&&selected();
+    const id=selectionCue(actor);
+    // The acknowledgement belongs to a deliberate click, even when two
+    // adjacent units share the same equipment sample.
+    if(performance.now()-(this.cooldowns.get(id)??-Infinity)>85)this.cooldowns.delete(id);
+    const result=this.accent(id,id==='fleet-carrier' ? .65 : 1,current);
+    // Warm one short local attack sample while its unit is selected.
+    const attack=CUES[soundForEvent({kind:'attack',actor})];
+    if(attack)void result.then(ok=>{if(ok&&current())void this.buffer(attack.files[0]);});
+    return result;
   }
   // Only full-length films own this bus. Compact events retain the normal cue.
   startFilm(kind,duration){
@@ -274,38 +414,103 @@ export class GameAudio {
       }catch{return null;}finally{this.pending.delete(file);}
     })();this.pending.set(file,task);return task;
   }
-  async play(kind,{gain=1,pan=0,valid=()=>true,ui=false}={}){
-    const spec=SOUND_SETS[kind]||MENU_CUES[kind],now=performance.now();
+  // Keep speeches intelligible even when several cities finish in one tick.
+  // The generation fence also cancels pending decodes on a seat or game change.
+  announce(items,live){
+    const generation=this.soundGeneration;
+    const valid=()=>generation===this.soundGeneration&&live();
+    const queue=this.archiveQueue=(this.archiveQueue||Promise.resolve()).then(async()=>{
+      for(const item of items){
+        if(!valid())break;
+        await new Promise(done=>setTimeout(done,500));
+        if(!valid())break;
+        let finish;
+        const ended=new Promise(done=>{finish=done;});
+        const played=await this.play('archive-'+item,{valid,finish});
+        if(played)await ended;
+      }
+    }).finally(()=>{if(this.archiveQueue===queue)this.archiveQueue=null;});
+  }
+  caption(item,source){
+    const [by,line]=ARCHIVE[item][language().startsWith('en')?1:0];
+    const panel=document.createElement('div'),credit=document.createElement('span');
+    panel.className='archive-quote';panel.translate=false;panel.setAttribute('role','status');
+    credit.textContent=by;panel.append(credit,line);document.body.append(panel);
+    this.announcer={source,panel};
+    this.gameMusic.volume=Math.min(this.gameMusic.volume,this.musicLevel);
+  }
+  clearCaption(){
+    if(!this.announcer)return;
+    this.announcer.panel.remove();this.announcer=null;
+    if(!this.menuShown&&this.music===this.gameMusic&&!this.gameMusic.paused&&!this.preferences.muted)this.gameMusic.volume=this.musicLevel;
+  }
+  async play(kind,{gain=1,pan=0,endPan,launchAt,variant,valid=()=>true,ui=false,after,finish}={}){
+    const spec=SOUND_SETS[kind]||CUES[kind]||MENU_CUES[kind],now=performance.now();
+    const generation=ui?this.uiGeneration:this.soundGeneration;
     if(!spec||!this.unlocked||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects||!valid())return false;
-    if(kind==='launch'&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=this.voices.values().next().value;if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
-    if(this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices||now-(this.cooldowns.get(kind)||-Infinity)<spec.cooldown||this.pending.size>=AUDIO_LIMITS.pending){this.dropped++;return false;}
-    const candidates=spec.files.filter(file=>file!==this.lastVariant.get(kind)),file=(candidates.length?candidates:spec.files)[Math.floor(Math.random()*(candidates.length||spec.files.length))];
+    const speech=kind.startsWith('archive-');
+    const urgent=speech||kind==='launch'||kind.startsWith('alert-')||kind==='city-found'||kind==='city-collapse';
+    if(urgent&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=[...this.voices].find(v=>v!==this.announcer?.source);if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
+    if(this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices||now-(this.cooldowns.get(kind)??-Infinity)<spec.cooldown){this.dropped++;return false;}
+    const candidates=spec.files.filter(file=>file!==this.lastVariant.get(kind));
+    const choice=candidates.length?candidates:spec.files;
+    const file=spec.files[variant]??choice[Math.floor(Math.random()*choice.length)];
+    if(!this.buffers.has(file)&&!this.pending.has(file)&&this.pending.size>=AUDIO_LIMITS.pending){
+      if(!urgent){this.dropped++;return false;}
+      await Promise.race(this.pending.values());
+      if(generation!==this.soundGeneration||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
+    }
     this.lastVariant.set(kind,file);this.cooldowns.set(kind,now);
     const buffer=await this.buffer(file);
+    if(after?.ready)await after.ready;
+    if((ui?this.uiGeneration:this.soundGeneration)!==generation||performance.now()-now>(speech?8000:ui&&kind.startsWith('desk-')?450:1300))return false;
     if(!buffer||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
-    const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=.97+Math.random()*.06;volume.gain.value=this.preferences.effects*spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.context.destination);
+    const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=speech||kind==='alert-launch'?1:.97+Math.random()*.06;volume.gain.value=spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.output());
     if(ui){const entry={sources:[source],nodes:[volume,panner],out:volume};this.uiVoices.add(entry);source.onended=()=>{this.uiVoices.delete(entry);source.disconnect();volume.disconnect();panner.disconnect();};}
     else{
       this.voices.add(source);
       if(kind==='launch')this.eventLaunch={source,volume};
+      if(speech)this.caption(kind.slice(8),source);
       source.onended=()=>{
+        if(source===this.announcer?.source)this.clearCaption();
         if(source===this.eventLaunch?.source)this.eventLaunch=null;
-        this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();
+        if(source===this.warning?.source)this.warning=null;
+        this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();finish?.();
       };
     }
-    source.start();this.played++;return true;
+    // A fast simulation can resolve a launch before a full length sample
+    // ends. Never allow the engine tail to start after its own blast.
+    // Catch up through the warning if a snapshot or first decode took time.
+    // Keep the ignition transient locked to the moment the mesh takes off.
+    const offset=Number.isFinite(launchAt)?Math.min(.65,Math.max(0,performance.now()/1000-launchAt)):0;
+    if(kind==='alert-launch'){
+      this.warning={source,volume};
+      if(Number.isFinite(endPan)){
+        const start=this.context.currentTime-offset;
+        panner.pan.setValueAtTime(pan,start+2);
+        panner.pan.linearRampToValueAtTime(pan+.27*(endPan-pan),start+3.8);
+        panner.pan.linearRampToValueAtTime(endPan,start+5.6);
+      }
+    }
+    if((kind==='alert-atomic'||kind==='alert-fusion')&&this.warning){
+      const {source:horn,volume:level}=this.warning;
+      level.gain.setTargetAtTime(0,this.context.currentTime,.009);
+      horn.stop(this.context.currentTime+.045);
+      this.warning=null;
+    }
+    source.start(0,offset);this.played++;if(ui)this.uiPlayed++;this.lastCue=kind;return true;
   }
   // Title reel: play / pre-decode the medium cue of the next plate. Callers gate on a user gesture first.
   async cue(name){const kind='menu-'+name;if(!MENU_CUES[kind]||this.hidden||this.preferences.muted||!this.preferences.effects)return false;await this.unlock();return this.play(kind,{gain:1,ui:true});}
-  prime(name){const spec=MENU_CUES['menu-'+name];if(spec&&this.context&&!this.preferences.muted&&this.preferences.effects)void this.buffer(spec.files[0]);}
+  prime(name){const spec=CUES[name]||MENU_CUES['menu-'+name];if(spec&&this.context&&!this.preferences.muted&&this.preferences.effects)void this.buffer(spec.files[0]);}
   async feedback(kind='click'){
-    const requested=performance.now(),urgent=kind==='nuke'||kind==='era'||kind==='turn'||kind==='intro';if(this.hidden||this.preferences.muted||!this.preferences.effects||(!urgent&&requested-this.lastUiSound<75))return false;
+    const requested=performance.now(),urgent=kind==='era'||kind==='turn'||kind==='intro';if(this.hidden||this.preferences.muted||!this.preferences.effects||(!urgent&&requested-this.lastUiSound<75))return false;
     if(!urgent)this.lastUiSound=requested;await this.unlock();
     if(performance.now()-requested>300||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
     // Cartographer's desk voice: parchment page, brass catch, cornet calls and a light field drum. No hover sounds; quiet by design.
-    const c=this.context,now=c.currentTime,level=this.preferences.effects;
+    const c=this.context,now=c.currentTime,level=1;
     const noise=()=>{if(!this._noise){const b=c.createBuffer(1,Math.floor(c.sampleRate*.5),c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this._noise=b;}return this._noise;};
-    const voice=(at,duration,build)=>{if((kind!=='nuke'&&this.uiVoices.size>=4)||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;const out=c.createGain();out.gain.value=level;out.connect(c.destination);const nodes=[out],sources=[];build(out,nodes,sources,at);const lead=sources[0];if(!lead){out.disconnect();return false;}
+    const voice=(at,duration,build)=>{if(this.uiVoices.size>=4||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;const out=c.createGain();out.gain.value=level;out.connect(this.output());const nodes=[out],sources=[];build(out,nodes,sources,at);const lead=sources[0];if(!lead){out.disconnect();return false;}
       const entry={sources,nodes,out};this.uiVoices.add(entry);lead.onended=()=>{this.uiVoices.delete(entry);for(const n of nodes)try{n.disconnect();}catch{}};for(const src of sources){src.start(at);src.stop(at+duration+.02);}return true;};
     const env=(node,at,peak,attack,decay)=>{node.gain.setValueAtTime(0,at);node.gain.linearRampToValueAtTime(peak,at+attack);node.gain.exponentialRampToValueAtTime(.0001,at+attack+decay);};
     const tap=(freq,at,peak)=>voice(at,.08,(out,nodes,sources)=>{const o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.setValueAtTime(freq,at);o.frequency.exponentialRampToValueAtTime(freq*.62,at+.06);env(g,at,peak,.003,.06);o.connect(g);g.connect(out);
@@ -333,7 +538,6 @@ export class GameAudio {
     else if(kind==='decline'||kind==='error'){count(cornet([233.08,277.18],now,.02,.18));count(drum(now,.07));}
     else if(kind==='select')count(tap(1480,now,.04));
     else if(kind==='turn'){count(drum(now,.12));count(drum(now+.16,.08));count(cornet([392,587.33],now+.3,.02,.42));}
-    else if(kind==='nuke'){count(rumble(now,.3));count(drum(now,.2));count(drum(now+.4,.14));}
     else if(kind==='intro'){count(rumble(now,.05));count(drum(now+.12,.09));count(chime([523.25,659.25,783.99,1046.5],now+.5,.03));count(cornet([261.63,392,523.25],now+.95,.014,1.1));}
     else if(kind==='shutter')count(shutter(now,.05));
     else if(kind==='curtain')count(veil(now,.045));
@@ -342,10 +546,11 @@ export class GameAudio {
     if(!admitted)return false;this.uiPlayed++;return true;
   }
   stopVoices({ui=true,film=true}={}){
-    if(film){
-      clearTimeout(this.launchTimer);this.launchSerial++;
-      this.film?.stop();
-    }
+    if(film)this.film?.stop();
+    this.archiveQueue=null;this.warning=null;this.clearCaption();
+    this.soundGeneration++;if(ui)this.uiGeneration++;
+    for(const timer of this.cueTimers)clearTimeout(timer);
+    this.cueTimers.clear();
     for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
   playlist(){
     if(!this.desired)return [];
@@ -460,29 +665,6 @@ export class GameAudio {
     },25);
     this.fadeTimer=timer;
   }
-  get diagnostics(){return {uiPlayed:this.uiPlayed,uiVoices:this.uiVoices.size,unlocked:this.unlocked,contextState:this.context?.state||'absent',voices:this.voices.size,pending:this.pending.size,buffers:this.buffers.size,pcmBytes:this.bufferBytes,played:this.played,dropped:this.dropped,track:this.track?.key||null,failed:[...this.failed],limits:AUDIO_LIMITS};}
+  get diagnostics(){return {lastCue:this.lastCue,scheduled:this.cueTimers.size,uiPlayed:this.uiPlayed,uiVoices:this.uiVoices.size,unlocked:this.unlocked,contextState:this.context?.state||'absent',voices:this.voices.size,pending:this.pending.size,buffers:this.buffers.size,pcmBytes:this.bufferBytes,played:this.played,dropped:this.dropped,track:this.track?.key||null,failed:[...this.failed],limits:AUDIO_LIMITS};}
 }
-export function soundForEvent(event){
-  const type=event.actor?.type;
-  if(event.kind==='attack'){
-    if(['rocketartillery','missilecruiser','drone'].includes(type))return 'missile';
-    if(['modernarmor','assaultship'].includes(type))return 'cannon';
-    if(['infantry','mechanized'].includes(type))return 'gun';
-    if(['catapult'].includes(type))return 'siege';
-    if(['cannon','bombard','artillery','tank','frigate','destroyer','battleship','city'].includes(type))return 'cannon';
-    if(['musket','rifleman'].includes(type))return 'gun';
-    if(['archer','crossbow','slinger'].includes(type))return 'bow';
-    return 'melee';
-  }
-  if(event.kind==='move'){
-    if(event.actor?.transport||['galley','frigate','destroyer','battleship','missilecruiser','assaultship'].includes(type))return 'water';
-    if(['horseman','knight','courser','cuirassier','cavalry'].includes(type))return 'horse';
-    if(['tank','catapult','cannon','bombard','artillery','mechanized','modernarmor','rocketartillery'].includes(type))return 'wheels';
-    return 'footsteps';
-  }
-  if(event.kind==='work')return event.action==='leaderAbility'?'ability':event.action==='religion'||event.action==='spread'?'faith':'build';
-  if(event.kind==='hurt')return 'impact';
-  return null;
-}
-
-export {TRACKS};
+export {TRACKS,soundForEvent};

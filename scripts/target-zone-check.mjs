@@ -79,7 +79,9 @@ test('Projected nuclear preview preserves exact damage cells and friendly fire w
   const command=cleanActions(g,p).find(a=>a.type==='nuke'&&a.unit===plane.id&&a.tile===target.tile);
   const {footprint,launchRange,friendlyUnits}=command.preview;
   assert.equal(launchRange,8);assert.equal(friendlyUnits,1);
-  assert.equal(footprint.length,25);assert(footprint.includes(tile(14,8).id));
+  assert.equal(footprint.length,19);assert(footprint.includes(tile(15,8).id));
+  assert(!footprint.includes(tile(14,8).id));
+  assert.deepEqual([...footprint].sort(),g.map.tiles.filter(t=>dist(t,tile(16,10),g.map)<=2).map(t=>t.id).sort());
   assert(!footprint.includes(tile(13,10).id));
   assert.equal(p.nuclearStockpile,1);
 });
@@ -92,10 +94,10 @@ test('City silos clip the preview at map edges and wrap it across a world seam',
   const target=E.addUnit(g,q.id,'warrior',tile(0,0).id);
   const preview=()=>cleanActions(g,p).find(a=>a.type==='nuke'&&a.city===home.id&&a.tile===target.tile)?.preview;
   assert.equal(preview().launchRange,24);
-  assert.equal(preview().footprint.length,9);
+  assert.equal(preview().footprint.length,7);
   g.map.wrapX=true;
   const edge=preview().footprint;
-  assert.equal(edge.length,15);
+  assert.equal(edge.length,12);
   assert(edge.includes(tile(31,0).id));assert(!edge.includes(tile(29,0).id));
   assert(inNuclearCore(g.map,tile(0,0),tile(31,1)));
   assert(!inNuclearCore(g.map,tile(0,0),tile(30,1)));

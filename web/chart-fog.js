@@ -1,4 +1,4 @@
-import {paintFrontier} from './chart-ink.js';
+import {chartLegends,paintFrontier} from './chart-ink.js';
 
 // A cached cartographic veil. Only projected, discovered hexagons enter the mask.
 // The noise is anchored to world space. A sheet larger than the viewport is reused
@@ -28,6 +28,8 @@ export function paintChartPaper(c,w,h){
 }
 const SCALE=.5,SY=.6,SHEET_PAD=.65,MAX_SHEET=2200;
 function sheetSize(viewW,viewH){
+ // Keep the same on-screen resolution. Limit the offscreen pixels read back
+ // and blurred when visibility changes on a large display.
  let padX=Math.min(256,Math.ceil(viewW*SHEET_PAD)),padY=Math.min(192,Math.ceil(viewH*SHEET_PAD)),sheetW=viewW+padX*2,sheetH=viewH+padY*2;
  if(sheetW>MAX_SHEET){padX=Math.max(8,Math.floor((MAX_SHEET-viewW)/2));sheetW=viewW+padX*2;}
  if(sheetH>MAX_SHEET){padY=Math.max(8,Math.floor((MAX_SHEET-viewH)/2));sheetH=viewH+padY*2;}
@@ -52,9 +54,13 @@ function presentFog(r,c,cache,src){
  const p=frame.getContext('2d');p.setTransform(1,0,0,1,0,0);p.globalCompositeOperation='source-over';p.clearRect(0,0,frame.width,frame.height);
  if(r.chartCanvas)p.drawImage(r.chartCanvas,0,0,frame.width,frame.height);
  else{if(cache.paper.width!==frame.width||cache.paper.height!==frame.height){cache.paper.width=frame.width;cache.paper.height=frame.height;paintChartPaper(cache.paper.getContext('2d'),frame.width,frame.height);}p.drawImage(cache.paper,0,0);}
- if(cache.illustrations)p.drawImage(cache.memory,src.x,src.y,src.w,src.h,0,0,frame.width,frame.height);
  p.globalCompositeOperation='destination-in';p.drawImage(cache.soft,src.x,src.y,src.w,src.h,0,0,frame.width,frame.height);p.globalCompositeOperation='source-over';
- c.save();c.drawImage(frame,0,0,r.width,r.height);c.restore();
+ if(cache.hasMemory){
+  p.globalCompositeOperation='source-atop';
+  p.drawImage(cache.memory,src.x,src.y,src.w,src.h,0,0,frame.width,frame.height);
+  p.globalCompositeOperation='source-over';
+ }
+ c.save();c.drawImage(frame,0,0,r.width,r.height);paintFrontier(r,c,cache.legends);c.restore();
 }
 // During an orbit, composite the current tile masks directly. Reading two
 // blurred bitmaps back to the CPU per step can cost more than the scene.
@@ -92,7 +98,10 @@ export function drawChartFog(r,c){
  if(r.viewAngle&&r.chartCanvas&&(r.orbitDrag||r.keys.has('KeyQ')||r.keys.has('KeyE')))return drawMovingFog(r,c,viewW,viewH);
  let cache=r.chartFog;
  const copies=(r.visibleCopies||[0]).join(','),view=r.game.visuals?.view,angle=r.viewAngle?.key;
- const cacheCompatible=cache&&cache.angle===angle&&cache.copies===copies&&cache.view===view&&cache.gameId===r.game.id&&cache.terrain===r.terrainRevision&&cache.viewW===viewW&&cache.viewH===viewH;
+ // fillTile projects shared hex corners. Roads and local earthworks leave
+ // those corners intact, even when the terrain mesh has been replaced.
+ const terrain=r.cornerRevision??r.terrainRevision;
+ const cacheCompatible=cache&&cache.angle===angle&&cache.copies===copies&&cache.view===view&&cache.gameId===r.game.id&&cache.terrain===terrain&&cache.viewW===viewW&&cache.viewH===viewH;
  // Snapshots can patch visibility in place. A camera move can also add a
  // wrapped copy without replacing the tiles array.
  if(r.chartFogTiles!==tiles||cacheCompatible&&!sheetVisibilityMatches(cache,tiles)){
@@ -118,7 +127,7 @@ export function drawChartFog(r,c){
  const m=mask.getContext('2d',{willReadFrequently:true}),s=soft.getContext('2d',{willReadFrequently:true}),mc=memory.getContext('2d',{willReadFrequently:true});
  const savedWidth=r.width,savedHeight=r.height,savedOffset=r.renderOffset||0;
  r.width=savedWidth+size.padX/SCALE*2;r.height=savedHeight+size.padY/SCALE*2;
- const anchors=[],sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false,hasWaterMemory=false;
+ const anchors=[],sheetIds=[],seenIds=new Set();let sheetRev='',hasMemory=false;
  try{
   m.setTransform(SCALE,0,0,SCALE,0,0);m.clearRect(0,0,r.width,r.height);m.fillStyle='#fff';mc.setTransform(SCALE,0,0,SCALE,0,0);mc.clearRect(0,0,r.width,r.height);
   s.setTransform(SCALE,0,0,SCALE,0,0);s.clearRect(0,0,r.width,r.height);
@@ -132,42 +141,53 @@ export function drawChartFog(r,c){
    if(t.visible===false)hasMemory=true;
    if(r.fillTile){
     r.fillTile(m,t.id,'#fff');
-    if(t.visible===false){
-     const wet=r.softWaterMemory&&isWaterSurface(t);
-     r.fillTile(wet?s:mc,t.id,'#fff');if(wet)hasWaterMemory=true;
+    if(t.visible===false)r.fillTile(s,t.id,'#fff');
+   }else{
+    const a=r.screen(t);
+    for(const ctx of t.visible===false?[m,s]:[m]){
+     ctx.beginPath();
+     for(let k=0;k<6;k++){
+      const angle=(k*60-30)*Math.PI/180,x=a.x+Math.cos(angle)*35*r.zoom,y=a.y+Math.sin(angle)*35*r.zoom*SY;
+      if(k)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+     }
+     ctx.closePath();ctx.fill();
     }
-   }else{const a=r.screen(t);m.beginPath();for(let k=0;k<6;k++){const angle=(k*60-30)*Math.PI/180,x=a.x+Math.cos(angle)*35*r.zoom,y=a.y+Math.sin(angle)*35*r.zoom*SY;(k?m.lineTo:m.moveTo).call(m,x,y);}m.closePath();m.fill();}
+   }
   }}
-  // Reuse the soft canvas as the temporary remembered-water mask. Blur into
-  // the ordinary memory mask without a fourth canvas or another pixel readback.
-  // Water fades through memory; land and the opaque undiscovered mask are untouched.
-  if(hasWaterMemory){
-   mc.setTransform(1,0,0,1,0,0);mc.filter=`blur(${Math.max(2,Math.min(11,10*r.zoom*SCALE))}px)`;
-   mc.globalCompositeOperation='destination-over';mc.drawImage(soft,0,0);
-   mc.globalCompositeOperation='source-over';mc.filter='none';
+  // Feather both sides of a sight boundary on one cached sheet. Keep
+  // undiscovered tiles behind their own fully opaque parchment mask.
+  if(hasMemory){
+   mc.setTransform(1,0,0,1,0,0);
+   mc.filter=`blur(${Math.max(1.6,Math.min(11,7.6*r.zoom*SCALE))}px)`;
+   mc.drawImage(soft,0,0);mc.filter='none';
   }
-  const blur=Math.max(3,Math.min(18,14*r.zoom))*SCALE;s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,size.sheetW,size.sheetH);s.filter=`blur(${blur}px)`;s.drawImage(mask,0,0);s.filter='none';
+  const blur=Math.max(3,Math.min(23,14*r.zoom))*SCALE;
+  s.setTransform(1,0,0,1,0,0);s.clearRect(0,0,size.sheetW,size.sheetH);
+  s.filter=`blur(${blur}px)`;s.drawImage(mask,0,0);s.filter='none';
   const image=s.getImageData(0,0,size.sheetW,size.sheetH),d=image.data,remembered=hasMemory?mc.getImageData(0,0,size.sheetW,size.sheetH).data:null;
   const invScaleZoom=1/(SCALE*r.zoom),invScaleZoomY=1/(SCALE*r.zoom*SY),wx0=r.cam.x-r.width/(2*r.zoom),wy0=r.cam.y-r.height/(2*r.zoom*SY);
   let edgePixels=0;
   for(let y=0;y<size.sheetH;y++){
    const wy=wy0+y*invScaleZoomY,wy17=wy/17,wy6=wy/6;
    for(let x=0;x<size.sheetW;x++){
-    const i=(y*size.sheetW+x)*4,alphaByte=d[i+3],memoryAlpha=remembered?(remembered[i+3]*.38+.5)|0:0;
+    const i=(y*size.sheetW+x)*4,alphaByte=d[i+3],memoryAlpha=remembered?(remembered[i+3]*.54+.5)|0:0;
     if(alphaByte===0){d[i+3]=255;continue;}
     if(alphaByte===255){d[i+3]=memoryAlpha;continue;}
     const point=r.viewAngle?r.world(x/SCALE,y/SCALE):null;
     const a=alphaByte/255,wx=point?.x??wx0+x*invScaleZoom;
     const n=noise(wx/17,point?point.y/17:wy17)*.65+noise(wx/6,point?point.y/6:wy6)*.35;
     // Fully cover the original polygon boundary; feather entirely into known land.
-    const feather=Math.max(0,Math.min(1,(a-(.60+n*.14))/.22));d[i+3]=Math.max(memoryAlpha,Math.round(255*(1-feather*feather*(3-2*feather))));if(d[i+3]>0&&d[i+3]<255)edgePixels++;
+    const feather=Math.max(0,Math.min(1,(a-(.55+n*.117))/.32));d[i+3]=Math.max(memoryAlpha,Math.round(255*(1-feather*feather*(3-2*feather))));if(d[i+3]>0&&d[i+3]<255)edgePixels++;
    }
   }
-  s.putImageData(image,0,0);cache.edgePixels=edgePixels;
-  // Reuse the scratch memory canvas. Only the unknown side receives ink.
-  mc.resetTransform();mc.clearRect(0,0,size.sheetW,size.sheetH);
-  cache.illustrations=paintFrontier(r,mc,mask,anchors,SCALE,hash);
+  s.putImageData(image,0,0);cache.edgePixels=edgePixels;cache.hasMemory=hasMemory;
+  if(hasMemory){
+   mc.globalCompositeOperation='source-in';mc.fillStyle='#24314290';
+   mc.fillRect(0,0,size.sheetW,size.sheetH);mc.globalCompositeOperation='source-over';
+  }
+  cache.legends=chartLegends(r,anchors,hash);
+  cache.illustrations=cache.legends.length;
  }finally{r.width=savedWidth;r.height=savedHeight;r.renderOffset=savedOffset;}
- Object.assign(cache,{angle,copies,view,gameId:r.game.id,revision,terrain:r.terrainRevision,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
+ Object.assign(cache,{angle,copies,view,gameId:r.game.id,revision,terrain,viewW,viewH,camX:r.cam.x,camY:r.cam.y,zoom:r.zoom,sheetIds,sheetRev,tileCount:tiles.length,...size,builds:cache.builds+1});
  r.chartFog=cache;presentFog(r,c,cache,{x:size.padX,y:size.padY,w:viewW,h:viewH});
 }

@@ -54,9 +54,10 @@ try {
     localStorage.setItem('hex.audio.music','0');
   });
   // A delayed game response must not pick a second, late starting image.
-  let delayed = false, pauseRequests=0;
-  await page.route('**/api/pause',async route=>{pauseRequests++;await pause(420);await route.continue();});
+  let delayed = false, pauseRequests=0, fullRequests=0;
+  await page.route('**/api/pause',async route=>{pauseRequests++;await route.continue();});
   await page.route('**/api/state*',async route=>{
+    if(!new URL(route.request().url()).searchParams.has('since'))fullRequests++;
     if(!delayed){delayed=true;await pause(700);}
     await route.continue();
   });
@@ -100,14 +101,24 @@ try {
     await page.getByRole('button',{name:'回到菜单',exact:true}).click();
     await page.waitForFunction(()=>window.__civ?.menuShown===true,{},{timeout:12000});
   }
-  const pausesBefore= pauseRequests;
-  // Both the visible HUD return and the shared shortcut can fire before a slow pause completes.
+  const pausesBefore=pauseRequests, snapshotsBefore=fullRequests;
+  // The player can return while the server is still resolving an AI round.
   await page.locator('#b-hud [data-b4-mainmenu]').click();
-  await page.getByRole('button',{name:'回到菜单',exact:true}).click();
-  await page.evaluate(()=>Promise.all([window.__hexUi.showStartMenu(),window.__hexUi.showStartMenu()]));
-  await page.waitForFunction(()=>window.__civ.menuShown);
-  assert.equal(pauseRequests-pausesBefore,1,'concurrent menu open requests share one pause');
+  let releaseTurn;
+  const turnPending=new Promise(resolve=>{releaseTurn=resolve;});
+  await page.route('**/api/end-turn',async route=>{await turnPending;await route.fulfill({json:{ok:true}});});
+  const started=page.waitForRequest('**/api/end-turn');
+  await page.evaluate(()=>{window.__pendingTurn=window.__hexUi.mutate('end-turn');});
+  await started;
+  try{
+    await page.getByRole('button',{name:'回到菜单',exact:true}).click();
+    await page.waitForFunction(()=>window.__civ.menuShown,null,{timeout:2000});
+    assert.equal(pauseRequests,pausesBefore,'manual play has no running clock');
+    assert.equal(fullRequests,snapshotsBefore,'opening the menu must not fetch a full map');
+  }finally{releaseTurn();await page.evaluate(()=>window.__pendingTurn);}
+  await page.unroute('**/api/end-turn');
   await page.unroute('**/api/pause');
+  console.log('PASS return to title without waiting for a pending AI round or reloading the map.');
   assert.equal(await page.locator('.an-curtain').count(),0);
   // Leave during a real fade and keep map startup pending past its duration.
   const departure=await page.waitForFunction(()=>{

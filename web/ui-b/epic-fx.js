@@ -1,3 +1,4 @@
+import {sourceText} from '../i18n.js';
 // Gilded World Epic motion layer: title-screen light and gold dust, touch bursts, turn banners and
 // era ceremonies. Presentation only: it reads the published UI snapshot and visible DOM text, never
 // issues game commands, and stays silent and static when the system asks for reduced motion.
@@ -103,11 +104,28 @@ function burstAt(x, y, host) {
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.classList.remove('go'); try { if (el.matches(':popover-open')) el.hidePopover(); } catch {} el.remove(); }, 650);
 }
+// Animate only the surface. Keep transforms, focus outlines and hit areas intact.
+const presses = new WeakMap();
+function pressLight(target) {
+  if (!target.animate) return;
+  presses.get(target)?.cancel();
+  const phosphor = target.closest('.ws[data-tab="cyber"]');
+  const edge = phosphor ? '#65ffc1a6' : '#ffe1a485';
+  const frames = reduced.matches ? [
+    {filter:'brightness(1.19)'}, {filter:'brightness(1)'}
+  ] : [
+    {filter:'brightness(.79)', translate:'0 1px', boxShadow:'inset 0 2px 5px #060d1473'},
+    {filter:'brightness(1.18)', translate:'0 0', boxShadow:'inset 0 0 0 1px '+edge, offset:.43},
+    {filter:'brightness(1)', translate:'0 0', boxShadow:'inset 0 0 0 1px transparent'}
+  ];
+  presses.set(target,target.animate(frames,{duration:reduced.matches?105:215,easing:'ease-out',composite:'add'}));
+}
 function onPress(event) {
   if (event.button !== 0 || !event.isPrimary) return;
   const target = event.target.closest?.('button,[role="button"],[role="menuitem"],[role="tab"],a[href],summary,.b4-tr,.b4-rb,.b4-chb');
-  if (!target || target.disabled || target.getAttribute('aria-disabled') === 'true' || target.closest('#map')) return;
-  burstAt(event.clientX, event.clientY, target.closest('dialog[open]') || document.body);
+  if (!target || target.closest(':disabled,[aria-disabled="true"],[inert],#map')) return;
+  pressLight(target);
+  if (!target.closest('.ws[data-tab="cyber"]')) burstAt(event.clientX, event.clientY, target.closest('dialog[open]') || document.body);
 }
 
 /* ---------------- epic moments: a banner for each new turn, a ceremony for each new era ---------------- */
@@ -123,7 +141,7 @@ function ensureMoments() {
 }
 function showTurn(turn) {
   ensureMoments();
-  const eraName = ($('era')?.textContent || '').trim(), year = ($('year')?.textContent || '').trim();
+  const eraName = (sourceText($('era')) || '').trim(), year = (sourceText($('year')) || '').trim();
   banner.querySelector('small').textContent = 'TURN · ' + romanNumber(turn);
   banner.querySelector('strong').textContent = '第 ' + turn + ' 回合';
   banner.querySelector('em').textContent = [eraName, year].filter(Boolean).join(' · ');
@@ -142,7 +160,7 @@ function showEra(name) {
 function onRendered(event) {
   const {game, view, session} = event.detail || {};
   if (!game) return;
-  const key = game.id + ':' + view, eraName = ($('era')?.textContent || '').trim();
+  const key = game.id + ':' + view, eraName = (sourceText($('era')) || '').trim();
   if (seen.key !== key) {Object.assign(seen, {key, turn: game.turn, era: eraName}); return;}
   const human = session?.mode === 'turns' && view >= 0 && game.players?.[view]?.manual && session?.role !== 'observer' && session?.role !== 'host';
   const quiet = window.__civ?.menuShown;
@@ -169,6 +187,11 @@ function giltDefs() {
 function start() {
   giltDefs(); titleFx(); vignette();
   document.addEventListener('pointerdown', onPress, {capture: true, passive: true});
+  document.addEventListener('click', event => {
+    if (event.detail || !event.isTrusted) return;
+    const b = event.target.closest?.('button,[role="tab"],[role="button"],[role="menuitem"],summary');
+    if (b && !b.closest(':disabled,[aria-disabled="true"],[inert]')) pressLight(b);
+  }, true);
   window.addEventListener('hex:rendered', onRendered);
   window.__epic = {showTurn, showEra, burstAt, chineseNumber, romanNumber, dust: () => dust};
 }

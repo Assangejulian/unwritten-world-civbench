@@ -1,4 +1,7 @@
-/* Small painted yields follow the same visual key in the city, ledger and hover notes. */
+/* ============================================================================
+   Shared Painted Yield Assets, Mission Medallions & Maritime Guild Trade Ledger
+   Hanging Wooden Plaques Linked by Forged Brass Rings & Short Chains
+   ============================================================================ */
 img.yield-art {display:inline-block; vertical-align:-.28em; object-fit:contain; width:1.35em; height:1.35em; flex:none; filter:drop-shadow(0 1px 1px #26190868)}
 #civ-rule-help img.yield-art,.cw-tip img.yield-art {width:1.36em;height:1.36em;vertical-align:-.33em;margin:0 2px}
 .yield-amount {display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -21,34 +24,35 @@ html #modal[data-workshop] #modal-body .cw6 {
  & .ws-stat .yield-art {width:21px;height:21px}
 }
 html #modal[data-workshop] #modal-body .cw-yields span::before {display:none!important;content:none!important}
-html #modal[data-workshop] #modal-body .cw-work-focus :is(b,small) {color:#d2d9cd!important;-webkit-text-fill-color:#d2d9cd}
-html #modal[data-workshop] #modal-body .cw-work-focus em {color:#ffb88a!important;-webkit-text-fill-color:#ffb88a}
+html #modal[data-workshop] #modal-body .cw-work-focus :is(b,small) {color:#d2d9cd!important;-webkit-text-fill-color:currentColor}
+html #modal[data-workshop] #modal-body .cw-work-focus em {color:#ffb88a!important;-webkit-text-fill-color:currentColor}
 html #modal[data-workshop] #modal-body .ws-stat {align-items:center}
 html #modal[data-workshop] #modal-body .ws-stat .yield-art {margin-right:-3px}
 html #modal #modal-body .mission-sheet header h3[data-battlefield] {font-size:14px!important;padding:0!important;margin:0!important;border:0!important}
 html #modal #modal-body .mission-sheet header h3[data-battlefield] .rule-help {margin:0 2px!important}
 html #b-dossier .b-yrow img.yield-art {width:clamp(15px,1.3vw,20px);height:clamp(15px,1.3vw,20px)}
-/* A colored city seal sits on top of the original parchment. */
+
+/* Painted city seals and mission medallions. */
 html #modal #modal-body:has(.trade-overview),html #modal #modal-body:has(.mission-sheet) {
  & .market-line {display:flex;align-items:center;gap:5px;min-width:0;padding:0;border-top:1px solid #75522740}
  & .market-body {position:relative;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:12px;
-  flex:1;min-width:0;min-height:68px;padding:6px 9px 6px 2px;text-align:left;color:#362716;white-space:normal;cursor:pointer;
-  border:none;box-shadow:none;background:transparent;line-height:1.3;text-shadow:none;font-family:inherit;border-radius:5px}
+  flex:1;min-width:0;min-height:68px;padding:6px 9px 6px 2px;text-align:left;color:#ebe9de;white-space:normal;cursor:pointer;
+  border:none;box-shadow:none;background:transparent;line-height:1.3;text-shadow:none;font-family:inherit;border-radius:6px}
  & .in-transit .market-body{cursor:default}
- & button.market-body:is(:hover,:focus-visible) {background:linear-gradient(90deg,#82602208,#9c68212e,#8260220b)!important}
- & .market-crest {position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:2px solid #edd09a;
-   box-shadow:0 0 0 1px #805d28,0 3px 4px #39211642,inset 0 0 8px #17101f88;
-   background:radial-gradient(ellipse at 42% 15%,#ffffff68,transparent 60%),linear-gradient(165deg,var(--ink) 50%,#1c1a2e)}
- & .market-crest>img {width:44px;height:44px;object-fit:contain;filter:drop-shadow(0 1px 1px #151224bb)}
- & .market-crest>i {display:grid;place-items:center;position:absolute;width:23px;height:23px;bottom:-4px;right:-6px;border-radius:50%;
-  background:var(--ink);box-shadow:0 1px 3px #1c0d08ad,inset 0 0 3px #281714aa;border:1px solid #ffe5ab}
- & .market-crest>i>img {width:19px;height:19px;object-fit:contain}
- & .market-name {font-size:16px;font-weight:700;color:#38240e;overflow-wrap:anywhere;line-height:1.35}
- & .market-name small {display:block;margin-top:3px;color:#65513f;line-height:1.4;font-size:13px;font-weight:400}
- & .market-income {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 12px;max-width:210px;color:#31251c}
- & .yield-amount {font:700 17px/1.2 Georgia,serif}
- & .market-income img {width:25px;height:25px}
- & .market-income .ya-faith {filter:drop-shadow(0 1px 1px #202036) drop-shadow(0 0 1px #493a5b)}
+ & button.market-body:is(:hover,:focus-visible) {background:linear-gradient(90deg,rgba(232,194,118,.04),rgba(232,194,118,.12),rgba(232,194,118,.03))!important}
+ & .market-crest {position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:1.5px solid #d4b476;
+   box-shadow:0 0 0 2px #091315,0 4px 10px #020a0caa,inset 0 0 10px #0d161b99;
+   background:radial-gradient(ellipse at 42% 15%,#ffffff55,transparent 60%),linear-gradient(165deg,color-mix(in srgb,var(--ink) 74%,#18252c),#112026)}
+ & .market-crest>img {width:42px;height:42px;object-fit:contain;filter:drop-shadow(0 1px 2px #0a0c16cc)}
+ & .market-crest>i {display:grid;place-items:center;position:absolute;width:22px;height:22px;bottom:-3px;right:-5px;border-radius:50%;
+  background:var(--ink);box-shadow:0 1px 4px #0b0705cc,inset 0 0 3px #1c100eaa;border:1px solid #ffe4a6}
+ & .market-crest>i>img {width:17px;height:17px;object-fit:contain}
+ & .market-name {font-size:16px;font-weight:700;color:#f5edd9;overflow-wrap:anywhere;line-height:1.35;text-shadow:0 1px 3px #090402cc}
+ & .market-name small {display:block;margin-top:3px;color:#d6e2dc;line-height:1.4;font-size:12.5px;font-weight:400;text-shadow:0 1px 2px #090402cc}
+ & .market-income {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 13px;max-width:220px;color:#ffe6aa;text-shadow:0 1px 3px #090402dd}
+ & .yield-amount {font:700 18px/1.2 Georgia,serif}
+ & .market-income img {width:26px;height:26px}
+ & .market-income .ya-faith {filter:drop-shadow(0 1px 2px #141428) drop-shadow(0 0 1px #493a5b)}
  & .mission-origin {position:relative;display:block;flex:none;width:42px;height:42px}
  & .mission-origin>img.leader-avatar {width:100%;height:100%;object-fit:cover;border-radius:50%;border:2px solid var(--ink);box-shadow:0 0 0 1px #ecc380}
  & .mission-origin .mission-mark {position:absolute;bottom:-2px;right:-4px;width:21px;height:21px;filter:drop-shadow(0 1px 1px #191616)}
@@ -68,7 +72,7 @@ html #modal #modal-body:has(.trade-overview),html #modal #modal-body:has(.missio
 @media (max-width:580px) {
  html #modal #modal-body:has(.trade-overview) {
   & .market-line{gap:2px}
-  & .market-body {grid-template-columns:48px minmax(0,1fr);gap:4px 10px;padding:9px 2px}
+  & .market-body {grid-template-columns:46px minmax(0,1fr);gap:4px 10px;padding:9px 2px}
   & .market-crest {grid-row:span 2;width:43px;height:43px}
   & .market-crest>img {width:40px;height:40px}
   & .market-name {font-size:15px}
@@ -76,4 +80,321 @@ html #modal #modal-body:has(.trade-overview),html #modal #modal-body:has(.missio
   & .market-income img {width:22px;height:22px}
   & .yield-amount {font-size:15px}
  }
+}
+
+/* ---- Trade Dialog: Silk Road Guild Desk + Hanging Wooden Plaques on Brass Chains ---- */
+@layer trade {
+#modal[data-page="trade"]:not([data-workshop]) {
+ background:
+  radial-gradient(ellipse 76% 52% at 50% -10%,rgba(222,190,118,.15),transparent 66%),
+  linear-gradient(168deg,rgba(8,19,23,.48),rgba(5,12,16,.66)),
+  url("/assets/ui/chronicle/trade-desk-bg.webp") center/cover no-repeat #071216!important;
+ border:1px solid #c2a068aa!important;
+ box-shadow:0 26px 90px #000d,0 0 0 3px #060b0ce0,inset 0 1px #ffefd026!important;
+ & .modal-shell {display:flex!important;flex-direction:column!important;max-height:calc(100dvh - 26px)!important}
+ & #modal-body{overflow:auto!important;min-height:0!important;container-type:inline-size;scroll-padding-top:86px;padding:0 6px 18px!important}
+
+ /* ---- Carved Rosewood & Brass Imperial Abacus Bar ---- */
+ & .ledger-rack {
+   position:sticky;top:0;z-index:12;display:flex;align-items:center;gap:12px;justify-content:space-between;
+   padding:8px 14px;
+   background:
+    linear-gradient(180deg,rgba(28,18,14,.54),rgba(14,10,9,.72)),
+    url("/assets/ui/chronicle/abacus-frame-bg.webp") center/cover no-repeat #241712;
+   border:1px solid rgba(214,176,108,.56);
+   box-shadow:inset 0 1px #ffefb82e,inset 0 0 0 1px #000a,0 8px 20px #020b0e99;
+   border-radius:10px
+ }
+ & .trade-overview{display:flex;align-items:center;gap:9px;font-size:14px;white-space:nowrap;color:#f5e1b6!important;
+   font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000b}
+ & .trade-overview img{width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 1px 3px #000)}
+ & .bead-legend{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-weight:600;color:#f0e4cd!important;-webkit-text-fill-color:#f0e4cd!important;white-space:nowrap;margin-left:2px;opacity:1!important;text-shadow:0 1px 3px #000c}
+ & .bead-legend span{display:inline-flex;align-items:center;gap:4px;color:#f0e4cd!important;-webkit-text-fill-color:#f0e4cd!important;opacity:1!important}
+ & .bead-legend i{display:inline-block;width:9px;height:9px;border-radius:50%}
+ & .bead-legend .dot-work{background:radial-gradient(circle at 35% 30%,#e2ffdc,#4ab59d 65%,#143835);box-shadow:0 0 5px #5ec8b066}
+ & .bead-legend .dot-ready{background:radial-gradient(circle at 35% 30%,#fff0bf,#d48e3a 65%,#6a3416);box-shadow:0 0 5px #e6a84c66}
+
+ /* ---- Timber Hanging Beam Section Header (h3) ---- */
+ & .market-group {--chain-gap:18px;padding:0 4px 4px;min-width:0;position:relative;overflow:visible}
+ & .market-group h3 {
+   position:relative;z-index:2;
+   display:flex!important;gap:10px!important;align-items:center;background:none!important;letter-spacing:.12em;
+   border:0!important;padding:0 4px 6px!important;margin:10px 0 0!important;
+   font:700 14.5px/1.4 var(--an-display,serif)!important;
+   color:#f3daa2!important;text-shadow:0 1px 4px #000c!important;box-shadow:none!important;clip-path:none!important
+ }
+ /* Horizontal antique-brass hanging beam rod right beneath the header text */
+ & .market-group h3::after {
+   content:""!important;display:block!important;position:absolute!important;inset:auto 0 0!important;width:100%!important;
+   height:3px!important;border-radius:2px!important;
+   background:linear-gradient(180deg,#e4c486,#8f6835 55%,#2e1b0b)!important;
+   box-shadow:0 2px 5px rgba(0,0,0,.78)!important
+ }
+ & .market-group h3 small{font:700 12px/19px Georgia;color:#efe3c8!important;background:rgba(36,22,14,.9);
+   border:1px solid #c6a06499;border-radius:999px;min-width:22px;padding:0 6px;text-align:center;box-shadow:inset 0 1px #ffefd022}
+ & .market-group h3::before{content:none!important}
+ & .ledger-rack .trade-rack{margin-left:auto;display:flex!important}
+ & .ledger-rack .trade-rack>div{display:grid!important;grid-auto-flow:column!important;grid-template-rows:repeat(2,25px)!important}
+ & .ledger-rack .trade-rack>div:has(:only-child){grid-template-rows:30px!important}
+ & .trade-rack button::before,& .trade-rack button::after{content:"";position:absolute;top:calc(50% - 4px);left:0;width:2px;height:8px;border-radius:1px;background:#c2a46c}
+ & .trade-rack button::after{right:0;left:auto}
+
+ @media(max-height:820px) and (min-width:760px){
+  & .market-body{min-height:58px!important;padding-block:6px!important}
+  & .market-crest{scale:.9}
+  & .ledger-rack{padding-block:5px}
+  & .modal-shell>header{padding-bottom:6px!important;margin-bottom:8px!important}
+ }
+
+ /* =========================================================================
+    Physical Hanging Wooden Plaque (.market-line)
+    - Real oiled plank texture + carved chamfer top highlight + 3D bottom lip
+    - Drilled top & bottom brass eyelet grommets showing metal load points
+    - Twin forged brass short chains (::before left / ::after right)
+    ========================================================================= */
+ & .market-line {
+   --wood-img:url("/assets/ui/chronicle/plaque-wood-offer.webp");
+   --wood-wash:linear-gradient(180deg,rgba(26,15,9,.46),rgba(14,8,5,.58));
+   --plank-lip:#221209;
+   --plank-edge:#b9925a88;
+   position:relative;overflow:visible!important;box-sizing:border-box;
+   margin:var(--chain-gap) 0 0;min-width:0;display:flex!important;gap:4px;align-items:center;
+   padding:3px 7px 3px 6px!important;
+   border-radius:6px!important;
+   border:1px solid var(--plank-edge)!important;
+   border-top-color:#e8c78a99!important;
+   border-bottom:1.5px solid #4d2c15!important;
+   background:
+     /* Drilled top-left & top-right brass hanging eyelet rings with bearing shadows */
+     radial-gradient(circle at 12% 7px, #120905 0 2.5px, #d9b574 2.8px 4.6px, #4d3015 4.8px 5.6px, rgba(0,0,0,.55) 6.2px, transparent 8px),
+     radial-gradient(circle at 88% 7px, #120905 0 2.5px, #d9b574 2.8px 4.6px, #4d3015 4.8px 5.6px, rgba(0,0,0,.55) 6.2px, transparent 8px),
+     var(--wood-wash),
+     var(--wood-img) center/cover no-repeat #24160e!important;
+   box-shadow:
+     inset 0 1.5px 0 rgba(255,234,186,.30),
+     inset 0 -2px 4px rgba(0,0,0,.62),
+     inset 2px 0 4px rgba(0,0,0,.32),
+     inset -2px 0 4px rgba(0,0,0,.32),
+     0 4px 0 var(--plank-lip),
+     0 5px 0 #0a0503,
+     0 11px 20px rgba(0,0,0,.64)!important;
+   transform-origin:50% -18px;
+ }
+ /* Bottom exit brass grommets only when another plaque hangs beneath this one */
+ & .market-line[data-chain-tail="1"] {
+   background:
+     radial-gradient(circle at 12% 7px, #120905 0 2.5px, #d9b574 2.8px 4.6px, #4d3015 4.8px 5.6px, rgba(0,0,0,.55) 6.2px, transparent 8px),
+     radial-gradient(circle at 88% 7px, #120905 0 2.5px, #d9b574 2.8px 4.6px, #4d3015 4.8px 5.6px, rgba(0,0,0,.55) 6.2px, transparent 8px),
+     radial-gradient(circle at 12% calc(100% - 4px), #120905 0 2.2px, #c49f60 2.5px 4px, #3f2610 4.3px 5px, transparent 6.5px),
+     radial-gradient(circle at 88% calc(100% - 4px), #120905 0 2.2px, #c49f60 2.5px 4px, #3f2610 4.3px 5px, transparent 6.5px),
+     var(--wood-wash),
+     var(--wood-img) center/cover no-repeat #24160e!important;
+ }
+ /* Anchor both ends to the drilled eyelets, including after a column change. */
+ & .market-line::before,& .market-line::after {
+   content:"";position:absolute;pointer-events:none;z-index:4;
+   top:calc(-1 * var(--chain-gap) - 8px);
+   width:24px;height:calc(var(--chain-gap) + 18px);
+   background:url("/assets/ui/chronicle/plaque-chain-link.webp") center / 100% 100% no-repeat;
+   filter:drop-shadow(0 2px 2px #000b) brightness(1.15);
+   transform-origin:50% 90%;
+ }
+ & .market-line::before{left:calc(12% - 12px)}
+ & .market-line::after{right:calc(12% - 12px)}
+ & .market-line[data-chain-pos="top"]::before,
+ & .market-line[data-chain-pos="top"]::after {
+   top:calc(-1 * var(--chain-gap) - 5px);height:calc(var(--chain-gap) + 15px);
+ }
+
+ /* Plank Material Variants */
+ & .market-line.in-transit{
+   --wood-img:url("/assets/ui/chronicle/plaque-wood-active.webp");
+   --wood-wash:linear-gradient(120deg,rgba(10,36,34,.52),rgba(8,22,22,.64));
+   --plank-lip:#0d2220;
+   --plank-edge:rgba(124,208,186,.56);
+   border-left:3px solid #72d4b8!important;
+ }
+ & .market-line.is-land{border-left:3px solid #dfa953!important}
+ & .market-line.is-sea{border-left:3px solid #5bc0cc!important}
+ & .relocations .market-line{
+   --wood-img:url("/assets/ui/chronicle/plaque-wood-relocate.webp");
+   --wood-wash:linear-gradient(180deg,rgba(18,22,24,.56),rgba(10,13,15,.68));
+   --plank-lip:#141718;
+   --plank-edge:rgba(154,168,162,.38);
+   border-left:3px solid #8a9e96!important
+ }
+
+ & .market-body {
+   margin:0!important;display:grid!important;grid-template-columns:46px minmax(0,1fr) auto;
+   background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;
+   padding:8px 14px 7px 2px!important;gap:9px!important;min-height:64px
+ }
+ /* Hover / Press / Linked Feedback on Wooden Plaques */
+ & .market-line:is(:hover,:focus-within,.linked),& .offers.linked .market-line{
+   border-color:#ebc982cc!important;
+   filter:brightness(1.08);
+ }
+ & button.market-body:active{transform:translateY(1px)}
+ & .market-line:hover button.market-body::after{transform:translateX(3px);color:#ffe6a8}
+ & .market-line:hover .market-income img{filter:brightness(1.16) drop-shadow(0 0 5px rgba(255,214,126,.4))}
+ & .market-line.linked,& .offers.linked h3{box-shadow:
+     inset 0 1.5px 0 rgba(255,234,186,.35),
+     inset 3px 0 0 #8be0c8,
+     0 4px 0 var(--plank-lip),
+     0 5px 0 #0a0503,
+     0 11px 22px rgba(0,0,0,.68),
+     0 0 18px rgba(139,224,200,.2)!important}
+ & .market-group .market-line.picked-route,& .market-group.picked-route .market-line:first-of-type{
+   border-color:#f2c772!important;
+   box-shadow:
+     inset 0 1.5px 0 rgba(255,238,194,.42),
+     inset 3px 0 0 #f2c772,
+     0 4px 0 var(--plank-lip),
+     0 5px 0 #0a0503,
+     0 12px 24px rgba(0,0,0,.72),
+     0 0 22px rgba(242,199,114,.28)!important
+ }
+
+ /* Two Independent Hanging Plaque Chains on Desktop (>= 640px) */
+ @container(min-width:640px){
+   & .market-group.offers,& .market-group.relocations{
+     display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+     column-gap:14px!important;row-gap:var(--chain-gap)!important;align-items:stretch
+   }
+   & .market-group.offers>h3,& .market-group.relocations>h3,
+   & .market-group.offers>.inspector-note,& .market-group.relocations>.inspector-note{
+     grid-column:1/-1!important;margin-bottom:0!important
+   }
+   & .market-group:is(.offers,.relocations) .market-line{margin-top:0!important;height:auto}
+   & .market-group.offers .market-body{
+     grid-template-columns:44px minmax(0,1fr)!important;gap:3px 9px!important;padding:6px 14px 6px 3px!important;min-height:58px!important
+   }
+   & .market-group.offers .market-crest{grid-row:span 2;width:42px;height:42px}
+   & .market-group.offers .market-crest>img{width:37px;height:37px}
+   & .market-group.offers .market-income{
+     grid-column:2!important;justify-content:flex-start!important;max-width:none!important;gap:3px 10px!important
+   }
+   & .market-group.offers .market-income img{width:22px;height:22px}
+   & .market-group.offers .yield-amount{font-size:16px!important}
+   & .market-group.offers .market-name{font-size:14.5px!important}
+ }
+
+ & .market-body .market-name {color:#f7f0e0!important;-webkit-text-fill-color:currentColor!important}
+ & .market-body .market-name small {display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;line-height:1.45;
+    color:#d4e2dc!important;font-variant-numeric:tabular-nums;-webkit-text-fill-color:currentColor!important;opacity:1!important}
+ & .market-name em {
+   display:inline-block;font:600 11.5px/1.5 var(--an-display,serif);font-variant-numeric:tabular-nums;
+   font-style:normal;color:#e0eee7!important;border:1px solid #d4be9640;border-radius:999px;
+   background:rgba(8,12,12,.38);padding:0 7px;white-space:nowrap
+ }
+ & .market-name em.badge-sea{color:#9ce8f0!important;border-color:rgba(98,200,214,.5);background:rgba(28,108,126,.32)}
+ & .market-name em.badge-land{color:#f6d9a2!important;border-color:rgba(224,182,108,.5);background:rgba(128,84,26,.32)}
+ & .market-name em.badge-newpost{color:#ffe69a!important;border-color:rgba(244,198,98,.64);background:rgba(168,108,24,.38)}
+ & .market-name em.badge-post{color:#b0ecd0!important;border-color:rgba(116,208,168,.5);background:rgba(34,108,82,.34)}
+ & .market-income :is(span,b),& .market-income {color:#ffe6aa!important;-webkit-text-fill-color:currentColor!important;font-variant-numeric:tabular-nums}
+ & button.market-body::after{content:"›";position:absolute;right:5px;top:calc(50% - 12px);color:#dfbf84;font:20px Georgia}
+ & .trade-remain {
+   position:relative;display:block;width:min(196px,95%);height:4px;margin:6px 0 3px;border-radius:999px;
+   background:rgba(156,192,182,.22)
+ }
+ & .trade-remain::before{
+   content:"";position:absolute;inset:0 auto 0 0;width:var(--left);border-radius:inherit;
+   background:linear-gradient(90deg,#4da897,#92e0cc)
+ }
+ & .trade-remain::after{
+   content:"";position:absolute;top:50%;left:var(--left);width:8px;height:8px;border-radius:50%;
+   transform:translate(-50%,-50%);background:#ffe8aa;
+   box-shadow:0 0 8px #ffd166,0 0 0 1.5px #1e524a
+ }
+ & .relocations .market-crest{scale:.82;filter:saturate(.6)}
+ & .relocations .market-name{font-size:14px;color:#d6ded9!important}
+ & .relocations .market-body{min-height:54px!important}
+ & .inspector-note{font-size:13px;line-height:1.6;margin:2px 0 4px;color:#c9d6d1!important}
+
+ @container(max-width:650px){
+  & .bead-legend{display:none}
+ }
+ @container(max-width:639px){
+  /* Single continuous hanging chain on narrow/mobile screens */
+  & .market-group.offers,& .market-group.relocations{display:block!important}
+  & .market-group{--chain-gap:20px}
+ }
+ @container(max-width:610px) {
+  & .ledger-rack{gap:4px 6px;padding:6px 8px;flex-wrap:wrap}
+  & .trade-overview{font-size:13px;gap:6px}
+  & .trade-rack{padding:3px}
+  & .trade-rack>div{max-width:calc(100cqw - 266px)}
+  & .market-line{padding-right:4px!important}
+  & .market-line .market-body{grid-template-columns:46px minmax(0,1fr)!important;gap:3px 9px;padding-right:14px!important}
+  & .market-crest{grid-row:span 2}
+  & .market-income{grid-column:2;justify-content:flex-start!important;gap:4px 8px!important;max-width:none!important}
+  & .market-name small{gap:3px!important}
+  & .market-name em{font-size:11.5px;padding-inline:5px}
+ }
+ @container(max-width:455px){
+  & .ledger-rack .trade-rack{order:3!important;flex:1 0 100%!important;justify-content:center}
+  & .ledger-rack .trade-rack>div{display:flex!important;max-width:100%;justify-content:flex-start}
+  & .ledger-rack .trade-rack button{flex:none;height:26px!important}
+  & .trade-overview{margin-left:4px}
+  & .market-group{padding-inline:0}
+ }
+}
+
+/* ---- Weighted Brisk Hang-Drop & Forged Chain Tension Physics ---- */
+@media(prefers-reduced-motion:no-preference){
+ #modal[data-page="trade"] .market-body::after,
+ #modal[data-page="trade"] .market-line,
+ #modal[data-page="trade"] .market-income img{
+   transition:transform .2s cubic-bezier(.22,1,.36,1),filter .18s,border-color .18s,box-shadow .18s
+ }
+ #modal[data-page="trade"] .market-line{
+   animation:plaque-hang-drop 460ms var(--drop-delay,var(--lag,0ms)) cubic-bezier(.22,.68,.36,1) backwards
+ }
+ #modal[data-page="trade"] .market-line::before,
+ #modal[data-page="trade"] .market-line::after{
+   animation:chain-taut 460ms var(--drop-delay,var(--lag,0ms)) cubic-bezier(.22,.68,.36,1) backwards
+ }
+ #modal[data-page="trade"] .market-line:hover{
+   transform:translateY(-2px) rotateZ(-0.45deg);
+ }
+ #modal[data-page="trade"] .market-line:active{
+   transform:translateY(2px) rotateZ(0deg);
+   box-shadow:
+     inset 0 1px 0 rgba(255,234,186,.2),
+     inset 0 -1px 3px rgba(0,0,0,.62),
+     0 2px 0 var(--plank-lip),
+     0 3px 0 #0a0503,
+     0 6px 12px rgba(0,0,0,.6)!important;
+ }
+ #modal[data-page="trade"] .market-line.picked-route,
+ #modal[data-page="trade"] .offers.picked-route .market-line:first-of-type{
+   animation:ledger-spot .72s ease-out
+ }
+ @keyframes plaque-hang-drop{
+   0%{opacity:0;transform:translateY(-28px) perspective(720px) rotateX(-24deg) rotateZ(var(--tilt,-1.4deg)) scale(.97)}
+   52%{opacity:1;transform:translateY(6px) perspective(720px) rotateX(6deg) rotateZ(calc(var(--tilt,-1.4deg) * -0.42)) scale(1.005)}
+   74%{opacity:1;transform:translateY(-2.2px) perspective(720px) rotateX(-2.5deg) rotateZ(calc(var(--tilt,-1.4deg) * 0.22))}
+   90%{opacity:1;transform:translateY(0.8px) perspective(720px) rotateX(0.8deg) rotateZ(calc(var(--tilt,-1.4deg) * -0.06))}
+   100%{opacity:1;transform:translateY(0) rotateX(0) rotateZ(0) scale(1)}
+ }
+ @keyframes chain-taut{
+   0%{opacity:0;transform:scaleY(.42)}
+   52%{opacity:1;transform:scaleY(1.18)}
+   74%{opacity:1;transform:scaleY(.94)}
+   90%{opacity:1;transform:scaleY(1.02)}
+   100%{opacity:1;transform:scaleY(1)}
+ }
+ @keyframes ledger-spot{35%{outline:1.5px solid #f4ca78;outline-offset:1px}}
+}
+
+/* ---- Reduced Motion: Instant Crisp Seating ---- */
+@media(prefers-reduced-motion:reduce){
+ #modal[data-page="trade"] .market-line,
+ #modal[data-page="trade"] .market-line::before,
+ #modal[data-page="trade"] .market-line::after,
+ #modal[data-page="trade"] .market-body::after,
+ #modal[data-page="trade"] .market-income img{
+   animation:none!important;transition:none!important;opacity:1!important;transform:none!important
+ }
+}
 }

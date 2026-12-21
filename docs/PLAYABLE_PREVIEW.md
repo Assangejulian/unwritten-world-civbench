@@ -1,4 +1,4 @@
-# 首个可玩预览版 · Windows x64
+# 未书之境 · Windows x64 试玩版 v2.50.1-preview.5
 
 这是可玩预览版，包含人类回合制、内置 C++ AI、MCP / 模型 API 接入、气候灾害和自然奇观。交互反馈、AI 指令队列和游戏平衡仍在迭代。
 
@@ -25,3 +25,10 @@ Node.js、Electron、内置 AI 和 C++ 编译器均已随包提供；玩内置 A
 音乐、纹理、Three.js、Node.js、Electron、Zig 和 MCP 依赖的署名及许可随各自目录保留。参见 `web/assets/audio/CREDITS.md`、`web/assets/WATER-LICENSE.txt`、`web/vendor/three/LICENSE`、`tools/NODE-LICENSE.txt`、`tools/electron/LICENSE`、`tools/electron/LICENSES.chromium.html`、`tools/zig-windows-x86_64-0.13.0/LICENSE` 以及 MCP 依赖内的许可证。
 
 项目自研代码、文档与素材采用 Apache-2.0，个别文件及第三方素材另有许可说明的除外。许可证全文在根目录 `LICENSE`，范围及第三方说明见 `docs/LICENSING.md`。本包不附带本地测试历史、AI 报告、开发交接记录或个人存档。源码和发行包以公开发行仓库中的版本为准；私人开发记录不属于公开版本历史。
+
+## 新版操作
+
+- 左上方羽毛笔打开伟人名录，旁边的双箭头打开全国商路。点绿珠查看在途路线，点待命珠选择商人。观察者可查看路线。
+- 选中单位后，悬停目标会显示交战预判。左键确认攻击，攻击中立方还需确认宣战。右键可以移动，Esc 可退出当前指令。
+- 用 Q、E 或按住鼠标中键拖动来旋转地图。中键上下拖动可改变俯角，按 0 或点指南针复位。
+- 在设置中选择中文或英文，调整场景分辨率。旧存档沿用原地形。新建世界才能看到新的出生地偏向和河流分布。

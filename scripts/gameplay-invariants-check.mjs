@@ -5,6 +5,7 @@ import {beginWar} from '../src/warfare.mjs';
 import {envoyBudget} from '../src/peace-terms.mjs';
 import * as E from '../src/engine.mjs';
 import {GameSimulation} from '../src/turns.mjs';
+import {unitRoute} from '../src/player-planning.mjs';
 import {cityStateOwner} from '../src/city-states.mjs';
 import {developmentPlan} from '../src/strategy.mjs';
 import {civilianMissionActions} from '../src/civilian-missions.mjs';
@@ -105,7 +106,9 @@ const freeLand=(g,c)=>tilesInRange(g.map,g.map.tiles[c.tile],1).filter(t=>t.owne
 {
   const g=make('ORDER-BUG-1',{climateEnabled:false}),p=g.players[0],s=g.cityStates.states[0];
   const guard=E.addUnit(g,cityStateOwner(s.id),'warrior',s.tile);guard.cityState=s.id;
-  const scout=g.units.find(u=>u.type==='scout'&&u.owner===p.id);scout.tile=289;E.refreshVisibility(g);
+  const scout=g.units.find(u=>u.type==='scout'&&u.owner===p.id);
+  scout.tile=neighbors(g.map,g.map.tiles[s.tile]).find(t=>!isWater(t)&&t.terrain!=='mountain'&&!g.units.some(u=>u.tile===t.id)).id;
+  E.refreshVisibility(g);
   const sim=new GameSimulation(g);assert(p.visible.includes(guard.tile)&&!E.atWar(g,p.id,guard.owner));
   sim.command(p,{type:'alert',unit:scout.id});sim.beginPlayer();assert.equal(scout.stance,'alert');
   s.wars.push(p.id);sim.beginPlayer();assert.equal(scout.stance,undefined);sim.dispose();
@@ -118,7 +121,10 @@ const freeLand=(g,c)=>tilesInRange(g.map,g.map.tiles[c.tile],1).filter(t=>t.owne
   for(const player of [p,q]){found(g,player);await sim.endTurn(player.id);}
   for(let n=1;n<39;n++){await sim.endTurn(p.id);await sim.endTurn(q.id);}
   const u=g.units.find(v=>v.type==='scout'&&v.owner===p.id);
-  sim.command(p,{type:'route',unit:u.id,tile:400});await sim.endTurn(p.id);
+  // The known terrain changes with start bias. Find a real multi-turn order.
+  const destination=p.explored.find(id=>unitRoute(g,p,u,id)?.turns>1);
+  assert.notEqual(destination,undefined);
+  sim.command(p,{type:'route',unit:u.id,tile:destination});await sim.endTurn(p.id);
   assert(u.moveOrder);
   const last=u.tile;
   await sim.endTurn(q.id);

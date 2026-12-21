@@ -1,3 +1,4 @@
+import {returnWarhead} from './rules.mjs';
 import {FREE_CITY_OWNER} from './free-city-owner.mjs';
 import {dist} from './rules.mjs';
 import {epochHooks} from './epoch-hooks.mjs';
@@ -32,7 +33,7 @@ export function transferCityTerritory(g,city,newOwner){
   delete city.loyaltyStatus;
   delete city.capturePending;
   delete city.occupationPlan;
-  if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)launcher.nuclearStockpile=(launcher.nuclearStockpile||0)+1;}delete city.activity;city.attacked=false;
+  if(city.activity?.nuclearReserved){const launcher=g.players[city.activity.owner];if(launcher)returnWarhead(launcher,city.activity.action);}delete city.activity;city.attacked=false;
   for(const t of g.map.tiles)if(t.territoryCity===city.id||t.cityId===city.id||t.district?.city===city.id){t.owner=newOwner;t.territoryCity=city.id;if(t.fort)t.fort.owner=newOwner;}
   const wonderOwners=new Set();
   for(const w of Object.values(g.wonders))if(w.city===city.id){wonderOwners.add(w.owner);w.owner=newOwner;}

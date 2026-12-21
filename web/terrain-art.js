@@ -49,19 +49,69 @@ const atlasShader=`
     return textureGrad(terrainAtlas,uv,dFdx(coordinates)*scale,dFdy(coordinates)*scale).rgb;
   }
 `;
+// Reuse the old triangle allowance for twice as many branch tips. The
+// upper ring of each pair was almost a point, so one apex is enough.
 export function pineGeometry(segments=10){
-  const positions=[],colors=[],indices=[];
+  const positions=[],colors=[],indices=[],count=segments*2;
   const color=new THREE.Color();
   for(let tier=0;tier<4;tier++){
     const base=tier*.18+.08,radius=.47-tier*.09,height=.48-tier*.045,offset=positions.length/3;
-    for(let ring=0;ring<2;ring++)for(let i=0;i<segments;i++){const angle=i*Math.PI*2/segments,r=ring?radius*.025:radius*(.82+rand(i+tier*11)*.25);positions.push(Math.cos(angle)*r,base+(ring?height:rand(i*19+tier)*.08),Math.sin(angle)*r);color.set(ring?'#8eaa52':'#477d34').multiplyScalar(.7+rand(i*17+tier)*.5);colors.push(color.r,color.g,color.b);}
-    for(let i=0;i<segments;i++){const j=(i+1)%segments;indices.push(offset+i,offset+segments+i,offset+j,offset+j,offset+segments+i,offset+segments+j);}
+    for(let i=0;i<count;i++){
+      const a=i*Math.PI*2/count+tier*2.4,w=rand(i+tier*31);
+      const r=radius*(i%2?.64+.2*w:.87+.25*w);
+      const y=base+.054*rand(3*i+tier)+(i%2?.067:0);
+      positions.push(Math.cos(a)*r,y,Math.sin(a)*r);
+      color.set(i%2?'#3e7439':'#55843c').multiplyScalar(.71+.38*w+.052*tier);
+      colors.push(color.r,color.g,color.b);
+      indices.push(offset+i,offset+count,offset+(i+1)%count);
+    }
+    positions.push(.027*Math.sin(tier),base+height,-.021*tier);
+    colors.push(.227,.369,.088);
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();return g;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);g.computeVertexNormals();return g;
 }
 export function leafGeometry(){
   const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,colors=[],color=new THREE.Color();
-  for(let i=0;i<p.count;i++){const n=rand(i*31),scale=.88+n*.18;p.setXYZ(i,p.getX(i)*scale,p.getY(i)*scale,p.getZ(i)*scale);color.set(p.getY(i)>.1?'#86a444':'#426c32').multiplyScalar(.75+n*.3);colors.push(color.r,color.g,color.b);}g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
+  // Deform by position, never by triangle index. Shared corners on a broad
+  // crown must land together or the middle LOD shows holes against water.
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),n=rand(Math.round(97*x+67*y+139*z));
+    const flank=Math.cos(x*6+.7)*Math.sin(z*4.8+1.3*y);
+    const scale=.91+.19*n+.104*flank;
+    p.setXYZ(i,x*scale,y*scale*.9+.112*flank,z*scale);
+    color.set(y>.1?'#86a444':'#426c32').multiplyScalar(.74+n*.32+.13*flank);
+    colors.push(color.r,color.g,color.b);
+  }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
+}
+
+// Three fractured rings, a sloping crown and a buried foot. Thirty-six
+// triangles per boulder, the same as the former regular dodecahedron.
+export function screeGeometry(){
+  const pos=[],colors=[],tri=[];
+  for(let ring=0;ring<3;ring++)for(let i=0;i<6;i++){
+    const a=i*Math.PI/3+.24*rand(27+i)+ring*.119;
+    const r=[.86,1.01,.71][ring]*(.81+.29*rand(i+ring*5));
+    const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    const y=[-.61,.21,.76][ring]+.32*(rand(17+i+ring*11)-.5)+.19*x;
+    pos.push(x+.15*ring-.12,y,z);
+    const l=.8+.42*y+.21*rand(i+ring*4);
+    colors.push(l*1.03,l,l*.97);
+    const j=i+6*ring,k=(i+1)%6+ring*6;
+    if(ring<2)tri.push(j,j+6,k,k,j+6,k+6);
+    if(!ring)tri.push(j,k,18);
+    if(ring===2)tri.push(j,19,k);
+  }
+  pos.push(-.09,-.89,.02,.27,.91,.04);
+  colors.push(.44,.43,.41,1.29,1.25,1.19);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(tri);
+  const facets=g.toNonIndexed();facets.computeVertexNormals();return facets;
 }
 
 // A low rosette reads as one brush stroke even at two pixels per leaf.
@@ -107,16 +157,13 @@ export function shoreProfile(tiles,index,position,radius,period=0){
       edges.push({ax:p.x+Math.cos(a)*radius,az:p.y+Math.sin(a)*radius,bx:p.x+Math.cos(b)*radius,bz:p.y+Math.sin(b)*radius});
     }
   }
-  function indexEdges(chain){
+  function indexEdges(chain,padding){
     const bins=new Map();
     for(const edge of chain){
       const middle=(edge.ax+edge.bx)*.5,shift=period?canonical(middle)-middle:0;
       const nearSeam=period&&(Math.min(edge.ax,edge.bx)+shift<left+cellSize||Math.max(edge.ax,edge.bx)+shift>left+period-cellSize);
-      const padding=nearSeam?cellSize:40;
       for(const delta of nearSeam?[-period,0,period]:[0]){
         const offset=shift+delta;
-        // Preserve every candidate inside the field's full search radius at
-        // the wrap. Interior bins retain their former small candidate apron.
         if(period&&(Math.min(edge.ax,edge.bx)+offset>left+period+padding||Math.max(edge.ax,edge.bx)+offset<left-padding))continue;
         const copy=offset?{ax:edge.ax+offset,az:edge.az,bx:edge.bx+offset,bz:edge.bz}:edge;
         for(let x=Math.floor((Math.min(copy.ax,copy.bx)-padding)/cellSize);x<=Math.floor((Math.max(copy.ax,copy.bx)+padding)/cellSize);x++)for(let z=Math.floor((Math.min(copy.az,copy.bz)-padding)/cellSize);z<=Math.floor((Math.max(copy.az,copy.bz)+padding)/cellSize);z++){
@@ -128,9 +175,12 @@ export function shoreProfile(tiles,index,position,radius,period=0){
   }
   const channel=narrowPassageField(tiles,
     t=>DIRECTIONS.map(([dq,dr])=>index.get(`${t.q+dq},${t.r+dr}`)),position,{period,isWet:isWater});
-  const hardBins=indexEdges(edges),softBins=indexEdges(roundCoastEdges(edges,period)),cache=new Map();
+  // All bins need the full depth range. A short apron loses the nearest
+  // coast across bin boundaries and draws a sawtooth in the shallows.
+  // The rounded field is only consulted inside 44 units of a hard edge.
+  const hardBins=indexEdges(edges,cellSize),softBins=indexEdges(roundCoastEdges(edges,period),64),cache=new Map();
   function nearest(bins,x,z){
-    let best=120*120,side=1;
+    let best=cellSize*cellSize,side=1;
     for(const e of bins.get(Math.floor(x/cellSize)+':'+Math.floor(z/cellSize))||[]){
       const dx=e.bx-e.ax,dz=e.bz-e.az,ox=x-e.ax,oz=z-e.az,t=Math.max(0,Math.min(1,(ox*dx+oz*dz)/(dx*dx+dz*dz)));
       const d=(ox-t*dx)**2+(oz-t*dz)**2;
@@ -153,14 +203,6 @@ export function shoreProfile(tiles,index,position,radius,period=0){
     }};
 }
 
-const fishShader=`
-  float fishShadow(vec2 point,vec2 center,float angle){
-    float c=cos(angle),s=sin(angle);vec2 p=mat2(c,-s,s,c)*(point-center);
-    float body=1.0-smoothstep(.85,1.12,length(p/vec2(3.5,1.1)));
-    float tail=1.0-smoothstep(-.05,.3,max(abs(p.x+4.3)-1.4,abs(p.y)+.55*p.x+1.7));
-    return max(body,tail*.85);
-  }
-`;
 const biomeShader=`
   uniform sampler2D biomeAtlas;
   vec3 biomeCell(float biome,float variant,vec2 p){
@@ -179,6 +221,7 @@ const biomeShader=`
     vec2 curl=waterCoordinates(vGround.xz,.015,6.2831853);
     p+=vec2(sin(vGround.z*.019+sin(curl.x)),cos(curl.x+sin(vGround.z*.011)))*.28;
     float patches=smoothstep(.20,.80,waterNoise(vGround.xz,1./93.,vec2(biome*7.)));
+    if(hill>.995)return mix(biomeCell(biome,2.0,p),biomeCell(biome,3.0,p+vec2(.61,.29)),patches);
     vec3 flatSurface=mix(biomeCell(biome,0.0,p),biomeCell(biome,1.0,p+vec2(.37,.61)),patches);
     if(hill<.005)return flatSurface;
     vec3 slope=mix(biomeCell(biome,2.0,p),biomeCell(biome,3.0,p+vec2(.61,.29)),patches);
@@ -197,7 +240,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
   material.userData.portLights={value:Array.from({length:8},()=>new THREE.Vector3())};
   material.userData.ventCount={value:0};
   material.userData.vents={value:Array.from({length:6},()=>new THREE.Vector2())};
-  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v20-weather';
+  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v24-scarp';
   material.onBeforeCompile=shader=>{
     shader.uniforms.terrainAtlas={value:texture};shader.uniforms.biomeAtlas={value:biomeTexture||texture};shader.uniforms.useBiomeAtlas={value:biomeTexture?1:0};shader.uniforms.waterNormal={value:waterTexture};shader.uniforms.waterTime={value:0};shader.uniforms.showResourceScenery={value:1};shader.uniforms.waterFx={value:material.userData.fxWater??2};shader.uniforms.blendFx={value:material.userData.fxBlend??2};material.userData.waterFx=shader.uniforms.waterFx;material.userData.blendFx=shader.uniforms.blendFx;material.userData.time=shader.uniforms.waterTime;material.userData.resources=shader.uniforms.showResourceScenery;
     shader.uniforms.mapSurfaceSun={value:new THREE.Vector3(...MAP_SUN).normalize()};
@@ -205,10 +248,10 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
     shader.uniforms.mapSurfaceStrength=material.userData.mapSurfaceStrength;shader.uniforms.softCoast=material.userData.softCoast;shader.uniforms.coastContinuity=material.userData.coastContinuity;shader.uniforms.softCoastWrap=material.userData.softCoastWrap;
     const bake=material.userData.bakedLighting;
     if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;shader.uniforms.bakedLightPeriod=bake.period;shader.uniforms.projectedShadowMap=bake.projectedMap;shader.uniforms.projectedShadowEnabled=bake.projectedEnabled;}
-    const varyings='varying vec4 vStorm;varying vec4 vSurfaceDetail;varying vec2 vWaterData;varying vec3 vGround;varying vec3 vSurfaceA;varying vec3 vSurfaceB;varying float vSurfaceLight;varying vec3 vShoreDistances;varying vec3 vFishData;varying vec3 vMapSurfaceNormal;\n';
-    shader.vertexShader='attribute vec4 surfaceDetail;attribute float shoreDistance;attribute float roundedShoreDistance;attribute float shorePassage;attribute vec3 fishData;attribute vec2 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
+    const varyings='varying vec4 vStorm;varying vec4 vSurfaceDetail;varying vec3 vWaterData;varying vec3 vGround;varying vec3 vSurfaceA;varying vec3 vSurfaceB;varying float vSurfaceLight;varying vec3 vShoreDistances;varying vec3 vFishData;varying vec3 vMapSurfaceNormal;\n';
+    shader.vertexShader='attribute vec4 surfaceDetail;attribute float shoreDistance;attribute float roundedShoreDistance;attribute float shorePassage;attribute vec3 fishData;attribute vec3 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
     shader.vertexShader='attribute vec4 storm;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStorm=storm;vSurfaceDetail=surfaceDetail;vShoreDistances=vec3(shoreDistance,roundedShoreDistance,shorePassage);vFishData=fishData;vWaterData=waterData;vGround=position;vSurfaceA=surfaceA;vSurfaceB=surfaceB;vSurfaceLight=surfaceLight;vMapSurfaceNormal=normal;');
-    shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;uniform float waterFx;uniform float blendFx;uniform vec3 mapSurfaceSun;uniform float mapSurfaceStrength;uniform float softCoast;uniform float coastContinuity;\n'+atlasShader+varyings+biomeShader+fishShader+shader.fragmentShader;
+    shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;uniform float waterFx;uniform float blendFx;uniform vec3 mapSurfaceSun;uniform float mapSurfaceStrength;uniform float softCoast;uniform float coastContinuity;\n'+atlasShader+varyings+biomeShader+shader.fragmentShader;
     shader.fragmentShader=`uniform vec4 skyState;uniform float skyTime;
       uniform vec3 portLights[8];uniform int portCount;
       uniform vec2 vents[6];uniform int ventCount;
@@ -252,9 +295,14 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       float tussock=waterNoise(vGround.xz,.107,vec2(8.53));
       float wMask=0.0;vec2 wRipple=vec2(0.0);
       // Round 2: perturb blend weights with ALU value noise (no texture fetch); only acts where weights are mixed.
-      vec3 sA=vSurfaceA,sB=vSurfaceB;{
-        float total=dot(sA+sB,vec3(1.0));
-        if(total>.001){
+      vec3 sA=vSurfaceA,sB=vSurfaceB;
+      // Pure slopes and open ocean cannot be changed by inter-biome noise
+      // or height mixing. Skip both without changing the atlas resolution.
+      vec3 dominant=max(sA,sB);
+      float total=dot(sA+sB,vec3(1.0));
+      bool transition=total-max(max(dominant.x,dominant.y),dominant.z)>.00001;
+      {
+        if(transition){
           vec2 q=vGround.xz;
           if(blendFx>.5)q+=(vec2(drift,waterNoise(q,.014,vec2(19.1)))-.5)*43.;
           float n1=waterNoise(q,.028,vec2(0.))*.72+tussock*.28;
@@ -266,11 +314,14 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           float t2=dot(a+b,vec3(1.0));sA=a/max(t2,1e-4)*total;sB=b/max(t2,1e-4)*total;}
       }
       vec3 t0=vec3(0.0),t1=vec3(0.0),t2=vec3(0.0),t3=vec3(0.0),t4=vec3(0.0),t5=vec3(0.0);
-      if(sA.x>.001)t0=terrainSample(0.0,coordinates);if(sA.y>.001)t1=terrainSample(1.0,coordinates);if(sA.z>.001)t2=terrainSample(2.0,coordinates);
+      if(sA.x>.001)t0=terrainSample(0.0,coordinates);if(sA.y>.001)t1=terrainSample(1.0,coordinates);
+      // Shear the rock atlas up the face rather than stretching one texel
+      // from the valley to the crest. X still repeats around the cylinder.
+      if(sA.z>.001)t2=terrainSample(2.0,blendFx>1.5?coordinates+vec2(.008,-.016)*vGround.y:coordinates);
       if(sB.x>.001)t3=terrainSample(3.0,coordinates);if(sB.y>.001)t4=terrainSample(4.0,waterCoordinates(vGround.xz,2.35/68.,2.));if(sB.z>.001)t5=terrainSample(5.0,coordinates);
       float coverage=dot(sA+sB,vec3(1.0));
       vec3 wA=sA,wB=sB;
-      if(blendFx>.5&&coverage>.001){
+      if(blendFx>.5&&transition){
         // height blend: the brighter, raised texels of a neighbour push through first (grass tufts into sand, rock through snow)
         const vec3 L=vec3(.299,.587,.114);float k=blendFx>1.5?.31:.25,soft=blendFx>1.5?.58:.51;
         vec3 pA=step(.001,sA),pB=step(.001,sB);
@@ -284,7 +335,14 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       }
       vec3 surface=t0*wA.x+t1*wA.y+t2*wA.z+t3*wB.x+t4*wB.y+t5*wB.z;
       surface/=max(coverage,.001);
+      bool painted=blendFx>1.5&&useBiomeAtlas>.5;
       if(useBiomeAtlas>.5&&coverage>.001){
+        // Let the atlas brushwork read from the normal camera. Shear along Z
+        // only: X still repeats exactly on the cylindrical join.
+        if(painted){
+          coordinates=waterCoordinates(vGround.xz,1./104.,2.);
+          coordinates.x+=.28*coordinates.y;
+        }
         float hill=clamp(vSurfaceDetail.x,0.0,1.0),tundra=clamp(vSurfaceDetail.y,0.0,1.0);
         vec3 detail=vec3(0.0);
         if(wA.x>.001)detail+=biomeSurface(0.0,coordinates,hill)*wA.x;
@@ -293,24 +351,44 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         if(wB.x>.001)detail+=biomeSurface(2.0,coordinates,hill)*wB.x;
         if(wB.y>.001)detail+=t4*wB.y;
         if(wB.z>.001)detail+=biomeSurface(4.0,coordinates,hill)*wB.z;
-        surface=mix(detail/max(coverage,.001),biomeSurface(3.0,coordinates,hill),tundra*(1.0-sB.y));
+        surface=detail/max(coverage,.001);
+        if(tundra>.001)surface=mix(surface,biomeSurface(3.0,coordinates,hill),tundra*(1.0-sB.y));
       }
-      if(blendFx>.5){
+      if(blendFx>.5&&coverage>.001){
         // anti-tiling without extra fetches: slow world-space value and warmth drift breaks the texture repeat
         float m1=waterNoise(vGround.xz,.0065,vec2(5.1)),m2=drift;
         surface*=.93+m1*.10+(m2-.5)*.05;surface=mix(surface,surface*vec3(1.035,1.0,.95),(m1-.5)*.6);
         if(wB.x>.04||wB.z>.04||vSurfaceDetail.y>.04){
           float wind=vGround.z*.117+waterCoordinates(vGround.xz,.063,6.2831853).x+6.7*m2+3.2*sin(m1*7.);
           float dune=sin(wind+.68*sin(wind)+.19*sin(wind*3.));
-          float ripple=sin(11.*wind+2.7*tussock)*(1.-smoothstep(.72,2.6,11.*fwidth(wind)));
-          vec3 ochre=mix(vec3(.51,.248,.089),vec3(.94,.718,.392),.54+.36*dune+.10*ripple);
-          surface=mix(surface,ochre,wB.x*(.24+.25*m1));
-          surface*=1.+(.052*wB.x+.038*wB.z)*dune;
+          if(painted&&wB.x>.001){
+            // Staggered crescents end in two horns. Break the lee face
+            // into separate pockets and leave the atlas visible between them.
+            float across=waterCoordinates(vGround.xz,.068,6.2831853).x-vGround.z*.041+4.6*m1;
+            float bow=cos(across+2.9*m2);
+            float run=wind+1.08*bow+1.36*m2+.25*(tussock-.5);
+            float sand=smoothstep(.14,.76,.47+.34*bow+.56*(m1-.5)+.28*(m2-.5));
+            float face=sin(run);
+            float lee=smoothstep(-.08,.28,face)*(1.-smoothstep(.28,.94,face))*smoothstep(.0,.62,cos(run));
+            float rim=1.-smoothstep(.08,.45,abs(face+.1));
+            float fine=16.*wind+4.1*bow+7.3*tussock;
+            float ripple=sin(fine)*(1.-smoothstep(.65,2.35,fwidth(fine)))*smoothstep(.31,.65,tussock);
+            vec3 ochre=mix(vec3(.51,.249,.115),vec3(.95,.73,.39),.49-.34*face+.09*ripple);
+            surface=mix(surface,ochre,wB.x*(.09+.26*sand));
+            surface*=1.+wB.x*sand*(vec3(.16,.139,.087)*rim*max(0.,cos(run))-vec3(.17,.262,.304)*lee+.026*ripple);
+          }else if(!painted){
+            float ripple=sin(11.*wind+2.7*tussock)*(1.-smoothstep(.72,2.6,11.*fwidth(wind)));
+            vec3 ochre=mix(vec3(.51,.248,.089),vec3(.94,.718,.392),.54+.36*dune+.10*ripple);
+            surface=mix(surface,ochre,wB.x*(.24+.25*m1));
+            surface*=1.+.052*wB.x*dune;
+          }
+          surface*=1.+.038*wB.z*dune;
           float moss=smoothstep(.39,.69,m2*.6+tussock*.4);
           vec3 frost=mix(vec3(.315,.228,.148),vec3(.234,.282,.149),moss);
           float thaw=smoothstep(.39,.69,.46*m1+.27*m2+.27*(1.-tussock));
           surface=mix(surface,mix(frost,vec3(.75,.832,.91),thaw),vSurfaceDetail.y*.62);
           surface=mix(surface,vec3(.60,.761,.898),wB.z*(.13+.25*inclination));
+          if(painted)surface*=1.-vec3(.23,.12,.026)*(1.-thaw)*wB.z;
         }
         if(wA.x+wA.y+wB.y>.01){
           float swath=smoothstep(.28,.77,m2*.74+m1*.26);
@@ -319,8 +397,20 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           vec3 undergrowth=mix(vec3(.055,.15,.052),vec3(.143,.259,.082),m2);
           // Tint the brushwork rather than painting over the slope lighting.
           float temperate=1.-vSurfaceDetail.y;
-          surface=mix(surface,lawn,.62*wA.x);
-          surface=mix(surface,prairie,.55*wA.y*temperate);
+          if(painted){
+            // The atlas already paints bare soil and stony shoulders in
+            // ochre. Let them through the green glaze, not through the straw.
+            float earthen=smoothstep(.025,.118,surface.r-surface.g-.21*wA.y+.075*(.5-tussock));
+            float sward=smoothstep(.22,.81,.63*m2+.22*tussock+.15*m1);
+            lawn=mix(vec3(.054,.219,.115),vec3(.343,.507,.122),sward);
+            lawn=mix(lawn,vec3(.365,.242,.104),.76*earthen*temperate);
+            prairie=mix(vec3(.211,.264,.104),vec3(.705,.506,.149),sward);
+            float litter=smoothstep(.32,.76,.46*tussock+.34*m2+.2*m1);
+            undergrowth=mix(vec3(.048,.117,.06),vec3(.235,.273,.087),litter);
+            undergrowth=mix(undergrowth,vec3(.218,.134,.056),.58*earthen);
+          }
+          surface=mix(surface,lawn,(painted?.48:.62)*wA.x);
+          surface=mix(surface,prairie,(painted?.41:.55)*wA.y*temperate);
           surface=mix(surface,undergrowth,.49*wB.y);
           float clumps=smoothstep(.34,.72,tussock*.77+drift*.23);
           surface*=1.+(wA.x+wA.y)*temperate*(.125*(clumps-.5)+.06*vSurfaceDetail.x);
@@ -351,7 +441,9 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       }
       // Keep the dark rock atlas as texture rather than multiplying it into an
       // already dark vertex color. Rock color varies at range and stratum scales.
-      float rocky=smoothstep(.195,.8,vSurfaceA.z+.1*(tussock-.5))*smoothstep(.2,.76,coverage)*(1.0-step(.5,vWaterData.x));
+      float outcrop=vSurfaceA.z+.1*(tussock-.5);
+      if(painted)outcrop+=vSurfaceA.z*(1.-vSurfaceA.z)*(.86*inclination+.51*(drift-.5)+.93*(tussock-.5)-.18);
+      float rocky=smoothstep(.195,.8,outcrop)*smoothstep(.2,.76,coverage)*(1.0-step(.5,vWaterData.x));
       if(rocky>.001){
         float region=bnoise(vec2(vGround.z*.034+12.6,vGround.y*.075));
         float wet=clamp(vSurfaceDetail.z,0.0,1.0),cold=clamp(vSurfaceDetail.w,0.0,1.0);
@@ -368,22 +460,56 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         moss*=mix(.42,1.0,gentle)*(1.0-cold*.72);
         vec3 meadow=mix(vec3(.13,.28,.058),vec3(.31,.40,.105),region);
         grit=mix(grit,meadow,moss*.78);
-        float fissure=waterNoise(vGround.xz,.24,vec2(24.8));
+        // Fold strata along the exposed face. Keep high frequencies out of
+        // distant pixels; reuse the existing rock texture as broken scree.
+        float closeRock=1.-smoothstep(.68,1.65,fwidth(vGround.z));
+        float fissure=waterNoise(vGround.xz,.43,vec2(vGround.y*.21,24.8)+fracture*.48);
+        float flake=clamp(dot(t2,vec3(.74,1.47,.55)),0.,1.);
+        float channel=abs(fracture-.44+.12*(fissure-.5));
+        float cut=1.-smoothstep(.012,.112,channel);
+        float lip=smoothstep(.06,.16,channel)*(1.-smoothstep(.16,.23,channel));
+        float faceLight=dot(terrainNormal.xz,vec2(.76,.47));
+        grit*=1.+closeRock*((lip*.23-cut*.34)*(.98-.44*gentle)+.33*(fissure-.5)+.24*(flake-.42));
+        grit*=1.+.16*faceLight;
         float face=abs(dot(terrainNormal.xz,vec2(.88,.475)));
         float seam=1.-smoothstep(.01,.13,abs(fracture+.21*(fissure-.5)-.39));
         grit*=1.03+.24*(fissure-.5)-.23*seam*(1.-gentle)+.11*face;
         grit=mix(grit,grit*vec3(1.34,.9,.69),.76*(1.-smoothstep(.08,.45,wet))*(1.-cold));
         float snowline=mix(46.,24.,cold);
-        float snow=smoothstep(snowline-5.,snowline+6.,vGround.y+(fault-.5)*14.+(gentle-.59)*15.+(fissure-.5)*8.);
+        // Loose snow settles in gullies and below downwind lips. Wind
+        // strips exposed crests, so the snow line breaks into narrow fingers.
+        float deposit=vGround.y+(fault-.5)*12.+(gentle-.6)*16.+(fissure-.5)*7.;
+        deposit+=(cut*5.-lip*3.1+(flake-.47)*5.6)*closeRock-3.6*faceLight;
+        float snow=smoothstep(snowline-3.,snowline+3.5,deposit);
         // Small ledges read as bands of fractured stone, fading before they alias.
         float shelf=fract(strata*.38+.157*fissure);
         float shelfWeight=(1.-smoothstep(.24,1.05,fwidth(strata)))*(1.-gentle);
         grit*=1.+shelfWeight*(.176*smoothstep(.79,.98,shelf)-.205*(1.-smoothstep(.015,.21,shelf)));
         grit+=vec3(.044,.061,.084)*(1.-gentle);
-        snow*=mix(.21,1.,smoothstep(.32,.82,terrainNormal.y+fissure*.16));
+        snow*=mix(.08,1.,smoothstep(.35,.82,terrainNormal.y+fissure*.12+cut*.18));
         float lichen=smoothstep(.62,.86,tussock)*smoothstep(.5,.74,fissure)*wet*(1.-cold);
         grit=mix(grit,vec3(.33,.39,.112),lichen*.38);
-        stone=mix(grit,mix(vec3(.49,.66,.79),vec3(.97,.975,1.),gentle)*(.94+bands*.08),snow);
+        vec3 powder=mix(vec3(.31,.48,.7),vec3(.976,.988,1.),gentle);
+        powder*=.944+.08*bands+closeRock*(.15*(fissure-.45)-.16*cut+.1*lip);
+        if(painted){
+          // Snow collects in chutes but sheds from rock ribs. Coarse
+          // faults remain legible after the fine fracture mask fades out.
+          float rib=.47*fault+.26*fracture+.17*bands+.10*tussock;
+          float ledge=smoothstep(.32,.69,rib+closeRock*(.13*(flake-.5)+.14*(fissure-.5)));
+          float pitch=1.-terrainNormal.y;
+          float scour=smoothstep(.08,.48,pitch+.31*(ledge-.45)-.12*cut);
+          float catchment=(.53-rib)*15.+(cut-.36)*closeRock*2.6;
+          float level=deposit+catchment-4.5*scour;
+          float talus=smoothstep(snowline-21.,snowline+2.,level);
+          grit=mix(grit,stone*(.68+.51*ledge),talus*(.69-.5*gentle));
+          grit*=mix(vec3(.64,.73,.83),vec3(1.32,1.19,1.03),ledge);
+          float hold=1.-scour*(.8+.19*ledge);
+          snow=smoothstep(-2.6,2.3,level-snowline)*hold;
+          float glaze=smoothstep(.4,.86,snow+.21*(1.-ledge));
+          powder*=mix(vec3(.52,.696,.88),vec3(.99,1.,1.),glaze);
+          powder+=vec3(.063,.058,.04)*lip*glaze*closeRock;
+        }
+        stone=mix(grit,powder,snow);
         surface=mix(surface,stone,rocky*.96);
       }
       float broad=sin(waterCoordinates(vGround.xz,.023,6.2831853).x+sin(vGround.z*.017))*cos(vGround.z*.021);
@@ -521,6 +647,10 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       // Map FX (water): 0 = legacy flat water, 1 = medium, 2 = high. World-anchored noise only, so the coast never jumps.
       float fxW=waterFx,fxOn=step(.5,fxW),fxHi=step(1.5,fxW);
       float hardShore=vShoreDistances.x;
+      // A shared rock fraction reaches across the waterline, including the
+      // seaward half of a rounded cape. Keep shallow passages navigable.
+      float stoneBank=smoothstep(.27,.84,vWaterData.z);
+      float crag=stoneBank*(1.-smoothstep(9.,25.,abs(hardShore)));
       vec2 waterWorld=vGround.xz;
       float shore=hardShore;
       if(vWaterData.x>.5||hardShore>-48.0){
@@ -530,8 +660,13 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       float sculpt=softCoast*fxOn;
       if(sculpt>.5&&abs(hardShore)<44.0){
         vec2 q=vGround.xz;
-        float slope=1.0-smoothstep(.48,.90,normalize(vMapSurfaceNormal).y);
+        // Water has a flat normal at a shared edge. Fade the wall normal
+        // into that same value as the stone shelf meets the surf.
+        float slope=(1.-smoothstep(.48,.90,terrainNormal.y))*smoothstep(.0,1.7,vGround.y);
         float shapedShore=vShoreDistances.y+wrappedCoastJitter(q)*(1.0-.70*slope);
+        float abrasion=(drift-.5)*7.5+(tussock-.5)*3.6;
+        shapedShore+=((1.-stoneBank)*abrasion+crag*(1.15+3.8*(tussock-.5)))
+          *(1.-smoothstep(3.,14.,abs(hardShore)))*(1.-slope);
         shore=mix(shore,shapedShore,1.0-smoothstep(34.0,44.0,abs(hardShore)));
         // Keep a continuous ribbon of water along narrow passages between
         // islands; the actual rule grid remains completely independent.
@@ -539,10 +674,11 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         float openWater=clamp(hardShore*.72,0.0,10.0);
         shore=mix(shore,max(shore,openWater),channel);
         // Jitter shifts a tidal waterline, not the sea level up a wall.
-        shore=mix(shore,min(shore,-min(4.,.82*vGround.y)),smoothstep(.8,4.,vGround.y)*slope);
+        float wall=max(slope*smoothstep(.8,4.,vGround.y),crag*smoothstep(.25,1.68,vGround.y));
+        shore=mix(shore,min(shore,-min(4.,.82*vGround.y)),wall);
       }
       float coastalLandMask=1.0-step(.5,vWaterData.x);
-      if(sculpt>.5)coastalLandMask=1.0-smoothstep(-1.5,6.0,shore);
+      if(sculpt>.5)coastalLandMask=1.-smoothstep(mix(-1.5,-.45,crag),mix(6.,2.15,crag),shore);
       if(vWaterData.x>.5||shore>(sculpt>.5?-29.0:-16.0)){
 
         vec2 uv=waterCoordinates(waterWorld,1.0/110.0,1.0);
@@ -585,10 +721,14 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           if(fxHi>.5&&shore<34.){
             float shelfNoise=waterNoise(waterWorld,.059,vec2(5.3));
             float reef=waterNoise(waterWorld,.21,vec2(37.2));
-            float reach=smoothstep(3.,9.,shore)*(1.-smoothstep(16.,34.,shore));
-            float pool=smoothstep(.56,.78,shelfNoise*.76+reef*.24)*reach;
-            sea=mix(sea,vec3(.026,.194,.175),pool*.77);
-            sea+=vec3(.135,.115,.065)*reach*smoothstep(.57,.84,1.-shelfNoise);
+            // Underwater sand fans follow the strand; stone banks drop to
+            // cooler pools. Only tint the bed, never displace the waterline.
+            float reach=smoothstep(1.,7.,shore)*(1.-smoothstep(19.,34.,shore));
+            float bed=.64*shelfNoise+.24*reef+.12*tussock;
+            float pool=smoothstep(.45,.77,bed+.14*stoneBank);
+            float bar=1.-smoothstep(2.,8.,abs(shore-9.+13.*(bed-.5)));
+            sea=mix(sea,vec3(.012,.159,.203),reach*pool*.82);
+            sea+=vec3(.14,.124,.047)*reach*(1.-pool)*(.74*bar+.48*(1.-bed));
           }
           sea*=1.0+(waves.b+crossing.b-1.0)*.035;
           sea+=vec3(.10,.15,.13)*caustic*.22+vec3(.03,.05,.06)*(wRipple.y*.5+.5)*.08*(.4+d);
@@ -596,83 +736,118 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         if(vWaterData.x>.5&&vFishData.z>.5&&showResourceScenery>.5){
           float phase=fract(sin(dot(vFishData.xy,vec2(.13,.17)))*43758.5)*6.283;
           vec2 local=vGround.xz-vFishData.xy-vec2(sin(waterTime*.30+phase)*1.2,cos(waterTime*.23+phase)*.8);
-          float fish=max(fishShadow(local,vec2(-7.0,-3.0),phase*.15+.3),max(fishShadow(local,vec2(1.0,4.0),phase*.15+.1),fishShadow(local,vec2(8.0,-1.0),phase*.15+.5)));
-          sea=mix(sea,mix(vec3(.025,.15,.15),vec3(.028,.075,.10),depth),fish*.28);
-          float ripple=sin(length(local*vec2(.8,1.2))*.9-waterTime*.65+phase);
-          float wake=smoothstep(.94,1.0,ripple)*exp(-length(local)*.13)*.012;
+          float ripple=sin(length(local*vec2(.8,1.2))*.79-waterTime*.85+phase);
+          float wake=smoothstep(.91,1.0,ripple)*exp(-length(local)*.058)*.14;
           sea+=vec3(.5,.65,.65)*wake;
         }
-        vec2 coastalUV=waterCoordinates(waterWorld,1.0/68.0,2.0);
-        vec3 drySand=terrainSample(3.0,coastalUV)*.86;
-        drySand=mix(drySand,terrainSample(2.0,coastalUV)*.8,clamp(vSurfaceB.z,0.0,.75));
-        vec3 wetSand=mix(drySand*.60,shallow,.28);
-        vec3 beach=mix(drySand,wetSand,smoothstep(-2.5,2.5,shore));
-        if(fxHi>.5&&abs(shore)<10.){
-          float rockBank=smoothstep(.48,.78,waterNoise(waterWorld,.026,vec2(7.))+vSurfaceA.z*.67);
-          float pebbles=waterNoise(waterWorld,.46,vec2(12.3));
-          beach=mix(beach,vec3(.285,.254,.193)*(.68+.69*pebbles),rockBank*.76);
-          sea+=vec3(.21,.27,.23)*rockBank*smoothstep(.51,.76,pebbles)*(1.-smoothstep(2.,8.,abs(shore)));
-        }
-        if(sculpt>.5){
-          float foamSearch=smoothstep(-1.5,3.7,shore);
-          float grain=waterNoise(waterWorld,.16,vec2(3.1))*.6+waterNoise(waterWorld,.34,vec2(-1.3))*.4;
-          float sharedBank=mix(hardShore,shore,coastContinuity*.33);
-          float upland=smoothstep(-24.0-coastContinuity*3.0,-6.0-coastContinuity*1.0,sharedBank+(grain-.50)*5.0);
-          float steep=1.0-smoothstep(.54,.93,terrainNormal.y);
-          vec3 sand=terrainSample(3.0,coastalUV)*(.84+.14*grain);
-          sand=mix(sand,vec3(.81,.675,.395),.24);
-          vec3 pebbles=mix(vec3(.26,.26,.21),vec3(.47,.41,.31),grain);
-          sand=mix(sand,pebbles,steep*.65);
-          sand=mix(sand,sand*vec3(.60,.71,.68),smoothstep(-9.3,-.55,shore));
-          if(fxHi>.5){
-            float cliff=smoothstep(.15,.82,inclination+.29*(tussock-.5))*smoothstep(.5,5.5,vGround.y);
-            // Project the stone onto the wall too. A plan-view texture
-            // stretches into horizontal ribbons on a nearly vertical face.
-            float relief=waterNoise(waterWorld,.13,vec2(vGround.y*.16,51.));
-            float notch=waterNoise(waterWorld,.253,vec2(51.,vGround.y*.24));
-            vec2 wall=waterCoordinates(waterWorld,.027,2.);
-            wall.x+=wall.y*.76;
-            wall.y=.028*vGround.y+.12*relief+.24*drift;
-            vec3 chips=terrainSample(2.,wall);
-            float strata=1.-smoothstep(.015,.125,abs(.61*relief+.39*notch-.43));
-            vec3 limestone=mix(vec3(.246,.206,.169),vec3(.89,.813,.616),grain*.61+drift*.39);
-            limestone*=.76+.33*notch+.29*relief-.19*strata-.22*smoothstep(.65,.85,tussock);
-            sand=mix(sand,limestone*(.87+.94*chips),cliff);
-            upland=max(upland,cliff*(1.-smoothstep(14.,28.,-shore)));
-            sand+=vec3(.11,.076,.036)*(1.-steep)*smoothstep(.35,.81,grain);
-            sea+=vec3(.13,.19,.18)*smoothstep(.6,.85,notch)*steep*(1.-smoothstep(1.,8.,shore));
+        // Beyond the last coastal tint the sea completely covers the bed.
+        if(shore>12.){
+          diffuseColor.rgb=sea*vSurfaceLight;
+        }else{
+          vec2 coastalUV=waterCoordinates(waterWorld,1.0/68.0,2.0);
+          vec3 shoreSand=terrainSample(3.0,coastalUV);
+          vec3 drySand=shoreSand*.86;
+          drySand=mix(drySand,terrainSample(2.0,coastalUV)*.8,clamp(vSurfaceB.z,0.0,.75));
+          vec3 wetSand=mix(drySand*.60,shallow,.28);
+          vec3 beach=mix(drySand,wetSand,smoothstep(-2.5,2.5,shore));
+          if(fxHi>.5&&abs(shore)<10.){
+            float rockBank=smoothstep(.48,.78,waterNoise(waterWorld,.026,vec2(7.))+vSurfaceA.z*.67);
+            float pebbles=waterNoise(waterWorld,.46,vec2(12.3));
+            beach=mix(beach,vec3(.285,.254,.193)*(.68+.69*pebbles),rockBank*.76);
+            sea+=vec3(.21,.27,.23)*rockBank*smoothstep(.51,.76,pebbles)*(1.-smoothstep(2.,8.,abs(shore)));
           }
-          diffuseColor.rgb=mix(mix(diffuseColor.rgb,sand*vSurfaceLight,upland),sea*vSurfaceLight,foamSearch);
-        }else if(vWaterData.x>.5)diffuseColor.rgb=mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight;
-        else{
-          diffuseColor.rgb=mix(diffuseColor.rgb,beach*vSurfaceLight,smoothstep(-14.0,-4.0,shore));
-          // the perturbed waterline may reach a little inland, so the coast is not a hex outline
-          if(fxOn>.5)diffuseColor.rgb=mix(diffuseColor.rgb,mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight,smoothstep(.4,2.2,shore));
+          vec3 shingle=mix(vec3(.123,.128,.119),vec3(.39,.337,.255),tussock);
+          shingle*=.78+.37*drift+.26*smoothstep(-1.,5.,vGround.y);
+          beach=mix(beach,shingle,crag);
+          sea=mix(sea,sea*vec3(.54,.72,.78),crag*(1.-smoothstep(1.,12.,shore)));
+          if(sculpt>.5){
+            float foamSearch=smoothstep(mix(-1.5,-.45,crag),mix(3.7,2.15,crag),shore);
+            float grain=waterNoise(waterWorld,.16,vec2(3.1))*.6+waterNoise(waterWorld,.34,vec2(-1.3))*.4;
+            float sharedBank=mix(hardShore,shore,coastContinuity*.33);
+            float upland=smoothstep(-24.0-coastContinuity*3.0,-6.0-coastContinuity*1.0,sharedBank+(grain-.50)*5.0);
+            // Sand spreads out on sheltered strands, while the grassy lip of a
+            // cliff runs almost to the break. Dark shingle meets the surf.
+            float tundraCoast=smoothstep(.48,.96,vSurfaceDetail.w);
+            float strand=max(2.,mix(23.,6.,max(stoneBank,.65*tundraCoast))+(drift-.5)*10.);
+            upland=mix(upland,smoothstep(-strand,-1.,sharedBank+(grain-.5)*3.),.45+.55*stoneBank);
+            float steep=1.0-smoothstep(.54,.93,terrainNormal.y);
+            vec3 sand=shoreSand*(.84+.14*grain);
+            sand=mix(sand,vec3(.81,.675,.395),.24);
+            vec3 pebbles=mix(vec3(.26,.26,.21),vec3(.47,.41,.31),grain);
+            sand=mix(sand,pebbles,steep*.65);
+            sand=mix(sand,sand*vec3(.60,.71,.68),smoothstep(-9.3,-.55,shore));
+            sand=mix(sand,shingle*(.64+.71*grain),crag);
+            sand=mix(sand,mix(vec3(.157,.147,.127),vec3(.57,.62,.645),grain),.88*tundraCoast);
+            if(fxHi>.5){
+              float strandSand=(1.-steep)*(1.-crag)*(1.-tundraCoast);
+              float tide=shore+2.3*(grain-.5)+1.7*(tussock-.5);
+              float damp=smoothstep(-6.8,-3.6,tide);
+              float crest=1.-smoothstep(.4,3.6,abs(tide+7.2));
+              sand*=1.+strandSand*(vec3(.32,.29,.22)*crest-vec3(.16,.19,.14)*damp);
+            }
+            float cliff=smoothstep(.15,.82,inclination+.29*(tussock-.5))*smoothstep(.5,5.5,vGround.y);
+            upland=max(upland,max(cliff*stoneBank,crag*(1.-smoothstep(.4,4.,vGround.y))));
+            if(fxHi>.5&&(cliff>.0||steep>.0)){
+              // Project the stone onto the wall too. A plan-view texture
+              // stretches into horizontal ribbons on a nearly vertical face.
+              float relief=waterNoise(waterWorld,.13,vec2(vGround.y*.16,51.));
+              float notch=waterNoise(waterWorld,.253,vec2(51.,vGround.y*.24));
+              vec2 wall=waterCoordinates(waterWorld,.027,2.);
+              wall.x+=wall.y*.76;
+              wall.y=.028*vGround.y+.12*relief+.24*drift;
+              vec3 chips=terrainSample(2.,wall);
+              float strata=1.-smoothstep(.015,.125,abs(.61*relief+.39*notch-.43));
+              vec3 limestone=mix(vec3(.246,.206,.169),vec3(.89,.813,.616),grain*.61+drift*.39);
+              limestone*=.76+.33*notch+.29*relief-.19*strata-.22*smoothstep(.65,.85,tussock);
+              // Irregular bedding, vertical joints and a dark tide mark at the foot.
+              float beds=vGround.y*.43+1.36*relief+.71*notch+.6*drift+grain*.45;
+              float split=smoothstep(.31,.49,abs(fract(beds)-.5));
+              float crack=smoothstep(.38,.50,abs(fract(wall.x*15.+notch*.49+relief*.28+grain*.36)-.5));
+              vec3 basalt=mix(vec3(.195,.176,.157),vec3(.61,.545,.45),.32+.68*grain);
+              basalt*=.7+.51*notch+.25*relief-.32*split*notch-.46*crack*grain;
+              basalt+=vec3(.09,.074,.051)*smoothstep(.75,.96,fract(beds))*(1.-crack);
+              vec3 rockFace=mix(limestone,basalt,.78*stoneBank+.15*drift);
+              float salt=smoothstep(.6,4.6,vGround.y+1.6*relief+notch-.9);
+              rockFace*=mix(vec3(.29,.365,.399),vec3(1.03,.98,.91),salt);
+              rockFace=mix(rockFace,rockFace*vec3(.74,.9,1.09),.68*tundraCoast);
+              float seam=1.-smoothstep(.03,.21,abs(.6*relief+.4*grain-.47));
+              sand=mix(sand,rockFace*(.61+1.36*chips)*(1.08-.27*seam),cliff);
+              upland=max(upland,cliff*(1.-smoothstep(14.,28.,-shore)));
+              sea+=vec3(.13,.19,.18)*smoothstep(.6,.85,notch)*steep*(1.-smoothstep(1.,8.,shore));
+            }
+            sand+=fxHi*vec3(.11,.076,.036)*(1.-steep)*smoothstep(.35,.81,grain);
+            diffuseColor.rgb=mix(mix(diffuseColor.rgb,sand*vSurfaceLight,upland),sea*vSurfaceLight,foamSearch);
+          }else if(vWaterData.x>.5)diffuseColor.rgb=mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight;
+          else{
+            diffuseColor.rgb=mix(diffuseColor.rgb,beach*vSurfaceLight,smoothstep(-14.0,-4.0,shore));
+            // the perturbed waterline may reach a little inland, so the coast is not a hex outline
+            if(fxOn>.5)diffuseColor.rgb=mix(diffuseColor.rgb,mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight,smoothstep(.4,2.2,shore));
+          }
         }
         wMask=fxOn*smoothstep(1.5,6.0,shore)*(vWaterData.x>.5?1.0:smoothstep(.4,2.2,shore));
         if(sculpt>.5)wMask=1.0-coastalLandMask;
-        if(fxOn>.5){
+        if(fxOn>.5&&shore<31.&&shore>-10.){
           // Surf: each stretch of coast has its own phase and strength (world noise), so waves never arrive in unison.
           float ph=waterNoise(waterWorld,.011,vec2(3.1))*6.2832+waterNoise(waterWorld,.037,vec2(0.0))*1.6,strength=.55+.45*waterNoise(waterWorld,.019,vec2(8.3));
           float cyc=fract(waterTime/7.5+ph/6.2832),reach=mix(2.4,4.0,fxHi)*strength,run=pow(sin(cyc*3.14159),.85)*reach;
-          float edge=shore+run,advancing=step(cyc,.5),land=sculpt>.5?coastalLandMask:(vWaterData.x>.5?0.0:1.0);
+          float edge=shore+run*(1.-.84*crag)-crag*.72,advancing=step(cyc,.5),land=sculpt>.5?coastalLandMask:(vWaterData.x>.5?0.0:1.0);
           // a thin film of water runs up the sand and slides back
-          float filmA=land*smoothstep(-.2,1.4,edge)*(1.0-smoothstep(1.2,6.0,shore))*.5;
+          float filmA=land*(1.-crag)*smoothstep(-.2,1.4,edge)*(1.0-smoothstep(1.2,6.0,shore))*.5;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.33,.30)*vSurfaceLight,filmA);
           // backwash leaves darker wet sand that dries through the cycle
-          float wet=land*smoothstep(-reach-1.2,-reach*.35,shore)*(1.0-smoothstep(-.2,1.0,edge))*(.30-.18*cyc);
+          float wet=land*(1.-crag)*smoothstep(-reach-1.2,-reach*.35,shore)*(1.0-smoothstep(-.2,1.0,edge))*(.30-.18*cyc);
           diffuseColor.rgb*=1.0-wet;
           // breaking lip at the moving waterline: full while running up, thinner on the way back, broken by noise
           float fN=waterNoise(waterWorld,.32,vec2(waterTime*.18,-waterTime*.11))*.6+waterNoise(waterWorld,.85,vec2(-waterTime*.07))*.4;
-          float rim=edge*mix(1.37,.96,advancing);
+          float rim=edge*mix(1.37,.96,advancing)*(1.-.26*crag);
           float lip=exp(-rim*rim)*mix(.5,1.0,advancing)*smoothstep(.28,.60,fN);
           // foam lace lingering in the shallows after each break
           float lace=(1.0-land)*smoothstep(.2,1.2,shore)*(1.0-smoothstep(1.5,6.5,shore))*smoothstep(.52,.80,fN)*(.35+.65*(1.0-cyc));
           // incoming swell lines travel shoreward (high quality only)
           float swell=fxHi*(1.0-land)*pow(.5+.5*sin(6.2832*(shore/12.0+waterTime*.115)+ph),8.0)*smoothstep(3.0,6.0,shore)*(1.0-smoothstep(10.0,30.0,shore))*smoothstep(.35,.7,waves.r*.6+crossing.g*.4);
           float breaker=smoothstep(.48,.86,fN)*exp(-abs(shore-5.6+run+tussock*2.1)*.67);
-          diffuseColor.rgb+=vec3(.80,.89,.86)*(lip*.69+lace*.35+swell*.2+fxHi*breaker*.44)*strength*vSurfaceLight;
-        }else{
+          diffuseColor.rgb+=vec3(.80,.89,.86)*(lip*(.69+.35*crag)+lace*(.35+.38*crag)+swell*.2+fxHi*breaker*(.44+.23*crag))*strength*vSurfaceLight;
+        }else if(fxOn<.5){
           float foam=exp(-pow((shore-5.5-sin(waterTime*.6)*.35)*1.3,2.0))*smoothstep(.35,.75,waves.r)*.025;
           diffuseColor.rgb+=vec3(.6,.65,.60)*foam*vSurfaceLight;
         }
@@ -689,9 +864,12 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           max(-skyState.w,0.)*.23*(1.-wMask)*smoothstep(.52,.94,terrainNormal.y)*tussock);
       }
     `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor-.17*max(skyState.w,0.),mix(.84,.72,step(1.5,waterFx)),wMask);').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(wMask>0.0){normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor-.17*max(skyState.w,0.),mix(.84,.72,step(1.5,waterFx)),wMask);').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(wMask>0.0){normal=mix(normal,viewMatrix[1].xyz,crag*wMask);normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}');
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float bounce=rocky*(1.-smoothstep(.3,.91,terrainNormal.y))*(1.-wMask);
+      float bounce=max(rocky,crag*1.65)*(1.-smoothstep(.3,.91,terrainNormal.y))*(1.-wMask);
+      // Reflected skylight keeps the seaward face readable in deep shadow.
+      outgoingLight+=crag*inclination*(1.-wMask)*vSurfaceLight*vec3(.047,.052,.057)
+        *(.59+.76*tussock)*(1.-skyState.y*.75);
       outgoingLight+=magma+diffuseColor.rgb*bounce*vec3(.16,.19,.245)*(1.-skyState.y*.78);
       if(wMask>.01&&waterFx>1.5&&skyState.x>.001){
         float trail=sin(waterCoordinates(vGround.xz,.014,6.2831853).x+.003*vGround.z+1.6);

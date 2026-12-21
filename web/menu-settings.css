@@ -162,3 +162,13 @@ html[data-ui="b"] #app #modal[data-page="settings"] {
     & .pref-effects { row-gap:8px; }
   }
 }
+
+#app #modal[data-page="settings"] #modal-body #menu-preferences .pref-display {
+  border-block: 1px solid var(--pref-line);
+  align-items: center;
+  padding: 3px 0;
+  & .pref-row { border-bottom: 0; gap: 8px; }
+  & .pref-row select { width: 54%; flex-shrink: 0; }
+  & [role="alert"] { grid-column: 1/-1; color: var(--pref-detail); }
+  @media(max-width: 650px) { gap: 0; }
+}

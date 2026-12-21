@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
-import {generateMap,neighbors} from '../src/world.mjs';
+import {generateMap,neighbors,indexMap,populateLandforms} from '../src/world.mjs';
 import {playerTasks} from '../src/player-tasks.mjs';
 import {settleClimate} from '../src/climate.mjs';
 import {orderedForSupply,settleUnitMaintenance,checkSupplyOrder} from '../src/strategic-stock.mjs';
 const game=()=>E.createGame({seed:'OASIS-18',size:'small',players:2,playMode:'turns',autosaveEnabled:false,barbarians:false});
 const ok=(name,detail='')=>console.log('PASS',name,detail);
+{
+ // Uniform shallow water isolates the roll from resources and terrain.
+ // A raw hash of decimal IDs used to place entire rows of identical reefs.
+ const width=80,height=30,tiles=Array.from({length:width*height},(_,id)=>{
+  const row=Math.floor(id/width),col=id%width;
+  return {id,row,col,q:col-Math.floor(row/2),r:row,terrain:'coast'};
+ });
+ populateLandforms(indexMap({seed:'CAPE-WIND',width,height,wrapX:true,tiles,starts:[]}));
+ const reefs=tiles.filter(t=>t.feature==='reef');
+ const pairs=reefs.filter(t=>t.col&&tiles[t.id-1].feature==='reef');
+ assert(reefs.length>0&&pairs.length<reefs.length*.25,'strong correlation between adjacent landform rolls');
+ ok('reef distribution on a uniform shelf',{reefs:reefs.length,pairs:pairs.length});
+}
 {
  const types=['oasis','reef','geothermal'],num=Object.fromEntries(types.map(k=>[k,0]));
  for(let i=0;i<8;i++){

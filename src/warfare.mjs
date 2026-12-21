@@ -124,7 +124,7 @@ export function beginWar(g,p,other,emit,{defensive=false,kind='standard'}={}){
   for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null)continue;const lord=suzerain(g,s);if(lord===p.id&&!s.wars.includes(other.id))s.wars.push(other.id);else if(lord===other.id&&!s.wars.includes(p.id))s.wars.push(p.id);}
   for(const o of [p,other])o.planRevision=(o.planRevision||0)+1;
   if(!defensive)epochHooks.fire?.(g,p.id,'warDeclared',{player:other.id});epochHooks.fire?.(g,other.id,'warReceived',{player:p.id});
-  emit(g,'diplomacy',`${p.short} ${defensive?'决定援助受侵略国，向':'向'} ${other.short} ${kind==='colonial'?'宣布殖民战争':'宣战'}。`,null);return true;
+  emit(g,'diplomacy',`${p.short} ${defensive?'决定援助受侵略国，向':'向'} ${other.short} ${kind==='colonial'?'宣布殖民战争':'宣战'}。`,null,null,null,[p.id,other.id]);return true;
 }
 function settlePeace(g,a,b,emit){
   if(peaceRemaining(g,a,b)>0||!war(g,a,b))return false;
@@ -135,7 +135,7 @@ function settlePeace(g,a,b,emit){
   allowBorderExit(g,a,b);allowBorderExit(g,b,a);
   g.units=g.units.filter(u=>u.type!=='envoy'||!((u.owner===a&&u.envoy.target===b)||(u.owner===b&&u.envoy.target===a)));
   epochHooks.fire?.(g,a,'peace',{player:b});epochHooks.fire?.(g,b,'peace',{player:a});
-  const remaining=truceRemaining(g,a,b);emit(g,'diplomacy',`${g.players[a].short} 与 ${g.players[b].short} 达成和约，双方 ${Math.ceil(remaining/20)} 周期（${Math.ceil(remaining)} 游戏秒）内不得再次宣战或攻击。`,null);return true;
+  const remaining=truceRemaining(g,a,b);emit(g,'diplomacy',`${g.players[a].short} 与 ${g.players[b].short} 达成和约，双方 ${Math.ceil(remaining/20)} 周期（${Math.ceil(remaining)} 游戏秒）内不得再次宣战或攻击。`,null,null,null,[a,b]);return true;
 }
 export function propose(g,p,to,kind,emit,details={}){
   initializeWarfare(g);const d=g.diplomacy,time=timeOf(g);
@@ -209,7 +209,7 @@ function agreementAllowed(g,offer){const a=g.players[offer.from],b=g.players[off
 export function answerProposal(g,p,id,accept,emit){const offer=g.diplomacy?.proposals.find(o=>o.id===id&&o.to===p.id&&o.status==='pending');if(!offer||offer.expiresAt<timeOf(g))throw new Error('外交提议已失效。');if(accept&&!agreementAllowed(g,offer))throw new Error('尚未满足和谈或条约条件。');if(accept&&offer.terms)validateTerms(g,offer,{accept:true});offer.status=accept?'accepted':'rejected';offer.answeredAt=timeOf(g);
   if(accept){if(offer.kind==='jointWar'){beginWar(g,p,g.players[offer.enemy],emit,{defensive:g.players[offer.enemy].relations[offer.from]?.aggressor===offer.enemy});fulfillTerms(g,offer);g.units=g.units.filter(u=>u.id!==offer.envoy);g.players[offer.from].planRevision++;}else if(offer.kind==='peace'){if(offer.terms)fulfillTerms(g,offer);settlePeace(g,offer.from,offer.to,emit);}else for(const [x,y]of [[offer.from,offer.to],[offer.to,offer.from]]){const r=g.players[x].relations[y];r.openBorders=true;if(offer.kind==='openBorders')delete r.tradeBorderUntil;if(offer.kind==='alliance'){r.status='alliance';r.since=g.turn;ageRecord(g,g.players[x],['alliance'],`alliance:${y}`);}r.grievances=Math.max(0,r.grievances-8);g.players[x].planRevision++;}}
   if(!accept&&offer.envoy)g.units=g.units.filter(u=>u.id!==offer.envoy);
-  emit(g,'diplomacy',`${p.short} ${accept?'接受':'拒绝'}了 ${g.players[offer.from].short} 的${{peace:'和谈',alliance:'联盟',openBorders:'开放边界',jointWar:'联合战争'}[offer.kind]}提议。`,null);
+  emit(g,'diplomacy',`${p.short} ${accept?'接受':'拒绝'}了 ${g.players[offer.from].short} 的${{peace:'和谈',alliance:'联盟',openBorders:'开放边界',jointWar:'联合战争'}[offer.kind]}提议。`,null,null,null,[p.id,offer.from]);
 }
 export function sendEnvoy(g,p,target,addUnit,emit,input,enemy){
   initializeWarfare(g);
@@ -221,8 +221,8 @@ export function sendEnvoy(g,p,target,addUnit,emit,input,enemy){
   const u=addUnit(g,p.id,'envoy',spawn.id);u.envoy={target,capital:capital.id,protected:true,state:'travelling',sentAt:time,warId:budget.warId,terms,...(joint?{purpose:'jointWar',enemy}:{})};const campaign=campaignFor(g,p.id,opponent);campaign.uses++;campaign.nextEnvoyAt[p.id]=time+WAR_RULES.envoyCooldown;p.gold-=10;emit(g,'diplomacy',`${p.short} 派遣金光来使前往 ${other.short} 首都${joint?'请求联合攻打 '+g.players[enemy].short:'和谈'}。`,p.id,spawn.id);return u;
 }
 function proposeEnvoy(g,u,emit){const e=u.envoy,joint=e.purpose==='jointWar';if(joint?jointWarAllowed(g,u.owner,e.target,e.enemy,e.warId):war(g,u.owner,e.target))e.proposal=propose(g,g.players[u.owner],e.target,joint?'jointWar':'peace',emit,{envoy:u.id,warId:e.warId,terms:e.terms??normalizeTerms(),...(joint?{enemy:e.enemy}:{})}).id;}
-export function envoyArrival(g,u,emit){if(u.type!=='envoy'||!u.envoy?.protected)return;const c=g.cities.find(c=>c.id===u.envoy.capital);if(!c||c.owner!==u.envoy.target||u.envoy.purpose==='jointWar'&&!jointWarAllowed(g,u.owner,u.envoy.target,u.envoy.enemy,u.envoy.warId)){u.envoy.protected=false;u.envoy.state='cancelled';return;}if(u.tile!==c.tile)return;u.envoy.protected=false;u.envoy.state='arrived';u.envoy.arrivedAt=timeOf(g);if(!canEnterTerritory(g,u,g.map.tiles[u.tile]))u.borderExitOwner=u.envoy.target;try{proposeEnvoy(g,u,emit);}catch{}emit(g,'diplomacy',`${g.players[u.owner].short} 的来使已抵达 ${c.name}，金光保护结束。`,null,c.tile);}
-export function envoyKilled(g,u,killer,emit){if(u.type!=='envoy')return;const offer=g.diplomacy?.proposals.find(o=>o.envoy===u.id&&o.status==='pending');if(offer){offer.status='expired';offer.reason='envoyKilled';}changeGrievances(g,u.owner,killer,80);for(const p of g.players)if(p.alive&&p.id!==killer&&p.id!==u.owner&&p.met.includes(killer))changeGrievances(g,p.id,killer,12);emit(g,'diplomacy',`${g.players[u.owner].short} 的来使遭 ${g.players[killer]?.short||'蛮族'} 杀害，不满度大幅增加。`,null,u.tile);}
+export function envoyArrival(g,u,emit){if(u.type!=='envoy'||!u.envoy?.protected)return;const c=g.cities.find(c=>c.id===u.envoy.capital);if(!c||c.owner!==u.envoy.target||u.envoy.purpose==='jointWar'&&!jointWarAllowed(g,u.owner,u.envoy.target,u.envoy.enemy,u.envoy.warId)){u.envoy.protected=false;u.envoy.state='cancelled';return;}if(u.tile!==c.tile)return;u.envoy.protected=false;u.envoy.state='arrived';u.envoy.arrivedAt=timeOf(g);if(!canEnterTerritory(g,u,g.map.tiles[u.tile]))u.borderExitOwner=u.envoy.target;try{proposeEnvoy(g,u,emit);}catch{}emit(g,'diplomacy',`${g.players[u.owner].short} 的来使已抵达 ${c.name}，金光保护结束。`,null,c.tile,null,[u.owner,c.owner]);}
+export function envoyKilled(g,u,killer,emit){if(u.type!=='envoy')return;const offer=g.diplomacy?.proposals.find(o=>o.envoy===u.id&&o.status==='pending');if(offer){offer.status='expired';offer.reason='envoyKilled';}changeGrievances(g,u.owner,killer,80);for(const p of g.players)if(p.alive&&p.id!==killer&&p.id!==u.owner&&p.met.includes(killer))changeGrievances(g,p.id,killer,12);emit(g,'diplomacy',`${g.players[u.owner].short} 的来使遭 ${g.players[killer]?.short||'蛮族'} 杀害，不满度大幅增加。`,null,u.tile,null,[u.owner,killer]);}
 function recordAgenda(d,details,time){
  d.agendas.push({id:d.nextId++,...details,status:'voting',createdAt:time,endsAt:time+WAR_RULES.agendaSeconds,votes:{}});
  // Never evict a mission that still has a deadline because unrelated wars open ballots.

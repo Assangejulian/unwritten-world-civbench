@@ -57,8 +57,13 @@ globalThis.document={createElement(){
   };}};canvases++;return canvas;
 }};
 const old=bakeWorldLighting(makeRenderer(0,{structureShadowTrial:false}));
+// Ordinary AO and cast shadows write directly to the packed channels.
+const channel=(image,i)=>image.data.some((v,k)=>k%4===i&&v>0);
+assert(channel(old.texture.image,0)&&channel(old.texture.image,1));
 assert.equal(canvases,0);assert.equal(polygons,0);assert.equal(old.stats.projectedStructures,0);assert.equal(old.stats.projectedBytes,0);assert.equal(old.projectedTexture,null);
-const trial=bakeWorldLighting(r);assert.equal(canvases,1);assert(polygons>=10,'trial must paint the projected geometry into a separate single-channel mask');
+const trial=bakeWorldLighting(r);assert.equal(canvases,1);assert(polygons>=10,'projection must paint only the dedicated mask');
+assert(channel(trial.texture.image,0),'projected structures must keep contact occlusion');
+assert(!channel(trial.texture.image,1),'projected structures must not also cast a second ground shadow');
 assert.equal(trial.stats.projectedStructures,3);
 assert.deepEqual(trial.stats.shadowTrial.counts,{mine:1,wall:1,colosseum:1});
 assert(Object.values(trial.stats.shadowTrial.samples).every(s=>s.dx>0&&s.dz>0&&s.patches>0));

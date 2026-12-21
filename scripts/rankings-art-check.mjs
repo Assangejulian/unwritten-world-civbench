@@ -36,7 +36,7 @@ try{
    const geometry=await page.locator('#civ-rankings').evaluate(el=>{const r=el.getBoundingClientRect(),body=el.querySelector('.cr-body');return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,overflow:body.scrollWidth>body.clientWidth+1};});
    assert(geometry.left>=0&&geometry.right<=width+1&&geometry.top>=0&&geometry.bottom<=height+1);assert(!geometry.overflow,tab+' must not overflow');
    if(tab==='overview'){assert.equal(await page.locator('.cr-race').count(),6);assert.equal(await page.locator('.cr-cards').count(),0);assert((await page.locator('.cr-race[data-cr-tab="science"] .cr-race-value').innerText()).trim().startsWith('2'),'Overview metric must belong to the pictured known leader, not the selected civilization');}else{
-    assert.equal(await page.locator('.cr-rank li:not(.cr-unknown)').count(),privacy.known);assert.equal(await page.locator('.cr-unknown').getAttribute('data-count'),String(privacy.unknown));
+    assert.equal(await page.locator('.cr-rank li:not(.cr-unknown)').count(),privacy.known);assert.equal(await page.locator('.cr-unknown').count(),0);
     assert.equal(await page.locator('.cr-rules[open]').count(),0);assert.equal(await page.locator('.cr-breakdown[open]').count(),0);assert.equal(await page.locator('.cr-migrated,.vp-detail').count(),0);
    }
    if(['overview','science','score'].includes(tab)){await shot(tab+'-'+width);if(width===1600)await page.locator('#civ-rankings').screenshot({path:path.join(out,tab+'-panel.png')});}
@@ -51,10 +51,10 @@ try{
  await page.locator('[data-b-vic]').click();await page.locator('#civ-rankings.open').waitFor();assert.equal(await page.locator('.b-vpop').count(),0);await page.keyboard.press('Escape');
  await page.evaluate(()=>window.__civ.openModal('diplomacy'));await page.locator('[data-dip-tab="victories"]').click();await page.locator('#civ-rankings.open').waitFor();assert.equal(await page.locator('#modal[open]').count(),0);
  pass('HUD and diplomacy victory links use the same drawer; score details preserve their state across live polls');
- await page.locator('.cr-t-science').click();await page.waitForFunction(()=>!!document.querySelector('.cr-t-science')?.dataset.uiId);const ranks=await page.locator('.cr-value').allTextContents();assert(ranks[0].trim().startsWith('2'));assert.equal(await page.locator('.cr-stage-line>i').count(),privacy.known*3);
+ await page.locator('.cr-t-science').click();await page.waitForFunction(()=>!!document.querySelector('.cr-t-science')?.dataset.uiId);const ranks=await page.locator('.cr-value').allTextContents();assert(ranks[0].trim().startsWith('2'));assert.deepEqual(await page.locator('.cr-stage-line').evaluateAll(rows=>rows.map(row=>row.querySelectorAll('i').length)),Array(privacy.known).fill(4),'each known civilization has the four current space milestones');
  await page.locator('.cr-t-science').focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('#civ-rankings').getAttribute('data-tab'),'culture');
  await page.keyboard.press('Escape');assert.equal(runtime.gameplayHash(),hash);assert.deepEqual(errors,[]);assert.deepEqual(badResources,[]);
- pass('Authoritative progress ordering, stage markers, keyboard tabs and unknown aggregates remain private and read-only');
+ pass('Authoritative progress ordering, stage markers, keyboard tabs and contact filtering remain private and read-only');
  await writeFile(path.join(out,'checks.json'),JSON.stringify({passed:true,checks,privacy,errors,badResources,gameplayUnchanged:true,paidApi:false},null,2));
 }catch(error){await shot('failure');await writeFile(path.join(out,'failure.json'),JSON.stringify({error:error.stack,checks,errors,badResources},null,2));throw error;}
 finally{await browser.close();host.server.closeAllConnections();await new Promise(resolve=>host.server.close(resolve));}

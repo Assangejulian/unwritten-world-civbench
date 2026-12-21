@@ -1,3 +1,4 @@
+import {NUCLEAR_DEVICES,NUCLEAR_FLIGHT_SECONDS,nuclearOrigin,nuclearKey,returnWarhead} from './rules.mjs';
 import {unitHasRanged} from './rules.mjs';
 import {civilianMissionActions,matchingMission} from './civilian-missions.mjs';
 import {buildable,validateRemoval,validateFeatureOrder} from './engine.mjs';
@@ -28,7 +29,7 @@ export const admissionUrgency=(q,time)=>{
   return q.manual?15000:(priority>=1800?6000:0)+priority+Math.min(3000,wait*20);
 };
 // Physical impact uses the same authored release/flight timing as the renderer.
-const impactDuration=(a,type)=>a.type==='nuke'?3:a.type==='upgrade'?UNIT_UPGRADE_SECONDS:['attack','cityAttack'].includes(a.type)?attackTiming(type,UNIT_MOTIONS[type]?.family||'shell').impact*1.1:1.25;
+const impactDuration=(a,type)=>a.type==='nuke'?NUCLEAR_FLIGHT_SECONDS:a.type==='upgrade'?UNIT_UPGRADE_SECONDS:['attack','cityAttack'].includes(a.type)?attackTiming(type,UNIT_MOTIONS[type]?.family||'shell').impact*1.1:1.25;
 
 // Migration is in memory. The original save is never overwritten by construction.
 export function migrateRealtime(g){
@@ -41,7 +42,7 @@ export function migrateRealtime(g){
   for(const u of [...g.units,...g.cities]){
     if(['cooldownUntil','moveUntil','attackUntil','healUntil','supportUntil','medicalUntil','zocUntil','revealedUntil'].some(key=>u[key]!==undefined&&(!Number.isFinite(u[key])||u[key]<0)))throw new Error('Invalid realtime cooldown.');
     const a=u.activity;if(!a)continue;
-    if(a.action?.type==='nuke'&&(a.nuclearReserved!==true||a.owner!==u.owner||!Number.isInteger(a.action.tile)||!g.map.tiles[a.action.tile]||(a.action.unit??a.action.city)!==u.id))throw Error('Invalid reserved nuclear activity.');
+    if(a.action?.type==='nuke'&&(a.nuclearReserved!==true||a.action.item!==undefined&&!NUCLEAR_DEVICES.includes(a.action.item)||a.owner!==u.owner||!Number.isInteger(a.action.tile)||!g.map.tiles[a.action.tile]||(a.action.unit??a.action.city)!==u.id))throw Error('Invalid reserved nuclear activity.');
     if(!a.action||!timed.has(a.action.type)||!Number.isFinite(a.started)||!Number.isFinite(a.ends)||a.started>r.time||a.ends<a.started||a.ends>r.time+180)throw new Error('Invalid realtime activity.');
     if(['attack','cityAttack'].includes(a.action.type)&&g.units.some(target=>target.id===a.action.targetUnit&&(target.greatPerson||UNITS[target.type]?.heritage))){delete u.activity;u.acted=false;if(u.attacked!==undefined)u.attacked=false;continue;}
     if(a.action.type==='rebase'&&(UNITS[u.type].domain!=='air'||a.action.unit!==u.id||a.from!==u.tile||!g.map.tiles[a.from]||a.to!==a.action.tile||!g.map.tiles[a.to]||dist(g.map.tiles[a.from],g.map.tiles[a.to],g.map)>UNITS[u.type].rebaseRange))throw new Error('Invalid aircraft transfer.');
@@ -164,18 +165,23 @@ export class RealtimeSimulation{
     if(a.type==='trainVeteran'&&!canTrainVeteran(g,p,u,a.item))throw new Error('训练需要可用专长名额、空闲部队及本国领土。');
     if(a.type==='upgrade'){const op=unitUpgradeOptions(g,p,u).find(o=>o.item===a.item);if(!op?.available)throw Error(op?.reasons.join('；')||'不能跳级或跨兵种路线升级。');if(a.expectedCost!==undefined&&a.expectedCost!==op.goldCost)throw Error('升级价格已变化，请重新选择。');a={...a,expectedCost:op.goldCost};}
     if(!entity)throw new Error('此动作缺少单位或城市。');
-    if(a.type==='nuke'){if((entity.attackUntil||0)>r.time)throw Error('核载具正在冷却。');if(!nuclearTargets(g,p,entity).some(t=>t.tile===a.tile))throw Error('核打击不可用。');if(u&&UNITS[u.type].domain==='air'&&!flightAllowed(g,p,u,g.map.tiles[a.tile]))throw Error('飞行路线经过未开放领空。');const footprint=new Set(nuclearFootprint(g,a.tile));if([...g.cities,...g.units.filter(unit=>UNITS[unit.type].domain!=='air'&&!protectedEnvoy(unit)),...g.map.tiles.filter(t=>t.improvement||t.district||t.fort).map(t=>({owner:t.owner,tile:t.id}))].some(ent=>footprint.has(ent.tile)&&ent.owner>=0&&ent.owner!==p.id&&!atWar(g,p.id,ent.owner)))throw Error('核打击范围涉及未交战国家。');p.nuclearStockpile=nuclearStock(p)-1;}
+    if(a.type==='nuke'){if((entity.attackUntil||0)>r.time)throw Error('核载具正在冷却。');if(!NUCLEAR_DEVICES.includes(a.item===undefined?'atomicbomb':a.item)||!nuclearTargets(g,p,entity,{item:a.item===undefined?'atomicbomb':a.item}).some(t=>t.tile===a.tile))throw Error('核打击不可用。');if(u&&UNITS[u.type].domain==='air'&&!flightAllowed(g,p,u,g.map.tiles[a.tile]))throw Error('飞行路线经过未开放领空。');const footprint=new Set(nuclearFootprint(g,a.tile,a.item));if([...g.cities,...g.units.filter(unit=>UNITS[unit.type].domain!=='air'&&!protectedEnvoy(unit)),...g.map.tiles.filter(t=>t.improvement||t.district||t.fort).map(t=>({owner:t.owner,tile:t.id}))].some(ent=>footprint.has(ent.tile)&&ent.owner>=0&&ent.owner!==p.id&&!atWar(g,p.id,ent.owner)))throw Error('核打击范围涉及未交战国家。');p[nuclearKey(a.item)]=nuclearStock(p,a.item)-1;}
     const queued=r.queues[p.id]?.find(q=>q.action===a);entity.activity={owner:p.id,manual:queued?.manual??true,...(a.type==='nuke'?{nuclearReserved:true}:{}),action:a,started:r.time,ends:r.time+(['heal','religiousHeal'].includes(a.type)?2:a.type==='trainVeteran'?VETERAN_TRAINING_SECONDS:a.type==='buildFort'?fortConstructionSeconds(g,p,u):a.type==='destroyFort'?6:impactDuration(a,u?.type==='giantdeathrobot'&&!unitHasRanged(p,u.type)?'warrior':u?.type||'city'))};
     if(u){u.acted=true;u.moves=0;}else c.attacked=true;
     const target=g.units.find(t=>t.id===a.targetUnit)||g.cities.find(t=>t.id===a.targetCity);
     if(a.type==='attack'||a.type==='cityAttack'||a.type==='theologicalDuel'){if(target)visual(g,'attack',u||{...c,type:'city'},{target:{...target},duration:1.1});}
+    else if(a.type==='nuke'){
+      const actor={id:entity.id,type:u?.type||'city',owner:p.id,tile:nuclearOrigin(g,entity)};
+      visual(g,'work',actor,{action:'nuke',item:a.item??'atomicbomb',duration:NUCLEAR_FLIGHT_SECONDS,
+        target:{owner:p.id,type:'city',tile:a.tile}});
+    }
     else visual(g,'work',u||{...c,type:'city'},{action:a.type,duration:['heal','religiousHeal'].includes(a.type)?2:impactDuration(a,u?.type||'city'),...(a.type==='heal'?{target:{...target}}:{})});
     return true;
   }
   barbarianPlayer(unit={}){return barbarianPlayer(this.game,unit);}
   complete(entity){
     const g=this.game,r=g.realtime,a=entity.activity,p=entity.owner===-1?this.barbarianPlayer(entity):g.players[entity.owner];
-    if(a.owner!==entity.owner||entity.hp<=0||entity.type&&!g.units.includes(entity)){if(a.nuclearReserved&&(!entity.type||entity.hp>0&&g.units.includes(entity))&&g.players[a.owner])g.players[a.owner].nuclearStockpile=(g.players[a.owner].nuclearStockpile||0)+1;delete entity.activity;return;}
+    if(a.owner!==entity.owner||entity.hp<=0||entity.type&&!g.units.includes(entity)){if(a.nuclearReserved&&(!entity.type||entity.hp>0&&g.units.includes(entity))&&g.players[a.owner])returnWarhead(g.players[a.owner],a.action);delete entity.activity;return;}
     const partner=linkedPartner(g,entity),paired=a.action.type==='move'&&!a.action.detach&&partner?.activity?.action.type==='move'&&partner.activity.from===a.from&&partner.activity.to===a.to&&partner.activity.started===a.started;
     if(paired){const b=partner.activity;delete entity.activity;delete partner.activity;for(const u of [entity,partner]){u.acted=false;u.moves=movementAllowance(g,u);}
       try{if(entity.tile!==a.from||partner.tile!==b.from||this.reserved(entity,a.to))throw Error('编队路径已被占用。');applyAction(g,p,{type:'move',unit:entity.id,tile:a.to},{presentation:false});a.index++;b.index++;if(a.index<a.path.length&&![entity,partner].some(u=>movementBlocked(g,u))){for(const [u,path] of [[entity,a],[partner,b]]){u.acted=false;u.moves=movementAllowance(g,u);this.moveSegment(u,path,p);}const ends=Math.max(entity.activity.ends,partner.activity.ends);entity.activity.ends=partner.activity.ends=ends;}else for(const u of [entity,partner]){u.cooldownUntil=r.time+.4;u.moveUntil=r.time+unitCooldown(u.type,'move');}}
@@ -204,7 +210,7 @@ export class RealtimeSimulation{
         this.moveSegment(entity,a,p);return;
       }
       entity.cooldownUntil=r.time+cooldown(a.action);if(['move','rebase'].includes(a.action.type))entity.moveUntil=r.time+unitCooldown(entity.type,a.action.type);if(a.action.type==='nuke')entity.attackUntil=r.time+20;else if(['attack','cityAttack'].includes(a.action.type))entity.attackUntil=r.time+unitCooldown(entity.type||'city','attack');if(a.action.type==='fortify')entity.healUntil=r.time+20;
-    }catch(error){if(a.action.type==='nuke'&&a.nuclearReserved&&p){p.nuclearStockpile=(p.nuclearStockpile||0)+1;a.nuclearReserved=false;}entity.cooldownUntil=r.time+.5;this.stats.rejected++;this.onRejected?.({stage:"impact",owner:p?.id,type:a.action.type,...(a.action.unit!==undefined?{unit:a.action.unit}:{city:a.action.city}),reason:error.message,time:r.time});if(p?.manual)event(g,'order',error.message,p.id,entity.tile);}
+    }catch(error){if(a.action.type==='nuke'&&a.nuclearReserved&&p){returnWarhead(p,a.action);a.nuclearReserved=false;}entity.cooldownUntil=r.time+.5;this.stats.rejected++;this.onRejected?.({stage:"impact",owner:p?.id,type:a.action.type,...(a.action.unit!==undefined?{unit:a.action.unit}:{city:a.action.city}),reason:error.message,time:r.time});if(p?.manual)event(g,'order',error.message,p.id,entity.tile);}
   }
   tick(seconds){return this.advance(seconds);}
   advance(seconds){

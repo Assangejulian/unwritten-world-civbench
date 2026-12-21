@@ -9,14 +9,15 @@ import runtime from './browser-runtime.cjs';
 const root=path.resolve(import.meta.dirname,'..'),out=path.join(root,'output/playwright/village-3d');
 const fallback=process.argv.includes('--fallback'),quick=process.argv.includes('--quick');
 const {chromium}=runtime.load('playwright');
-const game=createGame({players:2,size:'small',seed:'GOLDEN-REED',barbarians:false});
+const game=createGame({players:2,size:'small',seed:'GOLDEN-REED-5',barbarians:false});
 const valley=game.map.tiles.find(t=>t.village&&t.terrain==='grass'&&t.river&&!t.hill);
 const hill=game.map.tiles.find(t=>t.village&&t.hill&&t.feature==='forest');
 const seam=game.map.tiles.find(t=>t.col===0&&t.terrain==='plains'&&!t.resource&&!t.hill&&!t.cityState);
 assert(valley&&hill&&seam);
 const project=()=>snapshot(game,-1,{manualOptionsOnly:true});
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true,executablePath:runtime.chromiumExecutable(),args:['--use-angle=swiftshader']});
+const browser=await chromium.launch({headless:true,executablePath:runtime.chromiumExecutable(),args:process.env.HCX_CHECK_GPU==='1'?
+  ['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--force_high_performance_gpu']:['--use-angle=swiftshader']});
 try{
   const page=await browser.newPage({viewport:{width:800,height:480},deviceScaleFactor:1.75});
   const errors=[],metrics={};
@@ -52,24 +53,24 @@ try{
       const index=m?.sites.findIndex(s=>Math.abs(p.x-s.x)<.01&&Math.abs(p.y-s.z)<.01)??-1;
       return {
         huts:!!(index>=0&&m.huts.visible&&m.huts.count>index),
-        fire:!!(index>=0&&m.hearths.visible&&m.hearths.count>index),
+        fire:!!(index>=0&&m.sites[index].lit&&m.hearths.visible&&m.hearths.count>0),
         sprite:[...r.worldSprites.entries.values()].some(e=>e.mesh.visible&&e.key==='encounter:'+tile)
       };
     };
     paint();
   },{world:project(),id:valley.id});
   await page.waitForFunction(()=>r.textureReady&&r.modelsReady&&r.biomeReady&&r.waterReady);
-  await page.waitForFunction(()=>r.encounterArtReady?.village&&(r.villageModel||r.villageModelError),null,{timeout:20000});
+  await page.waitForFunction(()=>!!(r.villageModel||r.villageModelError),null,{timeout:20000});
   if(fallback)assert(await page.evaluate(()=>!!r.villageModelError));
   else assert.equal(await page.evaluate(()=>r.villageModelError),undefined);
-  const full={huts:true,fire:true,sprite:false},painted={huts:false,fire:false,sprite:true};
+  const full={huts:true,fire:true,sprite:false},unlit={huts:true,fire:false,sprite:false};
   const absent={huts:false,fire:false,sprite:false};
   const shot=async(name,id,zoom)=>{
     await page.evaluate(([id,z])=>paint(id,z),[id,zoom]);
     await page.waitForTimeout(190);
     await page.evaluate(([id,z])=>paint(id,z),[id,zoom]);
     const state=await page.evaluate(id=>appearance(id),id);
-    assert.deepEqual(state,fallback||name==='far'?painted:full,name);
+    assert.deepEqual(state,fallback?absent:name==='far'?unlit:full,name);
     metrics[name]=await page.evaluate(()=>r.worldRenderStats);
     await page.screenshot({path:path.join(out,`${fallback?'fallback':'after'}-${name}.png`)});
   };
@@ -120,7 +121,7 @@ try{
       const copies=r.villageModel.sites.filter(s=>Math.abs(s.x-p.x-r.cameraBounds.period)<.01&&Math.abs(s.z-p.y)<.01).length;
       return {memory,hidden,seen,copies};
     },{id:valley.id,seam:seam.id});
-    assert.deepEqual(result,{memory:painted,hidden:absent,seen:full,copies:1});
+    assert.deepEqual(result,{memory:unlit,hidden:absent,seen:full,copies:1});
     const scout=addUnit(game,0,'scout',valley.id-1);
     refreshVisibility(game);
     await page.evaluate(({world,id})=>{r.setState(world);paint(id);},{world:project(),id:valley.id});

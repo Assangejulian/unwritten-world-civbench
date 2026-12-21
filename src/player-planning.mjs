@@ -1,6 +1,6 @@
 import * as E from './engine.mjs';
-import {UNITS,isWater,dist} from './rules.mjs';
-import {neighbors,indexMap,tilesInRange} from './world.mjs';
+import {UNITS,isWater,dist,RESOURCES,resourceRevealed,tileYield} from './rules.mjs';
+import {neighbors,indexMap,tilesInRange,terrainAffinity,START_PREFERENCES} from './world.mjs';
 import {unitDetected,zocField,movementBlocked} from './movement-rules.mjs';
 import {protectedEnvoy} from './warfare.mjs';
 
@@ -11,8 +11,15 @@ function planningWorld(g,p){
  return {...g,map:indexMap({...g.map,tiles}),cities,units:g.units.filter(u=>u.owner===p.id||visible.has(u.tile)&&unitDetected(g,u,p.id)),known};
 }
 // A lens is advice, not an order. Never probe whether a remote fogged city exists.
-export function settlementLens(g,p){
+export function settlementLens(g,p,unitId){
  const world=planningWorld(g,p),visible=new Set(p.visible);
+ const settler=world.units.find(u=>u.owner===p.id&&u.type==='settler'&&(unitId===undefined||u.id===unitId));
+ const origin=settler&&world.map.tiles[settler.tile],siteCache=new Map(),harvest=new Map();
+ const profile=START_PREFERENCES[p.leaderKey];
+ const foodAndIndustry=t=>{
+  if(!harvest.has(t.id))harvest.set(t.id,tileYield(t,p,world));
+  return harvest.get(t.id);
+ };
  // Only met city-states block projected sites. In fog retain their last known centre;
  // a hidden capture (or a new hidden city) must not change a player's overlay.
  const states=(g.cityStates?.states||[]).filter(st=>st.met.includes(p.id)&&(!visible.has(st.tile)||st.capturedBy===null));
@@ -30,13 +37,39 @@ export function settlementLens(g,p){
   // The settler's own offered "Found" action already certifies its current tile.
   const uncertain=!publicFound.has(t.id)&&tilesInRange(world.map,t,3).some(n=>!visible.has(n.id)&&(!world.known.has(n.id)||n.hidden||!(isWater(n)||n.terrain==='mountain'||n.naturalWonder)));
   if(uncertain){sites.push({tile:t.id,tier:'unscored',legal:null,score:null,reason:'周边三格仍有未确认地带，尚不能核实城市间距'});continue;}
-  const score=E.settlementValue(world,p,t,world.known);
-  sites.push({tile:t.id,tier:'legal',legal:true,score,reason:''});
+  // Compare the first workable plots, not just the sum of two full rings.
+  // No path or resource queries against hidden tiles are needed.
+  let score=E.settlementValue(world,p,t,world.known,false,siteCache);
+  const first=neighbors(world.map,t).filter(n=>world.known.has(n.id)&&!n.hidden);
+  let food=0,industry=0,overlap=0,oasis=false;
+  const luxuries=new Set(),reasons=[];
+  for(const n of first){
+   if(n.owner!=null&&n.owner!==p.id||n.territoryCity!=null||n.district){overlap++;continue;}
+   const y=foodAndIndustry(n);
+   food=Math.max(food,y.food);industry=Math.max(industry,y.production);
+   oasis||=n.feature==='oasis';
+   if(resourceRevealed(n.resource,p)&&RESOURCES[n.resource].category==='luxury')luxuries.add(n.resource);
+  }
+  const steps=origin?dist(t,origin,world.map):0;
+  score+=Math.min(4,food)*3+Math.min(3,industry)*3+Math.min(2,luxuries.size)*6-overlap*5;
+  score-=Math.min(24,steps*1.6)+(food<2?9:0)+(industry<1?6:0);
+  if(t.river||oasis){score+=5;reasons.push(t.river?'临河':'绿洲');}
+  // Reuse the map generator's preferences, with only remembered neighbours.
+  // Food and production take precedence over matching a favourite biome.
+  const fit=terrainAffinity(profile,t,first,world.map.height);
+  score+=Math.min(10,fit*.2);
+  if(t.terrain==='desert'&&(profile==='desert'||profile==='oasis')&&(t.river||oasis||food>=3))score+=12;
+  if(fit>=40)reasons.push('适宜本文明');
+  if(luxuries.size)reasons.push('奢侈资源');
+  if(food>=3&&industry>=2)reasons.push('粮产兼备');
+  if(overlap>=2)reasons.push('可用地少');
+  sites.push({tile:t.id,tier:'legal',legal:true,score:Math.round(score*10)/10,reason:reasons.slice(0,2).join(' · ')});
  }
  // A lone confirmed tile is often just the settler's feet. Never present it as a comparison.
  const ranked=sites.filter(s=>s.legal===true).sort((a,b)=>b.score-a.score||a.tile-b.tile);
  const picks=[];
- if(ranked.length>1)for(const s of ranked.slice(0,Math.ceil(ranked.length/4))){
+ if(ranked.length>1)for(const s of ranked){
+  if(s.score<ranked[0].score-Math.max(10,Math.abs(ranked[0].score)*.18))break;
   const t=world.map.tiles[s.tile];
   if(picks.every(other=>dist(t,other,world.map)>=4)){
    s.tier='recommended';picks.push(t);

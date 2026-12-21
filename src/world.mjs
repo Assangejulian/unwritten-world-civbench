@@ -69,6 +69,88 @@ function noiseField(rng,width,height,wrapX,columns,rows){
   return (x,y)=>{const gx=x/width*columns,gy=y/height*rows,ix=Math.floor(gx),iy=Math.floor(gy),fx=smooth(gx-ix),fy=smooth(gy-iy),a=sample(ix,iy)*(1-fx)+sample(ix+1,iy)*fx,b=sample(ix,iy+1)*(1-fx)+sample(ix+1,iy+1)*fx;return a*(1-fy)+b*fy;};
 }
 
+// Route a single rainfall pass over the continuous height field before
+// classifying hills. Runoff is transient: never serialize hidden topography.
+function catchments(map,heights,ridges,rain){
+  const {tiles}=map,level=new Float32Array(tiles.length),flow=new Float32Array(tiles.length);
+  const land=[];
+  for(const t of tiles){
+    if(isWater(t)){level[t.id]=-Infinity;continue;}
+    land.push(t);
+    level[t.id]=heights[t.id]+.31*ridges[t.id];
+    flow[t.id]=.35+rain(t.col,t.row);
+  }
+  land.sort((a,b)=>level[b.id]-level[a.id]||a.id-b.id);
+  for(const t of land){
+    let lowest=t.id;
+    for(const n of neighbors(map,t))if(level[n.id]<level[lowest])lowest=n.id;
+    if(lowest!==t.id&&level[lowest]!==-Infinity)flow[lowest]+=flow[t.id];
+  }
+  for(const t of land)flow[t.id]=Math.min(1,Math.log2(Math.max(1,flow[t.id]))*.28);
+  return flow;
+}
+
+// Open the wettest saddles by moving their relief to a drier adjacent
+// shoulder. Do not touch deposits, guaranteed opening rings or lone peaks.
+function inciseValleys(map,flow,ridges,opening){
+  const available=t=>!isWater(t)&&t.terrain!=='mountain'&&!t.resource&&!t.ruin&&!opening.has(t.id);
+  for(const t of map.tiles){
+    if(!t.hill||flow[t.id]<.5||!available(t))continue;
+    const ring=neighbors(map,t);
+    if(!ring.some(n=>n.hill||n.terrain==='mountain'))continue;
+    let best=null,score=-Infinity;
+    for(const n of ring){
+      if(n.hill||flow[n.id]>.23||!available(n))continue;
+      const side=neighbors(map,n).filter(s=>s!==t&&(s.terrain==='mountain'||s.hill)).length;
+      if(!side)continue;
+      const value=.15*side+ridges[n.id]-flow[n.id];
+      if(value>score){score=value;best=n;}
+    }
+    if(best){t.hill=false;best.hill=true;}
+  }
+}
+
+// Redistribute existing canopy within each habitat. The wind loses moisture
+// behind ridgelines, rivers and sea breezes restore it. Read the original
+// vegetation everywhere before moving a single stand.
+function shapeWoodlands(map,rain,protectedTiles){
+  const {tiles,width,height,wrapX}=map,habitats=new Map();
+  for(const t of tiles){
+    if(t.resource||t.camp||t.ruin||protectedTiles.has(t.id)||
+      !['grass','plains','tundra'].includes(t.terrain))continue;
+    const latitude=Math.abs(t.row/(height-1)*2-1),wind=latitude<.37||latitude>.79?1:-1;
+    let exposure=0;
+    for(let i=1;i<=5;i++){
+      let col=t.col+i*wind;
+      if(wrapX)col=(col+width)%width;
+      if(col<0||col>=width)break;
+      const n=tiles[t.row*width+col],w=(6-i)/5;
+      if(isWater(n)){exposure+=.19*w;break;}
+      if(n.terrain==='mountain'){exposure-=.34*w;break;}
+      if(n.hill)exposure-=.043*w;
+    }
+    const ns=neighbors(map,t);
+    const canopy=ns.reduce((sum,n)=>sum+Number(n.feature==='jungle'||n.feature==='forest'),0);
+    const wet=rain(t.col,t.row);
+    const score=.54*wet+.09*canopy+exposure+(t.river?.31:0)+
+      (t.feature?.18:0)+(t.variant/1000-.5)*.36;
+    const key=t.terrain+':'+Math.floor(t.row/8);
+    let patch=habitats.get(key);
+    if(!patch){patch={sites:[],forest:0,jungle:0};habitats.set(key,patch);}
+    if(t.feature)patch[t.feature]++;
+    patch.sites.push({t,score,tropical:t.feature==='jungle'||latitude<.38&&wet>.52&&t.terrain!=='tundra'});
+  }
+  for(const {sites,forest,jungle} of habitats.values()){
+    sites.sort((a,b)=>b.score-a.score||a.t.id-b.t.id);
+    let humid=jungle,temperate=forest;
+    for(const site of sites){
+      if(humid&&site.tropical){site.t.feature='jungle';humid--;}
+      else site.t.feature=null;
+    }
+    for(const {t} of sites)if(temperate&&!t.feature){t.feature='forest';temperate--;}
+  }
+}
+
 // Random charts group walkable high ground into regional uplands and irregular
 // foothills. Distances follow land hexes, so a range cannot create hills on the
 // far side of a strait, and the cylinder seam is treated like any other edge.
@@ -104,6 +186,55 @@ function shapeRandomHills(map,seed,ridges,rough,detail){
   candidates.sort((a,b)=>b.score-a.score||a.tile.id-b.tile.id);
   for(let i=0;i<quota;i++)candidates[i].tile.hill=true;
   return originalHills;
+}
+
+// Bias the opening district, not the terrain generator. Spacing remains the
+// dominant constraint and no profile can admit a mountain or isolated island.
+export const START_PREFERENCES=Object.freeze({
+  qin:'basin','han-wudi':'steppe',taizong:'basin','wu-zetian':'basin',
+  sejong:'highlands',tokugawa:'islands',alexander:'highlands',
+  caesar:'foothills',augustus:'foothills',pericles:'islands',
+  cyrus:'plateau',darius:'plateau',cleopatra:'oasis',hatshepsut:'oasis',ramesses:'oasis',
+  ashoka:'wetlands',chandragupta:'wetlands',saladin:'oasis',suleiman:'strait',
+  genghis:'steppe','mansa-musa':'desert',shaka:'savanna',elizabeth:'coast',
+  peter:'tundra',pachacuti:'andes'
+});
+
+export function terrainAffinity(profile,t,ns,height,flow){
+  let cold=0,dry=0,wet=0,sea=0,mountains=0,hills=0,trees=0,open=0,fields=0;
+  for(const n of ns){
+    if(isWater(n))sea++;
+    else if(n.terrain==='mountain')mountains++;
+    else{
+      if(n.hill)hills++;
+      if(n.feature)trees++;
+      if(n.terrain==='snow'||n.terrain==='tundra')cold++;
+      if(n.terrain==='desert')dry++;
+      if(n.terrain==='plains'||n.terrain==='grass')fields++;
+      if(n.terrain==='plains'&&!n.hill&&!n.feature)open++;
+      if(n.feature==='jungle')wet++;
+    }
+  }
+  // The river network is laid out later. Catchment and lowland are available
+  // here, so no extra watercourse or resource needs to be invented.
+  const lowland=(t.hill?0:6)+Math.min(9,9*(flow?.[t.id]||0));
+  switch(profile){
+    case 'tundra':return (t.terrain==='tundra'?28:0)+7*Math.min(cold,3)+8*Math.abs(2*t.row/(height-1)-1)+2*trees;
+    case 'desert':return (t.terrain==='desert'?31:0)+8*Math.min(dry,3)+Math.min(3,fields)*2;
+    case 'oasis':return Math.min(dry,3)*7+(t.terrain==='desert'?7:0)+lowland+fields*2.5;
+    case 'coast':return sea?22+sea*4+trees*2:0;
+    case 'islands':return (sea?22:0)+sea*4+5*(hills+mountains);
+    case 'strait':return (sea?17:0)+sea*7+lowland;
+    case 'highlands':return 5*(hills+mountains)+5*Number(t.hill)+3*trees;
+    case 'andes':return 12*mountains+5*hills+6*Number(t.hill);
+    case 'plateau':return Math.min(3,dry)*5+6*hills+3*mountains+4*Number(t.hill);
+    case 'basin':return fields*3+lowland+Math.min(hills,2)*4;
+    case 'foothills':return Math.min(3,hills)*6+fields*2+lowland;
+    case 'wetlands':return Math.min(3,wet)*7+trees*2+fields+lowland;
+    case 'steppe':return open*6+fields*2+(t.terrain==='plains'?5:0);
+    case 'savanna':return open*4+fields*2+Math.min(2,hills)*4+Math.min(2,trees)*3;
+    default:return 0;
+  }
 }
 
 export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX=true,options={}) {
@@ -178,6 +309,7 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
     tiles.push({id:tiles.length,q,r,col,row,terrain,hill,feature,resource:null,river:false,riverEdges:[],owner:null,cityId:null,district:null,improvement:null,ruin:false,camp:false,variant:Math.floor(rng()*1000)});
   }
   const map=indexMap({width,height,tiles,seed:String(seed),type,wrapX});
+  const flow=randomRidges?catchments(map,heights,randomRidges,rain):null;
   const originalHillAtStart=randomRidges?shapeRandomHills(map,seed,randomRidges,rough,detail):null;
   // Classify all water from an immutable land mask; coast must not propagate into ocean.
   const markCoasts=()=>{const depths=waterDepths(map);for(const t of tiles)if(isWater(t))t.terrain=depths.get(t.id)<=SHALLOW_WATER_LIMIT?'coast':'ocean';};
@@ -200,42 +332,56 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
   const candidates=warm.length>=count?warm:viable;
   const starts=[],guaranteedResources=new Set();
   const startPools=[candidates,viable,tiles.filter(t=>!isWater(t))];
+  const drySites=viable.filter(t=>fertile(t)||t.terrain==='desert'&&t.row>2&&t.row<height-3&&t.col>2&&t.col<width-3);
   const spacing=Math.max(13,Math.min(28,Math.round(Math.sqrt(width*height/count)*.9)));
   for(let i=0;i<count;i++){
     let best=null,bestScore=-Infinity;
-    for(const pool of startPools){
+    const profile=START_PREFERENCES[options.leaders?.[i]];
+    const pools=profile==='desert'||profile==='oasis'?[drySites,...startPools]:startPools;
+    for(const pool of pools){
       for(const t of pool){
         if(starts.includes(t.id))continue;
         const nearest=starts.length?Math.min(...starts.map(id=>distance(t,tiles[id]))):spacing;
         if(nearest<4)continue;
-        const score=Math.min(nearest,spacing)*10+neighbors(map,t).filter(fertile).length*1.7+rng()*2;
+        const ns=neighbors(map,t);
+        const bias=profile?terrainAffinity(profile,t,ns,height,flow):0;
+        const score=Math.min(nearest,spacing)*10+ns.filter(fertile).length*1.7+rng()*2+
+          Math.min(bias,Math.max(0,nearest-5)*5);
         if(score>bestScore){bestScore=score;best=t;}
       }
       if(best)break;
     }
     if(!best)throw new RangeError('Not enough separated starting land for this map size.');
     // Improve starting land without filling the straits that define an island world.
-    best.terrain='grass';best.feature=null;best.camp=false;best.ruin=false;
+    const native=profile==='tundra'&&best.terrain==='tundra'||
+      (profile==='desert'||profile==='oasis')&&best.terrain==='desert';
+    if(!native)best.terrain='grass';
+    best.feature=null;best.camp=false;best.ruin=false;
     if(originalHillAtStart)best.hill=!!originalHillAtStart[best.id];
     const ns=neighbors(map,best);
     for(const t of ns.filter(t=>!isWater(t)).slice(0,4)){if(t.terrain==='mountain'||t.terrain==='snow')t.terrain='plains';t.camp=false;}
     const food=ns.find(t=>!isWater(t)&&t.terrain!=='mountain');if(food){food.resource='wheat';guaranteedResources.add(food.id);}
+    if(native&&food&&!['grass','plains'].includes(food.terrain))food.terrain='plains';
     const strategic=ns.find(t=>t!==food&&!isWater(t)&&t.terrain!=='mountain');if(strategic){strategic.resource=i%2?'iron':'horses';guaranteedResources.add(strategic.id);}
     starts.push(best.id);
   }
   // Starting neighborhoods can create land and therefore change nearby water depth.
   markCoasts();
   for(const t of tiles)if(t.resource==='fish'&&!isWater(t))t.resource=null;
-  generateRivers(map,rng,WORLD_RAINFALL[rainfall].riverDensity);
+  const opening=new Set(starts.flatMap(id=>tilesInRange(map,tiles[id],3).map(n=>n.id)));
+  if(flow)inciseValleys(map,flow,randomRidges,opening);
+  generateRivers(map,rng,WORLD_RAINFALL[rainfall].riverDensity,flow);
   for(const t of tiles){if(!isWater(t)&&!['mountain','snow'].includes(t.terrain)&&starts.every(id=>distance(t,tiles[id])>5)&&rng()<.015){t.camp=true;t.ruin=false;}}
+  shapeWoodlands(map,rain,opening);
   // Copper uses an independent deterministic channel so the existing terrain,
   // other deposits and their abundance rolls do not move for the same seed.
-  for(const t of tiles)if(!t.resource&&!starts.includes(t.id)&&t.hill&&!t.feature&&!isWater(t)&&t.terrain!=='mountain'&&seedNumber(seed+':copper:v1:'+t.id)/4294967296<.115)t.resource='copper';
+  for(const t of tiles)if(!t.resource&&!starts.includes(t.id)&&t.hill&&!t.feature&&!isWater(t)&&t.terrain!=='mountain'&&random(seed+':copper:v2:'+t.id)()<.115)t.resource='copper';
   // Roll before abundance thinning so resource settings cannot move wetlands.
   for(const t of tiles){
     if(t.terrain!=='grass'||t.hill||t.feature||t.resource||t.camp||t.ruin||starts.includes(t.id))continue;
     const wet=t.river||neighbors(map,t).some(isWater);
-    if(seedNumber(seed+':marsh:v1:'+t.id)/4294967296<(wet?.32:.065)*WORLD_RAINFALL[rainfall].riverDensity)t.feature='marsh';
+    const chance=wet?.27+.13*(flow?.[t.id]??.38):.04+.08*(flow?.[t.id]??.31);
+    if(random(seed+':marsh:v2:'+t.id)()<chance*WORLD_RAINFALL[rainfall].riverDensity)t.feature='marsh';
   }
   // Keep the resource and start streams intact. Live games defer this pass until landmarks are placed.
   map.starts=starts;
@@ -243,6 +389,13 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
   // Thin the combined deposits independently after all geography/start RNG is consumed.
   const retention=RESOURCE_ABUNDANCE[abundance].retention;
   for(const t of tiles)if(t.resource&&!guaranteedResources.has(t.id)&&seedNumber(seed+':resource-abundance:v1:'+t.id)/4294967296>=retention)t.resource=null;
+  // Diversify existing coastal deposits without moving land resources or
+  // advancing the shared generation stream. Saved worlds keep their contents.
+  for(const t of tiles)if(t.resource==='fish'&&t.terrain==='coast'){
+    const roll=random(seed+':marine:'+t.id)();
+    if(roll<.23)t.resource='crabs';
+    else if(roll<.4&&Math.abs(2*t.row/(height-1)-1)<.72)t.resource='turtles';
+  }
   return map;
 }
 
@@ -252,7 +405,9 @@ export function populateLandforms(map){
   for(const t of map.tiles){
     if(blocked.has(t.id)||t.feature||t.resource||t.naturalWonder||t.cityStateTerritory||t.cityState||t.camp||t.village||t.ruin||t.hill)continue;
     const lat=Math.abs(t.row/(map.height-1)*2-1),ns=neighbors(map,t);
-    const roll=seedNumber(map.seed+':landforms:v1:'+t.id)/4294967296;
+    // Adjacent decimal IDs can differ only in the last digit. Draw from
+    // the keyed generator so whole rows do not get the same feature.
+    const roll=random(map.seed+':landforms:v2:'+t.id)();
     if(t.terrain==='coast'&&lat<.68&&roll<.115*(1-lat)&&ns.some(isWater)&&!ns.some(n=>n.terrain==='snow'))t.feature='reef';
     else if(t.terrain==='desert'&&!t.river&&lat<.73&&roll<.135&&!ns.some(n=>isWater(n)||n.feature==='oasis'))t.feature='oasis';
     else if(['grass','plains','tundra'].includes(t.terrain)&&!t.river&&roll<.088&&

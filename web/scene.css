@@ -31,5 +31,11 @@
 .city-development{margin:16px 0;border-bottom:1px solid var(--line);padding-bottom:12px}.city-development .inspector-note{margin:0}.city-alert{font-size:10px;line-height:1.9;color:#e0b195;border-left:2px solid #b47c54;padding-left:9px}.order-hint{max-width:calc(100vw - 40px);white-space:normal;text-align:center}
 
 .yield-grid>div{min-width:0;gap:4px}.yield-grid small{white-space:nowrap;font-size:8px}.yield-grid b{font-size:14px}.yield-grid svg{width:13px;flex-shrink:0}
+#app #order-hint:empty {display:none!important}
+#app:has(#map.production-placement) #order-hint {
+  pointer-events:none; padding:6px 12px; max-width:calc(100vw - 32px);
+  & .yield-amount {vertical-align:middle}
+  & .yield-amount + .yield-amount {margin-left:7px}
+}
 .order-hint.combat-preview{width:min(560px,calc(100vw - 40px));max-height:260px;overflow:auto;white-space:pre-line;text-align:left;line-height:1.7}
 @media(max-width:760px){.order-hint.combat-preview{max-height:220px;font-size:10px}}

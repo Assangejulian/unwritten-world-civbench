@@ -50,7 +50,7 @@ function votePreference(g,p,topic){
  if(topic==='relief')score+=cities.some(c=>c.food<5)||wounded>units.length*.35?5:0,score-=wars&&wounded<units.length*.25?6:0;
  if(topic==='mercenaries')score+=wars||p.gold>400?5:-1;
  if(topic==='urbanization')score+=cities.length>=3?5:2;
- if(topic==='disarmament')score+=p.nuclearStockpile>0?-6:4;
+ if(topic==='disarmament')score+=(p.nuclearStockpile>0||p.thermonuclearStockpile>0)?-6:4;
  if(topic==='luxury_ban')score+=wars||goal==='industry'?4:-1;
  return score>0?'support':score<0?'oppose':'abstain';
 }

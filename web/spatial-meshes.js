@@ -14,8 +14,22 @@ export function spatialMeshes(source,width=960,depth=720){
     if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(...vertices);
   }
   const meshes=[];
-  for(const [key,vertices]of buckets){
+  // Keep terrain indexed even when a hex straddles a culling boundary.
+  // Reuse the remap across chunks, clearing only the indices just visited.
+  const remap=index&&geometry.hasAttribute('tileId')?new Uint32Array(position.count):null;
+  for(const [key,bucket]of buckets){
     const chunk=new THREE.BufferGeometry();
+    let vertices=bucket;
+    if(remap){
+      vertices=[];
+      for(let i=0;i<bucket.length;i++){
+        const id=bucket[i];
+        if(!remap[id])remap[id]=vertices.push(id);
+        bucket[i]=remap[id]-1;
+      }
+      chunk.setIndex(bucket);
+      for(const id of vertices)remap[id]=0;
+    }
     for(const [name,attribute]of Object.entries(geometry.attributes)){
       const values=new attribute.array.constructor(vertices.length*attribute.itemSize);
       for(let i=0;i<vertices.length;i++)for(let j=0;j<attribute.itemSize;j++)values[i*attribute.itemSize+j]=attribute.array[vertices[i]*attribute.itemSize+j];

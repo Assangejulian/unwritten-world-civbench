@@ -99,8 +99,10 @@ export function civilianDepth(r,mesh,x,y,dx=0,dy=0){
 // At a grazing triangle edge, GPU raster rounding can put a sleeve in
 // front of the CPU's torso hit. Only accept a second hit on this same
 // mesh at the actual visible depth; never widen the depth tolerance.
-export function matchesCivilianEdge(r,mesh,x,y,depth,tolerance){
-  const delta=1/48;
+export function matchesCivilianEdge(r,mesh,x,y,depth,tolerance,worldDepth){
+  // A steep, foreshortened face can cross the visible depth in less than
+  // 1/48 px. Use a finer probe for near misses, with the same four rays.
+  const delta=worldDepth-depth<2*tolerance?1/128:1/48;
   for(const dx of [delta,-delta])for(const dy of [delta,-delta]){
     if(Math.abs(civilianDepth(r,mesh,x,y,dx,dy)-depth)<=tolerance)return true;
   }
@@ -166,13 +168,14 @@ export class CivilianLayer{
       (death?.received&&hasCharge(death.received.actor.type)?death.received:null));
     const battle=!r.reduced&&(attack||hit||death||incoming);
     if(work&&!battle&&!events.includes(work.action)){work=null;action='idle';}
-    const {x:gx,y:gz}=pose.position,origin=r.projectGround(gx,gz);
+    const {x:gx,y:gz}=pose.position;
     if(battle){
       pose=battlePose(r,u,pose,followThrough(r,u,attack,death),hit,death);
       if(incoming)greetClash(r,pose,incoming);
       action=pose.state;phase=pose.beat;
     }
-    let x=pose.position.x+(p.x-origin.x)/r.zoom,z=pose.position.y+(p.y-origin.y)/(r.zoom*.6);
+    const shifted=r.world(p.x,p.y,r.surfaceHeight(gx,gz));
+    let x=pose.position.x+(shifted.x-gx-(r.renderOffset||0)),z=pose.position.y+(shifted.y-gz);
     const offsetPlot=r.tileAtWorld(x,z);
     if(!offsetPlot||offsetPlot.hidden||offsetPlot.visible===false||isWater(offsetPlot)!==sea){x=gx;z=gz;}
     const tile=r.tileAtWorld(x,z);
@@ -207,11 +210,11 @@ export class CivilianLayer{
       const reach=profiles[u.type].reach??(sea?9.92:u.type==='horseman'?7.11:4.537);
       const h=sea?1.67:u.type==='horseman'?8.83:6.22;
       const px=size*r.zoom,dx=Math.cos(pose.heading),dz=Math.sin(pose.heading);
-      const point={x:foot.x+px*reach*dx,y:foot.y+px*(.6*reach*dz-.8*h)};
+      const point=r.project(x+off+size*reach*dx,z+size*reach*dz,y+size*h);
       const target=r.game.map.tiles[attack.target.tile];
       if(sea&&!target.hidden&&target.visible!==false){
         const source=r.screenNear(r.game.map.tiles[attack.actor.tile],foot);
-        point.volley={px,from:{x:source.x+px*7.86*dx,y:source.y+px*(4.72*dz-4.36)},
+        point.volley={px,from:r.project(x+off+size*7.86*dx,z+size*7.86*dz,y+size*5.45),
           to:r.screenNear(target,source)};
       }
       this.contacts.set(attack,point);
@@ -272,7 +275,7 @@ export class CivilianLayer{
             r.unitShadows.add(id+suffix,wx+k*(a*c+b*s),wz+k*(b*c-a*s),false,off,false,{kind:'walker',height:k*h});
         }
       }
-      top=Math.min(top,foot.y+r.zoom*(.6*dz-.8*(floor+rise*k-y)));
+      top=Math.min(top,r.project(wx+off,wz,floor+lift+rise*k).y);
     }
     const hurt=u.hp<(u.maxHp||100);
     if(sea&&action==='death'){

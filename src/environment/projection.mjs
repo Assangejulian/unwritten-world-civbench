@@ -23,6 +23,7 @@ export function pageSummary(summary, cursor = 0, limit = 12) {
 
 // Human-verifiable quote and preview fields. Native scores stay off this list.
 export const HUMAN_PREVIEW_KEYS = new Set([
+  'footprint', 'neutral', 'friendlyUnits', 'friendlyCities', 'friendlyFacilities', 'enemyUnits', 'enemyCities',
   'cost', 'baseCost', 'progress', 'boosted', 'era', 'goldCost', 'faithCost', 'production', 'healing', 'health', 'currency',
   'seconds', 'turns', 'remaining', 'upkeep', 'upkeepDelta', 'incomingDamage', 'currentIncomingDamage', 'localCombat',
   'homeTerritory', 'defenseBonus', 'path', 'distance', 'foreign', 'followers', 'resource', 'strategicResource',
@@ -44,7 +45,7 @@ export const HUMAN_PREVIEW_KEYS = new Set([
 const PRIVATE_PLAYER_KEYS = [
   'gold', 'faith', 'techs', 'civics', 'research', 'civic', 'researchProgress', 'civicProgress', 'researchQueue', 'civicQueue', 'strategy', 'doctrine',
   'memory', 'traderSlots', 'tradingPosts', 'beliefs', 'pantheon', 'religion', 'government', 'policies', 'focus', 'scienceTotal', 'cultureTotal',
-  'tourism', 'nuclearStockpile', 'envoys', 'planRevision', 'plan', 'strategicStock'
+  'tourism', 'nuclearStockpile', 'thermonuclearStockpile', 'nuclearProjects', 'envoys', 'planRevision', 'plan', 'strategicStock'
 ];
 
 function strip(value, inHint = false) {
@@ -240,7 +241,7 @@ function researchStatus(game,player,civic) {
 
 export function cleanActions(game, player, options={}) {
   const actions = legalActions(game, player, options).filter(action => action.type !== 'voteCongress');
-  actions.push(...congressPlayerActions(game, player));
+  if(options.onlyUnit===undefined)actions.push(...congressPlayerActions(game, player));
   // Standby is handled by the turn controller, outside the native engine shortlist.
   const sleepListed = new Set();
   for (const action of actions.filter(action => action.type === 'fortify')) {
@@ -258,13 +259,13 @@ export function cleanActions(game, player, options={}) {
   const productionKeys = new Set(actions.filter(action => action.type === 'produce').map(action => `${action.city}:${action.item}:${action.tile ?? ''}`));
   // Native queue-switch heuristics are not the player's legal production menu.
   // Supplement from the same authoritative options shown in the city workshop.
-  for (const city of game.cities.filter(city => city.owner === player.id)) for (const row of productionOptions(game, player, city)) {
+  if(options.onlyUnit===undefined)for (const city of game.cities.filter(city => city.owner === player.id)) for (const row of productionOptions(game, player, city)) {
     const key = `${city.id}:${row.item}:${row.tile ?? ''}`;
     if (productionKeys.has(key)) continue;
     productionKeys.add(key);
     actions.push({type:'produce', city:city.id, item:row.item, ...(row.tile == null ? {} : {tile:row.tile}), ...(row.clearResource?{clearResource:row.clearResource}:{}), hint:{cost:row.cost, turns:row.turns, ...(row.wallRepair ? {wallRepair: row.wallRepair} : {}), ...(row.stockCost ? {stockCost: row.stockCost, stockResource: PRODUCTION[row.item]?.resource} : {})}});
   }
-  return strip(actions).map(action => {
+  return strip(options.onlyUnit===undefined?actions:actions.filter(a=>a.unit===options.onlyUnit)).map(action => {
     const {hint, ...command} = action;
     const preview={...hint},spec=PRODUCTION[action.item];
     if(spec&&['produce','purchase','recruitFaith'].includes(action.type)){preview.name=spec.name;preview.category=spec.kind||'unit';}

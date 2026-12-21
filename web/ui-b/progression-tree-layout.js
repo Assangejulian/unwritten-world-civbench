@@ -2,7 +2,7 @@
 // give cards their bearings without hard-wiring them to theme rows; gutter
 // tracks route their actual dependencies.
 export const TREE_CARD_MEDAL=22;
-const CARD_W=228,GUTTER=58,COLUMN_W=CARD_W+GUTTER,PAD_X=28,ROW_COUNT=5;
+const GUTTER=58,PAD_X=28,ROW_COUNT=5;
 const PORT_GAP=3;
 const BRANCHES={
   tech:[['sea','航海 · 航空',/^(sailing|celestial|shipbuilding|cartography|flight|advflight|rocketry|satellites)$/],
@@ -94,7 +94,8 @@ function assignPorts(links,props,cardH){
   place(outgoing,'to','sy');place(incoming,'from','ty');
 }
 
-function routeLinks(links,props,columns,rows,cardH,reverseY,padX){
+function routeLinks(links,props,columns,rows,cardH,reverseY,padX,CARD_W){
+  const COLUMN_W=CARD_W+GUTTER;
   const vertical=new Map(),horizontal=[];
   const tracks=(column,a,b)=>{
     if(a===b)return {x:padX+column*COLUMN_W+CARD_W+GUTTER/2,penalty:0,column,a,b};
@@ -149,8 +150,9 @@ function routeLinks(links,props,columns,rows,cardH,reverseY,padX){
   return links;
 }
 
-export function progressionTreeLayout(catalogue,eraNames,civic,budget){
-  const mode=civic?'civic':'tech',branches=BRANCHES[mode],cacheKey=mode+':'+budget;
+export function progressionTreeLayout(catalogue,eraNames,civic,budget,CARD_W=228){
+  const COLUMN_W=CARD_W+GUTTER;
+  const mode=civic?'civic':'tech',branches=BRANCHES[mode],cacheKey=mode+':'+budget+':'+CARD_W;
   if(!memo.has(catalogue))memo.set(catalogue,new Map());
   const cache=memo.get(catalogue);if(cache.has(cacheKey))return cache.get(cacheKey);
   const keys=Object.keys(catalogue),ord=new Map(keys.map((k,i)=>[k,i])),req=k=>catalogue[k].requires.filter(r=>Object.hasOwn(catalogue,r));
@@ -191,7 +193,7 @@ export function progressionTreeLayout(catalogue,eraNames,civic,budget){
   const width=padX+base*COLUMN_W+34;
   if(eras.length)eras.at(-1).w=width-eras.at(-1).x;
   const lanes=rows.map((_,i)=>({k:'row-'+i,name:'0'+(i+1),y:i?rows[i]-gap/2:rows[0],h:cardH+(i===0||i===branches.length-1?gap/2:gap)}));
-  const result={pos,links:routeLinks(pending,pos,columns,rows,cardH,rows.at(-1)+cardH+13,padX),eras,lanes,width,height,cardH,compact:cardH<58,budget,scrollVertically:height>budget+1};
+  const result={pos,links:routeLinks(pending,pos,columns,rows,cardH,rows.at(-1)+cardH+13,padX,CARD_W),cardW:CARD_W,eras,lanes,width,height,cardH,compact:cardH<58,budget,scrollVertically:height>budget+1};
   if(cache.size>=8)cache.clear();
   cache.set(cacheKey,result);
   return result;

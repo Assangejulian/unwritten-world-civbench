@@ -739,8 +739,8 @@ html[data-ui="b"] .map-tools #toggle-borders[data-b-mode="隐藏"]::before{opaci
 html[data-ui="b"] .map-tools #toggle-grid{margin-left:9px}
 html[data-ui="b"] .map-tools #toggle-grid::after{content:"";position:absolute;left:-6px;top:8px;bottom:8px;width:1px;background:linear-gradient(180deg,transparent,#8d6a32,transparent)}
 html[data-ui="b"] .map-tools .b-mt-handle{--ic:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'><path d='M14 6l-6 6 6 6'/></svg>");width:22px!important}
-html[data-ui="b"] .map-tools.b-collapsed button:not(.b-mt-handle):not(#zoom-in):not(#zoom-out){display:none!important}
-html[data-ui="b"] .map-tools.b-collapsed .b-mt-handle::before{transform:rotate(180deg)}
+html[data-ui="b"] .map-tools.b-collapsed button:not(.b-mt-handle){display:none!important}
+
 
 /* --- turn bar: three quiet zones, brass play seal --- */
 html[data-ui="b"] .turnbar{background:var(--noise),linear-gradient(0deg,#0b1115,#141c22)!important;height:60px!important}

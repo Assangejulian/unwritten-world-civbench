@@ -54,12 +54,12 @@ try{
  pass('The initially empty science tree accepts the player choice and shows current research');
  await page.evaluate(()=>window.__hexUi.closeModal());
  const badge=await page.evaluate(id=>{const r=window.__civ.renderer,u=r.game.units.find(u=>u.id===id);r.menuOpen=false;r.focus(u.tile,1.4);r.dirty=true;r.render();return r.unitHits.find(h=>h.kind==='badge'&&h.unit.id===id);},unit.id);assert(badge);
- await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2);assert.equal(await page.evaluate(()=>window.__civ.selection.id),unit.id);
- await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2,{button:'right'});await page.waitForFunction(()=>window.__civ.renderer.orders.length>0);await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2);assert.equal(await page.evaluate(()=>window.__civ.selection.id),unit.id);assert.equal(await page.evaluate(()=>window.__civ.renderer.orders.length),0);
+ await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2,{button:'right'});await page.waitForFunction(()=>window.__civ.renderer.orders.length>0);assert.equal(await page.evaluate(()=>window.__civ.selection.id),unit.id);
+ await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2);assert.equal(await page.evaluate(()=>window.__civ.selection),null);assert.equal(await page.evaluate(()=>window.__civ.renderer.orders.length),0);
  const point=await page.evaluate(id=>window.__civ.renderer.screen(window.__civ.game.map.tiles[id]),target.id);await page.mouse.click(point.x,point.y);assert.equal(match.game.units.find(u=>u.id===unit.id).tile,unit.tile);
- await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2);await page.mouse.click(point.x,point.y,{button:'right'});await page.waitForFunction(({id,tile})=>window.__civ.game.units.find(u=>u.id===id)?.tile===tile,{id:unit.id,tile:target.id});
+ await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2,{button:'right'});await page.mouse.click(point.x,point.y,{button:'right'});await page.waitForFunction(({id,tile})=>window.__civ.game.units.find(u=>u.id===id)?.tile===tile,{id:unit.id,tile:target.id});
  const moved=await page.evaluate(id=>{const r=window.__civ.renderer;r.dirty=true;r.render();return r.unitHits.find(h=>h.kind==='badge'&&h.unit.id===id);},unit.id);assert(moved);await page.mouse.click(moved.x+moved.width/2,moved.y+moved.height/2,{button:'right'});assert.equal(await page.evaluate(()=>window.__civ.selection.id),unit.id);
- pass('Left and right clicks select units; a left-click destination never moves, while a right-click destination does');
+ pass('Right-click selects and moves units. Left-click cancels without moving.');
  const sound=await page.evaluate(async()=>{const a=window.__civ.audio;await new Promise(r=>setTimeout(r,100));const before=a.uiPlayed;await a.feedback('confirm');const enabled=a.uiPlayed;const state=a.context?.state;a.setPreferences({muted:true});await a.feedback('click');const muted=a.uiPlayed;a.setPreferences({muted:false,effects:0});await a.feedback('confirm');return {before,enabled,muted,silent:a.uiPlayed,state};});
  assert.equal(sound.state,'running');assert(sound.before>0&&sound.enabled>sound.before);assert.equal(sound.enabled,sound.muted);assert.equal(sound.enabled,sound.silent);
  pass('Actual Web Audio confirmation works in paused turns; global mute and effects volume zero suppress it');

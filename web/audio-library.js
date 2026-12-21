@@ -1,3 +1,4 @@
+import {matchesText} from './i18n.js';
 import {TRACKS,PLAYLISTS} from './audio-catalogue.js';
 
 const CULTURES={china:'中国',korea:'朝鲜',japan:'日本',classical:'希腊 / 罗马',persia:'波斯',egypt:'埃及',india:'印度',arabia:'阿拉伯',ottoman:'奥斯曼',steppe:'蒙古 / 草原',mali:'马里',zulu:'祖鲁',england:'英格兰',russia:'俄罗斯',andes:'印加'};
@@ -14,7 +15,7 @@ export function mountTrackLibrary(root,audio){
     const q=query.value.trim().toLowerCase();const rows=TRACKS.map(track=>({track,regions:uses(track)})).filter(({track,regions})=>{
       const matches=regions.filter(r=>(!culture.value||r.culture===culture.value)&&(!mood.value||r.mood===mood.value));
       const text=[track.title,track.artist,track.key,track.instruments||'',/piano/i.test(track.instruments||'')?'钢琴':'',...regions.map(r=>CULTURES[r.culture])].join(' ').toLowerCase();
-      return (!(culture.value||mood.value)||matches.length)&&(!q||text.includes(q));
+      return (!(culture.value||mood.value)||matches.length)&&(!q||matchesText(text,q));
     });
     root.querySelector('[data-music-count]').textContent=`显示 ${rows.length} / ${TRACKS.length} 首`;
     list.innerHTML=rows.map(({track,regions})=>{const countries=[...new Set(regions.map(r=>CULTURES[r.culture]))],moods=[...new Set(regions.map(r=>MOODS[r.mood]))];return `<article class="music-library-row" data-music-row="${track.key}"><span class="r6-vinyl" aria-hidden="true"></span><div><strong>${escape(track.title)}</strong><small>${escape(track.artist)} · ${escape(track.license)}</small><p class="r6-track-tags">${escape(countries.length?countries.join('、')+' · '+moods.join(' / '):'馆藏孤本 · 未编入当期轮播')}</p>${track.instruments?`<small class="music-library-instruments">编制：${escape(track.instruments)}</small>`:''}</div><button class="button-secondary" data-music-play="${track.key}" aria-pressed="false">试听</button></article>`;}).join('')||'<p class="inspector-note">书架未寻得此曲，换个词目试试。</p>';

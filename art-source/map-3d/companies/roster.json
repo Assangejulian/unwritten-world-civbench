@@ -1,0 +1,1082 @@
+{
+  "herbalist": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "basket",
+    "field": 19464,
+    "triangles": 288536,
+    "height": 10.081,
+    "width": 4.452,
+    "bones": 32
+  },
+  "surgeon": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "bag",
+    "field": 17296,
+    "triangles": 288206,
+    "height": 10.074,
+    "width": 4.609,
+    "bones": 32
+  },
+  "fieldmedic": {
+    "family": "foot",
+    "style": "cap",
+    "prop": "bag",
+    "field": 10032,
+    "triangles": 84808,
+    "height": 10.0,
+    "width": 4.253,
+    "bones": 40
+  },
+  "envoy": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "scroll",
+    "field": 20556,
+    "triangles": 268956,
+    "height": 10.037,
+    "width": 4.353,
+    "bones": 32
+  },
+  "archer": {
+    "family": "foot",
+    "style": "hood",
+    "prop": "bow",
+    "field": 16348,
+    "triangles": 150046,
+    "height": 10.253,
+    "width": 4.939,
+    "bones": 34
+  },
+  "crossbow": {
+    "family": "foot",
+    "style": "kettle",
+    "prop": "cross",
+    "field": 14498,
+    "triangles": 140806,
+    "height": 10.226,
+    "width": 6.214,
+    "bones": 25
+  },
+  "musket": {
+    "family": "foot",
+    "style": "cavalier",
+    "prop": "long",
+    "field": 13400,
+    "triangles": 146848,
+    "height": 10.032,
+    "width": 9.385,
+    "bones": 25
+  },
+  "rifleman": {
+    "family": "foot",
+    "style": "cap",
+    "prop": "long",
+    "field": 11220,
+    "triangles": 124354,
+    "height": 9.933,
+    "width": 7.151,
+    "bones": 25
+  },
+  "slinger": {
+    "family": "foot",
+    "style": "band",
+    "prop": "sling",
+    "field": 14750,
+    "triangles": 203652,
+    "height": 9.941,
+    "width": 3.88,
+    "bones": 32
+  },
+  "pikeman": {
+    "family": "foot",
+    "style": "kettle",
+    "prop": "pole",
+    "field": 14306,
+    "triangles": 144608,
+    "height": 16.125,
+    "width": 4.217,
+    "bones": 25
+  },
+  "manatarms": {
+    "family": "foot",
+    "style": "visor",
+    "prop": "blade",
+    "field": 15159,
+    "triangles": 198886,
+    "height": 10.069,
+    "width": 5.281,
+    "bones": 24
+  },
+  "infantry": {
+    "family": "foot",
+    "style": "helmet",
+    "prop": "long",
+    "field": 13794,
+    "triangles": 116620,
+    "height": 10.059,
+    "width": 6.962,
+    "bones": 25
+  },
+  "apostle": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "staff",
+    "field": 20360,
+    "triangles": 327516,
+    "height": 11.514,
+    "width": 4.619,
+    "bones": 37
+  },
+  "inquisitor": {
+    "family": "foot",
+    "style": "hood",
+    "prop": "censer",
+    "field": 12914,
+    "triangles": 144548,
+    "height": 10.37,
+    "width": 4.992,
+    "bones": 35
+  },
+  "skirmisher": {
+    "family": "foot",
+    "style": "hood",
+    "prop": "pole",
+    "field": 17902,
+    "triangles": 160830,
+    "height": 11.388,
+    "width": 6.06,
+    "bones": 26
+  },
+  "ranger": {
+    "family": "foot",
+    "style": "brim",
+    "prop": "long",
+    "field": 15126,
+    "triangles": 144080,
+    "height": 10.048,
+    "width": 8.588,
+    "bones": 25
+  },
+  "specops": {
+    "family": "foot",
+    "style": "goggles",
+    "prop": "long",
+    "field": 14628,
+    "triangles": 147614,
+    "height": 10.074,
+    "width": 7.004,
+    "bones": 25
+  },
+  "machinegun": {
+    "family": "foot",
+    "style": "kettle",
+    "prop": "team",
+    "field": 30330,
+    "triangles": 258518,
+    "height": 10.013,
+    "width": 11.813,
+    "bones": 50
+  },
+  "pikeandshot": {
+    "family": "foot",
+    "style": "morion",
+    "prop": "pole",
+    "field": 12526,
+    "triangles": 97748,
+    "height": 13.835,
+    "width": 4.115,
+    "bones": 33
+  },
+  "atcrew": {
+    "family": "foot",
+    "style": "helmet",
+    "prop": "team",
+    "field": 28050,
+    "triangles": 233322,
+    "height": 10.076,
+    "width": 11.813,
+    "bones": 50
+  },
+  "modernat": {
+    "family": "foot",
+    "style": "helmet",
+    "prop": "team",
+    "field": 23506,
+    "triangles": 196136,
+    "height": 10.053,
+    "width": 12.009,
+    "bones": 48
+  },
+  "militaryengineer": {
+    "family": "foot",
+    "style": "kettle",
+    "prop": "hammer",
+    "field": 11302,
+    "triangles": 121124,
+    "height": 10.253,
+    "width": 4.413,
+    "bones": 32
+  },
+  "archaeologist": {
+    "family": "foot",
+    "style": "brim",
+    "prop": "scroll",
+    "field": 11768,
+    "triangles": 104710,
+    "height": 10.098,
+    "width": 3.847,
+    "bones": 25
+  },
+  "naturalist": {
+    "family": "foot",
+    "style": "brim",
+    "prop": "lens",
+    "field": 16726,
+    "triangles": 148040,
+    "height": 10.095,
+    "width": 5.44,
+    "bones": 33
+  },
+  "rockband": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "guitar",
+    "field": 20108,
+    "triangles": 270482,
+    "height": 10.139,
+    "width": 6.917,
+    "bones": 32
+  },
+  "guru": {
+    "family": "foot",
+    "style": "turban",
+    "prop": "staff",
+    "field": 23228,
+    "triangles": 179336,
+    "height": 11.411,
+    "width": 4.329,
+    "bones": 29
+  },
+  "warriormonk": {
+    "family": "foot",
+    "style": "bald",
+    "prop": "staff",
+    "field": 16272,
+    "triangles": 84396,
+    "height": 11.444,
+    "width": 4.783,
+    "bones": 25
+  },
+  "journalist": {
+    "family": "foot",
+    "style": "cap",
+    "prop": "camera",
+    "field": 35038,
+    "triangles": 335326,
+    "height": 10.362,
+    "width": 7.328,
+    "bones": 58
+  },
+  "autonomousinfantry": {
+    "family": "foot",
+    "style": "robot",
+    "prop": "long",
+    "field": 8258,
+    "triangles": 72244,
+    "height": 9.801,
+    "width": 6.964,
+    "bones": 18
+  },
+  "qin_crossbow": {
+    "family": "foot",
+    "style": "tang",
+    "prop": "cross",
+    "field": 17602,
+    "triangles": 214788,
+    "height": 10.498,
+    "width": 7.381,
+    "bones": 25
+  },
+  "wuju_guard": {
+    "family": "foot",
+    "style": "tang",
+    "prop": "blade",
+    "field": 16942,
+    "triangles": 210902,
+    "height": 10.273,
+    "width": 5.284,
+    "bones": 24
+  },
+  "hatamoto_samurai": {
+    "family": "foot",
+    "style": "kabuto",
+    "prop": "blade",
+    "field": 18020,
+    "triangles": 171810,
+    "height": 12.423,
+    "width": 4.845,
+    "bones": 33
+  },
+  "roman_legion": {
+    "family": "foot",
+    "style": "galea",
+    "prop": "scutum",
+    "field": 17202,
+    "triangles": 154766,
+    "height": 10.137,
+    "width": 5.814,
+    "bones": 24
+  },
+  "praetorian_guard": {
+    "family": "foot",
+    "style": "plume",
+    "prop": "scutum",
+    "field": 17032,
+    "triangles": 166878,
+    "height": 11.053,
+    "width": 6.125,
+    "bones": 25
+  },
+  "persian_immortal": {
+    "family": "foot",
+    "style": "tiara",
+    "prop": "pole",
+    "field": 13666,
+    "triangles": 194032,
+    "height": 11.486,
+    "width": 5.02,
+    "bones": 25
+  },
+  "janissary": {
+    "family": "foot",
+    "style": "bork",
+    "prop": "upright",
+    "field": 11166,
+    "triangles": 105198,
+    "height": 12.275,
+    "width": 4.162,
+    "bones": 25
+  },
+  "zulu_impi": {
+    "family": "foot",
+    "style": "feather",
+    "prop": "oval",
+    "field": 15555,
+    "triangles": 152461,
+    "height": 10.899,
+    "width": 5.75,
+    "bones": 26
+  },
+  "warakaq": {
+    "family": "foot",
+    "style": "band",
+    "prop": "sling",
+    "field": 13698,
+    "triangles": 181352,
+    "height": 10.002,
+    "width": 4.311,
+    "bones": 32
+  },
+  "great_person": {
+    "family": "foot",
+    "style": "hood",
+    "prop": "staff",
+    "field": 14838,
+    "triangles": 159480,
+    "height": 12.068,
+    "width": 4.282,
+    "bones": 29
+  },
+  "knight": {
+    "family": "ride",
+    "style": "visor",
+    "prop": "blade",
+    "field": 28800,
+    "triangles": 230476,
+    "height": 12.275,
+    "width": 13.218,
+    "bones": 62
+  },
+  "courser": {
+    "family": "ride",
+    "style": "sallet",
+    "prop": "none",
+    "field": 24588,
+    "triangles": 198930,
+    "height": 12.139,
+    "width": 13.442,
+    "bones": 58
+  },
+  "cuirassier": {
+    "family": "ride",
+    "style": "casque",
+    "prop": "none",
+    "field": 22840,
+    "triangles": 162608,
+    "height": 12.623,
+    "width": 12.631,
+    "bones": 58
+  },
+  "cavalry": {
+    "family": "ride",
+    "style": "cap",
+    "prop": "blade",
+    "field": 22276,
+    "triangles": 181668,
+    "height": 11.781,
+    "width": 12.826,
+    "bones": 59
+  },
+  "camelrider": {
+    "family": "ride",
+    "style": "turban",
+    "prop": "blade",
+    "field": 22890,
+    "triangles": 209270,
+    "height": 12.797,
+    "width": 12.685,
+    "bones": 59
+  },
+  "han_cavalry": {
+    "family": "ride",
+    "style": "tang",
+    "prop": "pole",
+    "field": 32486,
+    "triangles": 317100,
+    "height": 13.232,
+    "width": 13.615,
+    "bones": 59
+  },
+  "xuanjia_knight": {
+    "family": "ride",
+    "style": "tang",
+    "prop": "pole",
+    "field": 34444,
+    "triangles": 406898,
+    "height": 13.262,
+    "width": 13.81,
+    "bones": 61
+  },
+  "hetairoi": {
+    "family": "ride",
+    "style": "casque",
+    "prop": "pole",
+    "field": 21664,
+    "triangles": 173428,
+    "height": 14.009,
+    "width": 10.745,
+    "bones": 62
+  },
+  "mamluk_knight": {
+    "family": "ride",
+    "style": "turban",
+    "prop": "blade",
+    "field": 32552,
+    "triangles": 330186,
+    "height": 12.793,
+    "width": 12.758,
+    "bones": 62
+  },
+  "keshig": {
+    "family": "ride",
+    "style": "fur",
+    "prop": "bow",
+    "field": 26880,
+    "triangles": 240284,
+    "height": 12.64,
+    "width": 11.84,
+    "bones": 59
+  },
+  "mandekalu_cavalry": {
+    "family": "ride",
+    "style": "casque",
+    "prop": "pole",
+    "field": 27862,
+    "triangles": 299006,
+    "height": 12.948,
+    "width": 12.452,
+    "bones": 60
+  },
+  "cossack": {
+    "family": "ride",
+    "style": "fur",
+    "prop": "pole",
+    "field": 25912,
+    "triangles": 194150,
+    "height": 12.839,
+    "width": 12.421,
+    "bones": 59
+  },
+  "dharma_elephant": {
+    "family": "elephant",
+    "style": "turban",
+    "prop": "none",
+    "field": 36644,
+    "triangles": 231630,
+    "height": 13.382,
+    "width": 14.78,
+    "bones": 61
+  },
+  "maurya_war_elephant": {
+    "family": "elephant",
+    "style": "tiara",
+    "prop": "none",
+    "field": 48286,
+    "triangles": 365412,
+    "height": 14.147,
+    "width": 15.217,
+    "bones": 101
+  },
+  "heavychariot": {
+    "family": "chariot",
+    "style": "kettle",
+    "prop": "none",
+    "field": 38750,
+    "triangles": 254632,
+    "height": 10.833,
+    "width": 14.817,
+    "bones": 76
+  },
+  "scythed_chariot": {
+    "family": "chariot",
+    "style": "tiara",
+    "prop": "none",
+    "field": 51298,
+    "triangles": 482246,
+    "height": 9.189,
+    "width": 15.126,
+    "bones": 107
+  },
+  "maryannu_chariot": {
+    "family": "chariot",
+    "style": "band",
+    "prop": "none",
+    "field": 51110,
+    "triangles": 404016,
+    "height": 9.985,
+    "width": 16.89,
+    "bones": 107
+  },
+  "frigate": {
+    "family": "fleet",
+    "style": "sail",
+    "prop": "3",
+    "field": 31954,
+    "triangles": 234040,
+    "height": 14.7,
+    "width": 25.292,
+    "bones": 9
+  },
+  "destroyer": {
+    "family": "fleet",
+    "style": "steel",
+    "prop": "2",
+    "field": 9666,
+    "triangles": 129560,
+    "height": 8.164,
+    "width": 25.921,
+    "bones": 1
+  },
+  "battleship": {
+    "family": "fleet",
+    "style": "steel",
+    "prop": "3",
+    "field": 10652,
+    "triangles": 151472,
+    "height": 13.517,
+    "width": 24.801,
+    "bones": 1
+  },
+  "missilecruiser": {
+    "family": "fleet",
+    "style": "radar",
+    "prop": "4",
+    "field": 9568,
+    "triangles": 105774,
+    "height": 11.587,
+    "width": 24.312,
+    "bones": 2
+  },
+  "assaultship": {
+    "family": "fleet",
+    "style": "deck",
+    "prop": "2",
+    "field": 12796,
+    "triangles": 99222,
+    "height": 10.803,
+    "width": 24.816,
+    "bones": 2
+  },
+  "submarine": {
+    "family": "fleet",
+    "style": "sub",
+    "prop": "1",
+    "field": 4276,
+    "triangles": 63344,
+    "height": 8.859,
+    "width": 22.286,
+    "bones": 2
+  },
+  "nuclearsubmarine": {
+    "family": "fleet",
+    "style": "sub",
+    "prop": "2",
+    "field": 3192,
+    "triangles": 48188,
+    "height": 7.293,
+    "width": 22.349,
+    "bones": 2
+  },
+  "quadrireme": {
+    "family": "fleet",
+    "style": "oar",
+    "prop": "4",
+    "field": 36724,
+    "triangles": 175180,
+    "height": 13.745,
+    "width": 21.367,
+    "bones": 207
+  },
+  "caravel": {
+    "family": "fleet",
+    "style": "lateen",
+    "prop": "2",
+    "field": 21478,
+    "triangles": 149012,
+    "height": 13.818,
+    "width": 19.667,
+    "bones": 5
+  },
+  "privateer": {
+    "family": "fleet",
+    "style": "sail",
+    "prop": "2",
+    "field": 33216,
+    "triangles": 210598,
+    "height": 15.767,
+    "width": 24.587,
+    "bones": 6
+  },
+  "ironclad": {
+    "family": "fleet",
+    "style": "funnel",
+    "prop": "1",
+    "field": 29720,
+    "triangles": 193932,
+    "height": 16.006,
+    "width": 22.277,
+    "bones": 4
+  },
+  "aircraftcarrier": {
+    "family": "fleet",
+    "style": "deck",
+    "prop": "3",
+    "field": 14368,
+    "triangles": 104216,
+    "height": 11.253,
+    "width": 24.517,
+    "bones": 2
+  },
+  "athenian_trireme": {
+    "family": "fleet",
+    "style": "oar",
+    "prop": "3",
+    "field": 35910,
+    "triangles": 173084,
+    "height": 13.894,
+    "width": 21.374,
+    "bones": 146
+  },
+  "ptolemaic_flagship": {
+    "family": "fleet",
+    "style": "oar",
+    "prop": "5",
+    "field": 36100,
+    "triangles": 190708,
+    "height": 11.434,
+    "width": 20.875,
+    "bones": 110
+  },
+  "punt_expedition_ship": {
+    "family": "fleet",
+    "style": "reed",
+    "prop": "1",
+    "field": 19478,
+    "triangles": 92246,
+    "height": 11.202,
+    "width": 21.768,
+    "bones": 4
+  },
+  "sea_dog": {
+    "family": "fleet",
+    "style": "sail",
+    "prop": "4",
+    "field": 31862,
+    "triangles": 258738,
+    "height": 16.486,
+    "width": 25.562,
+    "bones": 8
+  },
+  "great_admiral": {
+    "family": "fleet",
+    "style": "lateen",
+    "prop": "3",
+    "field": 28068,
+    "triangles": 181070,
+    "height": 11.85,
+    "width": 13.125,
+    "bones": 29
+  },
+  "bomber": {
+    "family": "air",
+    "style": "quad",
+    "prop": "4",
+    "field": 9244,
+    "triangles": 100338,
+    "height": 6.774,
+    "width": 24.296,
+    "bones": 5
+  },
+  "drone": {
+    "family": "air",
+    "style": "copter",
+    "prop": "4",
+    "field": 6044,
+    "triangles": 71762,
+    "height": 11.005,
+    "width": 16.06,
+    "bones": 8
+  },
+  "observationdrone": {
+    "family": "air",
+    "style": "copter",
+    "prop": "4",
+    "field": 6284,
+    "triangles": 74338,
+    "height": 11.005,
+    "width": 16.06,
+    "bones": 8
+  },
+  "helicopter": {
+    "family": "air",
+    "style": "rotor",
+    "prop": "1",
+    "field": 19030,
+    "triangles": 126942,
+    "height": 7.699,
+    "width": 18.85,
+    "bones": 3
+  },
+  "fighter": {
+    "family": "air",
+    "style": "monoplane",
+    "prop": "1",
+    "field": 4358,
+    "triangles": 68906,
+    "height": 5.78,
+    "width": 15.877,
+    "bones": 2
+  },
+  "jetfighter": {
+    "family": "air",
+    "style": "jet",
+    "prop": "2",
+    "field": 4738,
+    "triangles": 60668,
+    "height": 6.523,
+    "width": 15.39,
+    "bones": 2
+  },
+  "stealthfighter": {
+    "family": "air",
+    "style": "wedge",
+    "prop": "1",
+    "field": 5032,
+    "triangles": 64438,
+    "height": 5.938,
+    "width": 15.327,
+    "bones": 1
+  },
+  "stealthbomber": {
+    "family": "air",
+    "style": "wing",
+    "prop": "2",
+    "field": 9980,
+    "triangles": 109566,
+    "height": 3.923,
+    "width": 27.791,
+    "bones": 1
+  },
+  "swarmdrone": {
+    "family": "air",
+    "style": "swarm",
+    "prop": "4",
+    "field": 23696,
+    "triangles": 244568,
+    "height": 5.959,
+    "width": 17.366,
+    "bones": 25
+  },
+  "ambulance": {
+    "family": "works",
+    "style": "truck",
+    "prop": "medic",
+    "field": 13312,
+    "triangles": 164958,
+    "height": 4.969,
+    "width": 9.846,
+    "bones": 37
+  },
+  "catapult": {
+    "family": "works",
+    "style": "timber",
+    "prop": "arm",
+    "field": 5276,
+    "triangles": 70884,
+    "height": 5.081,
+    "width": 11.358,
+    "bones": 6
+  },
+  "trebuchet": {
+    "family": "works",
+    "style": "timber",
+    "prop": "sling",
+    "field": 19946,
+    "triangles": 221644,
+    "height": 7.899,
+    "width": 12.924,
+    "bones": 52
+  },
+  "cannon": {
+    "family": "works",
+    "style": "cart",
+    "prop": "barrel",
+    "field": 2812,
+    "triangles": 37960,
+    "height": 4.617,
+    "width": 9.979,
+    "bones": 4
+  },
+  "tank": {
+    "family": "works",
+    "style": "tracks",
+    "prop": "turret",
+    "field": 10478,
+    "triangles": 115864,
+    "height": 4.87,
+    "width": 10.07,
+    "bones": 72
+  },
+  "bombard": {
+    "family": "works",
+    "style": "cart",
+    "prop": "bronze",
+    "field": 2836,
+    "triangles": 35592,
+    "height": 5.031,
+    "width": 9.446,
+    "bones": 4
+  },
+  "artillery": {
+    "family": "works",
+    "style": "cart",
+    "prop": "heavy",
+    "field": 2416,
+    "triangles": 29228,
+    "height": 4.11,
+    "width": 12.149,
+    "bones": 4
+  },
+  "mechanized": {
+    "family": "works",
+    "style": "wheeled",
+    "prop": "turret",
+    "field": 16552,
+    "triangles": 169296,
+    "height": 5.611,
+    "width": 9.756,
+    "bones": 26
+  },
+  "modernarmor": {
+    "family": "works",
+    "style": "tracks",
+    "prop": "turret",
+    "field": 19208,
+    "triangles": 204588,
+    "height": 6.022,
+    "width": 12.26,
+    "bones": 95
+  },
+  "rocketartillery": {
+    "family": "works",
+    "style": "truck",
+    "prop": "rack",
+    "field": 12992,
+    "triangles": 154024,
+    "height": 5.585,
+    "width": 9.621,
+    "bones": 84
+  },
+  "batteringram": {
+    "family": "works",
+    "style": "timber",
+    "prop": "ram",
+    "field": 25098,
+    "triangles": 281956,
+    "height": 7.03,
+    "width": 13.149,
+    "bones": 52
+  },
+  "siegetower": {
+    "family": "works",
+    "style": "timber",
+    "prop": "tower",
+    "field": 32620,
+    "triangles": 391232,
+    "height": 11.724,
+    "width": 7.407,
+    "bones": 74
+  },
+  "balloon": {
+    "family": "works",
+    "style": "fabric",
+    "prop": "basket",
+    "field": 23976,
+    "triangles": 277284,
+    "height": 13.481,
+    "width": 10.046,
+    "bones": 54
+  },
+  "giantdeathrobot": {
+    "family": "works",
+    "style": "robot",
+    "prop": "giant",
+    "field": 14704,
+    "triangles": 174342,
+    "height": 13.276,
+    "width": 11.125,
+    "bones": 26
+  },
+  "antiair": {
+    "family": "works",
+    "style": "cart",
+    "prop": "double",
+    "field": 7774,
+    "triangles": 154848,
+    "height": 6.596,
+    "width": 10.572,
+    "bones": 82
+  },
+  "sam": {
+    "family": "works",
+    "style": "tracks",
+    "prop": "rack",
+    "field": 8130,
+    "triangles": 155500,
+    "height": 7.987,
+    "width": 10.509,
+    "bones": 82
+  },
+  "hwacha": {
+    "family": "works",
+    "style": "timber",
+    "prop": "rack",
+    "field": 24728,
+    "triangles": 225108,
+    "height": 10.264,
+    "width": 12.133,
+    "bones": 59
+  },
+  "visitor_general": {
+    "family": "foot",
+    "style": "galea",
+    "prop": "scroll",
+    "field": 26346,
+    "triangles": 329802,
+    "height": 10.906,
+    "width": 5.962,
+    "bones": 34
+  },
+  "visitor_engineer": {
+    "family": "foot",
+    "style": "turban",
+    "prop": "plans",
+    "field": 25754,
+    "triangles": 174126,
+    "height": 10.096,
+    "width": 4.278,
+    "bones": 26
+  },
+  "visitor_merchant": {
+    "family": "foot",
+    "style": "turban",
+    "prop": "ledger",
+    "field": 26964,
+    "triangles": 182896,
+    "height": 10.199,
+    "width": 5.11,
+    "bones": 34
+  },
+  "visitor_writer": {
+    "family": "foot",
+    "style": "knot",
+    "prop": "script",
+    "field": 20750,
+    "triangles": 168938,
+    "height": 10.317,
+    "width": 4.743,
+    "bones": 27
+  },
+  "visitor_artist": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "palette",
+    "field": 23720,
+    "triangles": 172918,
+    "height": 9.955,
+    "width": 7.176,
+    "bones": 27
+  },
+  "visitor_musician": {
+    "family": "foot",
+    "style": "cavalier",
+    "prop": "lute",
+    "field": 27863,
+    "triangles": 207941,
+    "height": 10.104,
+    "width": 5.831,
+    "bones": 35
+  },
+  "visitor_scientist": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "sphere",
+    "field": 30324,
+    "triangles": 327414,
+    "height": 10.062,
+    "width": 4.679,
+    "bones": 36
+  },
+  "visitor_scientist_renaissance": {
+    "family": "foot",
+    "style": "beret",
+    "prop": "scroll",
+    "field": 21128,
+    "triangles": 222300,
+    "height": 10.075,
+    "width": 4.411,
+    "bones": 34
+  },
+  "visitor_scientist_modern": {
+    "family": "foot",
+    "style": "curls",
+    "prop": "book",
+    "field": 18456,
+    "triangles": 212174,
+    "height": 10.058,
+    "width": 4.031,
+    "bones": 41
+  }
+}

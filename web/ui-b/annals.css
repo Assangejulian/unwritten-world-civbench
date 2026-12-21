@@ -259,6 +259,7 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
 /* ============================== 4. command cluster: orb + unit card + age plinth ============================== */
 html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
   --an-orb: 96px; --an-orb-r: 16px; --an-orb-b: 22px;
+  --an-unit-right: calc(var(--an-orb-r) + var(--an-orb) + 8px); --an-unit-bottom: 50px;
   & #app {
     /* the age plinth: one slim brass-rimmed base under the unit card and the orb */
     & #b4-age-dock {
@@ -360,7 +361,7 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
     }
     & #app .pt-dock .pt-main span { width: 136px !important; font-size: 11.5px !important; }
     & #app .pt-dock .pt-cycle[data-pt-cycle="-1"] { right: calc(136px - 4px - 24px) !important; }
-    & #app.player-controls #civ-unit-dock { bottom: 44px !important; }
+    --an-unit-bottom: 44px;
   }
 }
 html[data-ui="b"][data-an-era="1"] { --an-era-art: url("/assets/ui/annals/era-1.webp"); }
@@ -500,7 +501,7 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
 
 /* ============================== 7. folio dialogs: walnut and gilt frame, vellum leaf, rubric headings ============================== */
 html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
-  & #modal:not([data-workshop]):not([data-page="audience"]) {
+  & #modal:not([data-workshop]):not([data-page="audience"]):not(:where([data-page="trade"],[data-page="unitMission"],[data-page="faithRecruit"],[data-page="wonders"],[data-page="greatpeople"],[data-page="congress"],[data-page="saves"],[data-page="help"])) {
     background-color: #ecdfc0 !important;
     background-image: radial-gradient(ellipse 80% 70% at 50% 42%, rgba(255, 251, 238, .55), rgba(255, 251, 238, 0) 70%), radial-gradient(ellipse 110% 100% at 50% 50%, transparent 62%, rgba(120, 82, 30, .28) 100%), linear-gradient(rgba(246, 238, 218, .78), rgba(236, 223, 192, .8)), var(--an-parch) !important;
     background-size: auto, auto, auto, 512px 512px !important;

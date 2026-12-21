@@ -3,7 +3,7 @@ import {ERAS} from '/rules.mjs';
 const media=[
  ['驿传','八百里加急','羽檄','courier'],
  ['邸报','王城布告','木刻印本','woodcut'],
- ['晨报','号外','电传专号','press'],
+ ['万国晨报','号外','电传专号','press'],
  ['快讯','紧急直播','BREAKING NEWS','signal']
 ];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,7 +18,7 @@ export function abacus(g,p){
   if(!total)return '';
   const beads=Array.from({length:total},(_,i)=>{
     const r=running[i],u=available[i-running.length],label=r?(city(g,r.from)?.name||'')+' → '+(city(g,r.to)?.name||'目的地')+' · 余 '+r.remaining+' 回合':u?'待命 · '+(city(g,u.tradeHome)?.name||'商人'):g.settings?.traderRules?'空位 · 暂无待命商人':'选择商路';
-    return `<button type="button" data-bead="${i}"${u?' data-merchant="'+u.id+'"':''} class="${r?'working':u||!g.settings?.traderRules?'ready':'empty'}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
+    return `<button type="button" data-bead="${i}"${u?' data-merchant="'+u.id+'"':''} class="${r?'working':u||!g.settings?.traderRules?'ready':'empty'}" data-link="${r?'route-'+r.id:u?'unit-'+u.id:'none'}" title="${esc(label)}" aria-label="${esc(label)}"><i></i></button>`;
   }).join('');
   return `<div class="trade-rack" role="group" aria-label="商路 ${running.length} / ${cap}"><span>${running.length}<small> / ${cap}</small></span><div>${beads}</div></div>`;
 }
@@ -28,16 +28,17 @@ export function wireBeads(el,g,p,open){
     if(el.dataset.pending)return;
     const i=+b.dataset.bead,r=running[i],u=available[i-running.length];
     el.dataset.pending='1';
+    el.querySelectorAll('[aria-current]').forEach(x=>{x.removeAttribute('aria-current');x.classList.remove('preview');});
     b.classList.add('preview');
     try{await open({home:r&&city(g,r.from),unit:u,route:r,index:i});}
-    finally{delete el.dataset.pending;b.classList.remove('preview');}
+    finally{delete el.dataset.pending;if(!b.hasAttribute('aria-current'))b.classList.remove('preview');}
   });
 }
 
 function story(e,previous,g){
   if(e.type==='wonder'&&/建成了世界奇观|奇观落成/.test(e.text))return '奇观落成';
   if(e.type==='conquest'&&(e.capitalFall||/首都/.test(e.text)||previous?.cities.some(c=>c.tile===e.tile&&c.isCapital)))return '首都陷落';
-  if(e.type==='battle'&&e.firstDetonation!==false&&/发动核打击.*爆炸/.test(e.text))return '核爆';
+  if(e.type==='battle'&&e.firstDetonation!==false&&/发动(?:热)?核打击.*爆炸/.test(e.text))return '核爆';
   if(/环球航行|环游世界|环球航路/.test(e.text))return '环球航行';
   if(/世界大战/.test(e.text))return '世界大战';
   if(/宣战|开战/.test(e.text)){
@@ -47,9 +48,13 @@ function story(e,previous,g){
   }
 }
 function mast(kind){
-  return ['<i class="wax"></i>','<i class="broadsheet"></i>','<i class="ticker"></i>','<i class="scope"></i>'][kind];
+  if(kind===0)return `<i class="wax wax-img" aria-hidden="true"><img src="/assets/ui/chronicle/news-wax-seal.webp" alt="" draggable="false"></i>`;
+  if(kind===3)return `<i class="scope" aria-hidden="true"><em class="live-dot"></em>LIVE</i>`;
+  return `<i class="${['wax','broadsheet','ticker','scope'][kind]}" aria-hidden="true">${['驿','邸','报','LIVE'][kind]}</i>`;
 }
-const motion=()=>!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const section=e=>({war:'军情',wonder:'奇观',court:'外交',other:'民生'}[tone(e)]);
+// Break at clauses before splitting a short named event across lines.
+const headline=text=>esc(text).replace(/(世界奇观|首都陷落|世界大战|环球航行|热核打击|核打击|奇观落成)([：，。！]?)/g,'<span>$1$2</span>');
 const readable=(e,g)=>Number.isInteger(e.tile)&&g.map.tiles[e.tile]&&!g.map.tiles[e.tile].hidden;
 
 export function createDesk(app,{renderer,audio,openTrade,locate,canInterrupt}){
@@ -58,23 +63,27 @@ export function createDesk(app,{renderer,audio,openTrade,locate,canInterrupt}){
   app.append(hud);document.body.append(paper);
   hud.innerHTML='<div class="desk-rack"></div><button type="button" class="gazette" aria-label="阅读世界纪事"></button>';
   const rack=hud.firstChild,news=hud.lastChild;
-  let key,latest=0,read=0,mediaId=0,g,p,pending,opened,stamp,tradeStamp,alarm=0,lastSpecial=-1;
+  let key,latest=0,read=0,mediaId=0,g,p,pending,opened,stamp,tradeStamp,alarm=0,lastSpecial=-1,tickerTimer=null;
   const leads=new Map(),photos=new Map(),seen=new Set();
   const evs=()=>g.events.filter(printed);
   const issue=e=>`第 ${e.turn} 回合`;
+  const stopTicker=()=>{if(tickerTimer){clearInterval(tickerTimer);tickerTimer=null;}};
+  paper.addEventListener('close',stopTicker);
   function paint(){
     const entries=evs(),first=entries[0],unread=entries.filter(e=>e.id>read).length;
     const next=[mediaId,first?.id,first?.text,unread].join('|');
     if(next===stamp)return;
-    const fresh=stamp&&unread&&first?.id>read;stamp=next;
+    const fresh=stamp&&unread&&first?.id>read&&first?.id!==Number(news.dataset.latest);news.dataset.latest=first?.id||0;stamp=next;
     const [caption,,,skin]=media[mediaId];
+    const deskLabel=mediaId===2?'晨报':caption;
     news.className='gazette '+skin+' '+(first?tone(first):'other');
     news.title=first?.text||'世界纪事';
-    news.innerHTML=`${mast(mediaId)}<strong>${caption}</strong>${unread?`<b>${unread}</b>`:''}`;
-    if(fresh&&motion())news.animate([{opacity:.25,transform:'translateX(26px)'},{}],{duration:370,easing:'ease-out'});
+    news.innerHTML=`${mast(mediaId)}<strong>${deskLabel}</strong>${unread?`<b>${unread}</b>`:''}`;
+    if(fresh)news.classList.add('arrived');
   }
   function show(e=null,extra=false){
     if(!g)return;
+    stopTicker();
     const entries=evs(),[caption,title,tag,skin]=media[mediaId];
     const pick=e||entries[0],head=pick&&leads.get(pick.id);
     opened=pick?.id;read=latest;paint();
@@ -84,20 +93,65 @@ export function createDesk(app,{renderer,audio,openTrade,locate,canInterrupt}){
       if(photo)photos.set(pick.id,photo);
       if(photos.size>5)photos.delete(photos.keys().next().value);
     }
-    const picture=photos.get(pick?.id);
-    const mark=head||({war:'军情',wonder:'营造',court:'外交',other:'纪事'}[pick?tone(pick):'other']);
+    const picture=valid&&photos.get(pick?.id);
+    const mark=head||(pick?section(pick):'纪事');
+    const isSignal=mediaId===3,isCourier=mediaId===0,isWoodcut=mediaId===1,isPress=mediaId===2;
     const bars=['war','court','wonder','other'].map((k,i)=>`<span>${['军事','外交','建造','民生'][i]}<i style="--level:${Math.round(100*entries.filter(r=>tone(r)===k).length/Math.max(1,entries.length))}%"></i></span>`).join('');
-    paper.className=skin+(extra?' extra':'');
-    paper.innerHTML=`<section class="dispatch-page"><div class="dispatch-meta"><span>${esc(ERAS[p.era]||ERAS[0])}</span><b>${head?tag:'世界纪事'}</b><button data-dismiss aria-label="合上">×</button></div>
-      <header>${mast(mediaId)}<strong>${head?title:caption}</strong><time>${pick?issue(pick):''}</time></header>
-      <div class="dispatch-columns"><article>
-      <small>◆　${mark}　◆</small>
-      <h2>${esc(pick?.text||'暂无消息')}</h2>
-      ${picture?`<figure><img alt="事件现场" src="${picture}"></figure>`:`<div class="press-seal">${mast(mediaId)}</div>`}
-      ${pick&&readable(pick,g)?'<button data-locate>查看地点　↗</button>':''}
-      ${mediaId===3?`<div class="wire-bars" aria-label="近期报道占比">${bars}</div>`:''}</article>
-      <nav aria-label="近期消息">${entries.map((r,i)=>`<button data-news="${i}" class="${tone(r)}" aria-pressed="${r===pick}"><time>${issue(r)}${leads.has(r.id)?' · 特讯':''}</time>${esc(r.text)}</button>`).join('')}</nav>
-      </div></section>`;
+    const locBtn=pick&&readable(pick,g)?'<button data-locate>查看地点　↗</button>':'';
+    const sealBlock=`<div class="press-seal">${mast(mediaId)}</div>`;
+    const figCaption=isCourier?'▲ 驿使绘录':isWoodcut?'▲ 铜版摹图':'▲ 现场电讯传真';
+    const photoPlate=picture
+      ? `<figure class="news-plate"><img alt="事件现场" src="${picture}"><figcaption>${figCaption}${pick?' · '+issue(pick):''}</figcaption></figure>`
+      : sealBlock;
+    const navList=`<nav aria-label="近期消息">${isPress||isWoodcut?'<span class="nav-head">电讯简报</span>':''}${entries.map((r,i)=>`<button data-news="${i}" class="${tone(r)}" aria-pressed="${r===pick}"><time><b>${leads.has(r.id)?'特讯':section(r)}</b>${issue(r)}</time>${esc(r.text)}</button>`).join('')}</nav>`;
+
+    let inner='';
+    if(isSignal){
+      inner=`<div class="dispatch-meta"><span>${esc(ERAS[p.era]||ERAS[0])}</span><b>SAT-FEED · CH 01</b><button data-dismiss aria-label="合上">×</button></div>
+        <header>${mast(mediaId)}<strong>${head?title:caption}</strong><time>${pick?issue(pick):''}</time></header>
+        <div class="dispatch-columns"><article>
+          <div class="broadcast-frame">
+            <div class="cam-hud" aria-hidden="true"><span class="cam-tag"><em class="live-dot"></em>CAM-01 · SAT</span><span class="cam-time">${pick?issue(pick):''}</span></div>
+            ${picture?`<figure class="news-plate"><img alt="事件现场" src="${picture}"></figure>`:sealBlock}
+            <div class="chyron"><span class="chyron-tag">${mark}</span><h2>${headline(pick?.text||'暂无消息')}</h2></div>
+          </div>
+          <div class="broadcast-foot">
+            ${locBtn}
+            <div class="signal-ticker" aria-hidden="true"><b class="tk-label">滚动</b><span class="tk-text">${esc(pick?.text||'全球信号连接中')}</span></div>
+          </div>
+          <div class="wire-bars" aria-label="近期报道占比">${bars}</div>
+        </article>${navList}</div>`;
+    } else if(isCourier){
+      inner=`<div class="dispatch-meta"><span>${esc(ERAS[p.era]||ERAS[0])}</span><b>${head?tag:'驿递文书'}</b><button data-dismiss aria-label="合上">×</button></div>
+        <header>${mast(mediaId)}<strong>${head?title:caption}</strong><time>${pick?issue(pick):''}</time></header>
+        <div class="dispatch-columns"><article>
+          <span class="rubric-seal" aria-hidden="true">${mark}</span>
+          <h2>${headline(pick?.text||'暂无消息')}</h2>
+          ${photoPlate}
+          ${locBtn}
+        </article>${navList}</div>`;
+    } else if(isPress){
+      inner=`<div class="press-masthead">
+          <div class="press-ear left"><small>${esc(ERAS[p.era]||ERAS[0])}</small><b>${pick?issue(pick):''}</b></div>
+          <div class="press-title-wrap">
+            <div class="era-banner" aria-hidden="true"><img src="/assets/ui/chronicle/news-press-banner.webp" alt=""></div>
+            <strong>${caption}<em>${head?title:'专电'}</em></strong>
+          </div>
+          <div class="press-ear right"><small>${head?tag:'电传专号'}</small><b>No.${String(pick?.id||1).padStart(4,'0')}</b><button data-dismiss aria-label="合上">×</button></div>
+        </div>
+        <div class="lead-banner"><span class="lead-kicker">◆ ${mark} ◆</span><h2>${headline(pick?.text||'暂无消息')}</h2></div>
+        <div class="dispatch-columns"><article>${photoPlate}${locBtn}</article>${navList}</div>`;
+    } else {
+      // woodcut Renaissance broadsheet folio
+      inner=`<div class="dispatch-meta"><span>${esc(ERAS[p.era]||ERAS[0])}</span><b>${head?tag:'雕版官报'}</b><button data-dismiss aria-label="合上">×</button></div>
+        <div class="era-banner" aria-hidden="true"><img src="/assets/ui/chronicle/news-woodcut-banner.webp" alt=""></div>
+        <header>${mast(mediaId)}<strong>${head?title:caption}</strong><time>${pick?issue(pick):''}</time></header>
+        <div class="lead-banner"><span class="lead-kicker">◆ ${mark} ◆</span><h2>${headline(pick?.text||'暂无消息')}</h2></div>
+        <div class="dispatch-columns"><article>${photoPlate}${locBtn}</article>${navList}</div>`;
+    }
+
+    paper.className=skin+(extra?' extra':'')+(paper.open?' switching':'');
+    paper.innerHTML=`<section class="dispatch-page">${inner}</section>`;
     paper.querySelector('[data-dismiss]').onclick=()=>paper.close();
     const focus=paper.querySelector('[data-locate]');
     if(focus)focus.onclick=()=>{paper.close();if(readable(pick,g))locate(pick.tile);};
@@ -107,16 +161,41 @@ export function createDesk(app,{renderer,audio,openTrade,locate,canInterrupt}){
       paper.querySelector('nav').scrollTop=at;
       paper.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     });
-    if(!paper.open)paper.showModal();
+    if(isSignal&&entries.length>1&&matchMedia('(prefers-reduced-motion:no-preference)').matches){
+      let ti=Math.max(0,entries.indexOf(pick));
+      const tk=paper.querySelector('.tk-text');
+      tickerTimer=setInterval(()=>{
+        if(!paper.open||!tk?.isConnected){stopTicker();return;}
+        ti=(ti+1)%Math.min(entries.length,8);
+        tk.classList.remove('tk-swap');void tk.offsetWidth;
+        tk.textContent=entries[ti].text;
+        tk.classList.add('tk-swap');
+      },3600);
+    }
+    if(!paper.open){
+      paper.showModal();
+      if(!extra)void audio.accent?.(['desk-scroll','desk-scroll','desk-press','desk-data'][mediaId]);
+    }
     if(extra)void audio.feedback(skin);
   }
   paper.addEventListener('keydown',e=>e.stopPropagation());
   paper.onclick=e=>{if(e.target===paper)paper.close();};
   news.onclick=()=>{pending=null;show();};
+  let revealUntil=0;
   function tryPrint(){
     clearTimeout(alarm);
     if(!pending||paper.open)return;
-    if(!canInterrupt()||document.hidden||document.querySelector('dialog[open]')){
+    // A modal pauses the scene. Let an on-screen detonation finish first.
+    const map=renderer.instance||renderer;
+    if(map.effects?.some(e=>{
+      if(e.kind!=='nuke'||e.started+e.duration<=map.actionTime)return false;
+      const tile=g.map.tiles[e.target?.tile];
+      if(!tile||tile.hidden||tile.visible===false)return false;
+      const center=map.screenNear?.(tile,{x:map.width/2,y:map.height/2})||map.screen?.(tile);
+      return center&&center.x>=0&&center.y>=0&&center.x<=map.width&&center.y<=map.height;
+    }))revealUntil=performance.now()+1300;
+    if(performance.now()<revealUntil){alarm=setTimeout(tryPrint,220);return;}
+    if(audio.archiveQueue||!canInterrupt()||document.hidden||document.querySelector('dialog[open]')){
       alarm=setTimeout(tryPrint,650);return;
     }
     const e=g.events.find(e=>e.id===pending.id);pending=null;
@@ -134,7 +213,12 @@ export function createDesk(app,{renderer,audio,openTrade,locate,canInterrupt}){
     const routes=routeList(g,p),merch=merchants(g,p);
     const ts=JSON.stringify([p.tradeCapacity,routes.map(r=>[r.id,r.remaining]),merch.map(u=>[u.id,u.tradeHome])]);
     if(ts!==tradeStamp){
-      tradeStamp=ts;rack.innerHTML=abacus(g,p);rack.hidden=!rack.firstChild;
+      tradeStamp=ts;
+      const tray=abacus(g,p), cap=p.tradeCapacity||0;
+      // A single bead remains directly usable. Larger racks open below the index.
+      const grouped=Math.max(cap,routes.length)>1&&hud.closest('#b4-tracker');
+      rack.innerHTML=grouped?`<details class="trade-summary"><summary aria-label="商路 ${routes.length} / ${cap}" title="商路">${routes.length}/${cap}<i style="--fraction:${routes.length/Math.max(1,cap,routes.length)}"></i></summary>${tray}</details>`:tray;
+      rack.hidden=!tray;
       wireBeads(rack,g,p,async args=>{void audio.feedback('bead');await openTrade(args);});
     }
     if(reset||id>latest){

@@ -5,7 +5,14 @@ import * as E from '../src/engine.mjs';
 import * as R from '../src/rules.mjs';
 import {attackRange} from '../src/air-warfare.mjs';
 import {NativeDriverPool} from '../src/driver-pool.mjs';
-import {battlefield,see} from './air-warfare-check.mjs';
+import {battlefield as airBattlefield,see} from './air-warfare-check.mjs';
+
+// Supply the resource required by all three generations of aircraft.
+function battlefield(){
+  const field=airBattlefield();
+  Object.assign(field.tile(9,14),{owner:field.p.id,resource:'aluminum',improvement:'mine'});
+  return field;
+}
 
 const save=new URL('../saves/autosave.json',import.meta.url),before=await readFile(save),checks=[],metrics={};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -19,6 +26,7 @@ const completedThrough=key=>[...ancestors(key),key];
 for(const catalog of [R.TECHS,R.CIVICS])for(const key of Object.keys(catalog))ancestors(key,catalog);
 for(const spec of Object.values(R.PRODUCTION)){if(spec.tech)assert(R.TECHS[spec.tech]);if(spec.civic)assert(R.CIVICS[spec.civic]);}
 assert.equal(Object.keys(R.TECHS).length,74);
+assert(R.researchUnlocks('trade',true).some(u=>u.k==='unit'&&u.id==='trader'));
 pass('Both research graphs are acyclic, reference real prerequisites and never depend on a later era; all production unlocks exist');
 
 const droneTech=R.UNITS.drone.tech,chain=['flight','rocketry','satellites','telecommunications','guidance',droneTech];
@@ -49,7 +57,8 @@ pass('Drone admission requires five successive post-flight nodes and advanced av
   const industrial=ancestors('industrial');assert(!industrial.has('stirrups'));assert(!industrial.has('gunpowder'));assert(!industrial.has('shipbuilding'));
   p.techs=[...ancestors('radio')];assert(!p.techs.includes('flight'));E.applyAction(g,p,{type:'research',item:'radio'});
   p.techs=[...ancestors('nuclearfission')];assert(!p.techs.includes('combinedarms'));E.applyAction(g,p,{type:'research',item:'nuclearfission'});
-  p.techs=[...ancestors('flight')].filter(k=>k!=='combustion');E.applyAction(g,p,{type:'research',item:'flight'});assert.equal(p.research,'combustion');assert(p.researchQueue.includes('flight'));
+  p.techs=[...ancestors('flight')].filter(k=>k!=='combustion');E.applyAction(g,p,{type:'research',item:'flight'});
+  assert.equal(p.research,'combustion');assert.deepEqual(p.researchQueue,['flight']);assert(!p.techs.includes('flight'));
   assert(!ancestors('atomic').has('ballistics'));
   pass('Banking unlocks banks, manufacturing avoids cavalry/shipbuilding, radio avoids flight, nuclear physics avoids ballistics/combined arms and aviation requires engines');
 }

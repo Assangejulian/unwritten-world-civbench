@@ -33,8 +33,11 @@ await check('a locked technology/civic queues its path, keeps the current item a
  p.researchProgress.pottery=1e6;finishTurn(g);
  assert(p.techs.includes('pottery'));assert.equal(p.research,'writing');assert.deepEqual(p.researchQueue,['currency']);
  assert.equal(playerTasks(g,0).tasks.some(t=>t.kind==='research'),false,'a planned path needs no new research prompt');
- const civic=p.civic;applyAction(g,p,{type:'civic',item:'state'});
- assert.equal(p.civic,civic);assert.equal(p.civicQueue.at(-1),'state');
+ // Fresh seats may have no active civic. Start one before testing that a path preserves it.
+ applyAction(g,p,{type:'civic',item:'trade'});
+ assert.equal(p.civic,'trade');
+ applyAction(g,p,{type:'civic',item:'state'});
+ assert.equal(p.civic,'trade');assert.equal(p.civicQueue.at(-1),'state');
  applyAction(g,p,{type:'research',item:'mining'});
  assert.equal(p.research,'mining');assert.equal(p.researchQueue,undefined,'a direct choice replaces the path');
  assert.deepEqual(restore(serialize(g)).players[0].civicQueue,p.civicQueue);

@@ -101,10 +101,12 @@ dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outli
   display:flex;align-items:center;gap:2px;margin:0 0 3px;pointer-events:auto;
 }
 #order-hint .citizen-priorities button{
-  appearance:none; min-width:0; min-height:31px; padding:4px 8px; white-space:nowrap;
+  display:flex; align-items:center; justify-content:center; gap:2px; width:38px;
+  appearance:none; min-width:0; min-height:33px; padding:3px; white-space:nowrap;
   font:600 12px/1.15 "Microsoft YaHei",sans-serif; color:#f0e7cf; border:1px solid transparent;
   border-radius:6px; background:#e0d9c30e; cursor:pointer;
 }
+#order-hint .citizen-priorities button :is(img,svg){width:22px;height:22px;pointer-events:none}
 #order-hint .citizen-priorities button:is(:hover,:focus-visible){border-color:#e2c27a}
 #order-hint .citizen-priorities button[data-preference="1"]{color:#b7efcf;background:#226451a8}
 #order-hint .citizen-priorities button[data-preference="-1"]{color:#ffd3b2;background:#824433af}
@@ -115,7 +117,7 @@ dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outli
 #app:has(#order-hint:not([hidden]) .citizen-priorities) #toast:not([hidden]){top:150px!important}
 @media(max-width:520px){
   #app:has(.land-toggle[aria-pressed="true"]) #order-hint:has(.citizen-priorities){
-    bottom:auto;top:76px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 10px);
+    bottom:auto;top:90px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 10px);
   }
   #order-hint .citizen-priorities button{font-size:11px;padding-inline:3px;flex:1}
 }

@@ -1,5 +1,5 @@
 import {unitDetected} from './movement-rules.mjs';
-import {UNITS,dist} from './rules.mjs';
+import {UNITS,dist,nuclearFootprint} from './rules.mjs';
 import {protectedEnvoy} from './warfare.mjs';
 import {fleetRange,fleetStrength,fleetReach,carrierFor} from './carrier-groups.mjs';
 import {ownersAtWar as atWar} from './city-states.mjs';
@@ -7,19 +7,7 @@ import {ownersAtWar as atWar} from './city-states.mjs';
 export const maxUnitHp = type => UNITS[type]?.maxHp || 100;
 export const attackRange = (g,u) => fleetRange(g,u);
 export const canAttackUnit = (type,targetType) => UNITS[targetType]?.submarine ? !!UNITS[type]?.submarine || !!UNITS[type]?.antiSubmarine || UNITS[type]?.domain==='air'&&!UNITS[type]?.airOnly : UNITS[targetType]?.domain==='air' ? !!UNITS[type]?.antiAir : !UNITS[type]?.airOnly;
-export const nuclearStock = p => p.nuclearStockpile || 0;
-export const nuclearRange = type => ({bomber:8,stealthbomber:16,battleship:18,missilecruiser:24,nuclearsubmarine:24,missilesilo:24})[type] || 0;
-export function nuclearFootprint(g,tile){
-  const center=g.map.tiles[tile];if(!center)return [];
-  // A literal five by five array of map cells, not a hex-radius disk.
-  const ids=new Set();
-  for(let dr=-2;dr<=2;dr++)for(let dq=-2;dq<=2;dq++){
-    let q=center.col+dq;const r=center.row+dr;
-    if(g.map.wrapX)q=(q%g.map.width+g.map.width)%g.map.width;
-    if(q>=0&&q<g.map.width&&r>=0&&r<g.map.height)ids.add(r*g.map.width+q);
-  }
-  return [...ids];
-}
+export {nuclearStock,nuclearRange,nuclearFootprint} from './rules.mjs';
 export function cityAirBase(g,owner,tile){
   return tile?.cityId!=null&&tile.owner===owner&&g.cities.some(c=>c.id===tile.cityId&&c.tile===tile.id&&c.owner===owner);
 }
@@ -37,8 +25,8 @@ export function airDefenders(g,owner,target,{visibleOnly=false,ballistic=false}=
     return city&&based&&dist(base,g.map.tiles[city.tile],g.map)<=range&&dist(g.map.tiles[city.tile],target,g.map)<=3&&dist(base,target,g.map)<=range;
   }).sort((a,b)=>(UNITS[b.type].ranged||0)+fleetStrength(g,b,visibleOnly?owner:null)-(UNITS[a.type].ranged||0)-fleetStrength(g,a,visibleOnly?owner:null)||a.id-b.id).slice(0,3);
 }
-export function nuclearPreview(g,p,tile){
-  const footprint=nuclearFootprint(g,tile),visible=new Set(p.visible),own=u=>u.owner===p.id,seen=u=>own(u)||(visible.has(u.tile)&&unitDetected(g,u,p.id));
+export function nuclearPreview(g,p,tile,item){
+  const footprint=nuclearFootprint(g,tile,item),visible=new Set(p.visible),own=u=>u.owner===p.id,seen=u=>own(u)||(visible.has(u.tile)&&unitDetected(g,u,p.id));
   const units=g.units.filter(u=>footprint.includes(u.tile)&&u.hp>0&&UNITS[u.type].domain!=='air'&&!u.greatPerson&&!protectedEnvoy(u)&&seen(u));
   const cities=g.cities.filter(c=>footprint.includes(c.tile)&&seen(c));
   const facilities=footprint.map(id=>g.map.tiles[id]).filter(t=>(t.owner===p.id||visible.has(t.id))&&(t.improvement||t.district||t.fort)&&!t.pillaged);

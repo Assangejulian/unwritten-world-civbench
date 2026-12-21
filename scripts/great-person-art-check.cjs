@@ -30,6 +30,8 @@ const root=path.resolve(__dirname,'..'),out=path.resolve(root,process.env.GREAT_
    else if(url.pathname==='/api/saves')result={entries:[],files:[]};
    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(result)});
   });
+  // Exercise the painted class atlas on the 3D terrain, independent of the default model mode.
+  await page.addInitScript(()=>localStorage.setItem('hex-civilizations-renderer','2d'));
   await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.__civ?.menuShown);await page.locator('#menu-continue').click();await page.waitForFunction(()=>!window.__civ.menuShown);await page.keyboard.press('Tab');
   await page.evaluate(tile=>{const r=window.__civ.renderer;r.focus(window.__civ.game.map.tiles[tile],1.5);r.dirty=true;},g.map.tiles[15*g.map.width+28].id);
   await page.waitForFunction(fixtures=>fixtures.every(f=>window.__civ.renderer.unitHits?.some(h=>h.unit.id===f.id&&h.art?.frame?.asset==='great-people/'+f.cls+'.webp')),fixtures,{timeout:30000});

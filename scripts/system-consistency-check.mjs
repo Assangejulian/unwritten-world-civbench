@@ -82,9 +82,9 @@ function scientificAge(legacy){
 }
 const plain=scientificAge(false),withSima=scientificAge(true);
 assert.equal(withSima[0]-plain[0],2);
-assert.equal(withSima[1],plain[1]);
-assert.equal(withSima[2]-plain[2],60);
-assert.match(describeSpec({on:[{event:'eraAdvance',reward:{eraScore:2}}]}).join(' '),/综合时代分.*不计入黄金时代/);
+assert.equal(withSima[1]-plain[1],2);
+assert(Math.abs(withSima[2]-plain[2]-60)<1e-8);
+assert.match(describeSpec({on:[{event:'eraAdvance',reward:{eraScore:2}}]}).join(' '),/综合时代分.*计入本期时代分/);
 assert.equal(REVIEW_METRICS.era.name,'综合时代分');
 assert.match(SEMANTIC_LABEL.target,/本期时代分/);
 assert.equal(ageCard('x',{x:{tier:'normal'}}).mark,'本期时代分');

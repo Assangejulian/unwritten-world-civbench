@@ -1,3 +1,6 @@
+import {nuclearTotal} from './rules.mjs';
+import {ageHeritage} from './ages.mjs';
+import {WONDERS} from './rules.mjs';
 // 纪元律典 runtime: collects effect sources (technologies, civics, policy cards and combos, government and
 // government legacies, leader signatures, wonder legends, Great Person legacies, timed buffs), evaluates
 // conditions and scalers, applies bounded triggered rewards and runs the per-period bookkeeping
@@ -76,7 +79,7 @@ function nation(g,p){
   luxuries:lux.size,era:civilizationEra(p),allLoyal:own.length>0&&own.every(c=>c.loyalty>=75),noAlliance:!rel.some(([,r])=>r.status==='alliance'),
   greatPeople:(p.greatPeople?.retired||[]).length,
   naval:g.units.filter(u=>u.owner===p.id&&u.hp>0&&UNITS[u.type]?.domain==='sea'&&!UNITS[u.type].civilian).length,
-  aheadCivs:(p.met||[]).filter(id=>g.players[id]?.alive&&g.players[id].techs.length>p.techs.length).length,nukes:p.nuclearStockpile||0,
+  aheadCivs:(p.met||[]).filter(id=>g.players[id]?.alive&&g.players[id].techs.length>p.techs.length).length,nukes:nuclearTotal(p),
   capital,compute:computeOf(g,p),tier:p.age?.tier||'normal',
   cards:{military:0,economic:0,diplomatic:0,wildcard:0},sig};
  for(const k of p.policies){const t=POLICIES[k]?.type;if(t)n.cards[t]++;}
@@ -138,7 +141,7 @@ export function epochCityBonuses(g,c){
  for(const [key,v]of Object.entries(c.epochPerm||EMPTY))out.flat[key]=(out.flat[key]||0)+v;
  const cyber=cyberCityEffects(g,c);if(cyber.production)out.multipliers.production=(out.multipliers.production||0)+cyber.production;
  const op=opinionLoyalty(g,c);out.amenities+=op.amenities;out.loyalty+=op.loyalty;
- if(p.nuclearStockpile>0)out.loyalty+=(nationalEffects(p,time(g)).nukeLoyalty||0);
+ if(nuclearTotal(p)>0)out.loyalty+=(nationalEffects(p,time(g)).nukeLoyalty||0);
  return out;
 }
 // ------------------------------------------------------------------ units
@@ -211,7 +214,11 @@ export function applyReward(g,p,r,payload={},ctx={},label=''){
  for(let i=0;i<(r.eureka||0);i++){const k=pickBoost(p,TECHS,p.techs,p.boosts);if(k)ctx.boost?ctx.boost(g,p,k):p.boosts.push(k);}
  for(let i=0;i<(r.inspiration||0);i++){const k=pickBoost(p,CIVICS,p.civics,p.inspirations);if(k)ctx.inspire?ctx.inspire(g,p,k):p.inspirations.push(k);}
  if(r.envoys)p.envoys=Math.min(100,(p.envoys||0)+r.envoys);
- if(r.eraScore)p.heritageEraScore=(p.heritageEraScore||0)+r.eraScore;
+ if(r.eraScore){
+  const [kind,key]=label.split(':');
+  const source=kind==='gp'?GREAT_PEOPLE.find(person=>person.key===key):WONDERS[key];
+  ageHeritage(g,p,r.eraScore,source?.name||'历史传承');
+ }
  if(r.builderCharges)for(const u of g.units)if(u.owner===p.id&&u.hp>0&&baseItem(u.type)==='builder')u.charges=Math.min(9,(u.charges||0)+r.builderCharges);
  if(r.cityPerm&&city&&city.owner===p.id){city.epochPerm??={};for(const [k,v]of Object.entries(r.cityPerm))city.epochPerm[k]=Math.min(60,(city.epochPerm[k]||0)+v);}
  const s=epochState(p);
@@ -262,7 +269,7 @@ function boostMet(g,p,b,st,yields){
   case 'greatWorks':return st.greatWorks>=n;case 'yield':return (yields?.[b.k]||0)>=n;case 'gold':return p.gold>=n;case 'tiles':return (st.terrain[b.k]||0)>=n;
   case 'campusMountain':return st.own.some(c=>cityCondition(cityContext(g,p,c),'campusMountain'));case 'friends':return st.n.friends>=n;case 'allies':return st.n.allies>=n;
   case 'suzerain':return suzerainCount(g,p)>=n;case 'compute':return st.n.compute>=n;case 'cyber':return (s.counters.cyberOps||0)>=n;case 'opinion':return st.opinionMax>=n;
-  case 'spaceStage':return (p.spaceStage||0)>=n;case 'nukes':return (p.nuclearStockpile||0)>=n;case 'wars':return st.n.wars>=n;
+  case 'spaceStage':return (p.spaceStage||0)>=n;case 'nukes':return (nuclearTotal(p))>=n;case 'wars':return st.n.wars>=n;
   case 'flag':return !!s.flags[b.k]||(b.k==='religion'&&!!p.religion)||(b.k==='pantheon'&&!!p.pantheon)||(b.k==='war'&&st.n.war)||(b.k==='alliance'&&st.n.allies>0)||(b.k==='spy'&&(g.espionage?.agents||[]).some(a=>a.owner===p.id));
  }
  return false;

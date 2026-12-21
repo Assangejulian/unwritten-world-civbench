@@ -144,9 +144,9 @@ check('Known rivals show ETA; undiscovered rivals never show identity, coordinat
   const {g,p,q,site,other}=scenario();const publicState=E.snapshot(g,p.id),clock=publicState.scienceRace;
   assert.equal(clock.signals[0].player,q.id);assert.equal(clock.signals[0].remaining,40);
   p.met=p.met.filter(id=>id!==q.id);delete p.contacts?.[q.id];
-  const unknown=projectSeat(g,p.id,{profile:'benchmark'}),signal=unknown.scienceRace.signals[0];
-  assert.deepEqual(signal,{player:null,distance:0,target:50,remaining:40,delayed:0,arrived:false});
-  assert.deepEqual(summarize(unknown).scienceRace,unknown.scienceRace);
+  const unknown=projectSeat(g,p.id,{profile:'benchmark'});
+  assert.deepEqual(unknown.scienceRace.signals,[]);
+  assert.equal(summarize(unknown).scienceRace,undefined);
   assert.equal(unknown.players.find(o=>o.id===q.id).victory,undefined);
   assert.equal(unknown.map.tiles[site.id].district??null,null);
   assert.equal(unknown.events.some(e=>e.player===q.id&&e.text.includes('远征')),false);

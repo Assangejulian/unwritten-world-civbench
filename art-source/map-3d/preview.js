@@ -5,7 +5,7 @@ const companies={...roster,...visitors};
 import {figureGround} from '/figure-ground.js';
 import {companyView} from '/company-views.js';
 import {radiance} from '/company-radiance.js';
-import {loadCompany,castCompany,poseCompany} from '/company-models.js';
+import {hasCompany,loadCompany,castCompany,poseCompany} from '/company-models.js';
 import {UNITS,BUILDINGS,NATURAL_WONDERS} from '/rules.mjs';
 import {hearthMaterial,loadVillageMesh} from '/village-art.js';
 import {loadRiverland} from '/riverlands.js';
@@ -131,15 +131,22 @@ function pairing(){
     picture(picker.value);
   }
 }
+// A press party has two independent rig roots. Fit their combined silhouette.
+function studioSkins(actor){
+  if(!actor.rigSource)return [actor];
+  return actor.operator?[...actor.parts,...actor.operator.parts]:actor.parts;
+}
 function measurePose(){
   studioFrame(1,0,0);
   const box=new T.Box3(),point=new T.Vector3();
   const [angle,tilt]=companyView(active.name)??[-yaw,pitch];
   const project=new T.Matrix4().makeRotationX(tilt).multiply(new T.Matrix4().makeRotationY(angle));
-  active.updateMatrixWorld(true);active.skeleton.update();
-  project.multiply(active.matrixWorld);
-  for(let i=0;i<active.geometry.attributes.position.count;i++)
-    box.expandByPoint(active.getVertexPosition(i,point).applyMatrix4(project));
+  active.updateMatrixWorld(true);
+  for(const skin of studioSkins(active)){
+    const matrix=project.clone().multiply(skin.matrixWorld);
+    for(let i=0;i<skin.geometry.attributes.position.count;i++)
+      box.expandByPoint(skin.getVertexPosition(i,point).applyMatrix4(matrix));
+  }
   const center=box.getCenter(point);
   rehearse(0);
   return {w:box.max.x-box.min.x,h:box.max.y-box.min.y,x:center.x,y:center.y,angle,tilt};
@@ -152,14 +159,15 @@ function motionBox(){
   if(mode===1&&Math.abs(yaw+frameBox.angle)<1e-5&&Math.abs(pitch-frameBox.tilt)<1e-5)return frameBox;
   const point=new T.Vector3();
   if(clipPoints?.mode!==mode){
-    const points=[],total=active.geometry.attributes.position.count;
+    const points=[],skins=studioSkins(active);
+    const total=skins.reduce((n,skin)=>n+skin.geometry.attributes.position.count,0);
     const step=Math.ceil(total/2200),frames=mode===1?2:mode===0?20:12;
     for(let i=0;i<=frames;i++){
       const t=i/frames;
       studioFrame(mode,t*7.6,t);
       active.updateMatrixWorld(true);
-      for(let j=0;j<total;j+=step)
-        active.getVertexPosition(j,point).applyMatrix4(active.matrixWorld).toArray(points,points.length);
+      for(const skin of skins)for(let j=0;j<skin.geometry.attributes.position.count;j+=step)
+        skin.getVertexPosition(j,point).applyMatrix4(skin.matrixWorld).toArray(points,points.length);
     }
     clipPoints={mode,points};
     rehearse(0);
@@ -171,7 +179,7 @@ function motionBox(){
   return {x:center.x,y:center.y,w:box.max.x-box.min.x,h:box.max.y-box.min.y};
 }
 function framePair(){
-  if(!active?.isSkinnedMesh||active.name!==picker.value)return;
+  if(!(active?.isSkinnedMesh||active?.rigSource)||active.name!==picker.value)return;
   frameBox??=measurePose();
   if(!portrait||portrait.key!==picker.value)return;
   const top=Math.max($('#catalog').getBoundingClientRect().bottom,scrub.getBoundingClientRect().bottom)+9;
@@ -341,9 +349,10 @@ function resize(){
 }
 function frame(now){
   if(walkingTour(view)&&map&&displayed===view&&!document.hidden)rehearseMap();
-  const animated=active?.isSkinnedMesh?playing:!reduced&&(fire.visible||active?.geometry.hasAttribute('motionTag')||active?.children.length);
+  const performing=active?.isSkinnedMesh||active?.rigSource;
+  const animated=performing?playing:!reduced&&(fire.visible||active?.geometry.hasAttribute('motionTag')||active?.children.length);
   if(view!=='studio'||document.hidden||(!dirty&&(!animated||now-last<1000/30)))return;
-  if(active?.isSkinnedMesh)rehearse(Math.max(0,Math.min(.1,(now-last)/1000)));
+  if(performing)rehearse(Math.max(0,Math.min(.1,(now-last)/1000)));
   last=now;
   if(dirty){
     const aspect=innerWidth/innerHeight;
@@ -569,6 +578,7 @@ function showcase(world,heritage){
   return at(0,0).id;
 }
 const journeys={
+  anchorage:'蓝湾舰队',motorpool:'装甲纵队',aerodrome:'滨海空港',
   standards:'麦野会阵',
   clash:'海岸交锋',
   cavalcade:'草径交锋',oars:'帆影交锋',
@@ -593,6 +603,7 @@ const phases={raising:['开工','兴建','落成'],embers:damage,citadel:damage,
 let nextCue=0,beat=0;
 const skirmish=name=>name==='clash'||name==='cavalcade'||name==='oars'||name==='standards';
 const walkingTour=name=>name==='pioneers'||name==='wayfarers'||skirmish(name);
+const harborTour=name=>name==='anchorage'||name==='motorpool'||name==='aerodrome';
 const outward=type=>['builder','scout','trader','galley'].includes(type)?-1:1;
 let cast=[];
 function orientCast(){
@@ -715,7 +726,37 @@ function itinerary(world,name,phase=1){
     }
     world.climate.disasters.push({id:1,type,severity:3,tiles:ids,center:center.id});
   }
-  if(name==='standards'){
+  if(harborTour(name)){
+    // One disposable projection, with the same turn, coastline and light
+    // across the three stops. The two deck aircraft are independent units.
+    for(let y=-3;y<=6;y++)for(let x=-7;x<=7;x++){
+      const edge=Math.abs(x)>3?3:x===-3||x===2?2:1;
+      if(y>=edge)put(x,y,{terrain:y>edge+2?'ocean':'coast',owner:null});
+      else if(y===0)put(x,y,{road:true});
+    }
+    const city=town(-3,-1,'蓝湾',6);
+    district(-2,-1,city,'industrial','factory',{road:true});
+    district(-1,-1,city,'airport');
+    district(0,-1,city,'campus','lab',{road:true});
+    district(-3,1,city,'harbor','seaport',{terrain:'coast'});
+    district(2,1,city,'harbor','lighthouse',{terrain:'coast'});
+    put(1,-1,{improvement:'farm'});put(2,-1,{feature:'forest',hill:true});
+    put(-2,0,{road:true,railroad:true});put(-3,0,{road:true,railroad:true});
+    const station=(type,x,y,carrierId)=>{
+      const unit={id:5400+world.units.length,owner:0,type,tile:at(x,y).id,hp:100,maxHp:100,
+        moves:2,level:0,xp:0,acted:false,fortified:false};
+      if(carrierId)unit.carrierId=carrierId;
+      world.units.push(unit);
+      return unit.id;
+    };
+    const deck=station('aircraftcarrier',0,2);
+    station('jetfighter',0,2,deck);station('fighter',0,2,deck);
+    station('assaultship',-1,2);station('destroyer',1,2);
+    station('battleship',-2,3);station('submarine',1,3);
+    station('tank',-1,0);station('modernarmor',0,0);station('mechanized',1,0);
+    station('rocketartillery',2,0);station('bomber',-1,-1);
+    return name==='anchorage'?at(0,2).id:name==='aerodrome'?at(-1,-1).id:at(0,0).id;
+  }else if(name==='standards'){
     for(let y=-3;y<=3;y++)for(let x=-5;x<=5;x++){
       const edge=Math.abs(x+.5)>1.5;
       const wood=edge&&(x+y)%3!==0||y===-2;
@@ -1034,7 +1075,7 @@ async function openMap(){
   const [{MapRenderer},world]=await Promise.all([import('/map3d.js'),fetch('/valley.json').then(r=>r.json())]);
   const renderer=new MapRenderer($('#map'),$('#mini'),()=>{},()=>{});
   const badges=renderer.drawUnitBadges.bind(renderer);
-  renderer.drawUnitBadges=ctx=>{if(view!=='wayfarers'&&!skirmish(view))badges(ctx);};
+  renderer.drawUnitBadges=ctx=>{if(view!=='wayfarers'&&!skirmish(view)&&!harborTour(view))badges(ctx);};
   const banners=renderer.drawCityOverlay.bind(renderer);
   renderer.drawCityOverlay=(ctx,city)=>{
     if(!journeys[view])banners(ctx,city);
@@ -1103,6 +1144,15 @@ async function select(name){
     special?clamp(Math.min(innerWidth/(name==='wonders'?372:507),innerHeight/304),1.45,2.8):
     skyline?clamp(innerWidth/403,1.6,2.8):name==='river'?clamp(innerWidth/285,1.8,2.8):2.8;
   map.cam=map.position(tile);
+  if(harborTour(name)){
+    const narrow=innerWidth<650;
+    // Frame both tank generations on a phone and all four vehicles on desktop.
+    const span=name==='motorpool'?(narrow?110:233):narrow?102:218;
+    map.zoomLimit=11;
+    map.zoom=clamp(Math.min(innerWidth/span,innerHeight/118),2.2,5.2);
+    if(name==='motorpool')map.cam.x+=(narrow?-1:1)*35*Math.sqrt(3)/2;
+    map.cam.y-=name==='aerodrome'?8:2;
+  }
   if(walkingTour(name)){
     resetWalk();
     map.zoom=clamp(Math.min(innerWidth/141,innerHeight/96),2.2,9);
@@ -1170,7 +1220,7 @@ function title(){
   $('#folio').textContent=civilian()?'':`/ ${entry.id}`;
 }
 function discard(mesh){
-  if(mesh.isSkinnedMesh){releaseCivilian(mesh);return;}
+  if(mesh.isSkinnedMesh||mesh.rigSource){releaseCivilian(mesh);return;}
   for(const child of mesh.children){child.geometry.dispose();child.material.dispose();}
   scene.remove(mesh);mesh.geometry.dispose();mesh.material.map.image.close();mesh.material.map.dispose();mesh.material.dispose();
 }
@@ -1185,7 +1235,7 @@ async function show(){
   fire.visible=scene.getObjectByName('hearth').visible=false;dirty=true;
   try{
     if(civilian()){
-      if(companies[key]){
+      if(hasCompany(key)){
         const source=await loadCompany(key);
         if(id!==revision||view!=='studio')return;
         active=castCompany(key,source);

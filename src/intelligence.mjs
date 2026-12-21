@@ -1,5 +1,46 @@
 import {FREE_CITY_OWNER} from './free-city-owner.mjs';
-import {DIRECTIONS,canonicalTileKey,civilizationEra,cityWallTier,WALL_TIERS,cityWallCapacity} from './rules.mjs';
+import {DIRECTIONS,canonicalTileKey,civilizationEra,gamePace,cityWallTier,WALL_TIERS,cityWallCapacity} from './rules.mjs';
+import {tilesInRange,neighbors} from './world.mjs';
+
+// Charts record geography once. Later changes require an actual sighting.
+// Use an allowlist so new world fields cannot turn into intelligence leaks.
+function chartTile(p,t){
+  const {id,q,r,row,col,terrain,hill,river,variant}=t;
+  const feature=!t.plantedForest&&['forest','jungle','marsh','reef','oasis','geothermal'].includes(t.feature)?t.feature:null;
+  p.knownTiles[id]={id,q,r,row,col,terrain,hill,river,variant,riverEdges:t.riverEdges?.slice(),
+    surveyed:true,feature,owner:null,cityId:null,resource:null,improvement:null,district:null};
+  p.explored.push(id);
+}
+
+export function surveyGeography(g,p){
+  if(!p.alive||p.explored.length>=g.map.tiles.length)return 0;
+  const orbital=p.spaceStage>0;
+  const period=Math.max(1,Math.round(4*gamePace(g).factor));
+  if(!orbital&&(g.turn<2||(g.turn-1)%period||p.lastSurvey===g.turn))return 0;
+  const known=new Set(p.explored);
+  p.knownTiles??={};
+  if(orbital){
+    for(const t of g.map.tiles)if(!known.has(t.id))chartTile(p,t);
+  }else{
+    // One wave per period, bounded by actual settlements. A previous wave
+    // cannot become a new origin and eventually uncover a remote continent.
+    p.lastSurvey=g.turn;
+    const era=civilizationEra(p),radius=5+era,quota=2+era;
+    const cities=g.cities.filter(c=>c.owner===p.id);
+    const bases=cities.length?cities:g.units.filter(u=>u.owner===p.id&&u.type==='settler'&&u.hp>0);
+    const edges=new Map();
+    for(const base of bases)for(const t of tilesInRange(g.map,g.map.tiles[base.tile],radius)){
+      if(known.has(t.id)||edges.has(t.id))continue;
+      const count=neighbors(g.map,t).filter(n=>known.has(n.id)).length;
+      if(count)edges.set(t.id,count);
+    }
+    // Prefer bays and gaps in the existing contour. Stable ties consume no game RNG.
+    const tie=id=>Math.imul(id^(g.turn*31+p.id),0x9e3779b1)>>>0;
+    const ids=[...edges.keys()].sort((a,b)=>edges.get(b)-edges.get(a)||tie(a)-tie(b));
+    for(const id of ids.slice(0,quota))chartTile(p,g.map.tiles[id]);
+  }
+  return p.explored.length-known.size;
+}
 
 // Repair only contacts stamped at a legacy congress, without erasing actual exploration.
 export function repairCongressContacts(g){
@@ -27,7 +68,8 @@ function rememberPublicTile(g,p,t){
   p.knownTiles??={};p.knownCities??={};
   // Diplomatic reports disclose static geography and city names, not troops,
   // private city defenses, build orders, facilities or resource discoveries.
-  if(p.knownTiles[t.id]&&!p.knownTiles[t.id].intelligence)p.knownTiles[t.id]={...p.knownTiles[t.id],owner:t.owner,cityId:t.cityId};
+  if(p.knownTiles[t.id]?.surveyed){const {surveyed,...chart}=p.knownTiles[t.id];p.knownTiles[t.id]={...chart,owner:t.owner,cityId:t.cityId,intelligence:true};}
+  else if(p.knownTiles[t.id]&&!p.knownTiles[t.id].intelligence)p.knownTiles[t.id]={...p.knownTiles[t.id],owner:t.owner,cityId:t.cityId};
   else {const {campNextTurn,...clean}=t;p.knownTiles[t.id]={...clean,resource:null,improvement:null,district:null,fort:null,fortRuin:null,camp:false,village:false,ruin:false,pillaged:false,intelligence:true};}
   if(!p.explored.includes(t.id))p.explored.push(t.id);
   const c=g.cities.find(c=>c.tile===t.id);if(c)p.knownCities[c.id]={id:c.id,name:c.name,owner:c.owner,tile:c.tile,isCapital:!!c.isCapital};

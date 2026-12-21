@@ -1,3 +1,4 @@
+import {t as localizedText} from './i18n.js';
 // Viewport-loaded authored world scenery; reuse existing depth-tested sprites.
 import {uniqueDistrictKey} from './unique-structures.js';
 import {aqueductWidth,structureDensity} from './structure-layout.js';
@@ -27,4 +28,4 @@ export function drawEncounterArt(renderer,context,tile){
  return {source:image,key:[kind,tile.visible===false?'memory':'visible',!!tile.pillaged,footprint].join(':')};
 }
 
-export function drawCityStateLabel(renderer,context,tile){if(!tile.cityState||tile.hidden)return;const s=renderer.game.cityStates?.states.find(s=>s.id===tile.cityState);if(!s)return;const p=renderer.screen(tile);context.save();context.font='11px Georgia,serif';context.textAlign='center';context.lineWidth=3;context.strokeStyle='#152a2be8';context.fillStyle='#f1dfab';context.strokeText('♜ '+s.name,p.x,p.y-44*renderer.zoom);context.fillText('♜ '+s.name,p.x,p.y-44*renderer.zoom);context.restore();}
+export function drawCityStateLabel(renderer,context,tile){if(!tile.cityState||tile.hidden)return;const s=renderer.game.cityStates?.states.find(s=>s.id===tile.cityState);if(!s)return;const p=renderer.screen(tile);context.save();context.font='11px Georgia,serif';context.textAlign='center';context.lineWidth=3;context.strokeStyle='#152a2be8';context.fillStyle='#f1dfab';context.strokeText('♜ '+localizedText(s.name),p.x,p.y-44*renderer.zoom);context.fillText('♜ '+localizedText(s.name),p.x,p.y-44*renderer.zoom);context.restore();}

@@ -67,7 +67,7 @@ const sailed=await executeDriver(p,obs),move=sailed.orders.find(a=>a.type==='mov
 const gallery=createGame({players:1,seed:'ALIGNMENT-ART-GALLERY',barbarians:false});gallery.units=[];gallery.cities=[];gallery.routes=[];
 const samples=[],resources=Object.keys(RESOURCES);for(const t of gallery.map.tiles)t.resource=null;
 for(const t of gallery.map.tiles)if(t.col>=36&&t.col<=65&&t.row>=18&&t.row<=41)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
-for(let i=0;i<resources.length;i++){const t=gallery.map.tiles[(25+Math.floor(i/7)*3)*gallery.map.width+42+(i%7)*2];t.resource=resources[i];if(t.resource==='fish')t.terrain='coast';samples.push({kind:'resource',type:t.resource,tile:t.id});}
+for(let i=0;i<resources.length;i++){const t=gallery.map.tiles[(25+Math.floor(i/7)*3)*gallery.map.width+42+(i%7)*2];t.resource=resources[i];if(RESOURCES[t.resource].improvement==='fishery')t.terrain='coast';samples.push({kind:'resource',type:t.resource,tile:t.id});}
 for(let i=0;i<extra.length;i++){const t=gallery.map.tiles[(33+Math.floor(i/4)*3)*gallery.map.width+44+(i%4)*3];if(UNITS[extra[i]].domain==='sea')t.terrain='coast';const u=addUnit(gallery,0,extra[i],t.id);samples.push({kind:'unit',type:extra[i],tile:t.id,unit:u.id});}
 refreshVisibility(gallery);await writeFile(new URL('../output/alignment-gallery-fixture.json',import.meta.url),JSON.stringify({state:snapshot(gallery,-1),samples,center:gallery.map.tiles[30*gallery.map.width+49].id}));
 await writeFile(new URL('../output/alignment-expansion-checks.json',import.meta.url),JSON.stringify({passed:true,checks,metrics},null,2));

@@ -55,14 +55,16 @@ export function pairInterview(mesh,operator){
   mesh.operator=operator;
 }
 
-export function plantInterview(mesh,r,x,z,surface,size){
+export function plantInterview(mesh,r,x,z,surface,size,onGround){
   const c=Math.cos(mesh.rotation.y)*size,s=Math.sin(mesh.rotation.y)*size;
   // Sample the slope at each pelvis separately. The map origin, badge
   // and hit record still belong to the single interview party.
   function ground(actor,dx,dz){
     const wx=x+c*dx+s*dz,wz=z-s*dx+c*dz;
     const plot=r.tileAtWorld(wx,wz);
-    actor.position.y=plot&&!plot.hidden&&plot.visible!==false?(r.surfaceHeight(wx,wz)-surface)/size:0;
+    const visible=plot&&!plot.hidden&&plot.visible!==false;
+    actor.position.y=visible?(r.surfaceHeight(wx,wz)-surface)/size:0;
+    if(visible)onGround?.(actor,wx,wz);
   }
   if(mesh.rigSource){
     const {reporter,operator}=mesh;

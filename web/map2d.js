@@ -9,8 +9,9 @@ import {PAINTED_UNITS} from './painted-actions.js';
 import {meleeApproach} from './unit-combat.js';
 import {drawSunShadow,relitFrame} from './sprite-relight.js';
 import {drawCityWalls,drawAirport,drawMissileSilo,ensureWallArt} from './siege-art.js';
+import {parkedAircraft} from './structure-bitmaps.js';
 import {structureShadowCasterKind} from './structure-shadow.js';
-import {structureDensity} from './structure-layout.js';
+import {airfield,airfieldWidth,deckAircraftSpan,deckSpriteScale,structureDensity} from './structure-layout.js';
 import {drawCityDam,drawDamWaterContact} from './climate-weather.js';
 import {cityDams,projectDam} from './dam-placement.js';
 import {requestTraderAtlas,traderPose,TRADER_POSES} from './trader-poses.js';
@@ -23,7 +24,7 @@ import {drawWorldWonder,drawUniqueDistrictStructure,drawUniqueCityStructures,uni
 import {drawFortification} from './fortification-art.js';
 
 const IDLE_MIN_ZOOM=.35;
-const COS=Math.sqrt(1-SY*SY);
+
 const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
 
 export class MapRenderer extends TerrainRenderer {
@@ -179,11 +180,35 @@ export class MapRenderer extends TerrainRenderer {
       if(t.visible===false&&units[index].owner!==this.game.visuals?.view)continue;
       const u=units[index],spec=UNITS[u.type],profile=u.type==='giantdeathrobot'&&!u.ranged?UNIT_MOTIONS.warrior:UNIT_MOTIONS[u.type],color=this.game.players[u.owner]?.color||(u.cityState?'#adbdc1':'#de806c'),effects=this.effectsByUnit?.get(u.id)||this.effects.filter(e=>e.actor.id===u.id&&this.actionTime>=e.started),attack=effects.findLast(e=>e.kind==='attack'),hurt=effects.findLast(e=>e.kind==='hurt'),work=effects.findLast(e=>e.kind==='work'),pose=this.unitPose(u),ground=pose.position;
       if(u.type==='trader')this.merchantImage();
-      const deckHost=!ghost&&u.carrierId!==undefined?this.unitsById?.get(u.carrierId):null,scale=baseScale*(deckHost&&!attack?.42:1);
+      const deckHost=!ghost&&!attack&&pose.stage!=='move'&&u.carrierId!==undefined?this.unitsById?.get(u.carrierId):null;
+      const deckScale=baseScale*1.19;
+      const parked=t.district?.item==='airport'&&spec.domain==='air'&&u.type!=='drone'&&!deckHost&&!ghost&&!attack&&pose.stage!=='move';
+      const runway=parked?airfieldWidth(structureDensity(this.index,t))*this.zoom:0;
+      const flightDeck=u.type==='aircraftcarrier'&&!attack&&!ghost;
+      const resting=(parked||flightDeck||deckHost)&&parkedAircraft(this,u.type,!parked);
+      const deckUnit=deckSpriteScale*deckScale;
+      const scale=parked?runway/(44*3):deckHost?(resting?deckUnit*deckAircraftSpan(u.type)/(airfield.span*3):deckScale*.446):spec.airCapacity?deckScale:baseScale;
+      if(parked)pose.heading=0;
       if(u.type==='drone'&&attack){const target=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)target.x+=Math.round((ground.x-target.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(target.y-ground.y,target.x-ground.x);}
       let flightGround=ground;if(['bomber','stealthbomber','fighter','jetfighter','stealthfighter'].includes(u.type)&&attack&&!this.reduced){const f=Math.max(0,Math.min(1,(this.actionTime-attack.started)/1.1)),dest=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)dest.x+=Math.round((ground.x-dest.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(dest.y-ground.y,dest.x-ground.x)+(f>.70?Math.PI:0);const reach=f<.375?f/.375:f<.70?1:(1-f)/.30;flightGround={x:ground.x+(dest.x-ground.x)*reach,y:ground.y+(dest.y-ground.y)*reach};}if(spec.domain==='air'&&this.tileAtWorld(flightGround.x,flightGround.y)?.hidden)continue;
       const p=this.projectGround(flightGround.x,flightGround.y),flightHeight=aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced}),altitude=flightHeight*scale;const companion=this.unitsById.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);p.x+=companion?(u.id<companion.id?-1:1)*spread*.5*pairing:(index-(units.length-1)/2)*spread;const clearance=id=>{const n=this.game.map.tiles[id];return n&&(this.cityIndex.has(id)||n.district||n.improvement||n.fort)?22*scale:0;};const clearancePx=spec.domain!=='air'?(moving?clearance(moving.from)*(1-progress(moving))+clearance(moving.to)*progress(moving):clearance(tile)):0;if(clearancePx)p.y+=clearancePx;
-      if(deckHost&&!attack){const host=this.projectGround(ground.x,ground.y),hostIndex=units.findIndex(v=>v.id===deckHost.id),slot=units.filter(v=>v.carrierId===deckHost.id).findIndex(v=>v.id===u.id);p.x=host.x+(hostIndex-(units.length-1)/2)*spread+(slot?12:-8)*baseScale;p.y=host.y-15*baseScale;}
+      if(parked){
+        const center=this.screen(t);
+        // Projection of the same parking spot on the baked diagonal plate.
+        p.x=center.x+runway*(resting?.111:.202);
+        p.y=center.y+runway*(resting?.052:-.026);
+      }
+      if(spec.airCapacity||u.carrierId!==undefined){
+        const center=this.projectGround(flightGround.x,flightGround.y);
+        p.x=center.x;
+        if(deckHost){
+          const stern=units.some(v=>v.carrierId===deckHost.id&&v.id<u.id);
+          const sign=Math.cos(pose.heading)<0?-1:1;
+          // Project the 3D deck sockets into the second orthographic camera.
+          p.x+=sign*(resting?(stern?-6.76:5.02)*deckUnit:(stern?-18:19)*deckScale);
+          p.y=center.y-(resting?(stern?3.31:1.67)*deckUnit:(stern?15:12)*deckScale);
+        }
+      }
       if(p.x<-160||p.x>this.width+160||p.y<-160||p.y-altitude>this.height+160)continue;
       if(PAINTED_UNITS[u.type]&&!this.unitSprites.painted.sheets.has(u.type)&&!this.unitSprites.painted.pending.has(u.type))this.unitSprites.painted.ensure(u.type,()=>{if(!this.disposed)this.unitFrame=true;});
       const transport=unitTransport(u,this.tileAtWorld(ground.x,ground.y)||t),active=!ghost&&this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted,rig=UNIT_RIGS[u.type],naval=spec.domain==='sea'||!!transport;
@@ -215,21 +240,23 @@ export class MapRenderer extends TerrainRenderer {
       // Planes parked aboard a carrier keep their local deck contact instead
       // of adding another shadow onto the water beneath their host.
       const shadowKind=spec.domain==='air'?(u.type==='drone'?'drone':'air'):transport?'transport':naval?'sea':'land';
+      if(resting||parked){rotation=resting?0:-.58;dy=0;}
       const unitProjection=this.unitGroundShadowTrial&&!window.__noRelight&&this.zoom>.44&&!ghost&&!(deckHost&&!attack);
       if(onlyIndex===null){
         if(unitProjection){
-          const g=this.projectGround(flightGround.x,flightGround.y);
           const anchor=transport?1:hasPainted?this.unitSprites.painted.sheets.get(u.type)?.spec.baseSign:rig.baseSign;
           const sign=(Math.cos(pose.heading)<0?-1:1)*(anchor??1);
           const calibration=this.shadowCalibration===false||flightHeight>0?null:unitShadowCalibration(u.type,transport,sign);
-          const x=flightGround.x+(p.x+dx-g.x)/this.zoom+(calibration?.x||0);
-          const z=flightGround.y+Math.max(-16,Math.min(22,(p.y+Math.max(0,dy)-g.y)/(this.zoom*SY)))+(calibration?.z||0);
+          const floor=this.surfaceHeight(flightGround.x,flightGround.y);
+          const pos=this.world(p.x+dx,p.y+Math.max(0,dy),floor);
+          const x=pos.x-(this.renderOffset||0)+(calibration?.x||0);
+          const z=flightGround.y+Math.max(-16,Math.min(22,pos.y-flightGround.y))+(calibration?.z||0);
           const large=shadowKind==='land'?rig.kind==='tracked'||rig.kind==='wheeled'||profile.family==='cavalry'
             :transport==='cargo'||['aircraftcarrier','battleship','bomber','stealthbomber','assaultship'].includes(u.type);
           const alternate=shadowKind==='land'?null:{kind:shadowKind,height:flightHeight*.86,heading:pose.heading,hull:calibration?.hull||0};
           this.unitShadows.add(u.id,x,z,large,this.renderOffset||0,rig.kind==='tracked'&&shadowKind==='land',alternate,calibration?.contact||0);
         }
-        const motionKey=pose.stage==='idle'||pose.cheap&&!attack&&!work?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
+        const motionKey=resting?resting.resolution:pose.stage==='idle'||pose.cheap&&!attack&&!work?0:`${frameIndex}:${action}:${pose.stage==='move'?Math.floor(((pose.phase||0)/(Math.PI*2)%1)*8):0}`;
         const facingKey=hasPainted?(Math.cos(pose.heading)<0?-1:1):pose.heading.toFixed(2);
         const rasterScale=this.zoom>=1&&!ghost&&!altitude&&!dx&&!dy&&!active&&pose.stage==='idle'&&action==='idle'&&hasPainted?scale:0;
         const preKey=[this.spriteRevision||0,u.type,u.type==='builder'&&!u.linkedUnit?(u.charges??3):0,u.owner,this.game.players[u.owner]?.secondaryColor||'',u.greatPersonClass||'',u.greatPersonEra??'',rasterScale?'idle':scale.toFixed(4),color,ready?1:0,active?1:0,u.hp,u.maxHp,transport||'',Math.round(altitude),Math.round(dx*2)/2,Math.round(dy*2)/2,rotation.toFixed(3),alpha.toFixed(2),hurtStep,u.envoy?.protected?1:0,frameIndex,action,facingKey,hasPainted?1:0,paintedDeath?1:0,this.artReady?1:0,this.extraArtReady?1:0,this.unitSprites.transports.ready?1:0,window.__noRelight?1:0,this.mapSurfaceLight?1:0,unitProjection?1:0,motionKey].join(',');
@@ -240,13 +267,13 @@ export class MapRenderer extends TerrainRenderer {
           const hit={unit:u,kind:'sprite',x:p.x+meta.bx*s,y:p.y+meta.by*s,width:meta.bw*s,height:meta.bh*s,art:a?{...a,size:a.size*s,left:a.left*s,top:a.top*s,anchor:{x:p.x+a.adx*s,y:p.y+a.ady*s}}:null,ground:{x:p.x,y:p.y},altitude,pose:meta.pose,worldDepth:clipDepth};
           this.unitHits.push(hit);
           if(meta.shadow)this.unitHits.push({unit:u,kind:'shadow',x:p.x+meta.shadow.x*s,y:p.y+meta.shadow.y*s,width:meta.shadow.w*s,height:meta.shadow.h*s,worldDepth:clipDepth});
-          this.unitBadges.push({unit:u,x:p.x,y:p.y+meta.badgeOffset*s,scale,color,active,ready,promotion:promoAvailable});
+          this.unitBadges.push({unit:u,x:parked&&resting?p.x-runway*.21:p.x,y:p.y+meta.badgeOffset*s,scale,color,active,ready,promotion:promoAvailable});
           this.labelBlocks.push(hit);
           if((names||this.zoom>.5&&this.hoveredUnit===u.id)&&!deckHost)this.unitLabels.push({unit:u,screen:p,color,active,ready,transport});
         };
         const tileRelDepth=id=>{
           const n=this.game.map.tiles[id];if(!n||n.hidden)return 0;
-          const tp=this.position(n),base=this.heightAt(n)*SY+tp.y*COS,off=this.renderOffset||0;let maxD=-Infinity;
+          const tp=this.position(n),base=this.heightAt(n)*SY+tp.y*.8,off=this.renderOffset||0;let maxD=-Infinity;
           for(const k of [n.cityId!==null&&n.cityId!==undefined?`static:${off}:city:${n.cityId}`:null,`static:${off}:tile:${id}`,`static:${off}:encounter:${id}`,`static:${off}:ruin:${id}`,`static:${off}:archaeology:${id}`,`static:${off}:natural:${id}`]){
             const e=k&&this.worldSprites.entries.get(k);if(e?.mesh.visible&&Number.isFinite(e.worldDepth))maxD=Math.max(maxD,e.worldDepth);
           }
@@ -254,15 +281,24 @@ export class MapRenderer extends TerrainRenderer {
           return Number.isFinite(maxD)?Math.max(0,maxD-base+2.5):0;
         };
         const relDepth=moving?tileRelDepth(moving.from)*(1-progress(moving))+tileRelDepth(moving.to)*progress(moving):tileRelDepth(tile);
-        const minDepth=relDepth>0?this.surfaceHeight(flightGround.x,flightGround.y)*SY+flightGround.y*COS+relDepth:-Infinity;
+        const minDepth=relDepth>0?this.surfaceHeight(flightGround.x,flightGround.y)*SY+flightGround.y*.8+relDepth:-Infinity;
         const unitBottom=Math.min(26,Math.max(15,(20*scale+clearancePx)/this.zoom));
-        const unitLift=altitude/this.zoom*SY+2+(deckHost&&!attack?2:0);
+        const unitLift=altitude/this.zoom*SY+2+(deckHost?10:0);
         this.worldSprites.draw('dynamic',(ghost?'ghost:'+ghost.kind+':':'unit:')+u.id,flightGround,{x:left,y:top,width:220*scale+Math.abs(dx),height:185*scale+Math.abs(dy)+altitude},sc=>this.drawUnits(sc,tile,units,ghost,index),{bottom:unitBottom,lift:unitLift,minDepth,preKey,onHit,rasterScale});
         continue;
       }
       c.save();c.globalAlpha=alpha;if(!ghost&&!pose.cheap)drawTravelEffects(c,p,u.type,pose,scale,naval||isWater(t),this.combatSprites);if(u.type==='drone'&&!unitProjection){c.fillStyle='#142f3575';c.beginPath();c.save();c.translate(p.x,p.y+4*scale);c.transform(Math.cos(pose.heading)*scale,Math.sin(pose.heading)*SY*scale,-Math.sin(pose.heading)*scale,Math.cos(pose.heading)*SY*scale,0,0);for(const [x,y]of [[-9,-9],[9,-9],[-9,9],[9,9]]){c.moveTo(x+5,y);c.arc(x,y,5,0,Math.PI*2);}c.rect(-4,-4,8,8);c.fill();c.restore();}else if(!unitProjection){c.save();c.translate(p.x,p.y+4*scale);c.scale(14*scale,4.6*scale);const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(14,24,26,0.34)');g.addColorStop(0.55,'rgba(14,24,26,0.16)');g.addColorStop(1,'rgba(14,24,26,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,Math.PI*2);c.fill();c.restore();}if(active){c.strokeStyle='#ffe4a3';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y+4*scale,20*scale,7*scale,0,0,Math.PI*2);c.stroke();}
       let art=null;
-      const frame=this.unitSprites.frame(u.type,frameIndex,u.type==='giantdeathrobot'&&!u.ranged&&action==='attack'?'move':action,transport,u);
+      const frame=resting||this.unitSprites.frame(u.type,frameIndex,u.type==='giantdeathrobot'&&!u.ranged&&action==='attack'?'move':action,transport,u);
+      if(resting)c.imageSmoothingQuality='high';
+      if(resting&&!flightDeck){
+        // The opaque apron hides terrain shadows. Add a tight contact shadow
+        // to the sprite while keeping the actual alpha mask for selection.
+        c.shadowColor='rgba(8,16,23,.62)';
+        c.shadowBlur=2.15*scale;
+        c.shadowOffsetX=1.32*scale;
+        c.shadowOffsetY=2.31*scale;
+      }
       if(frame&&this.zoom>.25){const size=(transport==='cargo'?70:transport?57:frame.displaySize||frame.size||(naval?57:48))*scale,facing=frame.painted?{scaleX:(Math.cos(pose.heading)<0?-1:1)*frame.baseSign,shear:0}:facingTransform(u.type,pose.heading,transport?1:frame.baseSign??rig.baseSign),{scaleX,shear}=facing;art={frame,size,rotation,scaleX,shear,left:-size/2,top:frame.baseline?-size*frame.baseline:-size+11*scale,anchor:{x:p.x+dx,y:p.y+dy-altitude}};if(u.type==='builder'&&!u.linkedUnit&&!transport){
           const workers=Math.max(1,Math.min(9,u.charges??3)),stride=size*(workers>3?.245:.35);
           art.size=size*(workers>3?.54:.78);art.left=-art.size/2;art.top*=art.size/size;
@@ -275,9 +311,10 @@ export class MapRenderer extends TerrainRenderer {
             c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0,this.mapSurfaceLight),a.left,a.top,a.size,a.size);c.restore();
           }
         }
-        if(!unitProjection&&!window.__noRelight&&!altitude&&u.type!=='drone')drawSunShadow(c,frame.canvas,art,scale);c.save();c.translate(art.anchor.x,art.anchor.y);c.rotate(rotation);c.transform(scaleX,0,shear,1,0,0);if(hurt&&this.actionTime-hurt.started<.35)c.filter='brightness(1.7)';if(u.type==='envoy'&&u.envoy?.protected){c.shadowColor='#ffd35e';c.shadowBlur=20*scale;c.filter='brightness(1.25) sepia(.2)';}c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0,this.mapSurfaceLight),art.left,art.top,art.size,art.size);c.restore();}
+        if(!resting&&!unitProjection&&!window.__noRelight&&!altitude&&u.type!=='drone')drawSunShadow(c,frame.canvas,art,scale);c.save();c.translate(art.anchor.x,art.anchor.y);c.rotate(rotation);c.transform(scaleX,0,shear,1,0,0);if(hurt&&this.actionTime-hurt.started<.35)c.filter='brightness(1.7)';if(u.type==='envoy'&&u.envoy?.protected){c.shadowColor='#ffd35e';c.shadowBlur=20*scale;c.filter='brightness(1.25) sepia(.2)';}c.drawImage(window.__noRelight?frame.canvas:relitFrame(frame.canvas,scaleX<0,this.mapSurfaceLight),art.left,art.top,art.size,art.size);c.restore();}
 
-      const badgeOffset=Math.min(-68*scale,art&&!altitude?art.top+(art.frame.topRatio??.12)*art.size-20*scale:0);
+      const badgeOffset=parked?-29*this.zoom:deckHost&&resting?29*deckScale:flightDeck&&resting?-56*deckScale:
+        Math.min(-68*scale,art&&!altitude?art.top+(art.frame.topRatio??.12)*art.size-20*scale:0);
       if(u.hp<(u.maxHp||spec.maxHp||100)){c.fillStyle='#593d33';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale,3);c.fillStyle='#bcdb91';c.fillRect(p.x-15*scale,p.y+9*scale,30*scale*Math.max(0,u.hp)/(u.maxHp||spec.maxHp||100),3);}c.restore();
       let bounds={x:p.x-34*scale,y:p.y-55*scale,width:68*scale,height:69*scale};
       if(!ghost){

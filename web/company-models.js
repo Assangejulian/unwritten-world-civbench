@@ -1,6 +1,7 @@
 import * as T from './vendor/three/three.module.js';
 import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
 import {useFieldDetail} from './map-effects.js';
+import {deckAircraftSpan} from './structure-layout.js';
 import {hullWash,rowCrew} from './company-marine.js';
 import {flightGlow,rotorWash} from './company-rotors.js';
 import {crawler,workshop} from './company-workshop.js';
@@ -1271,6 +1272,50 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
 }
 
 const sizeFor={foot:1.91,ride:1.58,chariot:1.43,elephant:1.42,fleet:1.48,air:1.39,works:1.65};
+// Long axis on a 60.62-wide hex, independent of the sculpt's authoring scale.
+// For vehicles the other two measurements are axle and tyre offsets in rig
+// space, not the bounds of the barrel, antennas or open rear doors.
+const chassis={
+  tank:[27.5,3.32,1.84],modernarmor:[31.5,3.79,2.24],mechanized:[25,3.41,2.16],
+  rocketartillery:[25.5,3.71,2.16],antiair:[24,3.71,2.16],sam:[25,3.71,2.16],
+  ambulance:[22,3.42,1.86]
+};
+const spans={
+  aircraftcarrier:57,assaultship:46,battleship:47,missilecruiser:43,destroyer:41,
+  submarine:37,nuclearsubmarine:40,helicopter:31,fighter:26,jetfighter:27,
+  stealthfighter:28,bomber:37,stealthbomber:40,giantdeathrobot:23
+};
+export function motorVehicle(type){return !!chassis[type];}
+function mapSize(type,card,zoom){
+  const compensation=Math.min(1.49,Math.sqrt(Math.max(1,1.29/zoom)));
+  const span=chassis[type]?.[0]??spans[type];
+  if(!span)return (proceduralBackup(type)?1.55:sizeFor[card.family])*compensation;
+  // Leave a visible channel between neighbours, even on overview and at
+  // the wrap seam. Parked aircraft are sized by their host instead.
+  const limit=card.family==='fleet'?57.6:card.family==='air'?45:35;
+  return Math.min(limit,span*compensation)/card.width;
+}
+
+function seatChassis(r,m,x,z,y,heading,size,axles){
+  const last=m.axlePlane;
+  if(!last||last.x!==x||last.z!==z||last.size!==size||last.heading!==heading||
+      last.terrain!==r.terrainRevision||last.fog!==r.unitShadowFogRevision){
+    const length=axles[1]*size,beam=axles[2]*size,c=Math.cos(heading),s=Math.sin(heading);
+    const probe=(along,side)=>{
+      const px=x+along*c+side*s,pz=z+along*s-side*c,t=r.tileAtWorld(px,pz);
+      if(!t||t.hidden||t.visible===false||t.terrain==='ocean'||t.terrain==='coast')return 0;
+      return T.MathUtils.clamp(r.surfaceHeight(px,pz)-y,-length*.3,length*.3);
+    };
+    const a=probe(length,beam),b=probe(length,-beam),d=probe(-length,beam),e=probe(-length,-beam);
+    // A rigid hull rides the higher diagonal on a twisted roadbed.
+    m.axlePlane={x,z,heading,size,terrain:r.terrainRevision,fog:r.unitShadowFogRevision,
+      pitch:Math.atan((d+e-a-b)/(4*length)),roll:Math.atan((a+d-b-e)/(4*beam)),
+      lift:Math.max(0,(a+e)*.5,(b+d)*.5)};
+  }
+  const plane=m.axlePlane;
+  m.position.y+=plane.lift;
+  m.rotateX(plane.pitch);m.rotateZ(plane.roll);
+}
 export function companyCharge(actor){
   if(!hasCompany(actor.type))return false;
   if(actor.type==='giantdeathrobot')return actor.ranged===false;
@@ -1291,13 +1336,14 @@ function encounter(r,u,mesh,pose,event,ghost,size){
   const target=wardrobe[event.target.type];
   const strike=mesh.clips&&!mesh.rigSource&&(mesh.swing?.strike||strikes[mesh.name]);
   const front=mesh.reach>0?mesh.reach:strike?strike[2]:mesh.joints.radiance?5.594:kind==='foot'?(a.prop==='pole'?6.42:4.08):
-    kind==='ride'?ridingFront(mesh.name,true):kind==='fleet'?9.1:kind==='elephant'?8.72:10.61;
+    kind==='ride'?ridingFront(mesh.name,true):kind==='fleet'?9.1:kind==='elephant'?8.72:chassis[mesh.name]?a.width*.56:10.61;
   const other=target?.family;
   const radius=other==='fleet'||event.target.type==='galley'?8.39:
     other==='ride'?ridingFront(event.target.type):other==='works'?4.44:
     other==='chariot'||other==='elephant'?6.91:event.target.id==null?5.81:kind==='ride'&&other==='foot'?3.86:2.61;
   const pass=kind==='ride'&&other==='ride'&&!ghost&&u.tile!==end.id?riderPass(mesh.name,event.target.type):null;
-  const gap=pass?pass[0]:front+radius*(sizeFor[other]||1.7)/sizeFor[kind];
+  const relative=target?mapSize(event.target.type,target,r.zoom)/size:null;
+  const gap=pass?pass[0]:front+radius*(relative??1.7/sizeFor[kind]);
   const advance=T.MathUtils.clamp(1-size*gap/distance,.126,pass?.955:.878);
   let cue=event;
   const impact=mesh.events?.attack?.impactPhase;
@@ -1310,7 +1356,7 @@ function encounter(r,u,mesh,pose,event,ghost,size){
   const state=battlePose(r,u,pose,ghost?null:cue,null,ghost,advance);
   if(kind==='ride'&&!ghost)rideThrough(state,pose.heading,dx,dst.y-src.y,size,advance,pass);
   const height=target?.height||10;
-  const rise=height*.566*(sizeFor[other]||1.64)/sizeFor[kind];
+  const rise=height*.566*(relative??1.64/sizeFor[kind]);
   return {pose:state,front,rise,strike};
 }
 
@@ -1532,7 +1578,11 @@ export class CompanyLayer{
     if(work)this.working?.add(work);
     const a=m.company;
     const crew=type==='builder'||type==='settler';
-    const size=(proceduralBackup(type)?1.55:sizeFor[a.family])*(deck?.391:1)*Math.min(1.49,Math.sqrt(Math.max(1,1.29/r.zoom)));
+    const parked=plot.district?.item==='airport'&&a.family==='air'&&!altitude&&!deck&&
+      !attack&&!ghost&&pose.stage!=='move'&&r.riverlands?.runways?.get(plot.id);
+    // Size against the actual flight deck, independently of camera distance.
+    // The catalogue width is the longer horizontal axis (span or length).
+    const size=parked?parked.span/a.width:deck?deck.ship.scale.y*deckAircraftSpan(type)/a.width:mapSize(type,a,r.zoom);
     const event=ghost?.kind==='death'?ghost.charge:action==='attack'?attack:null;
     const contact=event?.target&&!r.reduced&&companyCharge(event.actor)&&!opts.transport
       ?encounter(r,u,m,pose,event,ghost,size):null;
@@ -1561,20 +1611,31 @@ export class CompanyLayer{
       const retreat=step(0,mounted?.22:.27,(r.actionTime-ghost.started)/ghost.duration)*size*(mounted?15.55:9.5);
       x+=retreat*dx/span;z+=retreat*dz/span;
     }
+    if(parked){
+      const center=r.position(plot);
+      x=center.x+parked.x;z=center.y+parked.z;
+    }
     const shifted=r.tileAtWorld(x,z);
     if(!shifted||shifted.visible===false||shifted.hidden){x=ground.x;z=ground.y;}
-    const surface=r.surfaceHeight(x,z),lift=(deck?4.91:plot.road&&!plot.roadPillaged?.48:.11)+altitude/(.8*r.zoom);
+    const surface=r.surfaceHeight(x,z);
+    let lift=parked?parked.y-surface:(plot.road&&!plot.roadPillaged?.48:.11)+altitude/(.8*r.zoom);
     const px=size*r.zoom;
     m.visible=true;m.scale.setScalar(size);m.position.set(x+off,surface+lift,z);
-    let heading=pose.heading;
+    let heading=parked?0:pose.heading;
     if(!contact&&attack?.target&&!r.reduced){
       const dest=r.game.map.tiles[attack.target.tile];
       if(dest&&!dest.hidden&&dest.visible!==false){
-        const q=r.screenNear(dest,p);
-        if(Math.hypot(q.x-p.x,q.y-p.y)>1)heading=Math.atan2((q.y-p.y)/.6,q.x-p.x);
+        // The hull turns in board space. A screen-space bearing would turn
+        // a stationary turret a second time when the player orbits the map.
+        const q=r.position(dest),period=r.cameraBounds?.period;
+        let dx=q.x-x;
+        if(r.game.map.wrapX&&period)dx-=Math.round(dx/period)*period;
+        if(Math.hypot(dx,q.y-z)>1)heading=Math.atan2(q.y-z,dx);
       }
     }
-    m.rotation.y=pi*.5-heading;
+    m.rotation.set(0,pi*.5-heading,0);
+    const axles=chassis[type];
+    if(axles)seatChassis(r,m,x,z,surface,heading,size,axles);
     if(type==='builder'&&action==='work'&&work?.action==='improve'){
       // A restored realtime activity may precede the first journal event.
       const item=work.item??u.activity?.action?.item??plot.improvement;
@@ -1595,9 +1656,14 @@ export class CompanyLayer{
       if(m.ghostOpacity)m.ghostOpacity(opacity);
       else m.material.opacity=opacity;
     }
+    const rankShadows=projection||r.mapFx?.lighting===1&&r.mapSurfaceLight&&r.zoom>.44&&!window.__noRelight&&!ghost&&!deck&&!opts.transport;
     if(m.operator){
       if(!m.rigSource)m.operator.material.opacity=m.material.opacity;
-      plantInterview(m,r,x,z,surface,size);
+      plantInterview(m,r,x,z,surface,size,rankShadows?(actor,wx,wz)=>{
+        const camera=actor===m.operator;
+        r.unitShadows.add(camera?'operator:'+u.id:u.id,wx,wz,false,off,false,
+          {kind:'walker',height:size*a.height*(camera?1.05:1)});
+      }:null);
     }
     let pivot;
     if(m.clips&&action==='idle'&&pose.stage==='turn'&&!r.reduced){
@@ -1622,6 +1688,26 @@ export class CompanyLayer{
     const shot=m.clips&&!m.rigSource&&attack&&!ghost&&action==='attack'&&shotPoints[type];
     if(shot)m.rotation.y-=shot[3]*(step(0,.26,cycle)-step(.68,1,cycle));
     mapPose(m,melee?'strike':action,cycle,pose.weight,r.reduced,crossing,rest,r.actionTime);
+    if(deck){
+      // Draw in the same world layer as the hull, preserving the independent
+      // pick target. Derive pitch, roll and heave from the mirrored hull rig.
+      const hull=deck.ship,root=hull.joints.root;
+      hull.updateMatrix();root.updateMatrix();
+      m.matrix.multiplyMatrices(hull.matrix,root.matrix);
+      m.position.set(deck.stern?.703:.226,3.593,deck.stern?-6.794:5.231).applyMatrix4(m.matrix);
+      m.quaternion.copy(hull.quaternion);
+      m.rotateZ(root.rotation.z*Math.sign(hull.scale.x));
+      x=m.position.x-off;z=m.position.z;
+      lift=m.position.y-r.surfaceHeight(x,z);
+    }
+    // Settle the landing gear in its host's frame and stop the propellers.
+    if((parked||deck)&&m.joints.root){
+      m.joints.root.position.y=0;
+      m.joints.root.rotation.set(0,0,0);
+      for(const bone of m.movingParts)if(bone.name.startsWith('prop'))bone.rotation.z=0;
+      m.wash?.(true);
+      if(m.flightGlow)m.joints.trail.getObjectByName('Flight glow').visible=false;
+    }
     if(pivot)pivotFoot(m,pivot,phase);
     const events=m.events?.attack;
     if(events&&attack&&!ghost&&action==='attack'){
@@ -1668,7 +1754,6 @@ export class CompanyLayer{
     }
     if(m.joints.radiance)projectRadiance(r,m,!ghost&&action==='attack'?attack:null,cycle);
     // Extra ranks are visual members, sharing the leader's single logical pick and badge.
-    const rankShadows=projection||crew&&r.mapFx?.lighting===1&&r.mapSurfaceLight&&r.zoom>.44&&!window.__noRelight&&!ghost&&!deck&&!opts.transport;
     const escortsAllowed=!u.linkedUnit&&!deck&&!opts.transport;
     // One visible worker per remaining charge, including governor and wonder bonuses.
     const count=type==='builder'?(escortsAllowed?Math.max(0,Math.min(crewSlots.length,(u.charges??3)-1)):0):
@@ -1709,14 +1794,15 @@ export class CompanyLayer{
       mapPose(wing,action,timing,pose.weight,r.reduced,wingStep,rest+delay,r.actionTime);
       if(pivot)pivotFoot(wing,pivot,phase);
       escorts.push(wing);
-      if(rankShadows)r.unitShadows.add('rank:'+u.id+':'+i,wx,wz,!!ride,off,false,{kind:'walker',height:size*a.height});
+      if(rankShadows)r.unitShadows.add('rank:'+u.id+':'+i,wx,wz,!!ride,off,false,{kind:'walker',height:wing.scale.y*a.height});
     }
     const sea=a.family==='fleet',air=a.family==='air';
-    if(rankShadows&&!deck)r.unitShadows.add(u.id,x,z,!!m.joints.mount,off,a.style==='tracks',
-      {kind:air?'air':sea?'sea':'walker',height:air?lift:sea?0:size*a.height,heading,hull:size*a.width*.5});
-    const foot=r.projectGround(x,z),top=r.project(x+off,z,surface+lift+a.height*size).y-.22*a.width*px-(count?5*r.zoom:0);
+    if(rankShadows&&!deck&&!m.operator)r.unitShadows.add(u.id,x,z,a.family==='ride'||a.family==='elephant',off,a.style==='tracks',
+      {kind:air?'air':sea?'sea':'walker',height:air?lift:sea?0:size*a.height,heading,hull:size*a.width*.5,vehicle:a.family!=='ride'&&a.family!=='foot',
+        keel:sea,trackLength:axles?size*axles[1]*1.32:0,trackBreadth:axles?size*axles[2]*1.54:0});
+    const foot=r.projectGround(x,z),top=r.project(x+off,z,m.position.y+a.height*size).y-.22*a.width*px-(count?5*r.zoom:0);
     if(!ghost&&(active||u.hp<(u.maxHp||100))){
-      const rad=13*px;
+      const rad=axles?a.width*.78*px:13*px;
       r.worldSprites.draw('dynamic','foot:'+u.id,{x,y:z},{x:foot.x-rad,y:foot.y-rad,width:2*rad,height:2*rad},ctx=>{
         if(active){ctx.strokeStyle='#ffe0a0';ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(foot.x,foot.y,rad*.79,rad*.48,0,0,tau);ctx.stroke();}
         if(u.hp<(u.maxHp||100)){
@@ -1725,6 +1811,8 @@ export class CompanyLayer{
         }
       },{bottom:3});
     }
-    return {mesh:m,foot,px,top,pose,action};
+    // Keep the marker above the terminal even for a low-profile flying wing.
+    const badgeTop=parked?foot.y-16.5*parked.unit*r.zoom:top;
+    return {mesh:m,foot,px,top,badgeTop,pose,action};
   }
 }

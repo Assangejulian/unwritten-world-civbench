@@ -1,9 +1,10 @@
 import * as THREE from './vendor/three/three.module.js';
 import {isWater} from '/rules.mjs';
 import {billboardDepthLift,faceAtlas} from './facility-art.js';
+import {isMarineResource,marineBatches} from './marine-models.js';
 
 export const RESOURCE_FRAMES=['wheat','cattle','deer','fish','stone','iron','horses','gold','gems','spices','silk','oil','uranium','niter','coal','aluminum'];
-export function resourceSceneryVisible(tile){return !!tile.resource&&!tile.hidden&&tile.cityId==null&&!tile.district&&!tile.fort&&!tile.depot&&!tile.improvement&&(tile.resource!=='fish'||isWater(tile));}
+export function resourceSceneryVisible(tile){return !!tile.resource&&!tile.hidden&&tile.cityId==null&&!tile.district&&!tile.fort&&!tile.depot&&!tile.improvement&&(!isMarineResource(tile.resource)||isWater(tile));}
 
 // Preserve disconnected animals and plants within each atlas cell.
 export function resourceBounds(image){
@@ -23,11 +24,16 @@ export function populateResources(renderer){
   renderer.tileResourceDepths=new Map();
   if(!renderer.resourceReady)return;
   const texture=renderer.resourceTexture,buckets=new Map(),cos=.8,copperTint=new THREE.Color('#ec9767');
-  renderer.resourceFrameCounts.copper=0;
+  const marine=new Map();
+  Object.assign(renderer.resourceFrameCounts,{copper:0,crabs:0,turtles:0});
   for(const tile of renderer.game.map.tiles){
     if(!resourceSceneryVisible(tile))continue;
-    // Fish shadows are part of the water shader; the atlas pool is never displayed.
-    if(tile.resource==='fish'){renderer.resourceFrameCounts.fish++;continue;}
+    if(isMarineResource(tile.resource)){
+      renderer.resourceFrameCounts[tile.resource]++;
+      if(!marine.has(tile.resource))marine.set(tile.resource,[]);
+      marine.get(tile.resource).push(tile);
+      continue;
+    }
     const p=renderer.position(tile),cell=RESOURCE_FRAMES.indexOf(tile.resource==='copper'?'iron':tile.resource);if(cell<0)continue;
     if(renderer.streetClearance){
       const width=['horses','cattle','deer'].includes(tile.resource)?33:28;
@@ -38,6 +44,7 @@ export function populateResources(renderer){
     const chunk=Math.floor(p.x/960)+':'+Math.floor(p.y/720);if(!buckets.has(chunk))buckets.set(chunk,[]);
     buckets.get(chunk).push({tile,p,cell});renderer.resourceFrameCounts[tile.resource]++;
   }
+  marineBatches(renderer,marine);
   for(const bucket of buckets.values()){
     const positions=[],uvs=[],colors=[],anchors=[],geometry=new THREE.BufferGeometry();
     for(const {tile,p,cell}of bucket){

@@ -46,8 +46,8 @@ export async function check(){const pool=new NativeDriverPool();try{
     const {g,p,tile,enemy}=seafront(),u=E.addUnit(g,0,'nuclearsubmarine',tile(11,15).id);p.nuclearStockpile=1;see(g);
     assert.equal(nuclearRange(u.type),24);assert.equal(nuclearRange('submarine'),0);assert(E.nuclearTargets(g,p,u).some(a=>a.tile===enemy.tile));
     const sim=new RealtimeSimulation(g);sim.enqueue(p,[{type:'nuke',unit:u.id,tile:enemy.tile}],{manual:true});sim.tick(.05);assert.equal(p.nuclearStockpile,0);
-    const copy=E.restore(E.serialize(g)),continued=new RealtimeSimulation(copy);continued.tick(3.2);assert.equal(copy.players[0].nuclearStockpile,0);assert.equal(copy.cities.find(c=>c.id===enemy.id).walls,0);assert(copy.units.some(v=>v.id===u.id));assert.equal(continued.stats.rejected,0);continued.dispose();sim.dispose();
-    pass('A stock-backed submarine nuclear launch reserves once, survives save/load, strikes the real 5x5 footprint and preserves its carrier');
+    const copy=E.restore(E.serialize(g)),continued=new RealtimeSimulation(copy);continued.tick(3.2);assert(copy.cities.find(c=>c.id===enemy.id).walls>0);continued.tick(2.6);assert.equal(copy.players[0].nuclearStockpile,0);assert.equal(copy.cities.find(c=>c.id===enemy.id).walls,0);assert(copy.units.some(v=>v.id===u.id));assert.equal(continued.stats.rejected,0);continued.dispose();sim.dispose();
+    pass('A stock-backed submarine nuclear launch reserves once, survives save/load, strikes a two-hex radius and preserves its carrier');
   }
   for(const civ of R.CIVS){
     {

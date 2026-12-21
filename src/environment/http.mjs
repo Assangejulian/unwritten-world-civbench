@@ -135,6 +135,7 @@ async function browserSession(runtime, view, token) {
       busy: false,
       speed: 1,
       revision: runtime.browserRevision || 1,
+      planningRevision: runtime.saveVersion(),
       world: 1,
       lastError: '',
       lastSaved: null,
@@ -367,10 +368,11 @@ async function browserRoute(runtime, req, res, url, tokenText) {
       const player = runtime.game.players[view];
       const unit = runtime.game.units.find(item => item.id === id && item.owner === view);
       if (view < 0 || !player || !unit) return null;
-      return {game: runtime.game.id, unit: id, ...(destination === null ? {sites: unit.type === 'settler' ? settlementLens(runtime.game, player) : []} : {route: unitRoute(runtime.game, player, unit, destination)})};
+      return {game: runtime.game.id, unit: id, planningRevision: runtime.saveVersion(),
+        ...(destination === null ? {sites: unit.type === 'settler' ? settlementLens(runtime.game, player, id) : []} : {route: unitRoute(runtime.game, player, unit, destination)})};
     });
     if (!plan) throw fail('forbidden', '只能规划己方单位。', 403);
-    send(res, 200, plan);
+    send(res, 200, {...plan,world:1,world_epoch:runtime.epoch,revision:runtime.browserRevision||1});
     return;
   }
   if(req.method==='GET'&&url.pathname==='/api/observation'){
@@ -379,10 +381,13 @@ async function browserRoute(runtime, req, res, url, tokenText) {
     const raw=url.searchParams.get('unit'),unit=raw===null?undefined:Number(raw);
     const result=await runtime.read(()=>{
       const p=runtime.game.players[view];if(raw!==null&&(!Number.isInteger(unit)||!runtime.game.units.some(u=>u.id===unit&&u.owner===view)))throw fail('invalid_action','单位不存在。');
-      const projected=projectSeat(runtime.game,view,{profile:runtime.profile});
+      const onlyUnit=url.searchParams.get('scope')==='unit'?unit:undefined;
+      const legalActions=cleanActions(runtime.game,p,{pathsForUnit:unit,nativeRoutes:false,onlyUnit,includeNeutralAttacks:url.searchParams.get('assault')==='1'}).map(({preview,...action})=>({...action,...(preview?{hint:preview}:{})}));
       const assault=url.searchParams.get('assault')==='1';
       const airCells=assault&&unit!==undefined?airStrikeCells(runtime.game,p,runtime.game.units.find(u=>u.id===unit)):undefined;
-      return {...projected,airCells,player:projected.players.find(p=>p.id===view),legalActions:cleanActions(runtime.game,p,{pathsForUnit:unit,nativeRoutes:false,includeNeutralAttacks:assault}).map(({preview,...action})=>({...action,...(preview?{hint:preview}:{})}))};
+      if(onlyUnit!==undefined)return airCells?{legalActions,airCells}:{legalActions};
+      const projected=projectSeat(runtime.game,view,{profile:runtime.profile});
+      return {...projected,airCells,player:projected.players.find(p=>p.id===view),legalActions};
     });send(res,200,result);return;
   }
   if (req.method !== 'POST') throw fail('invalid_action', 'Method not allowed', 405);

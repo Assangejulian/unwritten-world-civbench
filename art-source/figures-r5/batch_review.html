@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>群星 · R5.1 新闻采访团与近现代人物</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#102023;--fg:#f4e9d1;--gold:#eac383;--muted:#b9cbc4;--line:#3a504f;--canvas:#293e3b}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 "Microsoft YaHei UI","PingFang SC",sans-serif}
+main{max-width:1420px;margin:auto;padding:19px 30px}
+header,nav,footer,footer div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:14px}
+h1{display:flex;gap:22px;align-items:center;margin:0;letter-spacing:.055em;font:24px STZhongsong,SimSun,serif}
+small{font:13px Georgia,serif;letter-spacing:.14em;color:var(--gold)}
+button{font:inherit;cursor:pointer;border:1px solid transparent;background:none;color:var(--muted);padding:5px 10px;border-radius:4px}
+button:hover{border-color:var(--gold)}
+button[aria-pressed=true]{color:var(--bg);background:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#roles{gap:3px;padding:11px 0}
+#views{gap:4px;margin-bottom:14px}
+#views button{padding:4px 8px;border-radius:0;font-size:14px}
+#views button[aria-pressed=true]{background:none;border-bottom:2px solid;color:var(--gold)}
+#board{display:grid;grid-template-columns:1.07fr 1fr 1fr;gap:14px;background:var(--bg)}
+figure,aside{min-width:0;min-height:0;margin:0}
+figcaption{font-weight:600;padding-bottom:8px;letter-spacing:.05em}
+#next-label{color:var(--gold)}
+#board>figure img{display:block;width:100%;aspect-ratio:752/980;object-fit:contain;background:var(--canvas)}
+#board[data-detail]>figure img{aspect-ratio:658/702}
+aside{display:grid;grid-template-rows:1.06fr 1fr;gap:13px}
+aside section{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0}
+aside figure{display:flex;flex-direction:column}
+.tile{position:relative;flex:1;min-height:0;background:var(--canvas)}
+.tile>*{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+.tile canvas{padding:4%}
+article img,article canvas{cursor:zoom-in}
+footer{color:var(--muted);font-size:14px;margin-top:16px;line-height:1.8}
+footer div{gap:16px}
+a{color:var(--gold);text-underline-offset:4px}
+#metric{display:flex;flex-wrap:wrap;gap:2px 15px;font-variant-numeric:tabular-nums}
+#metric span{white-space:nowrap}
+dialog{outline:none;max-width:97vw;max-height:96vh;border:1px solid #626f61;background:#223633;padding:8px;cursor:zoom-out}
+dialog::backdrop{background:#081519e6}
+#large{display:block;max-width:92vw;max-height:88vh;object-fit:contain}
+@media(max-width:880px){
+ main{padding:14px 12px}header{padding-bottom:10px}h1{font-size:21px;gap:12px}
+ #board{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ aside{grid-column:1/-1;grid-template-columns:1.16fr 1fr;grid-template-rows:auto;gap:8px}
+ aside section{gap:5px}aside .tile{min-height:26vw}
+ #roles,#views{gap:2px}button,#views button{font-size:13px;padding:5px 6px}
+ figcaption{font-size:13px;padding-bottom:6px;letter-spacing:0}
+ #views{margin-bottom:10px}footer{font-size:13px;margin-top:12px}footer div{gap:12px}
+}
+@media(max-width:480px){
+ h1{font-size:18px}small{font-size:11px}
+ aside{grid-template-columns:1fr 1fr}figcaption{font-size:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><h1><small>CIVBENCH / R5.1</small>近现代人物</h1><small>第一批</small></header>
+<nav id="roles" aria-label="人物"></nav>
+<nav id="views" aria-label="机位"></nav>
+<article id="board">
+ <aside>
+  <figure><figcaption id="ref-label"></figcaption><div class="tile" id="reference"></div></figure>
+  <section>
+   <figure><figcaption id="art-label">原始贴图</figcaption><div class="tile" id="art"></div></figure>
+   <figure><figcaption>地图简模</figcaption><div class="tile"><img id="field" alt="R5.1 地图简模"></div></figure>
+  </section>
+ </aside>
+ <figure><figcaption id="old-label"></figcaption><img id="old" alt="R4"></figure>
+ <figure><figcaption id="next-label"></figcaption><img id="next" alt="R5.1"></figure>
+</article>
+<footer><span id="metric"></span><div>
+ <a href="compare/batch1-three.jpg">十人总览</a>
+ <a href="compare/batch1-map.jpg">实机地图</a>
+ <a href="report.json">检查报告</a>
+ <a href="../../../art-source/figures-r5/MOCAP_LIST.md">动捕清单</a>
+</div></footer>
+</main>
+<dialog id="inspect" aria-label="放大查看"><canvas id="large"></canvas></dialog>
+<script>
+const {roles,views}=__DATA__;
+const get=id=>document.getElementById(id);
+const operator='journalist_operator';
+const images='review/';
+const capture=(id,tier,view)=>images+(roles[id].shared.includes(tier+'-'+view)?'interview':id)+'-'+tier+'-'+view+'.jpg';
+const refs=id=>'../../figures-r3/refs/'+id+'.png';
+const crewArt=roles.interview.sprite;
+const zoom=get('inspect');
+function tabs(id,labels,activate){
+  for(const [value,label] of Object.entries(labels)){
+    const button=document.createElement('button');
+    button.type='button';button.value=value;button.textContent=label;
+    button.onclick=()=>activate(value);
+    get(id).append(button);
+  }
+}
+function update(id,value,choices){
+  for(const b of get(id).children){
+    b.hidden=choices&&!choices.includes(b.value);
+    b.setAttribute('aria-pressed',b.value===value);
+  }
+}
+async function image(src,alt){
+  const item=new Image();
+  item.alt=alt;item.src=src;
+  await item.decode();
+  return item;
+}
+async function spriteCanvas(sprite,label){
+  const raw=await image('../../../'+sprite.file,label);
+  const [x,y,w,h]=sprite.crop;
+  if(x<0||y<0||!w||!h||x+w>raw.naturalWidth||y+h>raw.naturalHeight)throw Error('Invalid sprite crop '+label);
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  canvas.setAttribute('aria-label',label);
+  canvas.getContext('2d').drawImage(raw,x,y,w,h,0,0,w,h);
+  return canvas;
+}
+function expand(el){
+  const canvas=get('large');
+  const w=el.naturalWidth||el.width,h=el.naturalHeight||el.height;
+  const scale=Math.max(1,Math.min(3,520/h));
+  canvas.width=w*scale;canvas.height=h*scale;
+  canvas.getContext('2d').drawImage(el,0,0,canvas.width,canvas.height);
+  zoom.showModal();
+}
+function metrics(info){
+  const label=info.pair?'双人合计　':'';
+  const ratio=Number.isFinite(info.waist)?'　腰臀比 '+info.waist.toFixed(3):'';
+  return label+'图鉴 '+info.hi.toLocaleString('zh-Hans')+' 面　地图 '+info.lo.toLocaleString('zh-Hans')+
+    ' 面　图鉴 '+(info.bytes/1e6).toFixed(2)+' MB'+ratio;
+}
+let role,view,serial=0;
+async function select(id,angle,remember=true){
+  if(!Object.hasOwn(roles,id))id='interview';
+  const info=roles[id];
+  if(!info.views.includes(angle))angle='three';
+  const request=++serial;
+  role=id;view=angle;
+  update('roles',id);update('views',angle,info.views);
+  if(remember&&location.hash!=='#'+id+'/'+angle)history.replaceState(null,'','#'+id+'/'+angle);
+  const shared=info.pair||id===operator;
+  const [ref,art,field,previous,next]=await Promise.all([
+    shared?spriteCanvas(crewArt,'新闻采访团原画'):image(refs(id),'三视图'),
+    info.pair?image(refs('journalist'),'记者三视图'):spriteCanvas(info.sprite,info.name+'原画'),
+    image(capture(id,'r5','field'),'地图简模'),
+    image(capture(id,'r4',angle),'R4 '+info.name),
+    image(capture(id,'r5',angle),'R5.1 '+info.name)
+  ]);
+  if(request!==serial)return;
+  get('board').toggleAttribute('data-detail',!['front','three','back','side','field','map','mapfield'].includes(angle));
+  get('reference').replaceChildren(ref);get('art').replaceChildren(art);
+  get('ref-label').textContent=shared?'采访团原画':'三视图';
+  get('art-label').textContent=info.pair?'记者三视图':id===operator?'摄影师原画':'原始贴图';
+  const title=(angle==='map'||angle==='mapfield')&&[operator,'journalist'].includes(id)?roles.interview.name:info.name;
+  get('old-label').textContent=id===operator&&title===info.name?'R4　原摄影师':'R4';
+  get('next-label').textContent='R5.1　'+title+' · '+views[angle];
+  for(const [key,value] of [['field',field],['old',previous],['next',next]]){
+    value.id=key;get(key).replaceWith(value);
+  }
+  get('metric').replaceChildren(...metrics(info).split('　').map(label=>{
+    const span=document.createElement('span');span.textContent=label;return span;
+  }));
+  for(const item of get('board').querySelectorAll('img,canvas')){
+    item.tabIndex=0;item.setAttribute('role','button');
+    item.onclick=()=>expand(item);
+    item.onkeydown=e=>{
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();expand(item);}
+    };
+  }
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+}
+tabs('roles',Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),id=>select(id,view));
+tabs('views',views,v=>select(role,v));
+document.addEventListener('keydown',e=>{
+  if(zoom.open||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();
+    const modes=roles[role].views;
+    select(role,modes[(modes.indexOf(view)+(e.key==='ArrowRight'?1:-1)+modes.length)%modes.length]);
+  }
+});
+zoom.onclick=()=>zoom.close();
+const fromHash=()=>select(...location.hash.slice(1).split('/'));
+addEventListener('hashchange',fromHash);
+window.select=select;
+window.ready=fromHash();
+</script>
+</body>
+</html>

@@ -46,16 +46,25 @@ function letters(text, cls) {
 // Title entrance: the crest turns in, the title letters un-blur one by one,
 // a gilt hairline draws outward and the menu items settle; a struck bronze chime accompanies it. The chime
 // only plays once audio may start (desktop shell, or after the first gesture) so it never unlocks audio early.
+function titleLettering(menu) {
+  const title = menu.querySelector('.menu-content h1');
+  if (!title || title.dataset.locale === document.documentElement.lang) return;
+  const english = document.documentElement.lang === 'en';
+  title.dataset.locale = document.documentElement.lang;
+  const wordmark = english ? 'Unwritten World' : '诸文明';
+  const sub = document.createElement('span');
+  sub.textContent = english ? 'Hex Epochs' : '六角纪元';
+  title.replaceChildren(...[...wordmark].map((letter, index) => {
+    const glyph = document.createElement('b');
+    glyph.className = 'an-t';
+    glyph.style.setProperty('--i', english ? index / 5 : index);
+    glyph.textContent = letter === ' ' ? '\u00a0' : letter;
+    return glyph;
+  }), sub);
+}
 function intro(menu) {
+  titleLettering(menu);
   if (reduced.matches) return;
-  const h1 = menu.querySelector('.menu-content h1');
-  if (h1 && !h1.querySelector('.an-t')) {
-    const sub = h1.querySelector('span');
-    const text = [...h1.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
-    // <b>, not <span>: older layers style every `h1 span` as the subtitle rule.
-    if (text) {[...h1.childNodes].filter(n => n.nodeType === 3).forEach(n => n.remove()); h1.insertAdjacentHTML('afterbegin', [...text].map((ch, i) => `<b class="an-t" style="--i:${i}">${ch}</b>`).join(''));}
-    if (sub) h1.append(sub);
-  }
   menu.classList.remove('an-intro'); void menu.offsetWidth; menu.classList.add('an-intro');
   const classTimer = setTimeout(() => menu.classList.remove('an-intro'), 4200);
   let soundTimer, once;
@@ -86,7 +95,10 @@ function reel() {
     if (!chron) return;
     chron.classList.remove('an-swap'); void chron.offsetWidth;
     chron.querySelector('.an-chron-k').textContent = 'ANNO · ' + (ROMAN[s.era] || '');
-    chron.querySelector('.an-chron-t').innerHTML = letters(s.name, 'an-ch');
+    const captionTitle = chron.querySelector('.an-chron-t');
+    captionTitle.translate = false;
+    const english = document.documentElement.lang === 'en';
+    captionTitle.innerHTML = letters(english ? s.latin : s.name, 'an-ch');
     chron.querySelector('.an-chron-s').textContent = s.year + ' · ' + s.motto;
     if (pips) {
       if (pips.children.length !== slides.length) pips.innerHTML = slides.map(() => '<li></li>').join('');
@@ -95,6 +107,7 @@ function reel() {
     if (animate) chron.classList.add('an-swap');
     medium(menu, s);
   };
+  window.addEventListener('hex:language', () => caption(slides[index], false));
   const figure = s => {
     if (s.el) return s.el;
     const f = document.createElement('figure');
@@ -234,6 +247,11 @@ function onRendered(event) {
 }
 
 function start() {
+  const menu = document.getElementById('start-menu');
+  if (menu) {
+    titleLettering(menu);
+    window.addEventListener('hex:language', () => titleLettering(menu));
+  }
   reel();
   window.addEventListener('hex:rendered', onRendered);
   if (window.__hexUiState) onRendered({detail: window.__hexUiState});

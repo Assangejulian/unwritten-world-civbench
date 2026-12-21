@@ -2,7 +2,7 @@
 // throwaway project with a freshly generated save, never a path to the live one.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cp,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {cp,mkdir,mkdtemp,readFile,readdir,rm,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import * as E from '../src/engine.mjs';
@@ -23,6 +23,15 @@ try{
       await cp(from,path.join(scratch,part),{recursive:true,filter:file=>file!==path.join(root,'web','assets')});
     }catch(error){
       if(part!=='bin'||error.code!=='ENOENT')throw error;
+    }
+  }
+  // Keep the compiler identity used by the copied native executables.
+  if(!process.env.CIV_CPP_COMPILER){
+    const tools=path.join(root,'tools');
+    const zig=(await readdir(tools).catch(()=>[])).find(d=>/^zig-(?:windows-x86_64|x86_64-windows)-/.test(d));
+    if(zig){
+      await mkdir(path.join(scratch,'tools'));
+      await symlink(path.join(tools,zig),path.join(scratch,'tools',zig),process.platform==='win32'?'junction':'dir');
     }
   }
   await mkdir(path.join(scratch,'output'));

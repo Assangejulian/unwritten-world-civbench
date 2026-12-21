@@ -41,6 +41,24 @@ function streetModel(key,clock,sky,fieldWaves){
   const wall=['breach','rampart','stair','gate','bastion','turret','stump'].includes(key);
   if(wall){
     cityMasonry(key,variation,face,band);
+  }else if(key==='gangway'){
+    // Local Z runs from the rear of the wharf to the beach. Only the
+    // longitudinal axis stretches and inclines with the landing.
+    const timber=variation===0,pile=timber?0x674430:0x575963,edge=timber?0xcd965b:0xd8cdaf;
+    band(0,-.79,0,4.84,.66,1,pile);
+    const bays=timber?16:5;
+    for(let i=0;i<bays;i++){
+      const paint=timber?(i%3?0xb88451:0xc69765):0x9a968b;
+      band(0,-.19,(i+.5)/bays-.5,4.78,.19,.958/bays,paint);
+    }
+    for(const s of [-1,1]){
+      band(s*2.23,.04,0,.27,.29,1,edge);
+      band(s*2.23,1.18,0,.2,.21,.94,edge);
+      for(const z of [-.46,-.16,.16,.46]){
+        band(s*2.23,-4.3,z,.48,5.76,.021,pile);
+        band(s*2.23,1.45,z,.56,.17,.024,edge);
+      }
+    }
   }else if(key==='sluice'){
     // Stone-lined inlet with a wooden stop gate and a raised foot plank.
     band(0,-.37,0,2.32,.65,6.35,0x407e76);
@@ -128,7 +146,7 @@ function streetModel(key,clock,sky,fieldWaves){
     const arcade=key==='arcade',flat=key==='terrace'||key==='loft'||arcade,clay=key==='villa';
     const levels=(key==='loft'?4:arcade?2:flat?3:clay?1:2)+(variation===5?1:0);
     const w=flat?7.36:5.74,d=flat?5.19:4.51,h=levels*1.9+.72;
-    const cornice=0xfff2d7,windows=flat?0x4887a3:0x493b39;
+    const cornice=0xf6e8ca,windows=flat?[0x365166,0x245365,0x48616c,0x414f60][variation%4]:0x493b39;
     band(0,-1.65,0,w+.68,2.19,d+.67,0x9a846a);
     const walls=[flat?0xeee2c9:0xe7ac6d,0xe4ad82,0x9dc2b9,0xe2d1a8,0xbf7655,0xf6e6cf,0xdabdaa];
     band(0,.47,0,w,h-.47,d,walls[variation]);
@@ -142,6 +160,11 @@ function streetModel(key,clock,sky,fieldWaves){
           const base=!j&&!side&&i===1?.42:y;
           face([at(x-v,base),at(x+v,base),at(x+v,y+1.07),at(x-v,y+1.07)],
             i===1&&j===1&&side===0?0xffbd53:windows);
+          if(flat&&(!j||j===levels-1)){
+            const reveal=.12,top=y+1.07;
+            const lip=(u,k)=>{const p=at(u,k);p[side%2?0:2]+=side<2?reveal:-reveal;return p;};
+            face([at(x-v,top),at(x+v,top),lip(x+v,top+.07),lip(x-v,top+.07)],0xaf9976);
+          }
         }
       }
     }
@@ -156,9 +179,11 @@ function streetModel(key,clock,sky,fieldWaves){
       for(let i=1;i<levels;i++)band(0,.57+1.9*i,0,w+.26,.19,d+.23,cornice);
       band(0,h,0,w+.33,.39,d+.31,0xfff9dc);
       if(key==='loft'){
-        band(0,h+.39,0,w-.47,.11,d-.54,0x6da965);
+        band(0,h+.39,0,w-.47,.11,d-.54,variation%2?0x788d5a:0x676962);
         band(-1.7,h+.5,-.16,2.52,.91,2.01,0xfff4da);
         band(1.34,h+.5,-.69,2.64,.48,1.39,0x376c87);
+        band(-1.7,h+1.41,-.16,2.71,.18,2.21,0x716955);
+        for(const s of [-1,1])band(1.34+s*.62,h+.98,-.69,1.05,.13,1.14,0x73939a);
       }else if(arcade){
         band(0,h+.39,0,w+.23,1.13,d+.27,0xc76446,w-.74,d-1.53);
         band(0,h+1.52,0,w-.74,.34,d-1.53,0xf6ad78);
@@ -167,7 +192,9 @@ function streetModel(key,clock,sky,fieldWaves){
         band(0,h+.39,0,w+.21,1.27,d+.11,0x47738b,w-1.4,.36);
         band(0,h+1.65,0,w-1,.22,.44,0x9fb7bb);
       }
-      band(0,2.19,3.06,w*.94,.26,1.06,[0xde5946,0x2ca9a0,0xe7ac4b,0x648ba1][variation%4]);
+      const canvas=[0xb64d3a,0x267b77,0xca8436,0x486477][variation%4];
+      band(0,2.19,3.06,w*.94,.26,1.06,canvas,w*.91,.64);
+      if(arcade)for(let i=-3;i<=3;i++)band(i*.97,1.97,3.56,.95,.26,.11,i%2?canvas:cornice);
       for(const s of [-1,1])band(s*(w/2-.23),.41,2.71,.34,1.88,.4,cornice);
     }else{
       band(0,h-.19,0,w+.79,.28,d+.71,0x764434);
@@ -267,6 +294,24 @@ export class Streetscape{
     matrix.setPosition(x+(r.renderOffset||0),r.surfaceHeight(x,z)+.09,z);
     this.sites.get(key).push({id,matrix});
     return matrix;
+  }
+  gangway(r,t,key,site){
+    // Quay sockets are in harbour.py's local coordinates. Derive the
+    // landward vector from the installed model, including its density scale.
+    const p=r.position(t),e=site.matrix.elements,scale=e[5];
+    const dx=-e[8]/scale,dz=-e[10]/scale;
+    const x=p.x+dx*38,z=p.y+dz*38,bank=r.tileAtWorld(x,z);
+    if(!bank||bank.hidden||bank.visible===false||isWater(bank)||bank.terrain==='mountain'||
+      bank.naturalWonder||bank.construction||bank.village||bank.cityState!=null||bank.fort)return;
+    const timber=key==='harbor',rear=timber?10.72:12.87,side=timber?4.8:key==='seaport'?4.4:0;
+    const ax=p.x+side*e[0]-rear*e[8],az=p.y+side*e[2]-rear*e[10];
+    const deck=e[13]+scale*(timber?1.57:2.12),land=r.surfaceHeight(x,z)+.08;
+    const length=Math.hypot(x-ax,z-az);
+    if(Math.abs(land-deck)>length*.19||r.riverContact?.(x,z,0,0,5))return;
+    const ramp=this.add(r,timber?'gangway:0':'gangway:1',t.id,(ax+x)/2,(az+z)/2,
+      Math.atan2(x-ax,z-az),timber?.82:1.12,1,length);
+    ramp.elements[9]=land-deck;
+    ramp.elements[13]=(land+deck)*.5;
   }
   // A connected town can open gates on the actual roads. Keep each gap
   // stable as the wall loses health, independently of the city core.
@@ -515,7 +560,7 @@ export class Streetscape{
       const to=road&&!river?30.31:end;
       if(road||open||coast){
         const walkPath=[point(a,9),point(a,17),point(a,walled?Math.min(to,25.3):to)];
-        path(walkPath,walled?this.stone:walk,road?(walled?6.13:modern?8.4:9.6):2.2);
+        path(walkPath,walled?this.stone:walk,road?(walled?6.13:modern?7.2:9.6):2.2);
         if(road&&open)path(walkPath,modern?'#585750bc':'#936d46a3',5.63);
       }
       if(coast&&!river&&modern&&!walled){

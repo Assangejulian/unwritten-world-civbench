@@ -1,7 +1,9 @@
 // Exercise the original procedural parties when neither new LOD contains
 // a usable skin. The primary GLB path is covered in figure-map-check.mjs.
 export async function missingFigureSkins(page){
-  await page.route('**/assets/figures/*/*.glb',route=>route.fulfill({
+  // Horsemen now ship in the company catalogue, not the figure gallery.
+  // Exercise both of their missing LODs as well as the missing figure skins.
+  await page.route(/\/assets\/(?:figures\/[^/]+\/[^/]+|companies\/(?:field\/)?horseman)\.glb$/,route=>route.fulfill({
     contentType:'model/gltf+json',
     body:JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[]}]})
   }));

@@ -34,20 +34,52 @@ export function hasFoundation(t){
       t.district&&!['canal','aqueduct','dam','harbor'].includes(t.district.item));
 }
 
+// Two scales of periodic bedrock keep a cape continuous across several
+// plots without making the entire coastline of a continent the same.
+function bedrock(x,z,span,period,seed){
+  const cells=period?Math.max(1,Math.round(period/span)):0;
+  x*=cells?cells/period:1/span;z/=span;
+  const i=Math.floor(x),j=Math.floor(z),u=ease(x-i),v=ease(z-j);
+  const sample=(a,b)=>hash((cells?((a%cells)+cells)%cells:a)*71+b*317+seed);
+  return (sample(i,j)*(1-u)+sample(i+1,j)*u)*(1-v)+(sample(i,j+1)*(1-u)+sample(i+1,j+1)*u)*v;
+}
+
+function coastalRock(tile,neighbors,period,variation){
+  if(tile.river||tile.riverEdges?.length||tile.naturalWonder||tile.feature==='marsh'||tile.feature==='floodplain')return 0;
+  let exposure=0,upland=0;
+  for(const n of neighbors){
+    if(!n||n.hidden)continue;
+    if(water(n)){
+      if(n.district?.item==='harbor')return 0;
+      exposure++;
+    }else if(high(n))upland+=n.hill?1:2;
+  }
+  if(!exposure)return 0;
+  if(tile.terrain==='mountain')return 1;
+  const x=(tile.q??0)+(tile.r??0)*.5,z=(tile.r??0)*.866;
+  const geology=.54*bedrock(x,z,3.35,period,129)+.29*bedrock(x,z,1.55,period,467)+.17*variation;
+  const headland=exposure===1?-.13:Math.min(.11,(exposure-2)*.052);
+  const relief=(tile.hill?.175:0)+.032*Math.min(3,upland);
+  const climate=tile.terrain==='desert'?-.09:tile.terrain==='tundra'?.06:0;
+  return ease(Math.max(0,Math.min(1,(geology+headland+relief+climate-.34)/.44)));
+}
+
 export function terrainProfile(tile,neighbors=[],wrapWidth=0){
   if(tile.hidden||water(tile))return {height:0,shoulder:0,amplitude:0};
   const {plain,hill,hillVariation,mountain,mountainVariation}=RELIEF_HEIGHTS,variation=jitter(tile);
   // Large monuments reach beyond the third ring of a four-ring shelf. Keep
   // the cut on the same rings through survey, construction and completion.
   const monument=monumentSite(tile);
+  const bank=coastalRock(tile,neighbors,wrapWidth,variation);
+  const cliff=bank>.58&&!hasFoundation(tile)&&!tile.district&&!tile.tunnel;
   // Natural wonders supply their own art and keep their previous elevation as a contact anchor.
   if(!high(tile)){
     const height=plain+(tile.naturalWonder?(tile.hill?9:0)+(tile.terrain==='mountain'?10:0):0);
-    const sloped=neighbors.some(t=>t&&high(t));
+    const sloped=bank>.58||neighbors.some(t=>t&&high(t));
     const dune=tile.terrain==='desert'&&!tile.naturalWonder&&!hasFoundation(tile)&&!tile.riverEdges?.length;
-    const flow=wrapWidth?Math.round(wrapWidth*.67)/wrapWidth:.67;
-    const phase=dune?((tile.q??0)+(tile.r??0)*.5)*flow*2*Math.PI+(tile.r??0)*7.245:0;
-    return {height,shoulder:height,amplitude:dune?2.3:0,sloped:sloped||dune,dune,phase,footing:sloped&&hasFoundation(tile),monument};
+    const flow=wrapWidth?Math.max(1,Math.round(wrapWidth*.54))/wrapWidth:.54;
+    const phase=dune?((tile.q??0)+(tile.r??0)*.5)*flow*2*Math.PI+(tile.r??0)*5.88:0;
+    return {height,shoulder:height,bank,cliff,bias:variation,amplitude:dune?2.6:0,sloped:sloped||dune,dune,phase,footing:sloped&&hasFoundation(tile),monument};
   }
   const rock=tile.terrain==='mountain',near=neighbors.filter(Boolean),linked=near.filter(high);
   const mountains=linked.filter(t=>t.terrain==='mountain').length;
@@ -61,14 +93,16 @@ export function terrainProfile(tile,neighbors=[],wrapWidth=0){
     cx+=Math.cos(2*a)*w;cz+=Math.sin(2*a)*w;
   }
   const angle=(Math.hypot(cx,cz)>.3?Math.atan2(cz,cx)*.5:variation*Math.PI)+(hash((tile.id??0)*11.1+33.3)-.5)*.48;
-  const cliff=near.some(n=>!n.hidden&&water(n))&&!hasFoundation(tile)&&!tile.riverEdges?.length&&!tile.tunnel;
+  const cut=hash(tile.id*7.01+(tile.variant??0)*.027+9);
   const terrace=tile.hill&&fieldCrop(tile)===1?surveySlope(tile,neighbors,variation):null;
-  return {height,shoulder:rock?height*(.75+variation*.13)+Math.min(4,mountains)*1.8:height+(mountains?4:Math.min(3,linked.length)*1.4),amplitude:rock?6+variation*5:3.6+variation*3+(mountains?1:0),axisX:Math.cos(angle),axisZ:Math.sin(angle),bias:variation,rock,cliff,sloped:true,footing:hasFoundation(tile),terrace,monument};
+  return {height,shoulder:rock?height*(.75+variation*.13)+Math.min(4,mountains)*1.8:height+(mountains?4:Math.min(3,linked.length)*1.4),amplitude:rock?6+variation*5:3.6+variation*3+(mountains?1:0),axisX:Math.cos(angle),axisZ:Math.sin(angle),bias:variation,cut,rock,cliff,bank,sloped:true,footing:hasFoundation(tile),terrace,monument};
 }
 export function reliefSteps(profile){
-  if(profile?.volcano||profile?.terrace)return 12;
-  if(profile?.rock||profile?.monument&&profile.footing)return 8;
-  return profile?.cliff?6:profile?.dune?3:profile?.amplitude||profile?.footing?RELIEF_SUBDIVISIONS:profile?.sloped?2:1;
+  // Spend the indexed vertex savings on silhouettes. The 12-ring fan
+  // shares its coordinates with calderas, terraces and CPU hit tests.
+  if(profile?.volcano||profile?.terrace||profile?.rock||profile?.cliff)return 12;
+  if(profile?.monument&&profile.footing)return 8;
+  return profile?.dune?3:profile?.amplitude||profile?.footing?RELIEF_SUBDIVISIONS:profile?.sloped?2:1;
 }
 const ease=t=>t*t*(3-2*t);
 
@@ -110,31 +144,40 @@ export function calderaHeight(profile,x,z,d,edge){
   const {height,bias}=profile;
   if(!d)return height;
   const a=Math.atan2(z,x)+bias*6.28,r=Math.hypot(x,z);
-  const lip=9.25+.83*Math.sin(3*a)+.46*Math.sin(5*a+.6);
-  const rim=height+8.45+1.14*Math.cos(4*a+.4)+.58*Math.sin(7*a);
+  const cut=profile.cut??.5;
+  const lip=8.65+1.25*cut+1.16*Math.sin(3*a)+.67*Math.sin(5*a+.6);
+  const breach=Math.max(0,Math.cos(a+cut*5.6));
+  const rim=height+8.95+1.58*Math.cos(4*a+.4)+.96*Math.sin(7*a)-3.58*breach**6;
   if(r<=lip)return height+(rim-height)*ease(Math.max(0,(r-2.4)/(lip-2.4)));
   const f=(r-lip)/(32.5-lip),fan=ease(Math.max(0,(d-.46)/.54));
   const apron=height*.46*(1-fan)+edge/d*fan;
   const gully=Math.cos(a*9+r*.11)+.5*Math.cos(15*a-r*.21);
   const t=Math.min(1,f+(1-d)*.17*f);
   const cone=rim+(apron-rim)*(t+.91*t*t*(1-t));
-  const runoff=2.1*gully*Math.sin(t*Math.PI);
+  const runoff=(2.76*gully-2.37*breach**5)*Math.sin(t*Math.PI);
   return (cone+runoff)*(1-fan)+fan*(edge/d+(rim-edge/d)*(1-d)*.84);
 }
 
-// Soften the last ledge into a boulder skirt, leaving the water plane at
-// zero. Cut farther into convex headlands than into recessed coves.
+// Raise the outer shoulder only. The dry center, sector joins and sea-level
+// perimeter remain exact. Picking and unit placement sample the same fan.
 export function headlandHeight(profile,x,z,d,coast,edge,y){
-  if(!coast)return y;
+  if(coast<=.38||d>=1)return y;
   const phase=profile.bias*6.28;
-  const cove=Math.sin(x*.19+z*.12+phase)+.52*Math.cos(z*.33-x*.11);
-  const r=Math.hypot(x,z),inset=1.55+1.35*cove;
-  const sea=Math.max(0,Math.min(1,(30.31-r-inset)/12.5));
-  const wall=ease(sea);
-  const bluff=profile.height*(.45+.08*cove)*wall;
-  const beach=profile.height*(1-d)*.16;
-  const w=ease(Math.max(0,(coast-.39)/.61));
-  return y*(1-w)+(edge+bluff+beach)*w;
+  // Keep the long strata continuous across several fan samples. Deep
+  // cuts belong in the face, not in the silhouette of the grassy rim.
+  const shelf=Math.sin(x*.16+z*.105+phase)+.45*Math.cos(z*.23-x*.113-phase);
+  const notch=Math.sin(x*.328-z*.221+phase);
+  const rise=ease(Math.min(1,(coast-.38)*2.72));
+  const strength=ease(Math.min(1,(profile.bank-.58)/.32));
+  const rim=profile.rock?profile.height*.63:Math.max(profile.height*.87,6.8)+4.8*profile.bank;
+  // More erosion at the projecting corners, and recesses of varying depth
+  // between buttresses. Let a low wave-cut shelf run out to the water.
+  const corner=Math.max(0,Math.hypot(x,z)-d*30.31);
+  const inset=Math.max(.3,1.53+corner*.84+1.21*shelf+.61*notch);
+  const back=(1-d)*30.31;
+  const lip=ease(Math.max(0,Math.min(1,(back-inset)/5.6)));
+  const bench=edge+Math.min(1,back*.48)*1.05+lip*(rim+.9*shelf+(.41+1.43*(1-lip))*notch-1);
+  return y+(bench-y)*rise*(.48+.52*strength);
 }
 
 // The inner three rings lie under the paved area and its buried skirt.
@@ -147,28 +190,37 @@ export function foundationHeight(height,center,d){
 export function interiorRelief(profile,u,v,x,z,radius){
   const d=u+v;if(!(d>0&&d<1)||!profile?.amplitude)return 0;
   if(profile.dune){
-    const ripple=x*.069+z*.138+profile.phase;
-    return profile.amplitude*4*d*(1-d)*(.32+.64*Math.sin(ripple));
+    const wing=(x-.5*z)/radius;
+    const wind=x*.056+z*.112+profile.phase+wing*(wing*1.7+profile.bias-.5);
+    const slip=Math.sin(wind-.48*Math.cos(wind));
+    return profile.amplitude*4*d*(1-d)*(.22+.74*slip)*(.97-.39*wing*wing);
   }
   const cross=(-x*profile.axisZ+z*profile.axisX)/radius;
   const along=(x*profile.axisX+z*profile.axisZ)/radius;
-  // The crest follows the axis, biased toward one side; the taper is exactly zero
-  // along shared edges and at the contact anchor, with no visible hex seams.
-  const ridge=Math.exp(-(((cross-(profile.bias-.5)*.25)*3.1)**2));
-  const folds=.65+.35*Math.cos(along*4.5+profile.bias*2.6);
-  const envelope=16*d*d*(1-d)*(1-d);
-  if(!profile.rock)return profile.amplitude*envelope*(ridge*folds-.19)*.74;
-  // Two offset aretes with saddles between them. All terms vanish at the
-  // six shared edges and the anchor, including in the CPU picking surface.
-  const side=profile.bias<.5?-1:1,phase=profile.bias*8;
-  const spine=Math.abs(cross+.095*Math.sin(along*8+phase));
-  const outcrop=Math.abs(cross-side*(.31-.52*along));
-  const teeth=.78+.22*Math.cos(along*10+phase);
-  const summit=Math.exp(-spine*spine*21)*teeth;
-  const spur=Math.exp(-outcrop*outcrop*26)*(.63-.32*Math.sin(9*along));
-  const gully=Math.sin(cross*10+along*4+phase);
-  const saddle=.5*(summit+spur+Math.hypot(summit-spur,.19));
-  return profile.amplitude*envelope*(1.03*saddle+.34*ridge-.38-.24*gully*gully);
+  const cut=profile.cut??.5;
+  if(!profile.rock){
+    const ridge=Math.exp(-(((cross-(profile.bias-.5)*.25)*3.1)**2));
+    const folds=.65+.35*Math.cos(along*4.5+profile.bias*2.6);
+    const spur=Math.abs(cross+(cut-.5)*along*.92)-.43;
+    return profile.amplitude*16*d*d*(1-d)*(1-d)*(.78*ridge*folds+.31*Math.max(0,1-spur*spur*13)-.19);
+  }
+  // A tilted backbone with a steep scarp on one side, and ribs that
+  // diverge downhill on the other. The ravines widen below the saddle.
+  const side=profile.bias<.5?-1:1;
+  const run=along*(cut<.5?-1:1);
+  const offset=side*cross+.083*Math.sin(run*6+profile.bias*7)+.11*run;
+  const flank=Math.abs(offset),peak=.18+cut*.31;
+  const crest=1.15-Math.abs(run-peak)*.88-.32*Math.max(0,1-Math.abs(run+.21)*5);
+  const spine=crest-flank*(offset<0?5.8:3.5);
+  const fork=run-peak+flank*(offset<0?.52:1.13);
+  const rib=Math.min(Math.abs(fork),Math.abs(fork+.36+flank*.48));
+  const buttress=.8-flank*.83-rib*(4.6-cut);
+  const chute=Math.max(0,1-Math.abs(fork+.18+flank*.24)*7);
+  const rock=Math.max(spine,buttress)-.13-.47*chute;
+  // A broader envelope keeps the spur running to the foot without
+  // disturbing the exact centre or the shared, linearly sampled edge.
+  const taper=Math.min(1,d*4.5)*ease(Math.min(1,(1-d)*2.65));
+  return profile.amplitude*taper*Math.max(-.75,rock);
 }
 
 export function terrainTriangleIndices(n){
@@ -180,6 +232,26 @@ export function terrainTriangleIndices(n){
   return cells;
 }
 export const TERRAIN_TRIANGLES=Object.freeze(Array.from({length:13},(_,n)=>terrainTriangleIndices(n)));
+
+// One center and six half-open sectors per tile. Adjacent tiles keep their
+// own fog, weather and land-use attributes even at coincident positions.
+export const TERRAIN_FANS=TERRAIN_TRIANGLES.map((triangles,n)=>{
+  const samples=[],lookup=[],indices=[];
+  for(let v=1;v<=n;v++)for(let u=0;u<=n-v;u++){
+    samples.push([u/n,v/n]);
+    lookup[u*16+v]=samples.length;
+  }
+  const size=samples.length;
+  for(let side=0;side<6;side++){
+    const sector=[];
+    for(const triangle of triangles)for(const [a,b] of triangle){
+      const u=Math.round(a*n),v=Math.round(b*n);
+      sector.push(v?side*size+lookup[u*16+v]:u?((side+5)%6)*size+lookup[u]:0);
+    }
+    indices.push(sector);
+  }
+  return {samples,indices,count:1+size*6};
+});
 
 // Both sides of an edge must interpolate the *same* normal. Averaging only
 // coincident vertices leaves a hard stripe where a fine slope meets a coarse

@@ -8,7 +8,7 @@ import {actionSpec} from '../src/environment/catalog.mjs';
 
 function fixture(multi=false){
  const g=createGame({seed:'REAL-MERCHANT',players:multi?2:1,size:'small',playMode:'turns',barbarians:false,naturalWondersEnabled:false,climateEnabled:false,gameSpeed:'blitz',victories:['science']});
- const p=g.players[0];p.manual=true;p.techs=['trade'];p.gold=1e4;
+ const p=g.players[0];p.manual=true;p.civics=['code','trade'];p.gold=1e4;
  const q=g.players[1];if(q)q.manual=true;
  g.units=[];g.cityStates.states=[];
  const tile=(x,y)=>g.map.tiles[y*g.map.width+x];

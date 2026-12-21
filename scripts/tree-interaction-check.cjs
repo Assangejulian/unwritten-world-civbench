@@ -55,10 +55,12 @@ const check=(name,ok,data)=>{checks.push({name,passed:!!ok,data});if(!before)ass
     check(`${width}/${tab}: unseen civilization stays private`,!(await page.locator('#b4-codex').textContent()).includes('UNMET-SENTINEL'));
     await page.screenshot({path:path.join(out,`${before?'before':'after'}-${width}-${tab}.png`)});
     if(!before){
-     await page.locator('.b5-node').first().click();await wait(300);
+     // Inspect via the detail seal. A card-body click now submits a research order.
+     const seal=page.locator('.b5-node .b5-node-info').first();
+     await seal.click();await page.locator('#b5-node-tip').waitFor({state:'visible'});
      const detail=await body.evaluate(b=>({client:b.clientHeight,scroll:b.scrollHeight,top:b.scrollTop,tree:b.querySelector('.b5-tree').getAttribute('style'),budget:b.querySelector('.b5-tree').dataset.heightBudget,off:b.offsetHeight,pad:getComputedStyle(b).padding,children:[...b.children].map(x=>[x.className,x.getBoundingClientRect().height]),max:Math.max(...[...b.querySelectorAll('.b5-node')].map(n=>n.offsetTop+n.offsetHeight))}));check(`${width}/${tab}: selected detail keeps tree fitted`,detail.scroll<=detail.client+2&&detail.top===0,detail);
      await page.screenshot({path:path.join(out,`after-${width}-${tab}-selected.png`)});
-     await page.locator('[data-b4-desel]').click();await wait(120);
+     await page.keyboard.press('Escape');await page.locator('#b5-node-tip').waitFor({state:'hidden'});
     }
     await page.locator('[data-b4-close]').click();
    }

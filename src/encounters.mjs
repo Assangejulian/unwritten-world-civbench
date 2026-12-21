@@ -2,6 +2,7 @@
 import {TECHS,CIVICS,UNITS,RESOURCES,dist,isWater,gamePace,civilizationEra} from './rules.mjs';
 import {neighbors,tilesInRange,random,gameRandom,seedNumber} from './world.mjs';
 import {baseItem} from './unique-content.mjs';
+import {ageExploration} from './ages.mjs';
 
 export const ENCOUNTER_RULES={version:1,barbarianCap:24,campCap:10,newCampMin:18,newCampMax:30,reinforceMin:8,reinforceMax:14};
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -83,8 +84,8 @@ export function encountersTurn(g,ctx){
  if(sites.length){const t=sites[Math.floor(gameRandom(g.encounters)*sites.length)];t.camp=true;t.campNextTurn=g.turn+reinforceDelay(g);ctx.addUnit(g,-1,barbarianModel(g,{guard:true}),t.id);}
 }
 
-function rewardContext(g,p,u,ctx){
- const t=g.map.tiles[u.tile],cities=g.cities.filter(c=>c.owner===p.id).sort((a,b)=>dist(t,g.map.tiles[a.tile],g.map)-dist(t,g.map.tiles[b.tile],g.map)||a.id-b.id),city=cities[0];
+function rewardContext(g,p,u,ctx,tile=u.tile){
+ const t=g.map.tiles[tile],cities=g.cities.filter(c=>c.owner===p.id).sort((a,b)=>dist(t,g.map.tiles[a.tile],g.map)-dist(t,g.map.tiles[b.tile],g.map)||a.id-b.id),city=cities[0];
  const known=k=>p.techs.includes(k)||p.civics.includes(k);
  const technologies=Object.keys(TECHS).filter(k=>!p.techs.includes(k)&&!p.boosts.includes(k)&&TECHS[k].requires.every(known));
  const civics=Object.keys(CIVICS).filter(k=>!p.civics.includes(k)&&!p.inspirations.includes(k)&&CIVICS[k].requires.every(known));
@@ -103,9 +104,9 @@ function rewardContext(g,p,u,ctx){
  return {rewards,city,spawn,technologies,civics,strategic,upgrades};
 }
 export const villageRewardOptions=(g,p,u,ctx)=>rewardContext(g,p,u,ctx).rewards;
-export function visitVillage(g,p,u,ctx){
- const t=g.map.tiles[u.tile];if(!t.village||!g.players[p?.id]||u.owner!==p.id)return null;
- const c=rewardContext(g,p,u,ctx),total=c.rewards.reduce((n,r)=>n+r.weight,0);let pick=gameRandom(g)*total,reward=c.rewards.at(-1);
+export function visitVillage(g,p,u,ctx,tile=u.tile){
+ const t=g.map.tiles[tile];if(!t.village||!g.players[p?.id]||u.owner!==p.id)return null;
+ const c=rewardContext(g,p,u,ctx,tile),total=c.rewards.reduce((n,r)=>n+r.weight,0);let pick=gameRandom(g)*total,reward=c.rewards.at(-1);
  for(const r of c.rewards){pick-=r.weight;if(pick<0){reward=r;break;}}
  const choose=a=>a[Math.floor(gameRandom(g)*a.length)],era=civilizationEra(p);let detail='';
  switch(reward.key){
@@ -123,7 +124,7 @@ export function visitVillage(g,p,u,ctx){
  t.village=false;
  if(baseItem(u.type)==='scout'&&reward.key!=='experience')ctx.gainExperience(g,u,5);
  ctx.event(g,'explore',`${p.short} 访问部落村庄：${detail}。`,p.id,t.id);
- return {kind:reward.key,detail};
+ return {kind:reward.key,detail,points:ageExploration(g,p,'village')};
 }
 export function villageSupplies(p){return Object.fromEntries(Object.entries(p.villageResources||{}).filter(([,n])=>n>0).map(([k])=>[k,1]));}
 export function spendVillageReserves(g){for(const p of g.players)for(const [key,n]of Object.entries(p.villageResources||{})){if(n<=1)delete p.villageResources[key];else p.villageResources[key]=n-1;}}

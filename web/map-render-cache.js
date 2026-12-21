@@ -1,3 +1,4 @@
+import {projectBoard} from './world-camera.js';
 import {cityWallTier,isWater} from '/rules.mjs';
 import {cityBannerGrowth,cityBannerProduction} from './city-label.js';
 import {cityBodyCondition} from './facility-condition.js';
@@ -6,8 +7,11 @@ export {cityBodyCondition};
 
 export function structureTileKey(t) {
   if(t.hidden||!(t.district||t.construction||t.improvement||t.camp||t.road||t.fort||t.tunnel))return '';
-  const visibilityAffectsMeshes=!!(t.district||t.improvement||t.tunnel||t.camp);
-  return JSON.stringify([t.district?.item,t.district?.stage,t.district?.kind,t.district?.city,t.district?t.owner:null,
+  // A change of ownership or sight can turn an existing city approach
+  // back into an unpaved road without changing its network links.
+  const approach=t.road&&!t.roadPillaged&&t.owner!=null;
+  const visibilityAffectsMeshes=!!(t.district||t.improvement||t.tunnel||t.camp||approach);
+  return JSON.stringify([t.district?.item,t.district?.stage,t.district?.kind,t.district?.city,t.district||approach?t.owner:null,
     visibilityAffectsMeshes?t.visible!==false:null,t.construction?.item,t.construction?.stage,t.improvement,
     t.improvement==='pasture'&&t.resource==='horses',t.improvement==='plantation'&&t.resource==='silk',
     t.camp,t.terrain,t.hill,t.road,t.roadPillaged,t.road&&hasFoundation(t),t.road&&!t.roadPillaged&&!!t.railroad,
@@ -35,6 +39,11 @@ export function tileInStaticCache(renderer,tile,sy,cos) {
   const period=renderer.cameraBounds?.period||0;
   for(const [copy,layer] of renderer.staticLayers)if(layer.ready){
     const pad=100+layer.pad,s=layer.zoom??zoom;
+    if(renderer.viewAngle){
+      const point=projectBoard({width,height:h,zoom:s,cam:layer.cam,focal:renderer.focal,viewAngle:renderer.viewAngle},p.x+copy*period,p.y,height);
+      if(point.x>-pad&&point.x<width+pad&&point.y>-pad&&point.y<h+pad)return true;
+      continue;
+    }
     if(Math.abs((p.x+copy*period-layer.cam.x)*s)<width/2+pad&&
        Math.abs(((p.y-layer.cam.y)*sy-height*cos)*s)<h/2+pad)return true;
   }

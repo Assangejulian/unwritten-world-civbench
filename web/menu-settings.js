@@ -1,4 +1,6 @@
 // The title screen must not import either map engine to edit preferences.
+import {resolutions,resolution,setResolution} from './display-settings.js';
+import {language,setLanguage} from './i18n.js';
 import {MAP_FX_DEFAULTS} from './map-effects.js';
 
 const illustrations={
@@ -18,6 +20,15 @@ const heading=(icon,title)=>`<h3><svg aria-hidden="true"><use href="#i-${icon}"/
 export function mountMenuSettings(host,{audio,renderer,mapOptions,setMapOption,setBorders,setRendererMode,fxRows,fxLevels,fx,setMapFx,openLibrary}){
   const prefs=audio.preferences;
   host.innerHTML=`<div id="menu-preferences">
+    <div class="pref-columns pref-display">
+      <label class="pref-row">渲染分辨率<select id="settings-resolution">
+        ${resolutions.map(r=>`<option value="${r}" ${resolution()===r?'selected':''}>${r==='auto'?'自动（原生）':r.replace('x',' × ')}</option>`).join('')}
+      </select></label>
+      <label class="pref-row">语言<select id="settings-language" translate="no">
+        <option value="zh-CN">简体中文</option><option value="en">English</option>
+      </select></label>
+      <small id="settings-language-error" role="alert" hidden></small>
+    </div>
     <fieldset class="pref-modes">
       <legend>地图模式</legend>
       ${[['3d','3D','建筑与单位模型'],['2d','2D','建筑与单位贴图']].map(([key,mode,label])=>`
@@ -60,6 +71,23 @@ export function mountMenuSettings(host,{audio,renderer,mapOptions,setMapOption,s
   </div>`;
 
   const find=id=>host.querySelector('#settings-'+id);
+  find('resolution').onchange=e=>{
+    setResolution(e.target.value);
+    renderer.resize?.();
+  };
+  const locale=find('language'),error=find('language-error');
+  locale.value=language();
+  locale.onchange=async()=>{
+    locale.disabled=true;
+    error.hidden=true;
+    try{
+      await setLanguage(locale.value);
+      renderer.dirty=true;
+    }catch{
+      error.textContent='英文资源加载失败，请重试。 / English unavailable. Please retry.';
+      error.hidden=false;
+    }finally{ locale.value=language();locale.disabled=false; }
+  };
   const modes=host.querySelector('.pref-modes');
   function syncMode(){
     const mode=renderer.mode==='2d'?'2d':'3d';

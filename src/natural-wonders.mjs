@@ -88,7 +88,7 @@ export function naturalTileProjection(g,p,tile){
 
 export function discoverNaturalWonders(g,p,known,{event,era}={}){
   if(!g.naturalWonders?.enabled)return [];
-  const found=geometry(g).landmarks.filter(t=>known.has(t.id)&&!p.naturalDiscoveries.includes(t.naturalWonder));
+  const found=geometry(g).landmarks.filter(t=>known.has(t.id)&&(!p.knownTiles?.[t.id]?.surveyed||p.visible.includes(t.id))&&!p.naturalDiscoveries.includes(t.naturalWonder));
   for(const t of found){
     const key=t.naturalWonder;p.naturalDiscoveries.push(key);
     p.cultureBank=(p.cultureBank||0)+Math.round(10*gamePace(g).factor);

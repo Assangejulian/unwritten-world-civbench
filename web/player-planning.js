@@ -3,20 +3,21 @@ export class PlayerPlanning{
  constructor(ctx){this.ctx=ctx;this.key='';this.hoverKey='';this.sequence=0;this.timer=null;this.route=null;}
  sync(){
   const {game,session,view,selection,renderer}=this.ctx.state(),u=selection?.type==='unit'?game?.units.find(u=>u.id===selection.id&&u.owner===view):null;
-  const active=u?.type==='settler'&&view>=0&&game.players[view]?.manual&&session.mode==='turns',key=active?[game.id,session.world,view,u.id,u.tile,game.turn,session.revision].join(':'):'';
+  const revision=session?.planningRevision??session?.revision;
+  const active=u?.type==='settler'&&view>=0&&game.players[view]?.manual&&session.mode==='turns',key=active?[game.id,session.world,view,u.id,u.tile,game.turn,revision].join(':'):'';
   if(key===this.key)return;this.key=key;const request=this.lensRequest=(this.lensRequest||0)+1;
   const invalidate=()=>{renderer.planningLensRevision=(renderer.planningLensRevision||0)+1;if(renderer.markCameraDirty)renderer.markCameraDirty();else renderer.dirty=true;};
   renderer.settlementLens=null;invalidate();this.ctx.legend(false);
   if(!key)return;this.ctx.api('unit-plan?view='+view+'&unit='+u.id).then(data=>{
-   if(this.key!==key||this.lensRequest!==request||data.game!==game.id||data.world!==session.world||data.unit!==u.id||data.revision!==session.revision)return;
-   renderer.settlementLens=new Map(data.sites.map(s=>[s.tile,s]));this.ctx.legend(data.sites.some(s=>s.tier==='recommended'));invalidate();
+   if(this.key!==key||this.lensRequest!==request||data.game!==game.id||data.world!==session.world||data.unit!==u.id||(data.planningRevision??data.revision)!==revision)return;
+   renderer.settlementLens=new Map(data.sites.map(s=>[s.tile,s]));this.ctx.legend(data.sites.length>0);invalidate();
   }).catch(()=>{});
  }
  siteText(tile){
   const s=tile&&!tile.hidden&&tile.visible!==false&&this.ctx.state().renderer.settlementLens?.get(tile.id);
   if(!s)return '';if(s.tier==='unscored')return '尚未评估 · '+s.reason;
   if(s.tier==='blocked')return '不可建城 · '+s.reason;
-  return (s.tier==='recommended'?'推荐城址':'可建城')+' · 评分 '+s.score;
+  return (s.tier==='recommended'?'推荐城址':'可建城')+' · 评分 '+s.score+(s.reason?' · '+s.reason:'');
  }
  // Accepted orders outlive the pointer preview. Only request the selected owner's current known route.
  syncMarch(){

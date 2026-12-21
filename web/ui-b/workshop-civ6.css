@@ -158,8 +158,9 @@ html #modal[data-workshop]:not(#w6a):not(#w6b):not(#w6c):not(#w6d):not(#w6e):not
 #settlement-legend [data-site-tier]{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 #settlement-legend [data-site-tier]::before{content:"";width:11px;height:9px;clip-path:polygon(24% 0,76% 0,100% 50%,76% 100%,24% 100%,0 50%);background:var(--settle-key)}
 #settlement-legend [data-site-tier="recommended"]{--settle-key:#ffda80}
-#settlement-legend [data-site-tier="legal"]{--settle-key:#bae89b}
-#settlement-legend [data-site-tier="unscored"]{--settle-key:#f4f1e1}
+#settlement-legend [data-site-tier="legal"]{--settle-key:#58d783}
+#settlement-legend [data-site-tier="unscored"]{--settle-key:#adb5c0}
+#settlement-legend:not([hidden]){bottom:clamp(112px,15vh,164px);max-width:min(390px,94vw);width:max-content}
 #settlement-legend [data-site-tier="blocked"]{--settle-key:#b53731}
 [data-settlement-readout]{display:block;margin-top:4px;color:#d6edc9;font-weight:600}
 @media(max-width:700px){#settlement-legend:not([hidden]){bottom:116px;padding:4px 8px;font-size:10.5px;gap:3px 8px}}

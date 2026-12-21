@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>群星 · R5.1 人物试装</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101f21;color:#f2e7ce;font-family:"Microsoft YaHei UI",sans-serif}
+main{max-width:1580px;padding:24px 32px;margin:auto}
+header,nav,.tabs,footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header,footer{justify-content:space-between}h1{margin:0;font-family:STZhongsong,SimSun,serif;font-size:25px;letter-spacing:.08em}
+header{border-bottom:1px solid #405250;padding-bottom:16px}small{font:13px Georgia;color:#d7b579;letter-spacing:.13em}
+nav{margin:18px 0}.tabs{gap:6px}button{cursor:pointer;font:inherit;border:1px solid transparent;background:none;color:#bdd0c7;padding:7px 14px;border-radius:4px}
+button[aria-pressed=true]{color:#142827;background:#e5c287}button:hover{border-color:#c9af79}button:focus-visible{outline:3px solid #edcd8c}
+.tabs button{border-radius:0;padding:4px 8px;font-size:14px}.tabs button[aria-pressed=true]{color:#edcd8c;border-bottom:2px solid;background:none}
+article{display:grid;grid-template-columns:1.14fr 1fr 1fr 1fr;gap:14px}figure{margin:0;min-width:0}figcaption,.label{font-weight:bold;font-size:15px;letter-spacing:.045em;padding:0 0 9px}
+.img{display:block;width:100%;object-fit:contain;background:#293e3b;aspect-ratio:752/980}
+aside{display:flex;flex-direction:column;min-height:0}#ref{display:block;width:100%}#extra{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;margin-top:11px;min-height:0}
+#extra section{display:flex;flex-direction:column;min-width:0}#extra div:not(.label){position:relative;flex:1;background:#334746;min-height:95px}
+#extra canvas,#extra img{position:absolute;object-fit:contain;width:100%;height:100%;inset:0}
+#extra canvas{padding:5%}
+footer{font-size:13px;color:#bacaC2;margin:16px 0 0;line-height:1.8}a{color:#dfc081;text-underline-offset:4px}
+footer div{display:flex;gap:15px}#metric{font-variant-numeric:tabular-nums}
+@media(max-width:870px){main{padding:18px 12px}h1{font-size:21px}article{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}aside{grid-column:1/-1;display:grid;grid-template-columns:1.2fr 1fr;gap:10px}#extra{margin-top:0;gap:4px}.label,figcaption{font-size:13px;padding-bottom:5px}nav,.tabs{gap:4px}.tabs button,button{font-size:13px;padding:6px 7px}footer div{gap:10px}#extra div:not(.label){min-height:65px}}
+#title{color:#f6cc84} #views{gap:5px}#views button{padding-inline:10px}
+dialog{outline:0;border:1px solid #536866;background:#132222;color:#eedcb9;padding:9px;max-width:min(96vw,1020px);cursor:zoom-out}
+dialog::backdrop{background:#081412d9}#big{display:block;max-height:88vh;max-width:92vw;object-fit:contain}
+#board figure img,#ref,.img,#field{cursor:zoom-in}#board figure{align-self:start}
+@media(max-width:870px){#views button{padding:4px 6px}#title{font-size:13px;letter-spacing:0}#title span{display:none}#views{margin:9px 0}footer div{flex-wrap:wrap}footer{margin-top:8px}}
+</style>
+<main>
+<header><h1><small>CIVBENCH &nbsp; / &nbsp; 05.1</small>　人物试装</h1><div class="tabs" id="roles"></div></header>
+<nav id="views" aria-label="查看角度"></nav>
+<article id="board">
+<aside>
+<section><div class="label">三视图</div><img id="ref" alt="原画三视图"></section>
+<section id="extra">
+<section><div class="label">原始贴图</div><div><canvas id="sprite" aria-label="2D 单位原画"></canvas></div></section>
+<section><div class="label">地图简模</div><div><img id="field" alt="R5.1 简模"></div></section>
+</section>
+</aside>
+<figure><figcaption>R4</figcaption><img class="img" id="old" alt="R4"></figure>
+<figure><figcaption>R5</figcaption><img class="img" id="baseline" alt="R5 试点"></figure>
+<figure><figcaption id="title">R5.1</figcaption><img class="img" id="next" alt="R5.1"></figure>
+</article>
+<footer><span id="metric"></span><div><a href="report.json">检查报告</a><a id="ring" href="compare/infantry-orbit.jpg">环绕检查</a><a href="compare/pilots-map.jpg">地图总览</a><a href="../../art-source/figures-r5/MOCAP_LIST.md">动捕清单</a></div></footer>
+</main>
+<dialog id="inspect" aria-label="预览大图"><img id="big" alt="特写"></dialog>
+<script>
+const data=__DATA__,byId=id=>document.getElementById(id);
+const views={front:'正面',side:'侧面',back:'背面',three:'3/4',face:'脸部',map:'地图',mapfield:'地图简模',chest:'胸前',reverse:'背部',grip:'持械',legs:'腿脚',heels:'后跟',ankle:'侧踝',lowrear:'简模腿脚'};
+const ids=Object.keys(data);
+let [id,v]=location.hash.slice(1).split('/');
+if(!ids.includes(id))id=ids[0];
+if(!Object.hasOwn(views,v))v='three';
+const modes=Object.keys(views);
+function buttons(el,options,fn){
+ for(const [value,label] of Object.entries(options)){
+   const button=document.createElement('button');button.textContent=label;button.value=value;
+   button.onclick=()=>fn(value);byId(el).append(button);
+ }
+}
+buttons('roles',Object.fromEntries(ids.map(id=>[id,data[id].name])),k=>select(k,v));
+buttons('views',views,k=>select(id,k));
+const draw=(src)=>new Promise((ok,fail)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=fail;im.src=src;});
+async function select(k,view){
+ id=k;v=view;const info=data[id],q='review/'+id+'-';
+ for(const [key,item] of [['roles',id],['views',v]])for(const btn of byId(key).children)btn.setAttribute('aria-pressed',btn.value===item);
+ byId('ref').src='../figures-r3/refs/'+id+'.png';
+ byId('field').src=q+'r5-field.jpg';
+ byId('old').src=q+'r4-'+v+'.jpg';byId('baseline').src=q+'r50-'+v+'.jpg';byId('next').src=q+'r5-'+v+'.jpg';
+ byId('title').innerHTML='R5.1<span>　'+info.name+' · '+views[v]+'</span>';
+ byId('ring').href='compare/'+id+'-orbit.jpg';
+ byId('metric').textContent='图鉴 '+info.hi.toLocaleString()+' 面　地图 '+info.lo.toLocaleString()+' 面　腰胯比 '+info.old.toFixed(3)+' → '+info.hip.toFixed(3)+'　图鉴 '+(info.bytes/1e6).toFixed(2)+' MB';
+ const sprite=await draw('../../'+info.sprite.file);
+ if(k!==id||v!==view)return;
+ const [x,y,w,h]=info.sprite.crop,can=byId('sprite');can.width=w;can.height=h;
+ can.getContext('2d').drawImage(sprite,x,y,w,h,0,0,w,h);
+ await Promise.all([...document.querySelectorAll("article img")].map(i=>i.decode()));
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+}
+for(const el of document.querySelectorAll('article img')){
+ el.tabIndex=0;
+ el.addEventListener('click',()=>{byId('big').src=el.src;byId('inspect').showModal();});
+ el.onkeydown=e=>{if(e.key==='Enter')el.click();};
+}
+byId('inspect').onclick=()=>byId('inspect').close();
+window.select=select;
+window.ready=select(id,v);
+document.addEventListener('keydown',e=>{
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+   e.preventDefault();select(id,modes[(modes.indexOf(v)+(e.key==='ArrowRight'?1:-1)+modes.length)%modes.length]);
+ }
+});
+</script></html>

@@ -1,3 +1,4 @@
+import {stockCost} from '../src/strategic-stock.mjs';
 import {ALLIANCES} from '../src/court.mjs';
 import {initializeGovernors} from '../src/governors.mjs';
 import {congressTurn} from '../src/congress.mjs';
@@ -44,11 +45,13 @@ try{
  }
  {
   const {g,p,enemy}=field(),center=g.map.tiles[enemy.tile],shore=neighbors(g.map,center)[0];shore.terrain='coast';W.beginWar(g,p,g.players[1],E.event);const ship=E.addUnit(g,0,'assaultship',shore.id);enemy.hp=0;see(g);assert(E.attackTargets(g,p,ship).some(a=>a.targetCity===enemy.id));E.applyAction(g,p,{type:'attack',unit:ship.id,targetCity:enemy.id});assert.equal(enemy.owner,0);assert.equal(ship.tile,enemy.tile);
-  const opponent=E.addUnit(g,1,'warrior',shore.id);shore.terrain='grass';ready(g,ship);see(g);assert(!E.attackTargets(g,p,ship).some(a=>a.targetUnit===opponent.id));opponent.type='archer';assert(!E.attackTargets(g,g.players[1],opponent).some(a=>a.targetUnit===ship.id),'the captured city shelters its garrison');
-  const offshore=neighbors(g.map,shore).find(t=>t.cityId==null&&t.id!==shore.id);
-  offshore.terrain='coast';ship.tile=offshore.id;see(g);
+  const opponent=E.addUnit(g,1,'warrior',shore.id);shore.terrain='grass';ready(g,ship);see(g);assert(!E.attackTargets(g,p,ship).some(a=>a.targetUnit===opponent.id));opponent.type='archer';
+  // Garrison protection applies to the occupying ship. Moving offshore restores the ranged target.
+  assert(!E.attackTargets(g,g.players[1],opponent).some(a=>a.targetUnit===ship.id));
+  const water=neighbors(g.map,center).find(t=>t!==shore&&R.dist(t,shore,g.map)===1);
+  water.terrain='coast';ship.tile=water.id;see(g);
   assert(E.attackTargets(g,g.players[1],opponent).some(a=>a.targetUnit===ship.id));
-  pass('Naval melee really occupies a land coastal city and remains a sea combatant there; only land ranged can hit it');
+  pass('An occupying ship is sheltered in port, cannot melee land units and can be shot offshore');
  }
  {
   const {g,p,enemy}=field(),center=g.map.tiles[enemy.tile],ring=neighbors(g.map,center);ring[0].terrain=ring[1].terrain='coast';W.beginWar(g,p,g.players[1],E.event);const bow=E.addUnit(g,0,'archer',ring[0].id),boat=E.addUnit(g,1,'galley',ring[1].id);see(g);assert(E.unitStrength(g,bow)<=18);const transported=E.observation(g,p).units.find(u=>u.id===bow.id);assert.equal(transported.range,1);assert.equal(transported.ranged,false);assert(E.attackTargets(g,p,bow).some(a=>a.targetUnit===boat.id));assert(!E.attackTargets(g,p,bow).some(a=>a.targetCity===enemy.id));const land=E.addUnit(g,1,'warrior',center.id);assert(!E.attackTargets(g,p,bow).some(a=>a.targetUnit===land.id));
@@ -67,7 +70,7 @@ try{
   pass('An actual native C++ decision spends surplus treasury on a real city order');
  }
  {
-  const {g,p,c}=field();const oil=neighbors(g.map,g.map.tiles[c.tile])[0];oil.resource='oil';oil.improvement='well';oil.owner=0;const horses=neighbors(g.map,g.map.tiles[c.tile])[1];horses.owner=0;horses.resource='horses';horses.improvement='pasture';p.strategicStock={horses:50,oil:50};const obs=E.observation(g,p);const options=obs.legalActions.filter(a=>a.type==='produce'&&a.city===c.id&&['cuirassier','cavalry','modernarmor'].includes(a.hint.baseItem||a.item));assert(options.some(a=>(a.hint.baseItem||a.item)==='modernarmor'));assert(options.every(a=>(a.hint.baseItem||a.item)==='modernarmor'),'retired cavalry stays unavailable under the existing retirement rule');obs.legalActions=options;const response=await pool.execute(p,obs);assert(response.orders.some(a=>a.item==='modernarmor'));
+  const {g,p,c}=field();const oil=neighbors(g.map,g.map.tiles[c.tile])[0];oil.resource='oil';oil.improvement='well';oil.owner=0;const horses=neighbors(g.map,g.map.tiles[c.tile])[1];horses.owner=0;horses.resource='horses';horses.improvement='pasture';p.strategicStock={oil:stockCost('modernarmor'),horses:stockCost('cavalry')};const obs=E.observation(g,p);const options=obs.legalActions.filter(a=>a.type==='produce'&&a.city===c.id&&['cuirassier','cavalry','modernarmor'].includes(a.hint.baseItem||a.item));assert(options.some(a=>(a.hint.baseItem||a.item)==='modernarmor'));assert(options.every(a=>(a.hint.baseItem||a.item)==='modernarmor'),'retired cavalry stays unavailable under the existing retirement rule');obs.legalActions=options;const response=await pool.execute(p,obs);assert(response.orders.some(a=>a.item==='modernarmor'));
   pass('With modern technology and oil the real native driver selects a main battle tank instead of obsolete cavalry');
  }
  {

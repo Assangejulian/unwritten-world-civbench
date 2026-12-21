@@ -1,3 +1,4 @@
+import {returnWarhead} from './rules.mjs';
 import {RealtimeSimulation,ECONOMY_PERIOD,developmentAIOrders} from './realtime.mjs';
 import {assignController,isDecisionSeat,isInactiveSeat} from './environment/controllers.mjs';
 import {atWar,applyAction,buildable,cityPurchases,rebaseTargets,jumpTargets,healingTargets,tradeQuote,operationalAirBase,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
@@ -94,7 +95,7 @@ export class GameSimulation extends RealtimeSimulation {
     this.pause();const g=this.game;
     if(!g.turnOrder){
       // Cancel uncommitted legacy realtime work; reserved nuclear ammunition is refunded once.
-      for(const entity of [...g.units,...g.cities]){if(entity.activity?.nuclearReserved){const p=g.players[entity.owner];if(p)p.nuclearStockpile=(p.nuclearStockpile||0)+1;}delete entity.activity;}
+      for(const entity of [...g.units,...g.cities]){if(entity.activity?.nuclearReserved){const p=g.players[entity.owner];if(p)returnWarhead(p,entity.activity.action);}delete entity.activity;}
       g.realtime.queues={};g.settings.playMode='turns';
       const first=g.players.find(p=>p.alive&&isDecisionSeat(p))?.id??g.players.find(p=>p.alive)?.id;
       const order=g.players.filter(p=>p.alive).map(p=>p.id),i=order.indexOf(first);
@@ -234,7 +235,7 @@ export class GameSimulation extends RealtimeSimulation {
       const unit=g.units.find(u=>u.id===action.unit&&u.owner===p.id);
       if(unit&&!checkAttack(unit,action))legalAttacks.set(action,unit);
     }
-    const report=(action,stage,reason,code)=>this.onRejected?.({stage,owner:p.id,type:action?.type,...(typeof action?.item==='string'?{item:action.item}:{}),
+    const report=(action,stage,reason,code)=>this.onRejected?.({stage,owner:p.id,type:action?.type,
       ...Object.fromEntries(['unit','city','targetUnit','targetCity','state','tile','player'].filter(key=>Number.isInteger(action?.[key])).map(key=>[key,action[key]])),
       ...(code?{code}:{}),reason,time:g.realtime.time});
     for(const action of orders){

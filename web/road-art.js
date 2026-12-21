@@ -7,8 +7,8 @@ import {addSpatialMeshes} from './spatial-meshes.js';
 // Generate a single ground decal mesh per existing spatial batch. Rails, ties,
 // dirt and bridge decking share a material and never cast another shadow.
 const STEP=2.55,LIFT=.48,JUNCTION=6.4;
-const WIDTH={dirt:2.55,rail:2.75,legacy:1.45,avenue:3.31};
-const PAINT={dirt:0,rail:1,legacy:4,avenue:5};
+const WIDTH={dirt:2.55,rail:2.75,legacy:1.45,avenue:3.31,paved:3.05};
+const PAINT={dirt:0,rail:1,legacy:4,avenue:5,paved:6};
 const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 const offset=(p,dir,r)=>({x:p.x+dir.x*r,z:p.z+dir.z*r});
@@ -74,6 +74,8 @@ function roadMaterial(){
         paint*=1.-.47*smoothstep(.88,.97,edge);
       }else if(kind>2.5 && kind<3.5){
         paint=mix(earth,shoulder,smoothstep(.12,.94,edge));
+      }else if(kind>6.5){
+        paint=mix(vec3(.142,.149,.147),vec3(.203,.189,.157),smoothstep(.47,.92,edge));
       }else if(kind>4.5){
         // A foreshortened lane marking can be narrower than a pixel. Use
         // the projected footprint rather than a binary stripe test.
@@ -85,13 +87,18 @@ function roadMaterial(){
         walk*=1.-smoothstep(.28-du*4.1,.28+du*4.1,abs(fract(u*4.1-.22)-.5));
         walk*=1.-smoothstep(.7-du,.7+du,edge);
         walk*=1.-smoothstep(.13,.27,du);
-        paint=mix(vec3(.11,.126,.14),vec3(.55,.49,.386),curb);
-        paint=mix(paint,vec3(.93,.81,.61),max(line*.85,walk*.78));
+        float apron=step(5.5,kind);
+        vec3 asphalt=vec3(.122,.138,.15)+vec3(.046,.036,.017)*apron;
+        asphalt*=1.-.17*tracks+.082*sin(along*.67+grain);
+        vec3 shoulderMix=mix(vec3(.52,.456,.347),vec3(.331,.288,.209),apron);
+        paint=mix(asphalt,shoulderMix,curb);
+        float stripe=clamp((.035+du-abs(edge-.686))/(2.*du),0.,min(1.,.035/du));
+        paint=mix(paint,vec3(.91,.807,.633),max(stripe*.55,max(line*.79,walk*.78*(1.-apron))));
       }
       diffuseColor.rgb*=paint*mix(.86,1.12,kind>4.5?.5+(grain-.5)*.24:grain);
     `);
   };
-  material.customProgramCacheKey=()=> 'terrain-road-painted-v5';
+  material.customProgramCacheKey=()=> 'terrain-road-painted-v6';
   return material;
 }
 
@@ -160,8 +167,9 @@ export function createRoadArt(renderer,clearance,period,left){
       }
     }
     ring.sort((a,b)=>Math.atan2(a.z-p.z,a.x-p.x)-Math.atan2(b.z-p.z,b.x-p.x));
-    const origin=read(p,{x:0,z:0},0,0,3,0,0),vertex=q=>{
-      const v=read(q,{x:0,z:0},0,0,3,0,0);v[3]=.80;return v;
+    const style=links.some(l=>l.kind==='avenue'||l.kind==='paved')?7:3;
+    const origin=read(p,{x:0,z:0},0,0,style,0,0),vertex=q=>{
+      const v=read(q,{x:0,z:0},0,0,style,0,0);v[3]=.80;return v;
     };
     for(let j=0;j<ring.length;j++){
       const a=vertex(ring[j]),b=vertex(ring[(j+1)%ring.length]),mx=(p.x+a[0]+b[0])/3;
@@ -197,10 +205,23 @@ export function createRoadArt(renderer,clearance,period,left){
   }
   function network(tiles){
     const cityStreet=t=>{
-      if(t.visible===false||t.pillaged||t.construction)return false;
+      if(!t||t.hidden||t.visible===false||t.pillaged||t.construction)return false;
       if(t.cityId==null&&!t.district)return false;
       const city=renderer.citiesById?.get(t.cityId??t.district?.city);
       return city&&!city.remembered&&(city.visualEra??civilizationEra(cityOwnerView(renderer.game,city.owner)))>=5;
+    };
+    // Surface existing approach roads one block beyond the last avenue.
+    // Never extend a route or infer paving from a remembered city.
+    const urban=new Map();
+    const grade=t=>{
+      if(urban.has(t.id))return urban.get(t.id);
+      const level=cityStreet(t)?2:t.owner!=null&&t.visible!==false&&!t.construction&&!t.pillaged&&
+        !t.tunnel&&DIRECTIONS.some(([q,r])=>{
+          const n=renderer.index.get(`${q+t.q},${r+t.r}`);
+          return n?.owner===t.owner&&cityStreet(n);
+        })?1:0;
+      urban.set(t.id,level);
+      return level;
     };
     for(const t of tiles){
       if(!routed(t))continue;
@@ -210,7 +231,8 @@ export function createRoadArt(renderer,clearance,period,left){
         if(!routed(n)||t.id===n.id||links.some(link=>link.id===n.id))continue;
         const q=center(renderer,n),raw=q.x;
         if(period)q.x+=Math.round((p.x-q.x)/period)*period;
-        const kind=t.railroad&&n.railroad?'rail':t.owner===n.owner&&cityStreet(t)&&cityStreet(n)?'avenue':'dirt';
+        const urbanGrade=t.owner===n.owner?Math.min(grade(t),grade(n)):0;
+        const kind=t.railroad&&n.railroad?'rail':urbanGrade===2?'avenue':urbanGrade===1?'paved':'dirt';
         const dir=direction(p,q),mid={x:(p.x+q.x)*.5,z:(p.z+q.z)*.5};
         const bridge=t.riverEdges?.includes(d)||n.riverEdges?.includes((d+3)%6)||false;
         links.push({id:n.id,dir,mid,kind,bridge,river:bridge?roadRiverCrossing(renderer.riverContact,mid,dir):null});

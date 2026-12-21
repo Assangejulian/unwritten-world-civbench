@@ -45,6 +45,18 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 #civ-rankings *{box-sizing:border-box}
 #civ-rankings svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 #civ-rankings button{font:inherit;cursor:pointer}
+#civ-rankings .cr-progress{width:100%;border-collapse:collapse;table-layout:fixed;text-align:right;margin-bottom:15px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--cr-text)}
+#civ-rankings .cr-progress tr{border-bottom:1px solid #a48d643d}
+#civ-rankings .cr-progress th,#civ-rankings .cr-progress td{padding:8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#civ-rankings .cr-progress th:first-child{width:23%;text-align:left;padding-left:9px}
+#civ-rankings .cr-progress tbody th{box-shadow:inset 3px 0 var(--civ)}
+#civ-rankings .cr-progress .cr-current{background:linear-gradient(90deg,#d9a95a30,#d9a95a0b);color:#ffe6aa}
+#civ-rankings .cr-progress thead th{font-size:12px;color:#cbbe9f;padding-block:0}
+#civ-rankings .cr-progress :is(th,td):nth-child(2){color:#8cdafb;width:23%}
+#civ-rankings .cr-progress :is(th,td):nth-child(4){color:#e0b3fc;width:23%}
+#civ-rankings .cr-progress button{background:none;padding:9px 0;color:inherit;border:0;border-bottom:2px solid transparent}
+#civ-rankings .cr-progress [aria-sort="descending"] button,#civ-rankings .cr-progress button:hover{border-color:currentColor}
+@media(max-width:480px){#civ-rankings .cr-progress{font-size:12px}#civ-rankings .cr-progress thead th{font-size:clamp(9px,2.85vw,12px)}#civ-rankings .cr-progress :is(th,td){padding-inline:1px}}
 #civ-rankings button:focus-visible,#civ-rankings summary:focus-visible{outline:2px solid #e2c99a;outline-offset:-3px}
 #civ-rankings .cr-head{display:flex;align-items:center;gap:16px;min-height:82px;padding:18px 22px;background:#0b131aaa;border-bottom:1px solid #b69b673b;box-shadow:inset 0 1px 0 #ffffff0c}
 #civ-rankings .cr-seal{display:grid;place-items:center;width:38px;height:38px;color:#cbb387}

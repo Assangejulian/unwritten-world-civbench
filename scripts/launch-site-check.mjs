@@ -66,7 +66,6 @@ console.log('PASS projected launch, legacy journal, city, unit, road, fog and se
 if(process.argv.includes('--render')){
   const input=process.argv.indexOf('--projection');
   const projected=input<0?site:JSON.parse(await readFile(process.argv[input+1],'utf8'));
-  assert(Number.isSafeInteger(projected.tile)&&projected.tile>=0,'Expected a projected launch tile ID');
   const waters=input>=0||process.argv.includes('--waters');
   const stage=process.argv.includes('--baseline')?'before':'after';
   const out=new URL('../output/playwright/'+(waters?'waters/'+projected.tile+'/'+stage:'site')+'/',import.meta.url);

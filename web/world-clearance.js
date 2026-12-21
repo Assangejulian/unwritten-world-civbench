@@ -25,8 +25,10 @@ export function sceneryClearance(renderer,tiles=renderer.game.map.tiles){
     const landmark=tile.naturalWonder?56:tile.village?42:tile.ruin?37:tile.cityState?47:tile.archaeology?26:
       site?38:tile.camp?33:0;
     const districtKey=frame??tile.district?.item;
+    // These meshes bypass the generic facility atlas.
+    const apron=tile.district?.item==='airport'?62:tile.district?.item==='missilesilo'?46:0;
     const largeDistrict=renderer.riverlands&&tile.district&&largeDistrictModel(districtKey);
-    if(!frame&&!isCity&&!landmark&&!special&&!tile.fort&&!tile.depot&&!largeDistrict&&tile.district?.item!=='barracks'&&!resourceSceneryVisible(tile)||isWater(tile))continue;
+    if(!apron&&!frame&&!isCity&&!landmark&&!special&&!tile.fort&&!tile.depot&&!largeDistrict&&tile.district?.item!=='barracks'&&!resourceSceneryVisible(tile)||isWater(tile))continue;
     const p=renderer.position(tile),density=structureDensity(renderer.index,tile);
     const placement=isCity?{width:city&&cityWallTier(city)?cityWallWidth(density):cityCoreWidth(false,density),anchorY:.82}:frame?facilityPlacement(frame,density):{width:tile.depot||tile.fort||tile.district?.item==='barracks'?fortificationWidth(density):30,anchorY:.82};
     const width=landmark&&!frame&&!isCity?landmark:placement.width;
@@ -43,6 +45,7 @@ export function sceneryClearance(renderer,tiles=renderer.game.map.tiles){
     }
     else if(largeDistrict)treeWidth=miniatureWidth(districtKey,width,density);
     const roadRadius=tile.depot?8:isCity||!frame&&(landmark||largeDistrict||special&&tile.district.item!=='barracks')?0:width*.43+2;
+    treeWidth=Math.max(treeWidth,apron);
     const e={x:p.x,z:p.y,y,width:treeWidth,top:bottom-height,bottom,roadRadius};entries.push(e);
     insert(e);
     if(wrap&&p.x<wrap.left+cell)insert({...e,x:p.x+wrap.period});

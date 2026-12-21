@@ -89,6 +89,12 @@ try{
       return !menuShown&&r.mode===mode&&!!r.game&&r.time>0;
     },mode,{timeout:45000});
     assert.equal(await page.locator('#terrain-3d').count(),1);
+    const handle=page.locator('[data-b-maptools]');
+    await handle.waitFor({state:'visible'});
+    // The same toolbar persists across renderer changes.
+    if(await page.locator('#toggle-map-fx').isVisible())await handle.click();
+    assert.equal(await page.locator('#toggle-map-fx').isVisible(),false);
+    await handle.click();
     assert.equal(await page.locator('#toggle-map-fx').isVisible(),true);
     assert.equal(await page.locator('#north-map').isVisible(),true);
     assert(await page.evaluate(mode=>{
@@ -142,7 +148,7 @@ try{
     }
     throw Error('Painted unit picking failed');
   },scout.id);
-  await page.mouse.click(x,y);
+  await page.mouse.click(x,y,{button:'right'});
   await page.waitForFunction(id=>window.__civ.selection?.id===id,scout.id);
   const exerciseWheel=()=>page.evaluate(()=>{
     const r=window.__civ.renderer,before=r.zoom;

@@ -8,7 +8,7 @@ function scenario(resource){
   E.applyAction(g,p,{type:'found',unit:1});
   const c=g.cities[0];
   const t=g.map.tiles.find(t=>t.territoryCity===c.id&&t.cityId==null&&!g.units.some(u=>u.tile===t.id));
-  Object.assign(t,{resource,terrain:resource==='fish'?'coast':'grass',feature:null,improvement:null,hill:false});
+  Object.assign(t,{resource,terrain:RESOURCES[resource].improvement==='fishery'?'coast':'grass',feature:null,improvement:null,hill:false});
   const u=E.addUnit(g,0,'builder',t.id);
   E.refreshVisibility(g);
   return {g,p,c,t,u};

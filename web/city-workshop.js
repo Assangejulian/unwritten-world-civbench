@@ -1,6 +1,7 @@
+import {matchesText} from './i18n.js';
 import {yieldArt,yieldText} from './yield-art.js';
 import {FACILITY_FRAMES,MODERNIZATION_FRAMES,EXPANSION_FACILITY_FRAMES} from './facility-expansion.js';
-import {landButton} from './order-art.js';
+import {landButton,orderArt} from './order-art.js';
 import {ruleHelp} from './rule-help.js';
 import {workshopScene} from './workshop-scenes.js';
 import {UNITS,BUILDINGS,WONDERS,PROJECTS,WALL_REPAIR,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,TERRAINS,dist,tileYield,cityEraStyle,civilizationEra,productionQueueConflict} from '/rules.mjs';
@@ -32,6 +33,8 @@ function facilityBadge(key){
  return '';
 }
 export function workshopGlyph(key){
+ if(key==='atomicbomb'||key==='hydrogenbomb')return orderArt(key);
+ if(key==='manhattan'||key==='ivy')return '<img class="cw-park-model" alt="" src="/assets/air-warfare/'+(key==='manhattan'?'missilesilo-icon.webp':'fusion.svg')+'">';
  if(key===WALL_REPAIR)return '<img class="cw-park-model" alt="" src="/assets/ui/annals/orb-defense.webp">';
  if(['waterpark','ferriswheel','aquarium','aquaticscenter'].includes(key))return `<img class="cw-park-model" alt="" src="/assets/order-models/${key}.webp">`;
  if(key==='spy')return workshopIcon('spy');if(UNITS[key]&&/^[a-z0-9_]+$/.test(key))return `<img alt="" class="cw-face" loading="lazy" src="/assets/unit-busts/${key}.webp">`;
@@ -164,7 +167,7 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
   const reserved=Object.entries(p.wonderReservations||{}).filter(([item,ownerCity])=>WONDERS[item]&&ownerCity!==c.id&&!byItem.has(item+':place')&&work?.item!==item).map(([item,ownerCity])=>({item,id:item+':reserved',available:false,turns:'—',reasons:['已由'+(game.cities.find(other=>other.owner===c.owner&&other.id===ownerCity)?.name||'本国另一座城市')+'预留（在建或已排队）']}));
   rows=[...byItem.entries()].map(([id,row])=>({...row,id})).concat((c.stockBlocked||[]).map(o=>({...o,id:o.item+':blocked',available:false,turns:'—'})),reserved);
  }else rows=(c.purchases||[]).filter(r=>r.currency===mode).map(r=>({...r,id:r.item+':'+(r.tile??'')}));
- const q=draft.query.toLowerCase(),filtered=rows.filter(r=>(draft.category==='all'||category(r.item)===draft.category)&&(!q||`${title(r)} ${PRODUCTION[r.item]?.description||''}`.toLowerCase().includes(q)));
+ const q=draft.query.toLowerCase(),filtered=rows.filter(r=>(draft.category==='all'||category(r.item)===draft.category)&&(!q||matchesText(title(r),q)||matchesText(PRODUCTION[r.item]?.description||'',q)));
  const ordered=GROUPS.flatMap(([g])=>filtered.filter(r=>category(r.item)===g).sort((a,b)=>Number(b.available)-Number(a.available)));
 
  const current=r=>mode==='production'&&!!work&&work.item===r?.item&&(r.placement||(work.tile??null)===(r.tile??null));

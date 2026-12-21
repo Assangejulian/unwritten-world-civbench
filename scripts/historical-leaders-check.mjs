@@ -21,9 +21,12 @@ const before=await readFile(new URL('../saves/autosave.json',import.meta.url)),c
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 function field(key='qin'){
   const g=createGame({leaderRulesVersion:1,seed:'HISTORY-RULES',players:2,size:'small',barbarians:false,naturalWondersEnabled:false,climateEnabled:false,leaders:[key,key==='sejong'?'qin':'sejong']});
-  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,river:false,resource:null,owner:null,cityId:null,district:null,improvement:null});
+  g.cityStates.states=[];
+  for(const t of g.map.tiles)Object.assign(t,{cityState:null,cityStateTerritory:null,terrain:'grass',hill:false,feature:null,river:false,resource:null,owner:null,cityId:null,district:null,improvement:null});
   g.realtime={version:1,time:0,period:20,nextEconomy:20,queues:{},sequence:0};const p=g.players[0];const settler=g.units.find(u=>u.owner===0&&u.type==='settler');settler.tile=20*g.map.width+20;
-  const c=foundCity(g,p,settler),other=foundCity(g,g.players[1],g.units.find(u=>u.owner===1&&u.type==='settler'));g.units=[];
+  const rival=g.units.find(u=>u.owner===1&&u.type==='settler');
+  rival.tile=20*g.map.width+28;
+  const c=foundCity(g,p,settler),other=foundCity(g,g.players[1],rival);g.units=[];
   return {g,p,c,other};
 }
 assert.equal(LEADERS.length,25);assert.equal(new Set(LEADERS.map(l=>l.key)).size,25);assert.equal(new Set(LEADERS.map(l=>l.name)).size,25);
@@ -41,7 +44,10 @@ for(const leader of LEADERS){
   p.relations[1].status='war';assert(Number.isFinite(leaderAbilityUtility(g,p)));const wartime=measure();
   applyAction(g,p,{type:'leaderAbility'});const boosted=measure();assert(boosted.some((n,i)=>n!==wartime[i])||army.some(u=>u.hp>65),leader.key+' active must affect real outputs');
   assert.equal(army[0].activity,activity);assert.equal(army[0].moves,moves);assert.equal(p.leaderAbility.activeUntil,leader.duration);assert.equal(p.leaderAbility.readyAt,leader.cooldown);assert.throws(()=>applyAction(g,p,{type:'leaderAbility'}));
-  const saved=restore(serialize(g));assert.equal(saved.players[0].leaderKey,leader.key);assert.deepEqual(saved.players[0].leaderAbility,p.leaderAbility);assert.equal(snapshot(g,1).players[0].leaderAbility,undefined);assert.equal(snapshot(g,1).players[0].leaderKey,leader.key);
+  const saved=restore(serialize(g));assert.equal(saved.players[0].leaderKey,leader.key);assert.deepEqual(saved.players[0].leaderAbility,p.leaderAbility);assert.equal(snapshot(g,1).players[0].leaderAbility,undefined);  g.players[1].met=g.players[1].met.filter(id=>id!==0);
+  assert.equal(snapshot(g,1).players[0].leaderKey,undefined);
+  g.players[1].met.push(0);
+  assert.equal(snapshot(g,1).players[0].leaderKey,leader.key);
   g.realtime.time=leader.duration;army.forEach(u=>u.hp=65);const expired=measure();assert.deepEqual(expired,wartime,leader.key+' expires without losing permanent effects');
   assert.throws(()=>applyAction(g,p,{type:'leaderAbility'}));g.realtime.time=leader.cooldown;assert.doesNotThrow(()=>applyAction(g,p,{type:'leaderAbility'}));
   coverage.push({key:leader.key,name:leader.name,duration:leader.duration,cooldown:leader.cooldown});sim.dispose();

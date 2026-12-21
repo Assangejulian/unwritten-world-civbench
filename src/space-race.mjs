@@ -44,7 +44,7 @@ export function launchExpedition(g,p,event){
   p.spaceExpedition={launchedRound:g.turn,lastRound:g.turn,travel:0,hold:0,disruptions:0};
   event?.(g,'space',enabled(g)?'星际远征已启航，抵达目标星系后才结算科技胜利。':'星际远征已启航。本局未启用科技胜利。',p.id);
   // The geopolitical race is news; exact identity and all ground locations remain fogged.
-  if(enabled(g))event?.(g,'space','检测到一支星际远征队出发。世界排名「科技」已更新航程。');
+  if(enabled(g))event?.(g,'space','检测到一支星际远征队出发。世界排名「科技」已更新航程。',null,null,null,[p.id]);
   return true;
 }
 export function advanceExpeditions(g){
@@ -99,10 +99,9 @@ export function spaceRaceView(g,view){
     if(!p.alive||!p.spaceExpedition)continue;
     const {distance,target,remaining,delayed,arrived}=expeditionProgress(g,p);
     const identified=view<0||view===p.id||self?.met?.includes(p.id);
-    signals.push({player:identified?p.id:null,distance,target,remaining,delayed,arrived});
+    if(identified)signals.push({player:p.id,distance,target,remaining,delayed,arrived});
   }
-  // Countdown and distance can be public. Don't attach stable ids to unknown competitors.
-  signals.sort((a,b)=>a.remaining-b.remaining||b.distance-a.distance||(a.player??-1)-(b.player??-1));
+  signals.sort((a,b)=>a.remaining-b.remaining||b.distance-a.distance||a.player-b.player);
   const active=self?.spaceExpedition;
   return {warningRounds:paceRounds(g,8,5),signals,...(active?{
     support:{speed:flightSpeed(active),boosts:{ground:0,orbital:0,...active.boosts},limits:{...MAX_BOOSTS}}

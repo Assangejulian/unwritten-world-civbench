@@ -274,14 +274,7 @@ html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3
       & .ws-dispatch { grid-template-columns: minmax(0, 1fr); }
     }
   }
-  @media (prefers-reduced-motion: no-preference) {
-    & #modal[data-page="worldsystems"] #modal-body {
-      & .ws-cs-card { animation: ws-card-in .42s var(--r2-ease) both; }
-      & .ws-page > * { animation: ws-rise .4s var(--r2-ease) both; }
-      & .ws-page > *:nth-child(2) { animation-delay: .05s; }
-      & .ws-page > *:nth-child(3) { animation-delay: .1s; }
-    }
-  }
+
 }
 /* ============================== B. world council: court roster + envoy card, ledger on a secondary page ============================== */
 html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3-f) {
@@ -430,7 +423,6 @@ html[data-ui="b"]:not(#r3-a):not(#r3-b):not(#r3-c):not(#r3-d):not(#r3-e):not(#r3
   }
 }
 
-@keyframes ws-card-in { from { opacity: 0; transform: translateY(-10px); clip-path: inset(0 0 100% 0 round 14px); } to { opacity: 1; transform: none; clip-path: inset(0 0 0 0 round 14px); } }
 @keyframes ws-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 

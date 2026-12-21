@@ -21,8 +21,13 @@ const hire=(g,p,n)=>{for(let i=0;i<n;i++)E.applyAction(g,p,{type:'recruitSpy'});
 test('the 49th legal spy in a 16-civ world does not invalidate the turn or saved game',()=>{
   const g=E.createGame({players:MAX_CIVILIZATIONS,size:'huge',seed:'SPY-CAPACITY-16',barbarians:false,leaders:CAPACITY_FIXTURE_LEADERS});
   for(const p of g.players){advancedSpies(p);E.foundCity(g,p,g.units.find(u=>u.type==='settler'&&u.owner===p.id));}
-  const p=g.players[0];buildCapacityWonder(g,p,g.cities.find(c=>c.owner===p.id));
-  assert.deepEqual(g.players.map(p=>spyCapacity(p,g)),[4,...Array(15).fill(3)]);
+  // Terrain-biased starts do not guarantee a flat site beside the first capital.
+  E.refreshVisibility(g);
+  const p=g.players.find(seat=>E.productionOptions(g,seat,g.cities.find(c=>c.owner===seat.id),{allSites:true})
+    .some(x=>x.item==='forbidden'&&!x.clearResource&&!x.blocked));
+  assert(p,'Expected a legal Forbidden City site');
+  buildCapacityWonder(g,p,g.cities.find(c=>c.owner===p.id));
+  assert.deepEqual(g.players.map(seat=>spyCapacity(seat,g)),g.players.map(seat=>seat===p?4:3));
   for(const p of g.players)hire(g,p,3);
   assert.equal(E.restore(E.serialize(g)).espionage.agents.length,48);
   assert(spyActions(g,p).some(a=>a.type==='recruitSpy'));hire(g,p,1);
@@ -30,7 +35,7 @@ test('the 49th legal spy in a 16-civ world does not invalidate the turn or saved
   assert.throws(()=>hire(g,p,1),/间谍名额或金币不足/);
   E.finishTurn(g);
   const loaded=E.restore(E.serialize(g));assert.equal(loaded.espionage.agents.length,49);
-  assert.equal(playerSpies(loaded,loaded.players[0]).length,4);
+  assert.equal(playerSpies(loaded,loaded.players[p.id]).length,4);
 });
 
 test('agents survive successive losses of both capacity wonders, including the Wu Zetian bonus',()=>{

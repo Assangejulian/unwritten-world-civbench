@@ -166,6 +166,8 @@ export const RESOURCES = {
   cattle:{name:'牛群',icon:'♉',food:1,production:1,improvement:'pasture',category:'bonus'},
   deer:{name:'鹿群',icon:'♧',food:1,production:1,improvement:'camp',category:'bonus'},
   fish:{name:'鱼群',icon:'≈',food:2,improvement:'fishery',category:'bonus'},
+  crabs:{name:'螃蟹',icon:'♋',gold:2,improvement:'fishery',category:'bonus'},
+  turtles:{name:'海龟',icon:'❖',science:1,gold:1,improvement:'fishery',category:'luxury'},
   stone:{name:'石材',icon:'▰',production:1,improvement:'quarry',category:'bonus'},
   copper:{name:'铜矿',icon:'◒',gold:2,improvement:'mine',category:'bonus'},
   iron:{name:'铁矿',icon:'⬡',production:1,improvement:'mine',category:'strategic',tech:'bronze'},
@@ -210,7 +212,7 @@ export const TECHS = {
   horseback:tech('骑马',65,1,['animal','archery'],'解锁骑手。','改良马匹'),
   ironwork:tech('炼铁',75,1,['bronze'],'解锁剑士。','改良铁矿'),
   engineering:tech('工程',80,1,['masonry','archery'],'解锁水渠与投石机，过河无额外耗费。','建造城墙'),
-  celestial:tech('天文导航',70,1,['sailing','astrology'],'解锁港口和灯塔，可收获鱼群。远洋通行另需制图学。','建立两座沿海城市'),
+  celestial:tech('天文导航',70,1,['sailing','astrology'],'解锁港口和灯塔，可收获鱼群和螃蟹。远洋通行另需制图学。','建立两座沿海城市'),
   education:tech('教育',110,2,['currency','engineering'],'解锁大学。','拥有两座学院'),
   apprenticeship:tech('学徒',100,2,['currency','bronze'],'解锁披甲战士、工业区和工坊；矿山 +1 生产力。','拥有三个矿山'),
   machinery:tech('机械',110,2,['engineering','ironwork'],'解锁弩手与森林伐木场；保留树木并增加生产力。','拥有三个弓箭手'),
@@ -252,12 +254,12 @@ export const TECHS = {
   advflight:{...tech('高级航空',275,6,['flight','radio','refining'],'每座城市 +2 科技、+2 生产力，解锁喷气战斗机。',''),effects:{science:2,production:2}},
   combinedarms:{...tech('联合作战',290,6,['steel','refining'],'军事单位战斗力 +3，解锁混凝土军事化城墙。',''),combat:3},
   advballistics:{...tech('高级弹道学',300,6,['ballistics','combinedarms'],'军事单位战斗力 +3，解锁火箭炮。',''),combat:3},
-  nuclearfission:{...tech('核裂变',315,6,['atomic','scientifictheory'],'每座城市 +4 生产力，解锁核电站、原子弹与核弹发射井。',''),effects:{production:4}},
+  nuclearfission:{...tech('核裂变',315,6,['atomic','scientifictheory'],'每座城市 +4 生产力，解锁核电站、核弹发射井与曼哈顿计划，完成计划后可制造原子弹。',''),effects:{production:4}},
   telecommunications:{...tech('电信',330,7,['computers','satellites'],'每座城市 +4 科技。',''),effects:{science:4}},
   satellites:{...tech('卫星技术',340,6,['rocketry','computers'],'每座城市 +3 科技，解锁人造卫星与载人登月项目；实际发射卫星后无人机射程提升。',''),effects:{science:3}},
   lasers:{...tech('激光',350,7,['atomic','computers'],'军事单位战斗力 +4。',''),combat:4},
   robotics:{...tech('机器人技术',360,7,['computers','steel','guidance','advflight'],'每座城市 +4 生产力，解锁一次性攻击无人机、隐身战斗机与隐身轰炸机。',''),effects:{production:4}},
-  fusion:{...tech('核聚变',380,8,['nuclearfission','lasers'],'每座城市 +5 生产力、+3 科技。',''),effects:{production:5,science:3}},
+  fusion:{...tech('核聚变',380,8,['nuclearfission','lasers'],'每座城市 +5 生产力、+3 科技。解锁常春藤计划，完成后可制造氢弹。',''),effects:{production:5,science:3}},
   futuretech:{...tech('未来科技',420,8,['nanotech','fusion','telecommunications'],'每座城市 +8 科技、+4 生产力；机甲解锁三格远程火炮与动力跳跃。',''),effects:{science:8,production:4}}
 };
 const civic = (name,cost,era,requires,description) => ({name,cost,era,requires,description});
@@ -393,7 +395,7 @@ export const UNITS = {
   missilecruiser:{name:'导弹巡洋舰',cost:325,moves:5,strength:90,ranged:118,range:6,domain:'sea',tech:'guidance',resource:'aluminum',icon:'⚓'},
   assaultship:{name:'两栖突击舰',cost:285,moves:5,strength:105,antiSubmarine:20,domain:'sea',tech:'combinedarms',resource:'oil',icon:'⚓',description:'现代海军近战与登陆舰，对潜艇防守 +20 战斗力；可用反潜武器攻击已探测潜艇，可占领已攻破的沿海城市。'},
   submarine:{name:'潜艇',cost:190,moves:4,strength:65,ranged:78,range:2,domain:'sea',navalOnly:true,submarine:true,antiNaval:12,tech:'electricity',resource:'oil',icon:'⚓',description:'鱼雷射程 2 格，对舰船与水上运输队攻击 +12 战斗力。不能用鱼雷攻击陆地或城市；保持隐蔽；普通敌军相邻可发现，反潜舰艇可在 2 格探测，开火后暴露 20 秒。'},
-  nuclearsubmarine:{name:'核潜艇',cost:350,moves:5,strength:88,ranged:106,range:3,domain:'sea',navalOnly:true,submarine:true,antiNaval:12,tech:'guidance',resource:'uranium',icon:'⚓',description:'鱼雷射程 3 格，对舰船与水上运输队攻击 +12 战斗力。可消耗原子弹库存执行 24 格核打击；不能用鱼雷攻击陆地或城市。'},
+  nuclearsubmarine:{name:'核潜艇',cost:350,moves:5,strength:88,ranged:106,range:3,domain:'sea',navalOnly:true,submarine:true,antiNaval:12,tech:'guidance',resource:'uranium',icon:'⚓',description:'鱼雷射程 3 格，对舰船与水上运输队攻击 +12 战斗力。可发射原子弹或氢弹，射程 24 格；不能用鱼雷攻击陆地或城市。'},
   drone:{name:'一次性攻击无人机',cost:95,maxHp:40,consumable:true,moves:1,strength:32,ranged:50,range:8,rebaseRange:16,domain:'air',siege:true,siegeTier:4,tech:'robotics',building:'airport',resource:'aluminum',icon:'✈'},
   apostle:{name:'使徒',cost:80,moves:3,strength:0,civilian:true,religious:true,charges:4,conversion:180,civic:'theology',icon:'☼'},
   inquisitor:{name:'宗教审判官',cost:70,moves:3,strength:0,civilian:true,religious:true,charges:3,conversion:150,civic:'reform',icon:'☼'}
@@ -460,7 +462,7 @@ export function unitUpkeep(type,player={}){
 const district=(name,cost,yields,requires,description) => ({name,cost,kind:'district',yields,...requires,description});
 const building=(name,cost,yields,requires,description) => ({name,cost,kind:'building',yields,...requires,description});
 export const BUILDINGS = {
-  missilesilo:district('核弹发射井',280,{}, {tech:'nuclearfission'},'消耗原子弹库存进行 24 格核打击。'),
+  missilesilo:district('核弹发射井',280,{}, {tech:'nuclearfission'},'可发射原子弹或氢弹，射程 24 格。'),
   barracks:district('军营',65,{production:2},{tech:'bronze'},'军事训练区域；此城新训练陆军获得 +3 战斗力。可被掠夺并修复。'),
   monument:building('纪念碑',25,{culture:2},{},'每经济周期 +2 文化。'),
   granary:building('粮仓',34,{food:2},{tech:'pottery',housing:2},'+2 食物，+2 住房。'),
@@ -568,13 +570,16 @@ export const WALL_REPAIR='repair_outer_defenses';
 export const PROJECTS = {
   [WALL_REPAIR]:{name:'修复外防',cost:50,kind:'project',description:'修复本城全部城墙。连续 3 回合未受攻击且未被围城时可施工。再次受击会停工，保留进度并按损伤重算费用。'},
   carbonrecapture:{name:'碳捕集',cost:120,kind:'project',tech:'computers',civic:'conservation',building:'factory',description:'封存工业排放、延缓海平面上涨（已淹没海岸无法退回），可重复运行。'},
-  atomicbomb:{name:'原子弹',cost:700,kind:'project',tech:'nuclearfission',resource:'uranium',description:'增加一枚核弹头，最多储备三枚；杀伤范围 5×5 格。'},
+  manhattan:{name:'曼哈顿计划',cost:540,kind:'project',tech:'nuclearfission',nationalProgram:true,description:'全国一次。完成后，各城可制造原子弹，并可开展常春藤计划。'},
+  atomicbomb:{name:'原子弹',cost:700,kind:'project',tech:'nuclearfission',program:'manhattan',resource:'uranium',description:'需要曼哈顿计划。爆炸半径 2 格，核心半径 1 格，最多储备 3 枚。'},
+  ivy:{name:'常春藤计划',cost:820,kind:'project',tech:'fusion',program:'manhattan',nationalProgram:true,description:'全国一次。需要曼哈顿计划，完成后各城可制造氢弹。'},
+  hydrogenbomb:{name:'氢弹',cost:1050,kind:'project',tech:'fusion',program:'ivy',resource:'uranium',description:'需要常春藤计划。爆炸半径 3 格，核心半径 2 格，最多储备 3 枚。'},
   research:{name:'科研资助',cost:45,kind:'project',repeatable:true,building:'campus',description:'完成获得 45 科技。'},
   festival:{name:'文化节',cost:45,kind:'project',repeatable:true,building:'theater',description:'完成获得 40 文化和 25 旅游积累。'},
   prayer:{name:'朝圣仪式',cost:40,kind:'project',repeatable:true,building:'holy',description:'完成获得 65 信仰。'},
-  satellite:{name:'发射人造卫星',cost:150,kind:'project',tech:'satellites',building:'spaceport',stage:1,description:'太空计划第一步；实际完成发射后无人机射程提升至 24 格。'},
-  moon:{name:'载人登月',cost:220,kind:'project',tech:'satellites',building:'spaceport',stage:2,description:'太空计划第二步；必须先实际发射人造卫星。'},
-  colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'旧版第三阶段。星际远征制的旧档由此启航，早期规则的旧档若启用科技胜利，则在完工时结算。'},
+  satellite:{name:'发射人造卫星',cost:150,kind:'project',tech:'satellites',building:'spaceport',stage:1,description:'发射后绘制全球地形，无人机射程提升至 24 格。敌军仍需侦察。'},
+  moon:{name:'载人登月',cost:220,kind:'project',tech:'satellites',building:'spaceport',stage:2,description:'科技胜利第二步；必须先实际发射人造卫星。'},
+  colony:{name:'外星殖民',cost:300,kind:'project',tech:'nanotech',building:'spaceport',stage:3,description:'旧版第三阶段。星际远征制的旧档由此启航，早期规则的旧档在完成时直接结算科技胜利。'},
   mars_colony:{name:'火星殖民',cost:120,kind:'project',tech:'robotics',building:'spaceport',stage:3,description:'在火星建立前哨。完工后可继续建造系外远征项目，本阶段不开始星际航程。'},
   exoplanet:{name:'发射系外远征',cost:210,kind:'project',tech:'nanotech',building:'spaceport',stage:4,description:'从航天港发射系外远征队。航程 50 光年。启用科技胜利时，可建造地面或轨道站提速，抵达后结算胜利。'},
   ground_laser:{name:'地面激光站',cost:265,kind:'project',tech:'lasers',building:'spaceport',accelerator:'ground',description:'需在完全供电的航天港建造。给已启航的远征增加一档速度，全国限一次。'},
@@ -707,7 +712,7 @@ export function improvementFor(player,tile){
   if(!tile||tile.hidden||tile.naturalWonder||tile.district||tile.fort||tile.cityId!=null||tile.terrain==='mountain')return null;
   const techs=player?.techs||[],resource=RESOURCES[tile.resource],revealed=resourceRevealed(tile.resource,player);
   let item=null;
-  if(isWater(tile))item=revealed&&tile.resource==='fish'?'fishery':null;
+  if(isWater(tile))item=revealed&&resource.improvement==='fishery'?'fishery':null;
   else if(tile.feature){
     // A horse pasture can use a woodland clearing without a separate logging action.
     if(revealed&&tile.resource==='horses'&&['forest','jungle'].includes(tile.feature))item='pasture';
@@ -726,6 +731,7 @@ export const HARVESTS={
   wheat:{tech:'pottery',yield:'food',base:20},
   cattle:{tech:'animal',yield:'food',base:20},
   fish:{tech:'celestial',yield:'food',base:20},
+  crabs:{tech:'celestial',yield:'gold',base:50},
   deer:{tech:'animal',yield:'production',base:20},
   stone:{tech:'masonry',yield:'production',base:20},
   copper:{tech:'mining',yield:'gold',base:50}
@@ -740,7 +746,7 @@ export function harvestSpec(player,tile){
     tile.improvement||tile.fort||tile.construction||tile.naturalWonder||tile.terrain==='mountain'||tile.pillaged||
     RESOURCES[tile.resource]?.category!=='bonus'||!resourceRevealed(tile.resource,player))return null;
   const spec=HARVESTS[tile.resource];
-  return spec&&player.techs.includes(spec.tech)&&isWater(tile)===(tile.resource==='fish')?spec:null;
+  return spec&&player.techs.includes(spec.tech)&&isWater(tile)===(RESOURCES[tile.resource].improvement==='fishery')?spec:null;
 }
 // Work availability must be identical on a hidden deposit and an empty plot.
 export function featureWork(player,tile){
@@ -2068,4 +2074,49 @@ export function researchUnlocks(key,civic=false){const cacheKey=(civic?'c:':'t:'
  else{for(const [kind,cat]of [['res',RESOURCES],['imp',IMPROVEMENTS]])for(const [id,s]of Object.entries(cat))if(s.tech===key)out.push({k:kind,id,n:(kind==='res'?'揭示':'')+s.name});}
  for(const [id,s]of Object.entries(RESEARCH_EFFECTS))if(id.startsWith(cacheKey+':'))out.push({k:'effect',id,n:s.name,description:s.description});
  researchRewardCache.set(cacheKey,out);return out;
+}
+
+// Older orders without an item always spend the original inventory.
+export const NUCLEAR_DEVICES=Object.freeze(['atomicbomb','hydrogenbomb']);
+export const NUCLEAR_FLIGHT_SECONDS=5.6;
+const launchRadii=Object.freeze({bomber:8,stealthbomber:16,nuclearsubmarine:24,missilesilo:24});
+export const nuclearRange=type=>Object.hasOwn(launchRadii,type)?launchRadii[type]:0;
+
+// A city issues the order, but only the intact silo plot can launch it.
+// Resolve this from owned state in both the server and the targeting lens.
+export function nuclearOrigin(g,carrier){
+  if(!carrier)return null;
+  if(carrier.type&&carrier.type!=='city'){
+    return carrier.type!=='missilesilo'&&nuclearRange(carrier.type)&&g.map.tiles[carrier.tile]?carrier.tile:null;
+  }
+  if(!carrier.buildings?.includes('missilesilo'))return null;
+  const silo=carrier.districts?.find(d=>{
+    const t=g.map.tiles[d.tile];
+    return d.item==='missilesilo'&&t?.owner===carrier.owner&&!t.pillaged&&
+      t.district?.item==='missilesilo'&&t.district.city===carrier.id;
+  });
+  return silo?.tile??null;
+}
+export const nuclearRadius=(item,core=false)=>(item==='hydrogenbomb'?3:2)-(core?1:0);
+export function nuclearFootprint(g,tile,item='atomicbomb',core=false){
+  const {tiles,width,height,wrapX}=g.map,center=tiles[tile];if(!center)return [];
+  const radius=nuclearRadius(item,core),ids=new Set();
+  // Walk axial rings in odd-row storage. Only columns wrap.
+  for(let dr=-radius;dr<=radius;dr++){
+    const row=center.row+dr;
+    if(row<0||row>=height)continue;
+    const origin=center.col+Math.floor(row/2)-Math.floor(center.row/2);
+    for(let dq=Math.max(-radius,-radius-dr);dq<=Math.min(radius,radius-dr);dq++){
+      const x=origin+dq,col=wrapX?((x%width)+width)%width:x;
+      if(col>=0&&col<width)ids.add(row*width+col);
+    }
+  }
+  return [...ids];
+}
+export const nuclearKey=item=>item==='hydrogenbomb'?'thermonuclearStockpile':'nuclearStockpile';
+export const nuclearStock=(player,item='atomicbomb')=>NUCLEAR_DEVICES.includes(item)?player[nuclearKey(item)]||0:0;
+export const nuclearTotal=player=>nuclearStock(player)+nuclearStock(player,'hydrogenbomb');
+export function returnWarhead(player,action){
+  const key=nuclearKey(action.item);
+  player[key]=Math.min(3,nuclearStock(player,action.item)+1);
 }

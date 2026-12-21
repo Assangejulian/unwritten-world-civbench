@@ -15,25 +15,57 @@ export function riverTopology(tiles){
 }
 
 // Route along shared hex corners, rather than treating a cell walk as an edge path.
-export function generateRivers(map,rng,density=1){
-  const graph=riverTopology(map.tiles),distance=new Map(),queue=[];
-  const allowed=edge=>edge.tiles.some(({tile})=>!isWater(tile))&&!edge.tiles.some(({tile})=>tile.terrain==='mountain');
-  for(const v of graph.vertices.values())if(v.water){distance.set(v.key,0);queue.push(v.key);}
-  for(let i=0;i<queue.length;i++){const v=graph.vertices.get(queue[i]);for(const id of v.edges){const edge=graph.edges.get(id);if(!allowed(edge))continue;const next=edge.a===v.key?edge.b:edge.a;if(distance.has(next))continue;distance.set(next,distance.get(v.key)+1);queue.push(next);}}
-  const sources=[...graph.vertices.values()].filter(v=>v.tiles.some(t=>t.hill||t.terrain==='mountain')&&distance.get(v.key)>=6&&distance.get(v.key)<100);
-  for(let i=sources.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[sources[i],sources[j]]=[sources[j],sources[i]];}
-  const used=new Set();let rivers=0;
-  for(const spring of sources){
-    if(rivers>=Math.floor(map.tiles.length/160*density)||used.has(spring.key)||spring.edges.some(id=>graph.edges.get(id).selected))continue;
-    let current=spring;
-    while(!current.water){
-      const candidates=current.edges.map(id=>graph.edges.get(id)).filter(allowed).map(edge=>({edge,next:graph.vertices.get(edge.a===current.key?edge.b:edge.a)})).filter(({next})=>distance.get(next.key)<distance.get(current.key));
-      if(!candidates.length)break;
-      const {edge,next}=candidates[Math.floor(rng()*candidates.length)];edge.selected=true;used.add(current.key);
-      for(const {tile,dir}of edge.tiles)if(!isWater(tile)){tile.river=true;if(!tile.riverEdges.includes(dir))tile.riverEdges.push(dir);}
-      current=next;if(used.has(current.key))break;
+export function generateRivers(map,rng,density=1,flow=null){
+  const {vertices,edges}=riverTopology(map.tiles),buckets=[[]];
+  // A multi-source least-cost drainage tree. Ascending integer buckets keep
+  // the search local and give every reachable spring a strict descent to sea.
+  for(const v of vertices.values()){
+    v.cost=v.water?0:Infinity;
+    v.hops=0;
+    if(v.water)buckets[0].push(v);
+  }
+  for(const edge of edges.values()){
+    if(edge.tiles.length!==2||edge.tiles.some(({tile:t})=>isWater(t)||t.terrain==='mountain'))continue;
+    let cost=10;
+    for(const {tile:t} of edge.tiles){
+      cost+=(t.hill?7:0)+(t.terrain==='desert'?2:0)-Math.round(3*(flow?.[t.id]??0));
     }
-    used.add(current.key);rivers++;
+    edge.cost=cost+(edge.tiles[0].tile.variant%3||0);
+  }
+  for(let k=0;k<buckets.length;k++){
+    if(!buckets[k])continue;
+    for(const v of buckets[k]){
+      if(v.cost!==k)continue;
+      for(const id of v.edges){
+        const edge=edges.get(id);
+        if(!edge.cost)continue;
+        const next=vertices.get(edge.a===v.key?edge.b:edge.a),cost=k+edge.cost;
+        if(cost>=next.cost)continue;
+        next.cost=cost;next.hops=v.hops+1;next.outlet=edge;
+        (buckets[cost]??=[]).push(next);
+      }
+    }
+  }
+  const sources=[...vertices.values()].filter(v=>v.hops>=6&&v.hops<100&&v.tiles.some(t=>t.hill||t.terrain==='mountain'));
+  for(let i=sources.length-1;i>0;i--){
+    const j=Math.floor(rng()*(i+1));[sources[i],sources[j]]=[sources[j],sources[i]];
+  }
+  const quota=Math.floor(map.tiles.length/160*density);
+  let rivers=0;
+  for(const spring of sources){
+    if(rivers>=quota)break;
+    if(spring.used||spring.tiles.some(t=>t.river))continue;
+    let v=spring;
+    // Skip one-edge stubs that would run straight into an existing bank.
+    const first=spring.outlet;
+    if(vertices.get(first.a===v.key?first.b:first.a).used)continue;
+    while(!v.water&&!v.used){
+      v.used=true;
+      const edge=v.outlet;
+      for(const {tile,dir} of edge.tiles){tile.river=true;tile.riverEdges.push(dir);}
+      v=vertices.get(edge.a===v.key?edge.b:edge.a);
+    }
+    rivers++;
   }
   map.riverVersion=2;
 }

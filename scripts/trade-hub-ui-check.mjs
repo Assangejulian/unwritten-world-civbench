@@ -15,21 +15,23 @@ async function withTradeDialog(g,p,dir,exercise){
  const html=index.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'').replace('class="menu-open"','').replace(/<section id="start-menu"/,'<section hidden id="start-menu"');
  const button=app.split('\n').find(s=>s.includes("b.dataset.traderOrder="));
  const dialog=app.slice(app.indexOf('async function tradeDialog('),app.indexOf('async function faithRecruitDialog('));
- const unitCommand=app.slice(app.indexOf('async function unitCommand('),app.indexOf('function placementCovered('));
+ const unitCommand=app.slice(app.indexOf('let pendingUnitActions='),app.indexOf('function placementCovered('));
  assert(button&&dialog&&unitCommand);
  const harness=[
-  "import {yieldAmounts,yieldArt} from '/yield-art.js';import {marketCrest} from '/field-panels.js';import {abacus,wireBeads} from '/dispatch.js';",
+  "import {yieldAmounts,yieldArt} from '/yield-art.js';import {marketCrest,tradeProgress,bindLedger} from '/field-panels.js';import {abacus,wireBeads} from '/dispatch.js';",
   "import {updateUnitDock} from '/civ-hud.js';",
   "import {ruleHelp,mountRuleHelp} from '/rule-help.js';mountRuleHelp();",
   "import {UNITS,YIELD_LABELS} from '/rules.mjs';",
   app.split('\n').find(s=>s.startsWith('const $=id=>')),
   "let game,activeModal,selectedPlayer=0,selection,orderRequest=0,tradeRequest=0;const clearCombatHover=()=>{},dismissHover=()=>{},canControl=()=>true,control=true,inactive=false,api=()=>window.observe(),act=order=>window.dispatchOrder(order),toast=msg=>{throw Error(msg);},closeModal=()=>$('modal').close();",
+  "const renderer={strikeLens:null},session={mode:'turns',world:1,revision:1};let view=0;",
+  app.slice(app.indexOf('let combatPrompt='),app.indexOf('function previewCombat(')),
   dialog,unitCommand,
   "window.mount=async(world,id)=>{game=world;selection={id};const u=game.units.find(v=>v.id===id);$('inspector').innerHTML='<div class=\"inspector-body\"></div>';",
   button,
   "const b=$('inspector').querySelector('[data-trader-order]');b.onclick=()=>unitCommand(u,b.dataset.unitAction);updateUnitDock(u,{spec:UNITS.trader,glyph:'',name:UNITS.trader.name,control,esc,loadActions:api,actionKey:id});};",
   "window.cityDialog=id=>tradeDialog(game.cities.find(c=>c.id===id));",
-  "window.raid=([world,id])=>{game=world;selection={id};selectedPlayer=1;return unitCommand(game.units.find(u=>u.id===id),'plunderTrade');};"
+  "window.raid=([world,id])=>{game=world;selection={id};view=selectedPlayer=1;return unitCommand(game.units.find(u=>u.id===id),'plunderTrade');};"
  ].join('\n');
  let observer=p;
  const orders=[],errors=[],base='http://trade.invalid';
@@ -129,7 +131,21 @@ export async function testMarketDialog({g,p,home,at,s,market,chart,trader,distri
   await page.locator('.trade-running').waitFor();
   assert.match(await page.locator('.trade-running').innerText(),/日内瓦.*剩余.*\+7/s);
   assert.equal(await page.locator('.trade-running .market-income .ya-gold').count(),1);
+  assert.deepEqual(await page.locator('.market-group').evaluateAll(rows=>rows.map(n=>n.querySelectorAll('.market-line').length)),[1,5,1]);
+  assert.equal(await page.locator('.trade-remain').count(),1);
+  for(const [width,height] of [[1920,1080],[900,640],[390,844],[1280,780]]){
+   await page.setViewportSize({width,height});
+   await shot('ledger-'+width);
+  }
   await shot('active');
+  const working=page.locator('.ledger-rack .working');
+  await working.hover();
+  await page.locator('.in-transit.linked').waitFor();
+  await page.locator('.trade-running').hover();
+  assert(await working.evaluate(b=>b.classList.contains('linked')));
+  await page.locator('.ledger-rack .ready').focus();
+  await page.locator('.offers.linked').waitFor();
+  assert.equal(orders.length,1);
   const beads=page.locator('.ledger-rack [data-bead]');
   assert.equal(await beads.count(),2);
   await page.locator('.ledger-rack [data-bead].working').click();

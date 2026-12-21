@@ -68,8 +68,8 @@ async function port(){
     await page.getByRole('tab',{name:'科技',exact:true}).click();
     const race=page.locator('.cr-space-race');await race.waitFor();
     const text=await race.innerText();
-    for(const term of ['星际远征',q.short,'未确认文明','42/50 光年','还需 6 回合','本国航速 ×2'])assert(text.includes(term),text);
-    assert(!text.includes(z.short),text);assert.equal(await race.locator('li').count(),3);
+    for(const term of ['星际远征',q.short,'42/50 光年','还需 6 回合','本国航速 ×2'])assert(text.includes(term),text);
+    assert(!text.includes(z.short)&&!text.includes('未确认文明'),text);assert.equal(await race.locator('li').count(),2);
     const stages=page.locator('.cr-stage-line[aria-label="已完成 4 / 4 阶段"]').first();
     assert.equal(await stages.locator('i').count(),4);
     assert.equal(await stages.locator('i[title="火星殖民"]').count(),1);

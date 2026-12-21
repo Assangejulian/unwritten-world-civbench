@@ -3,7 +3,7 @@
 // 2. a locked tech plans its path from the detail panel and the tree numbers the queued steps;
 // 3. the city workshop queues and removes production orders;
 // 4. (Hope 80-turn playtest) the Civ6 production column groups one row per district with an icon each, a district opens
-//    the placement lens with adjacency labels, an idle city outranks idle units, the end turn lists open decisions, the
+//    the placement lens with contextual yield markers, an idle city outranks idle units, the end turn lists open decisions, the
 //    tech detail separates item and route estimates, a map search hit selects the unit, and the congress close stays visible.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url');
 const runtime=require('./browser-runtime.cjs'),{chromium}=runtime.load('playwright');
@@ -81,10 +81,10 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   // DOM clicks: Playwright can wait forever for 'stable' controls once the map is animating.
   await page.locator('.cw-row[data-cw-row="campus:place"]').evaluate(el=>el.click());
   await page.waitForFunction(()=>window.__civ.renderer.placementLabels?.some(l=>!l.blocked),null,{timeout:15000});
-  const lens=await page.evaluate(()=>({labels:window.__civ.renderer.placementLabels.filter(l=>!l.blocked).length,blocked:window.__civ.renderer.placementLabels.filter(l=>l.blocked).length,hint:document.getElementById('order-hint').textContent,modal:document.getElementById('modal').open}));
-  assert(lens.labels>3&&!lens.modal&&/共 \d+ 处可建/.test(lens.hint),JSON.stringify(lens));
+  const lens=await page.evaluate(()=>({labels:window.__civ.renderer.placementLabels.filter(l=>!l.blocked).length,blocked:window.__civ.renderer.placementLabels.filter(l=>l.blocked).length,generic:window.__civ.renderer.placementLabels.some(l=>l.text),hint:document.getElementById('order-hint').textContent,modal:document.getElementById('modal').open}));
+  assert(lens.labels>3&&!lens.modal&&!lens.generic&&!/共 \d+ 处可建/.test(lens.hint),JSON.stringify(lens));
   await page.screenshot({path:path.join(out,'placement-lens.png')});await page.keyboard.press('Escape');await page.locator('#modal[open] .cw-close').click();
-  pass('A district opens the placement lens with an adjacency label on every legal plot',lens);
+  pass('A district highlights legal sites without a generic badge on each plot',lens);
   // 4b. Task priority and the end-turn summary.
   for(const c of g.cities.filter(c=>c.owner===0)){c.production=null;delete c.productionQueue;}revision++;await page.evaluate(()=>window.__civ.refresh(true));await page.waitForTimeout(1200);
   const orb=await page.locator('.pt-main').getAttribute('aria-label'),end=await page.locator('.pt-end').getAttribute('title');
@@ -95,8 +95,26 @@ const checks=[],errors=[];const pass=(name,data)=>{checks.push({name,data});cons
   const cost=(await page.locator('#b5-node-tip').innerText()).replace(/\s+/g,' ');assert.match(cost,/本项/);assert.match(cost,/全路线 \d+ 项/);await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.waitForTimeout(300);
   pass('The tech detail separates the single-item and whole-route estimates');
   // 4d. A map search hit selects the found unit.
+  assert(!await page.locator('#b4-mm-input').isVisible());
+  await page.locator('[data-b-maptools]').click();
   await page.locator('#b4-mm-input').fill('侦察兵');await page.waitForTimeout(300);await page.locator('#b4-mm-results [data-b4-unit]').first().evaluate(el=>el.click());
   await page.waitForFunction(()=>window.__civ.selection?.type==='unit',null,{timeout:10000});pass('A map search hit selects the found unit');
+  const detail=page.locator('[data-cud-details]');
+  assert.equal(await page.locator('#right-panel-tab').count(),0);
+  await page.locator('[data-b-maptools]').click();
+  await detail.click();
+  await page.locator('#inspector>.selection-close').click();
+  assert.equal(await detail.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator('#inspector').getAttribute('aria-hidden'),'true');
+  await detail.click();
+  assert.equal(await detail.getAttribute('aria-expanded'),'true');
+  await page.keyboard.press('Escape');
+  assert.equal(await detail.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.evaluate(()=>window.__civ.selection?.type),'unit');
+  await page.keyboard.press('Escape');
+  assert(await page.locator('#civ-unit-dock').isHidden());
+  assert(await page.locator('#inspector').isHidden());
+  pass('Unit info reopens with one click and Escape closes the card before clearing selection');
   // 4e. The congress close button stays on screen after scrolling.
   await page.evaluate(()=>window.__hexUi.openModal('congress'));await page.waitForTimeout(1200);
   const congress=await page.evaluate(()=>{const b=document.getElementById('modal-body'),m=document.getElementById('modal');b.scrollTop=b.scrollHeight;m.scrollTop=m.scrollHeight;const r=document.getElementById('close-modal').getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom)};});

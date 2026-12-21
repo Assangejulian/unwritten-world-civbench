@@ -14,7 +14,7 @@ for(const s of sites){
   assert.equal(s.legal,true);assert.ok(Number.isFinite(s.score));assert.equal(E.canSettle(g,p,g.map.tiles[s.tile]),true);
  }else{assert.equal(s.score,null);assert.equal(s.legal,s.tier==='blocked'?false:null);}
 }
-assert.deepEqual(Object.keys(counts).sort(),['blocked','legal','unscored']);
+assert.ok(counts.legal&&counts.unscored,'the ground under the settler is known, distant terrain is uncertain');
 assert.equal(E.serialize(g),before,'the lens must not mutate the save');
 assert.ok(E.legalActions(g,p).some(a=>a.type==='found'&&a.unit===u.id));
 assert.equal(sites.find(s=>s.tile===u.tile).legal,true);

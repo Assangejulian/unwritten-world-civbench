@@ -2,6 +2,7 @@ import {artifactView,artifactSource} from './archaeology.mjs';
 import {tradeDestination} from './trade-destinations.mjs';
 import {isFreeCity} from './free-city-owner.mjs';
 import {operationalWonder} from './wonder-status.mjs';
+import {ageHeritage} from './ages.mjs';
 import {suzerainNationalEffects} from './city-states.mjs';
 import {cityHasNaturalWonder,naturalTileProjection,naturalNationalBonuses} from './natural-wonders.mjs';
 import {awardDiplomaticPoints} from './victory-rules.mjs';
@@ -334,7 +335,7 @@ function grantUnit(g,p,c,type,ctx,carrierId){const domain=UNITS[type]?.domain;if
   return (domain==='sea'?isWater(t):domain==='air'?t.district?.item==='airport'&&!t.pillaged:!isWater(t))&&!g.units.some(u=>alive(u)&&u.tile===t.id);
 });return t?ctx.addUnit(g,p.id,type,t.id):null;}
 export function heritageCompleted(g,p,c,key,ctx){
- if(operationalWonder(g,'taj_mahal',p.id)&&(wonders.has(key)||BUILDINGS[key]?.kind==='district')){p.greatPeople.moments??=[];const moment=c.id+':'+key;if(!p.greatPeople.moments.includes(moment)){p.greatPeople.moments.push(moment);p.gold+=15;p.heritageCultureReserve=(p.heritageCultureReserve||0)+15;p.heritageEraScore=(p.heritageEraScore||0)+2;}}
+ if(operationalWonder(g,'taj_mahal',p.id)&&(wonders.has(key)||BUILDINGS[key]?.kind==='district')){p.greatPeople.moments??=[];const moment=c.id+':'+key;if(!p.greatPeople.moments.includes(moment)){p.greatPeople.moments.push(moment);p.gold+=15;p.heritageCultureReserve=(p.heritageCultureReserve||0)+15;ageHeritage(g,p,2,'泰姬陵 · '+(BUILDINGS[key]?.name||wonders.get(key)?.name||c.name));}}
  const spec=wonders.get(key),w=g.wonders[key];if(!spec||!w||w.birthGranted)return;w.birthGranted=true;const e=spec.instantGrants;if(e.diplomaticPoints)awardDiplomaticPoints(g,p,e.diplomaticPoints,'wonder:'+key,spec.name);
  p.gold+=(e.gold||0)+Math.min(e.treasuryPercentageCap??Infinity,p.gold*(e.treasuryPercentageBonus||0));p.faith+=e.faith||0;p.envoys=Math.min(100,(p.envoys||0)+(e.envoys||0));
  if(e.empireAllCitiesPopulationBonus)for(const city of ownCities(g,p))city.population+=e.empireAllCitiesPopulationBonus;
@@ -424,7 +425,7 @@ export function activateGreatPerson(g,p,action,ctx){
  if(v.annexUnownedAdjacentTilesCount){for(const t of neighbors(g.map,g.map.tiles[c.tile]).filter(t=>t.owner===null).slice(0,v.annexUnownedAdjacentTilesCount)){t.owner=p.id;t.territoryCity=c.id;}}
  const reveal=v.revealTilesRadius||v.revealWaterRadius;if(reveal){const ids=tilesInRange(g.map,g.map.tiles[u.tile],reveal).filter(t=>!v.revealWaterRadius||isWater(t)).map(t=>t.id);p.explored=[...new Set([...p.explored,...ids])];for(const id of ids){p.knownTiles??={};p.knownTiles[id]={...publicEncounterTile(structuredClone(g.map.tiles[id])),...naturalTileProjection(g,p,g.map.tiles[id])};}}
  if(v.relicGrant){const slot=vacantSlot(g,c,'relic');g.heritage.works.push({id:g.heritage.nextWork++,creator:key,type:'relic',title:person.name+'的圣物',faith:4,tourism:4,city:c.id,slot:slot.id});}
- if(v.religionPressureRadius4||v.spreadForeignCitiesInstant){const targets=g.cities.filter(other=>p.explored.includes(other.tile)&&(!v.spreadForeignCitiesInstant||other.owner!==p.id)).filter(other=>!v.religionPressureRadius4||dist(g.map.tiles[c.tile],g.map.tiles[other.tile],g.map)<=4).slice(0,v.spreadForeignCitiesInstant||Infinity);for(const other of targets){other.faithPressure??={secular:30};other.faithPressure[p.id]=(other.faithPressure[p.id]||0)+180;ctx.updateFollowers(g,other);}}
+ if(v.religionPressureRadius4||v.spreadForeignCitiesInstant){const targets=g.cities.filter(other=>p.explored.includes(other.tile)&&!p.knownTiles?.[other.tile]?.surveyed&&(!v.spreadForeignCitiesInstant||other.owner!==p.id)).filter(other=>!v.religionPressureRadius4||dist(g.map.tiles[c.tile],g.map.tiles[other.tile],g.map)<=4).slice(0,v.spreadForeignCitiesInstant||Infinity);for(const other of targets){other.faithPressure??={secular:30};other.faithPressure[p.id]=(other.faithPressure[p.id]||0)+180;ctx.updateFollowers(g,other);}}
  addEffect(c,v.chargeAmenity?key+':'+u.activations:key,city,until);addEffect(p,key,empire,until);
  if(v.freeFighterAircraft)if(!grantUnit(g,p,c,'fighter',ctx,target?.id)){g.heritage.pendingGrants??=[];g.heritage.pendingGrants.push({owner:p.id,city:c.id,type:'fighter',...(target&&UNITS[target.type].airCapacity?{carrier:target.id}:{})});}
  if(v.freeNavalUnit)if(!grantUnit(g,p,c,v.freeNavalUnit,ctx)){g.heritage.pendingGrants??=[];g.heritage.pendingGrants.push({owner:p.id,city:c.id,type:v.freeNavalUnit});}

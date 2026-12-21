@@ -81,6 +81,12 @@ export function cityWallWidth(density){return density===2?56:density===1?60:64;}
 export function cityCoreWidth(walled,density){return walled?(density===2?39:density===1?42:44):(density===2?46:density===1?50:55);}
 export function fortificationWidth(density){return density===2?34:density===1?39:45;}
 export function aqueductWidth(density){return density===2?37:density===1?43:49;}
+export function airfieldWidth(density){return density===2?53:density===1?56:59;}
+// Local model units. The sprite atlas uses the same resting pose as the 3D model.
+export const airfield={x:1.3,z:6.6,y:.76,span:22.6,crop:28,
+  types:['bomber','stealthbomber','fighter','jetfighter','stealthfighter']};
+export const deckAircraftSpan=type=>type==='stealthbomber'?10.56:type==='bomber'?10.14:type==='drone'?6.82:8.93;
+export const deckSpriteScale=3.68;
 
 export function facilityFootprintWidth(frame,width,density){
   if(EXTRACTIVE.has(frame))return Math.min(width,density===2?28:density===1?31:34);

@@ -155,10 +155,10 @@ async function render(){
   await page.locator('[data-imperial-action*="sendCityEnvoy"]').click();
   await page.waitForFunction(()=>document.querySelector('.pt-main.k-trade'));
   await close();await orb.click();
-  const offer=page.locator('button[data-trade]').filter({hasText:away.name,hasNotText:'迁往'}).first();
+  const offer=page.locator('.offers button[data-trade]').first();
   await offer.waitFor();
   assert.match(await page.locator('.trade-overview').innerText(),/0\s*\/\s*1/);
-  assert.match(await page.locator('button[data-trade]').filter({hasText:'迁往'}).first().innerText(),/有可用线路/);
+  assert.match(await page.locator('.relocations').innerText(),/有可用线路/);
   assert((await offer.innerText()).includes(away.name));
   await offer.click();
   await page.locator('.pt-main.k-end').waitFor();

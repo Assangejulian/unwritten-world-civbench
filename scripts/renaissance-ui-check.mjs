@@ -177,11 +177,14 @@ try{
   assert.equal(await page.locator('.cw-heading h2').evaluate(el=>getComputedStyle(el).color),'rgb(251, 246, 234)');
   await page.locator('.cw-search').fill('建造者');await page.locator('.cw-row').first().click();
   await page.waitForFunction(()=>window.__civ.game.cities.some(city=>city.owner===0&&city.production?.item==='builder'));
+  const priorPurchases=runtime.game.players[0].buildersPurchased||0;
   const city=runtime.game.cities.find(city=>city.owner===0),queue=JSON.stringify(city.production),gold=runtime.game.players[0].gold,count=runtime.game.units.length;
   await page.locator('[data-cw-mode="gold"]').click();await page.locator('.cw-row[data-cw-row="builder:"]').click();
   await page.waitForFunction(count=>window.__civ.game.units.length>count,count);
-  // Civ6-rule worlds re-price a builder order after another builder is bought; item and progress stay unchanged.
-  assert(runtime.game.players[0].gold<gold);{const was=JSON.parse(queue);assert.equal(JSON.stringify({...city.production,cost:0}),JSON.stringify({...was,cost:0}));assert(runtime.game.settings.civ6Rules?city.production.cost>was.cost:city.production.cost===was.cost);}
+  // Gold purchases have their own builder counter and must not reprice an active production order.
+  assert(runtime.game.players[0].gold<gold);
+  assert.deepEqual(city.production,JSON.parse(queue));
+  if(runtime.game.settings.civ6Rules)assert.equal(runtime.game.players[0].buildersPurchased,priorPurchases+1);
   await shot('workshop-gold-1440');
   for(const width of [1280,390]){
     await page.setViewportSize({width,height:width===390?844:900});
@@ -201,7 +204,10 @@ try{
       const svg=button.querySelector('svg'),b=svg.getBBox(),r=svg.getBoundingClientRect(),p=new DOMPoint(b.x+b.width/2,b.y+b.height/2).matrixTransform(svg.getScreenCTM());
       return {x:p.x-r.x-r.width/2,y:p.y-r.y-r.height/2};
     });assert(Math.abs(offsets.x)<.75&&Math.abs(offsets.y)<.75);
-    await observerPage.locator('#city-workshop-launcher').click();await observerPage.locator('.cw-readonly').waitFor();
+    await observerPage.locator('#city-workshop-launcher').click();await observerPage.locator('.cw-take-control').waitFor();
+    assert(await observerPage.locator('[data-cw-work-focus]').isDisabled());
+    assert(await observerPage.locator('[data-cw-row]').count()>0);
+    assert.equal(await observerPage.locator('[data-cw-row]:enabled,[data-cw-land]').count(),0);
   }finally{await observer.close();}
   pass('Observer production launcher reuses the concentric gear and still opens the readonly workshop');
   assert.deepEqual(errors,[]);assert.deepEqual(failedRequests,[]);pass('No browser exceptions or failed HTTP resources');

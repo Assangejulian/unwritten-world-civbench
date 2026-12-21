@@ -80,21 +80,21 @@ const server=http.createServer((req,res)=>{
     metrics.rebuild=await page.evaluate(()=>{
       const {renderer:r,fixture}=window.lakePreview;fixture('large');
       const digest=()=>JSON.stringify(r.terrainGroup.children.filter(m=>m.name==='terrain-ground').map(m=>{
-        const hashes={};for(const [name,a]of Object.entries(m.geometry.attributes)){let hash=2166136261;const values=name==='color'?Array.from(a.array,v=>Math.round(v*100000)):new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength);for(const v of values)hash=Math.imul(hash^v,16777619);hashes[name]=hash>>>0;}return [m.userData.spatialChunk,hashes];
+        const hashes={};for(const [name,a]of Object.entries({...m.geometry.attributes,indices:m.geometry.index})){let hash=2166136261;const values=name==='color'?Array.from(a.array,v=>Math.round(v*100000)):new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength);for(const v of values)hash=Math.imul(hash^v,16777619);hashes[name]=hash>>>0;}return [m.userData.spatialChunk,hashes];
       }).sort((a,b)=>a[0].localeCompare(b[0])));
       const center=r.game.map.tiles.find(t=>t.row===10&&t.col===14),old=r.game;
       const next={...old,map:{...old.map,tiles:old.map.tiles.slice()}};next.map.tiles[center.id]={...center,terrain:'grass'};r.setState(next);
       const partial=r.terrainBuildStats.partial,local=digest();r.buildTerrain();const equivalent=local===digest();
-      const allVertices=r.terrainGroup.children.reduce((n,m)=>n+(m.name==='terrain-ground'?m.geometry.attributes.position.count:0),0);
+      const allIndices=r.terrainGroup.children.reduce((n,m)=>n+(m.name==='terrain-ground'?m.geometry.index.count:0),0);
       const islandHasShore=r.shoreStats.edges>0;
       fixture('fog');const noFogShores=r.shoreStats.edges===0;
       fixture('separated');const landPreserved=r.game.map.tiles[10*r.game.map.width+15].terrain==='grass';
-      fixture('ocean');const oceanVertices=r.terrainGroup.children.reduce((n,m)=>n+(m.name==='terrain-ground'?m.geometry.attributes.position.count:0),0),oceanTiles=r.game.map.tiles.length;
+      fixture('ocean');const oceanIndices=r.terrainGroup.children.reduce((n,m)=>n+(m.name==='terrain-ground'?m.geometry.index.count:0),0),oceanTiles=r.game.map.tiles.length;
       fixture('large');r.dirty=true;r.render();
-      return {partial,equivalent,allVertices,islandHasShore,noFogShores,landPreserved,oceanVertices,oceanTiles};
+      return {partial,equivalent,allIndices,islandHasShore,noFogShores,landPreserved,oceanIndices,oceanTiles};
     });
     if(!baseline){assert(metrics.rebuild.partial&&metrics.rebuild.equivalent);assert(metrics.rebuild.islandHasShore&&metrics.rebuild.noFogShores&&metrics.rebuild.landPreserved);pass('Local lake changes equal a full rebuild; islands, separated land and fog remain intact');}
-    if(!baseline){assert.equal(metrics.rebuild.oceanVertices,metrics.rebuild.oceanTiles*18);pass('Open water retains six triangles per tile; extra samples remain confined to known shorelines');}
+    if(!baseline){assert.equal(metrics.rebuild.oceanIndices,metrics.rebuild.oceanTiles*18);pass('Open water retains six triangles per tile; extra samples remain confined to known shorelines');}
     await page.screenshot({path:path.join(output,baseline?'lake-preview-before.png':'lake-preview.png')});
     assert.equal(errors.length,0,errors.join('\n'));assert(fs.readFileSync(path.join(root,'saves/autosave.json')).equals(before));
     if(!baseline)pass('Real WebGL shader renders without errors and the active save remains byte-identical');

@@ -10,7 +10,10 @@ import {NativeDriverPool} from '../src/driver-pool.mjs';
 export function battlefield(){
   // Legacy supply gate: these fixtures test air, naval and payroll rules; stockpiles have strategic-stock-check.
   const g=E.createGame({players:3,size:'small',seed:'AIR-WARFARE-216',barbarians:false,naturalWondersEnabled:false,strategicStock:false});g.units=[];
-  for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
+  // The flat test theater has fixed airbases. Random city-state borders
+  // can otherwise invalidate their coordinates when the map generator changes.
+  g.cityStates={version:1,seeded:true,states:[]};
+  for(const t of g.map.tiles)Object.assign(t,{cityState:null,cityStateTerritory:null,terrain:'grass',hill:false,feature:null,resource:null,improvement:null,district:null,cityId:null,territoryCity:null,owner:null,river:false,riverEdges:[],camp:false,ruin:false});
   const tile=(x,y)=>g.map.tiles[y*g.map.width+x];
   for(const p of g.players)Object.assign(p,{manual:true,gold:10000,met:g.players.filter(q=>q!==p).map(q=>q.id),techs:Object.keys(R.TECHS),civics:['empire','training','civilservice'],strategy:'science',spaceStage:0,spaceLaunchDone:false});
   const p=g.players[0],q=g.players[1];
@@ -58,12 +61,12 @@ export async function check(){
     }
     {
       const {g,p,home,enemy,tile}=battlefield();const t=tile(11,15);t.owner=0;t.district={item:'missilesilo',city:home.id};home.buildings.push('missilesilo');home.districts.push({item:'missilesilo',tile:t.id});p.nuclearStockpile=1;
-      assert.equal(nuclearFootprint(g,enemy.tile).length,25);assert.equal(nuclearFootprint(g,tile(0,15).id).length,25);assert.equal(nuclearFootprint(g,tile(0,0).id).length,15);
-      const center=E.addUnit(g,1,'infantry',enemy.tile),edge=E.addUnit(g,1,'infantry',tile(20,17).id),outside=E.addUnit(g,1,'infantry',tile(21,17).id);
+      assert.equal(nuclearFootprint(g,enemy.tile).length,19);assert.equal(nuclearFootprint(g,tile(0,15).id).length,19);assert.equal(nuclearFootprint(g,tile(0,0).id).length,12);
+      const center=E.addUnit(g,1,'infantry',enemy.tile),edge=E.addUnit(g,1,'infantry',tile(19,17).id),outside=E.addUnit(g,1,'infantry',tile(20,17).id);
       see(g);const sim=new RealtimeSimulation(g);assert(sim.start(p,{type:'nuke',city:home.id,tile:enemy.tile}));assert.equal(nuclearStock(p),0);assert.equal(center.hp,100);
-      const loaded=E.restore(E.serialize(g));migrateRealtime(loaded);const replay=new RealtimeSimulation(loaded);replay.advance(3.2);const c=loaded.cities.find(c=>c.id===enemy.id);
+      const loaded=E.restore(E.serialize(g));migrateRealtime(loaded);const replay=new RealtimeSimulation(loaded);replay.advance(5.8);const c=loaded.cities.find(c=>c.id===enemy.id);
       assert(!loaded.players[0].visible.includes(enemy.tile));assert.equal(c.walls,0);assert.equal(c.population,6);assert(!loaded.units.some(u=>u.id===center.id));assert.equal(loaded.units.find(u=>u.id===edge.id).hp,35);assert.equal(loaded.units.find(u=>u.id===outside.id).hp,100);assert.equal(nuclearStock(loaded.players[0]),0);assert.equal(replay.stats.rejected,0);sim.dispose();replay.dispose();
-      pass('Silo strike reserves one warhead, restores in flight, hits exactly 5x5 with center/edge falloff');
+      pass('Silo strike reserves one warhead, restores in flight, hits a two-hex radius with center/edge falloff');
     }
     metrics.drivers=[];
     for(const civ of R.CIVS){
@@ -121,15 +124,26 @@ export async function check(){
     {
       const {g,p,home,enemy,tile}=battlefield();p.nuclearStockpile=1;const bomber=E.addUnit(g,0,'stealthbomber',tile(10,16).id);see(g);
       assert(E.nuclearTargets(g,p,bomber).some(t=>t.tile===enemy.tile));E.applyAction(g,p,{type:'nuke',unit:bomber.id,tile:enemy.tile});assert.equal(p.nuclearStockpile,0);assert.equal(enemy.walls,0);
-      for(const type of ['battleship','missilecruiser']){p.nuclearStockpile=1;const ship=E.addUnit(g,0,type,tile(12,15).id);see(g);assert(E.nuclearTargets(g,p,ship).some(t=>t.tile===enemy.tile));}
+      for(const type of ['battleship','missilecruiser','nuclearsubmarine']){
+        p.nuclearStockpile=1;const ship=E.addUnit(g,0,type,tile(12,15).id);see(g);
+        assert.equal(E.nuclearTargets(g,p,ship).some(t=>t.tile===enemy.tile),type==='nuclearsubmarine');
+        if(type!=='nuclearsubmarine'){
+          assert.throws(()=>E.applyAction(g,p,{type:'nuke',unit:ship.id,tile:enemy.tile}));
+          assert.equal(p.nuclearStockpile,1);
+        }
+      }
       p.nuclearStockpile=-1;assert.throws(()=>E.restore(E.serialize(g)),/stockpile/);
-      pass('Bomber nuclear delivery is real; both warship carriers have legal quotes and invalid inventories fail load');
+      pass('Bomber nuclear delivery is real; only nuclear submarines launch at sea and invalid inventories fail load');
     }
     {
       const {g,p,home,tile}=battlefield();home.buildings=[];home.districts=[];p.nuclearStockpile=0;
       Object.assign(tile(8,13),{owner:p.id,resource:'aluminum',improvement:'mine'});
+      assert(!E.buildable(g,p,home,'atomicbomb'));
+      E.applyAction(g,p,{type:'produce',city:home.id,item:'manhattan'});home.production.progress=E.orderCost(g,home)-1;E.finishTurn(g,{actions:false});
+      assert(E.buildable(g,p,home,'atomicbomb'));
       E.applyAction(g,p,{type:'produce',city:home.id,item:'atomicbomb'});home.production.progress=E.orderCost(g,home)-1;E.finishTurn(g,{actions:false});assert.equal(p.nuclearStockpile,1);
       p.nuclearStockpile=3;assert(!E.buildable(g,p,home,'atomicbomb'));
+      Object.assign(tile(9,14),{owner:p.id,territoryCity:home.id,resource:'aluminum',improvement:'mine'});
       p.techs=['masonry','engineering'];E.applyAction(g,p,{type:'produce',city:home.id,item:'catapult'});const progress=home.production.progress=12;p.techs=Object.keys(R.TECHS);
       const legal=E.legalActions(g,p).filter(a=>a.type==='produce'&&a.city===home.id);assert(legal.length);assert(!legal.some(a=>a.item==='catapult'));assert.equal(home.production.progress,progress);
       const upgrade=legal.find(a=>a.item==='rocketartillery');assert(upgrade);

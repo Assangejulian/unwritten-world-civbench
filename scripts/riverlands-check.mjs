@@ -407,16 +407,22 @@ try{
       const site=l.sites.get(key).find(s=>s.id===id),m=site.matrix.elements;
       const {min,max}=geometry.boundingBox;
       widths[key]=(max.x-min.x)*m[0];
-      if(!key.startsWith('city-'))continue;
-      // Compare the actual projected vertices to the clickable banner, not
-      // the axis-aligned box (its back corner is usually well above the roof).
-      const p=geometry.getAttribute('position'),label=r.labelBlocks.find(b=>b.tile===id);
-      let top=Infinity;
-      for(let i=0;i<p.count;i++){
-        const y=m[13]+p.getY(i)*m[5],z=m[14]+p.getZ(i)*m[10];
-        top=Math.min(top,r.height/2+((z-r.cam.y)*.6-y*.8)*r.zoom);
+    }
+    // Project the original vertices through Three's camera, independently
+    // of the renderer's roof grid and the HUD projection helper.
+    const vertex=r.camera.position.clone(),initial=r.viewAngle;
+    for(const [yaw,pitch] of [[.83,54],[-1.5,26],[initial.yaw,initial.pitch]]){
+      r.setViewAngle(yaw,pitch);r.dirty=true;draw();
+      for(const key of ['city-modern','city-information']){
+        const id=slots[key],matrix=l.sites.get(key).find(s=>s.id===id).matrix;
+        const p=l.models.get(key).geometry.attributes.position,label=r.labelBlocks.find(b=>b.tile===id);
+        let top=Infinity;
+        for(let i=0;i<p.count;i++){
+          vertex.fromBufferAttribute(p,i).applyMatrix4(matrix).project(r.camera);
+          top=Math.min(top,(1-vertex.y)*r.height/2);
+        }
+        gaps.push(top-label.y-label.height);
       }
-      gaps.push(top-label.y-label.height);
     }
     return {widths,gaps};
   },slots);
@@ -424,7 +430,7 @@ try{
     const w=skyline.widths;
     assert(w.theater<w[key]&&w[key]<Math.min(w['city-modern'],w['city-information']),key);
   }
-  assert(skyline.gaps.every(gap=>gap>=3.9),'A tower overlaps its city banner');
+  assert(skyline.gaps.every(gap=>gap>=3.9),'A tower overlaps its city banner: '+skyline.gaps);
   console.log('PASS dense landmarks fit between district and city scales, both skylines clear their labels');
   const lifecycle=await page.evaluate(({id,town,campus})=>{
     const tile=r.game.map.tiles[id],district=tile.district;

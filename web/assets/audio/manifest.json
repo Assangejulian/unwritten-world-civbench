@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "date": "2026-12-07",
+  "date": "2026-12-19",
   "normalization": "loudnorm I=-22 LUFS, TP=-2 dBTP, LRA=9 LU, 44.1 kHz stereo Vorbis q2",
   "records": [
     {
@@ -466,6 +466,1166 @@
       "original": "art-source/audio/rpg-audio/Audio/handleCoins2.ogg",
       "sha256": "193c5ed5c4497e9f90bf5fc737576be24cc57c4a3a3b19de2f1ba36edf468fb4",
       "bytes": 7086
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-boot",
+      "file": "sfx/desk-boot.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "a634841f0d36a2039743df6c57f76a37e0336594c846dd2b8dc464f18a8c1477",
+      "bytes": 13528
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-data",
+      "file": "sfx/desk-data.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "d239ab3610f99b2deeb6be73d2a6002f8a99001e5c93854ef7a146898aab658e",
+      "bytes": 5714
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-glass",
+      "file": "sfx/desk-glass.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "f2761312f28cb9fbaad9549e63e1d7622c21b3d00afa78dd0da64d2e2f987c58",
+      "bytes": 8525
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-hall",
+      "file": "sfx/desk-hall.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "66765c6be88ebb796905ca8b2daabb958e6090d936294b7196c65b7c41294a33",
+      "bytes": 12328
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-inlay",
+      "file": "sfx/desk-inlay.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "190af372fad3c034027ba4ad2b057eddb9391004d8a4f47e3d6f516f6ac4de9a",
+      "bytes": 5998
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-latch",
+      "file": "sfx/desk-latch.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "33c569af6abf6b959ff8d27aebd47e68c1135a2190a8e0c284edf642f3379471",
+      "bytes": 6790
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-off",
+      "file": "sfx/desk-off.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "ba93e00a9a1f5ff57037d9ab2f274593f7b7221215b921c13001c8a2e101c3b3",
+      "bytes": 9704
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-press",
+      "file": "sfx/desk-press.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "38a65128d06d9774d8491c645fa08bad62131a44ed08cda528d11f421fadb164",
+      "bytes": 9277
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-scroll",
+      "file": "sfx/desk-scroll.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "4e7febc1afb2c1ed3b0e529c7d55f0150c8d8ba5ae99a8f6a75259c4b2f74aa6",
+      "bytes": 9045
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-seal",
+      "file": "sfx/desk-seal.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "1ac26fb8bb7996ab85f96f4d8697339892a77849ad770c762020a5ac1f6755de",
+      "bytes": 7723
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-switch",
+      "file": "sfx/desk-switch.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "ae9b08db489fb5fc33c5fc514d69d008f69f1b9f94b7d71d1e04190d09515503",
+      "bytes": 5970
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-wood",
+      "file": "sfx/desk-wood.ogg",
+      "original": "scripts/prepare-interface-audio.cjs",
+      "sha256": "248a715d960afd39229cb45b6139702242fbf22058652b03b08f74e7aa5368f2",
+      "bytes": 10746
+    },
+    {
+      "kind": "sfx",
+      "category": "company-armor",
+      "file": "sfx/company-armor.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "aafad72ff8c18334c4381c33c4a57775d92edf1e5afaeaa93c3492f31ce9c350",
+      "bytes": 11329
+    },
+    {
+      "kind": "sfx",
+      "category": "company-book",
+      "file": "sfx/company-book.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "596455461481b079e856923ba8e43ffa4d2e92d2ccce8185c03254b5baff1bde",
+      "bytes": 11105
+    },
+    {
+      "kind": "sfx",
+      "category": "company-charge",
+      "file": "sfx/company-charge.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "00b7290db5c0b27d99d72f9d4cdd260f976b637257f734dedb5ac4e070a13685",
+      "bytes": 21935
+    },
+    {
+      "kind": "sfx",
+      "category": "company-concert",
+      "file": "sfx/company-concert.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "9a994e8226fe7ed2f5db5c029035b1deb9fdf13c6a65787bfd8608c679a78a76",
+      "bytes": 17167
+    },
+    {
+      "kind": "sfx",
+      "category": "company-dig",
+      "file": "sfx/company-dig.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "19842d527ac81eef96657005c2229e6ca16c439048c9644527ec5bf4e108fdde",
+      "bytes": 13477
+    },
+    {
+      "kind": "sfx",
+      "category": "company-edict",
+      "file": "sfx/company-edict.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "58e987e8f6d1f916fce32dc708ccdfeed61a5b223c20ae8aa91f0d92563ad9f7",
+      "bytes": 9496
+    },
+    {
+      "kind": "sfx",
+      "category": "company-engine",
+      "file": "sfx/company-engine.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "b5e8146e6e258967a5e4ce9f9100ae8d89027327fdeb90401d7b567abf6e21f2",
+      "bytes": 11163
+    },
+    {
+      "kind": "sfx",
+      "category": "company-fall",
+      "file": "sfx/company-fall.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "11d39ad5b107775cd8b50423441f2b962ed1d8e57b7477c8a5a59fd9e20417ac",
+      "bytes": 11966
+    },
+    {
+      "kind": "sfx",
+      "category": "company-found",
+      "file": "sfx/company-found.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "522fe5b89f384de52f0f375fe36e09ed16592d9171493dff160006897c45c9b0",
+      "bytes": 16390
+    },
+    {
+      "kind": "sfx",
+      "category": "company-heal",
+      "file": "sfx/company-heal.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "fb27cd3ba66dc09a34ea50945372456d171a887f157a5abbcfdcc3ff36c088fd",
+      "bytes": 15646
+    },
+    {
+      "kind": "sfx",
+      "category": "company-hymn",
+      "file": "sfx/company-hymn.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "e6fe647741408873b14b8467203b2489b12a7503043de914d0484630a76c3631",
+      "bytes": 20518
+    },
+    {
+      "kind": "sfx",
+      "category": "company-inspire",
+      "file": "sfx/company-inspire.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "e3a8c7a897defd1bba442895fe052b369f4c1465447bfe182151ce6044d43389",
+      "bytes": 19545
+    },
+    {
+      "kind": "sfx",
+      "category": "company-orders",
+      "file": "sfx/company-orders.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "58448a4d351c6a7bbc67e56fe1fd49419f08f151fe5f11e18b0e6e3ecfd3d946",
+      "bytes": 11254
+    },
+    {
+      "kind": "sfx",
+      "category": "company-quiver",
+      "file": "sfx/company-quiver.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "a2bb0f6ac347d87512a15b5374119fac3a208b3a55e9e12cf0b81a94a6c01b29",
+      "bytes": 10378
+    },
+    {
+      "kind": "sfx",
+      "category": "company-rigging",
+      "file": "sfx/company-rigging.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "c39ad96fcd0945b5fc36a1ae273dce6cc9817fc5b895c07a0b85a1df762fc97a",
+      "bytes": 10507
+    },
+    {
+      "kind": "sfx",
+      "category": "company-stomp",
+      "file": "sfx/company-stomp.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "cbe5a2e82d8acc6af240344c173ec81013b57c0cb2eca487b879c49e3a0d4154",
+      "bytes": 15900
+    },
+    {
+      "kind": "sfx",
+      "category": "company-strike",
+      "file": "sfx/company-strike.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "a6109b14f628debd961957b9b93e41ff517c37b6c8e15b3184948c30693258b2",
+      "bytes": 12429
+    },
+    {
+      "kind": "sfx",
+      "category": "company-tack",
+      "file": "sfx/company-tack.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "2b04ee1ac100b9186e41d83c77ca59800ae76596e6b81327d9ec80747ec81a54",
+      "bytes": 11821
+    },
+    {
+      "kind": "sfx",
+      "category": "company-timber",
+      "file": "sfx/company-timber.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "c02629256aa05912c2a9b6986b184b6a5aad193c6b23bfa567fdfda1240463ec",
+      "bytes": 14488
+    },
+    {
+      "kind": "sfx",
+      "category": "company-tools",
+      "file": "sfx/company-tools.ogg",
+      "original": "scripts/prepare-company-audio.cjs",
+      "sha256": "97680ef43c5517ec73776e18b7324388313487256ddaa6f466dfca9fdeb3bb0f",
+      "bytes": 9007
+    },
+    {
+      "kind": "sfx",
+      "category": "field-blizzard",
+      "file": "sfx/field-blizzard.ogg",
+      "original": "scripts/prepare-disaster-audio.cjs",
+      "sha256": "5e423d51f83bea3f3b72e17841a94ceed323b8c8373a2ab93c85c47dea599b14",
+      "bytes": 35052
+    },
+    {
+      "kind": "sfx",
+      "category": "field-drought",
+      "file": "sfx/field-drought.ogg",
+      "original": "scripts/prepare-disaster-audio.cjs",
+      "sha256": "2d994cbf38c94037e91fa6126ca19b6b380fb69583062c032cfe69f686b7b807",
+      "bytes": 29373
+    },
+    {
+      "kind": "sfx",
+      "category": "field-duststorm",
+      "file": "sfx/field-duststorm.ogg",
+      "original": "scripts/prepare-disaster-audio.cjs",
+      "sha256": "106d81db8ed0a51b9f930353bd5b35323b570fa5bdfb1451d4c0954b4851efc0",
+      "bytes": 43689
+    },
+    {
+      "kind": "sfx",
+      "category": "field-eruption",
+      "file": "sfx/field-eruption.ogg",
+      "original": "scripts/prepare-disaster-audio.cjs",
+      "sha256": "0adf7151d9dcee8c46a2ae14e3ba75f3a540665fd69e5de831e6b136f106ce21",
+      "bytes": 35456
+    },
+    {
+      "kind": "sfx",
+      "category": "field-flood",
+      "file": "sfx/field-flood.ogg",
+      "original": "scripts/prepare-disaster-audio.cjs",
+      "sha256": "f9988925250cf2f80e55e669265d211646e9957f9063e1682f538b9539a30d3c",
+      "bytes": 33328
+    },
+    {
+      "kind": "sfx",
+      "category": "field-hurricane",
+      "file": "sfx/field-hurricane.ogg",
+      "original": "scripts/prepare-disaster-audio.cjs",
+      "sha256": "4d5b18f83e4b71cf14860dfa6124abcfcc216985dc7a840a833d8c7d78c33bbc",
+      "bytes": 40919
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-axe",
+      "file": "sfx/arms-axe.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "5f3c247954c7261ac3f6d6569a803ead52e7410a98c12c54b6c8cf6e79027691",
+      "bytes": 8538
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-blade",
+      "file": "sfx/arms-blade.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "91eb95f2dfc376c78e1ba72dcd6e31b56bfc18215c09608b6d3f9c3343f397f6",
+      "bytes": 9074
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-bow",
+      "file": "sfx/arms-bow.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "f54a682d5b7b6cf22e924e4b2d7939cc0aed0d919e8d578898434626f5aa56f1",
+      "bytes": 9312
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-burst",
+      "file": "sfx/arms-burst.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "16fab9c1005855f567b85dd82dcce9ab7597f130a273ceaf574776248ad18f59",
+      "bytes": 12025
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-cannon",
+      "file": "sfx/arms-cannon.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "861494b0173dbf49ffcc7bc27d24251b86ba9dc44e473cf78aa7429f5d2a4e06",
+      "bytes": 17622
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-catapult",
+      "file": "sfx/arms-catapult.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "0472566c44275db9b23b38e82daaf066924452cad7400f5a34415b7575f97be6",
+      "bytes": 13279
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-crossbow",
+      "file": "sfx/arms-crossbow.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "0bfddd931e23d6ce3f337b971db329e8dd0457505c10cf65ce83b06aed43fe5b",
+      "bytes": 8789
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-flak",
+      "file": "sfx/arms-flak.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "cb590c51073c4522d9a12c17001f26b15c1dcae7397d1ffcb648b543c9db3d70",
+      "bytes": 15510
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-howitzer",
+      "file": "sfx/arms-howitzer.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "b2475426ddabc8158dfd9a66a31ef226c514afdd71f95aefa02d3e66c8425ebe",
+      "bytes": 21574
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-hwacha",
+      "file": "sfx/arms-hwacha.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "cbcee5a8670a460d019cdbed96537a15ef948a63ab0a9c157b9b8d575c3a73a5",
+      "bytes": 12561
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-longbow",
+      "file": "sfx/arms-longbow.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "5b94cd4b568014a3b6932da7a8c976897c0109862daaff94ad8a222a3a95bae2",
+      "bytes": 10126
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-machinegun",
+      "file": "sfx/arms-machinegun.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "ecfb9836dfa9c94a99e744448e0d5b795d3e59fbd63d1d4717ee7c667878cc44",
+      "bytes": 16637
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-musket",
+      "file": "sfx/arms-musket.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "392c922681d143ceb6177372cce562b65af2b745cbb8b5fcefcd20413f6d09c7",
+      "bytes": 14919
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-rail",
+      "file": "sfx/arms-rail.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "b5164c100091db865cfbb72c4e864bab1d45e4958bf10dd73eb4cbaa6ba2b4b9",
+      "bytes": 14125
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-rifle",
+      "file": "sfx/arms-rifle.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "89a27a3e7569af7973e275f9abb197b597e2b7866c4770e73d3e2a2e543d7b58",
+      "bytes": 16883
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-salvo",
+      "file": "sfx/arms-salvo.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "ad55b99cc564d2f48c88815947adea07a94141599fa2cacc1ca2cc3f3ebf8984",
+      "bytes": 16845
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-servo",
+      "file": "sfx/arms-servo.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "62cd19b3333f08c5b9e70efb0ea76fe29c7d4a6a1408c8d2b2fdd2ed96cda553",
+      "bytes": 11764
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-sling",
+      "file": "sfx/arms-sling.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "3aa7d7f5b8053712db53b48b8c81a5607c6e10e3ab111cb352604fe45d844e73",
+      "bytes": 9850
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-spear",
+      "file": "sfx/arms-spear.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "3240f964443eef199d8b82930dc456c358beef60f954f33c978f11e1c84b45bc",
+      "bytes": 7649
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-tank",
+      "file": "sfx/arms-tank.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "9b8960e4b91f177f01c7dfa6f026f217431fac0374ab6a607631caac28e44bca",
+      "bytes": 14116
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-trebuchet",
+      "file": "sfx/arms-trebuchet.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "60dd91430e50e320efa43b72c5d9bf7354f7f58ff75b53813ae6aa4232df2b10",
+      "bytes": 13791
+    },
+    {
+      "kind": "sfx",
+      "category": "arms-volley",
+      "file": "sfx/arms-volley.ogg",
+      "original": "scripts/prepare-arms-audio.cjs",
+      "sha256": "feda67f44276cf1dabb14a1f13286c4759e7762d971bfb4c511274e446581f24",
+      "bytes": 10786
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-bomb",
+      "file": "sfx/fleet-bomb.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "910c214d6314427e8ddc86343555a08c0a0eea35de31357e027bb9c16c703d60",
+      "bytes": 13757
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-bridge",
+      "file": "sfx/fleet-bridge.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "cae4383e14a29e1059190410b5c380100a292116595fcd4b6a46f53a7060e316",
+      "bytes": 11984
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-broadside",
+      "file": "sfx/fleet-broadside.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "ef6dc4eaf5d34b16cc7f79a9eb91b69db4cbfc816560d8290190a41f51bd64d9",
+      "bytes": 21346
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-carrier",
+      "file": "sfx/fleet-carrier.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "79a184351dbc20f0bc7ad7b878887a21a4de9a550d9ad2e4130a1f4cf6280728",
+      "bytes": 17524
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-depth",
+      "file": "sfx/fleet-depth.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "67d2b2e9bb15c2de4b3cdd3d76e8cc860f6f549166c10dbee011794110618ecd",
+      "bytes": 17521
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-destroyer",
+      "file": "sfx/fleet-destroyer.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "f04ba30533284a25eded8be3e657a5d67df240fe52387ed7beae81e634467f07",
+      "bytes": 14561
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-frigate",
+      "file": "sfx/fleet-frigate.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "ba811792431953e3570aea8893e2dd8fa5a983a58085e27cded4d938837ff47a",
+      "bytes": 17452
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-ignition",
+      "file": "sfx/fleet-ignition.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "3a591bd8d0eb9e39cdce1ab4507c423d2941edddbc876560cc182635c5940b3f",
+      "bytes": 15314
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-jet",
+      "file": "sfx/fleet-jet.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "5e8e223231982125d18a3baa52a02fcbf326797638568dd044fefbc566675efb",
+      "bytes": 16062
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-nuclear",
+      "file": "sfx/fleet-nuclear.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "fad422ca6147c51285e4c309baebee3b5c38be9fd959b9cb786da61d3b35c175",
+      "bytes": 39037
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-oars",
+      "file": "sfx/fleet-oars.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "b252adc3e8dc1443c73ecd43bad59a87a747b9b31f86ed12445ce5f244c492ae",
+      "bytes": 17447
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-prop",
+      "file": "sfx/fleet-prop.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "2ea999886b3c9a0383d6737852da53ae1248a7e047175fa0822669c3c7079417",
+      "bytes": 18918
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-ram",
+      "file": "sfx/fleet-ram.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "0324a8b3de1360cfa86054745b6ac45b276710cf0c2839900e85878cc28d61ec",
+      "bytes": 19346
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-rotor",
+      "file": "sfx/fleet-rotor.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "032fadf9960365c2e7833b6f60b7d1216ce9497c5433f04f63fc1e959af4f6c9",
+      "bytes": 21945
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-sinking",
+      "file": "sfx/fleet-sinking.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "15b43825c43b0ebc696e9200ec19b7ad3c73e7d9e5c31352598e12e4688ddc67",
+      "bytes": 23916
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-sonar",
+      "file": "sfx/fleet-sonar.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "da7af6f45b9ea800c2d5aba48763b7cf8bf7bdd6cffb6b70fb32499cccc98184",
+      "bytes": 11919
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-swarm",
+      "file": "sfx/fleet-swarm.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "6099249d24cc865002d6e61beae52261ab46e25456a13fbe225ef8e182f3a3e0",
+      "bytes": 15916
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-torpedo",
+      "file": "sfx/fleet-torpedo.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "973864c3806fb0b187c6b5f624ffcb663b11e5c0f7bb89b346b849a9962aaf01",
+      "bytes": 15493
+    },
+    {
+      "kind": "sfx",
+      "category": "fleet-wake",
+      "file": "sfx/fleet-wake.ogg",
+      "original": "scripts/prepare-fleet-audio.cjs",
+      "sha256": "c86129a4c49d8ba552c32ceab34cebb2e51b8d860f86f81043a142f927d3ca40",
+      "bytes": 16266
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-bolt",
+      "file": "sfx/gear-bolt.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "c779acb752406d5b0930bc6ddff85243f748268fac2f7e561db39b165e7ca230",
+      "bytes": 13099
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-breech",
+      "file": "sfx/gear-breech.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "5a1657d870abda55e84c6bfd0bdf16cb99161586e20a9a5623875e00abcb1b48",
+      "bytes": 12645
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-canvas",
+      "file": "sfx/gear-canvas.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "306b43438cd6f853df3379b6827d6ae2bcbb1ac35a6fe4acb0a8df36a7442c4e",
+      "bytes": 12036
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-chisel",
+      "file": "sfx/gear-chisel.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "afb70c8ca5b7e9535aa1ccad97c045a24f60f57f5590e60a95aeb0e24d2dc7f1",
+      "bytes": 16437
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-crate",
+      "file": "sfx/gear-crate.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "d7d1a8c78adc66cce271dc7eaaee353ef222eff9b8a77d32961a5c4ab1f96f52",
+      "bytes": 14254
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-drill",
+      "file": "sfx/gear-drill.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "5d81e0f6063cfb8d7eb85b271de32456da06c91016cf7fbaa751e3d28d6b5ae3",
+      "bytes": 16800
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-film",
+      "file": "sfx/gear-film.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "6dea50da9911186c56e8a1696f4486586c96a68b729dd97458e675ee37491768",
+      "bytes": 11562
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-fuse",
+      "file": "sfx/gear-fuse.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "9e0e1ba996942584f281d25cf786807dc8f30b61bbcd1f5877d7dfc4348375e6",
+      "bytes": 13930
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-harness",
+      "file": "sfx/gear-harness.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "446bb694714789c2c8b693748d01cedc4cb4fad184f30a7b166dabe58f9e207f",
+      "bytes": 13148
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-herbs",
+      "file": "sfx/gear-herbs.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "e7d647ab8a1f15be942d621643cad6b328ad1b9b8f9d8270f2082521556fbac6",
+      "bytes": 13944
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-hoe",
+      "file": "sfx/gear-hoe.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "d3b52c5bca2aa04a2cb8b6f332495d289390fcba77782167db4a89fce41da052",
+      "bytes": 14990
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-mallet",
+      "file": "sfx/gear-mallet.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "a9d932760a326dc63fb9d27ba9dba58f57f18e4568099160c698523f873ea109",
+      "bytes": 19986
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-medkit",
+      "file": "sfx/gear-medkit.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "497c41c92f4183b86f53d651519f8dc5e1174523544a99228b69534ecc982bae",
+      "bytes": 12251
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-net",
+      "file": "sfx/gear-net.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "b9a5e286af71e32b673251e1eb6b7d341de10db2744901e54c194fe1cb5ae819",
+      "bytes": 18358
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-pick",
+      "file": "sfx/gear-pick.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "76b3c82e3f8eb9db91045224b70d5120d9421dd281d6e389df66be7fbdad5512",
+      "bytes": 19121
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-quill",
+      "file": "sfx/gear-quill.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "d6e97a6833fd06f9c24ef0011e4ce4f6b54fcbbf0c00a504ae0c58304a054e9b",
+      "bytes": 14150
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-radio",
+      "file": "sfx/gear-radio.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "216d8143026856408119a612a50aefac19dfa97dd0a53a4cd6f773756cbf9b97",
+      "bytes": 10697
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-ratchet",
+      "file": "sfx/gear-ratchet.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "a9c81654a8d3f629a37eeb2571b5d021525833e1bade32be64992f382784cba3",
+      "bytes": 14924
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-relic",
+      "file": "sfx/gear-relic.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "7086032316aba24778960c62186fadffef416025f4c84089d057cee9122b9174",
+      "bytes": 11652
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-saddle",
+      "file": "sfx/gear-saddle.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "6111236159f1509565d09aa5f075bca3e843a25fc4125bc7602f188838eac1a8",
+      "bytes": 13745
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-scope",
+      "file": "sfx/gear-scope.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "fe40bfee5b0700c298c32886e1fe37b87839462ea56b463afd890e5218c25205",
+      "bytes": 9125
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-shovel",
+      "file": "sfx/gear-shovel.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "020d5ebf04b59867059f086b9fc8c70e6322c2946ad890e7fa680c47dc8d76e6",
+      "bytes": 18828
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-tracks",
+      "file": "sfx/gear-tracks.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "50e8121a065a747e60144ad6435af6de8778d25b2485eaed6a9e6facdf9e6ec7",
+      "bytes": 15028
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-trumpet",
+      "file": "sfx/gear-trumpet.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "16b26606b844f0fb7536241c66a8d9c662731100ef53cd21926052087a7eeb70",
+      "bytes": 14431
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-whet",
+      "file": "sfx/gear-whet.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "30ada04d67411144922c4204e9286cb6d7a952b405be61ec359d0a25e0602976",
+      "bytes": 11603
+    },
+    {
+      "kind": "sfx",
+      "category": "gear-wrench",
+      "file": "sfx/gear-wrench.ogg",
+      "original": "scripts/prepare-gear-audio.cjs",
+      "sha256": "6f4359ba3b342c9c5aec4fbcbce2d39968cfc0c8c85ef5534c993fe5e7042cb0",
+      "bytes": 16013
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-arc",
+      "file": "sfx/hit-arc.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "9910768894a1b5433b60729428c5a5ec086a01a40fb9f1fe688da24fbeab0b7a",
+      "bytes": 16305
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-breach",
+      "file": "sfx/hit-breach.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "aad03d98f14faa36597a885f6708adc0751eedb149010f3266734b632522ecde",
+      "bytes": 24498
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-cloth",
+      "file": "sfx/hit-cloth.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "7c526c4db45ad08d739db2f54e54117589ed689389d8b30998cae31b87a748b3",
+      "bytes": 8063
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-crush",
+      "file": "sfx/hit-crush.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "fea5fec95b2e12360e2cdf06b3729f2e4ab9bedd021dce9a6feef436fca2a3de",
+      "bytes": 19759
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-deflect",
+      "file": "sfx/hit-deflect.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "4f820fada09336341628f6689ad9a6d750871c02de159264e4923efd5d2fc84f",
+      "bytes": 8626
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-embed",
+      "file": "sfx/hit-embed.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "7f109957406ea2cbbe418c657aa380f372c30ddc9dce8d53db6fc852b19d8fdb",
+      "bytes": 10076
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-hull",
+      "file": "sfx/hit-hull.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "74c4133475d09171b2ea51222a003235a4e83f94ec39f55dcb7bb25382e6fa97",
+      "bytes": 21169
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-lance",
+      "file": "sfx/hit-lance.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "7bd34d615ae350397af30567c053ba98df3d02632ef95a9282b20e2d62ba7a90",
+      "bytes": 13891
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-leather",
+      "file": "sfx/hit-leather.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "b8f029b869d67d7aebacc52125b0f1267f0232ff5dc1713d2afc8763b837dee6",
+      "bytes": 9232
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-mail",
+      "file": "sfx/hit-mail.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "4210d5a893eb1accf5a8bc11df949a6407484c79919634b9e2978daf9b8132d9",
+      "bytes": 9459
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-pebble",
+      "file": "sfx/hit-pebble.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "ea1b3ff4308b93b18e790bc28e19f93b4413f592661f2add9a6c9838cbe0b66f",
+      "bytes": 8266
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-pierce",
+      "file": "sfx/hit-pierce.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "9cb337df8c5910a3f3428f97de91135f3ae6bd0c8558adef42bb4cbf684a8b95",
+      "bytes": 8343
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-plate",
+      "file": "sfx/hit-plate.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "f18c6ce8262c74553697819ae4366bc17eb4d79c3c01e4bf177bb8970f218642",
+      "bytes": 12680
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-ricochet",
+      "file": "sfx/hit-ricochet.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "e20079eccc0afce3abb0f44ab10f5ec009a05d81e8d57d755cf114c006402fb6",
+      "bytes": 9666
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-rounds",
+      "file": "sfx/hit-rounds.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "5d08bde79a36ed9e1f7654a144e83a055bfe7ae634343a4ac4ae57fb5052dd50",
+      "bytes": 8786
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-sea",
+      "file": "sfx/hit-sea.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "1db9f10003f26a22759df0dd768ef9f908ec0ae6439496537c86eb75baf11cf5",
+      "bytes": 20398
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-shatter",
+      "file": "sfx/hit-shatter.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "caae3325d7630af9a489afae8565aa95e36c22eaa90877cc9cf4db04891c6d60",
+      "bytes": 21440
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-shell",
+      "file": "sfx/hit-shell.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "b86d7e34147c680155cb2fc8991898c1eb0e0cf99d75b698b16234c8cf8d454b",
+      "bytes": 20684
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-shield",
+      "file": "sfx/hit-shield.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "556731ed038edee45063cac1aadf0049a722ab74571187b26463ba3317657aa9",
+      "bytes": 10629
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-spall",
+      "file": "sfx/hit-spall.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "ad1ea206866764b5d88c8700d89aca1b65745982220edf4cc262358049cc0beb",
+      "bytes": 13417
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-splash",
+      "file": "sfx/hit-splash.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "8aad94d1310a0eaa1e40962d5dbb75c8c218a52fe99db516d416def2c0701188",
+      "bytes": 13168
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-stone",
+      "file": "sfx/hit-stone.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "a7db869a8931ef16645e30c8b301b17f052e0a53dad86f9c5ac5fbcb26287522",
+      "bytes": 14349
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-wreck",
+      "file": "sfx/hit-wreck.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "690dc749302bf13762b2d7825415aca5aa4f069eb3fb8ec0ba923926e69698bd",
+      "bytes": 18527
+    },
+    {
+      "kind": "sfx",
+      "category": "hit-wreckage",
+      "file": "sfx/hit-wreckage.ogg",
+      "original": "scripts/prepare-contact-audio.cjs",
+      "sha256": "6f82108f36f7441e4415aeac3cd4a7ae94555da75565fc6389778fa4dfd5eb58",
+      "bytes": 22570
+    },
+    {
+      "kind": "sfx",
+      "category": "alert-atomic",
+      "file": "sfx/alert-atomic.ogg",
+      "original": "scripts/prepare-alert-audio.cjs",
+      "sha256": "54898370b6c7cd4723ab9b00ce26ebbac0d747f1c06bb4c1fc4587829d85cbda",
+      "bytes": 37691
+    },
+    {
+      "kind": "sfx",
+      "category": "alert-fusion",
+      "file": "sfx/alert-fusion.ogg",
+      "original": "scripts/prepare-alert-audio.cjs",
+      "sha256": "de60bb0bdc4fde9d6946914cbb77a195370e0839062f7e3471936692f903d5b8",
+      "bytes": 43306
+    },
+    {
+      "kind": "sfx",
+      "category": "alert-launch",
+      "file": "sfx/alert-launch.ogg",
+      "original": "scripts/prepare-alert-audio.cjs",
+      "sha256": "df44ea00dd4910a85a64fe9d80e406d3239e01cc83797e9cf2888b9fb6df94ea",
+      "bytes": 64302
+    },
+    {
+      "kind": "sfx",
+      "category": "city-building",
+      "file": "sfx/city-building.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "6b1a612dfa349d7bee6d466c9cc20a69399a0b6f7880cf53720ba99602f4a917",
+      "bytes": 20029
+    },
+    {
+      "kind": "sfx",
+      "category": "city-collapse",
+      "file": "sfx/city-collapse.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "b313af1942a55207478fadef4f2e76248a3ef7e7bfecde3fae116a0e9388f11b",
+      "bytes": 45736
+    },
+    {
+      "kind": "sfx",
+      "category": "city-district",
+      "file": "sfx/city-district.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "0000b46a381a244e9783cfc2e727a46f85c9c89981e2ea0cffb362867e1dfd2f",
+      "bytes": 20719
+    },
+    {
+      "kind": "sfx",
+      "category": "city-districtfall",
+      "file": "sfx/city-districtfall.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "944d74304424c4b3a736963309b90f1955e2ae79eed2ab62556b13a6644bc1f8",
+      "bytes": 27459
+    },
+    {
+      "kind": "sfx",
+      "category": "city-found",
+      "file": "sfx/city-found.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "4760a089c4f50921f5d26ec58edb860d3beb6eaa23e3faac7761e0544796c7e2",
+      "bytes": 20328
+    },
+    {
+      "kind": "sfx",
+      "category": "city-keel",
+      "file": "sfx/city-keel.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "2facfbef290712391b684dc5a03f66212d99e394738ef3bde77c90c40a6490ec",
+      "bytes": 20663
+    },
+    {
+      "kind": "sfx",
+      "category": "city-recruit",
+      "file": "sfx/city-recruit.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "6f6c30b459cdd3ec81d231d9fa5a319b469438b0e4c65dd35695390dc82eece2",
+      "bytes": 14158
+    },
+    {
+      "kind": "sfx",
+      "category": "city-rubble",
+      "file": "sfx/city-rubble.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "f435b9b0f8a1e5ad0a1bd1d896c585435a151024d523e63431103b13d32d8e7f",
+      "bytes": 22352
+    },
+    {
+      "kind": "sfx",
+      "category": "city-sail",
+      "file": "sfx/city-sail.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "8a786049f047f4a3405f6074d9ae2b16ecd0a0f37897c715c3328dd0d9f4ed53",
+      "bytes": 20943
+    },
+    {
+      "kind": "sfx",
+      "category": "city-work",
+      "file": "sfx/city-work.ogg",
+      "original": "scripts/prepare-city-audio.cjs",
+      "sha256": "11b200d231fd6aa8ef54acceb9e91dd180cd97cac8a44bf26f105575c4d7ba91",
+      "bytes": 16318
+    },
+    {
+      "kind": "sfx",
+      "category": "archive-atomicbomb",
+      "file": "sfx/archive-atomicbomb.ogg",
+      "original": "https://atomicarchive.com/media/videos/oppenheimer.html",
+      "bytes": 43322,
+      "sha256": "1ab7dfcfee59afc7ab01b32107aed3a9509d9c009655bf19b583b3afa8a42c48"
+    },
+    {
+      "kind": "sfx",
+      "category": "archive-moon",
+      "file": "sfx/archive-moon.ogg",
+      "original": "https://commons.wikimedia.org/wiki/File:Jfk_rice_university_we_choose_to_go_to_the_moon.ogg",
+      "bytes": 47582,
+      "sha256": "755fca952e26c68bf42fc5252772681559001863bfd1d1fbd1da7821b1bbf873"
+    },
+    {
+      "kind": "sfx",
+      "category": "archive-satellite",
+      "file": "sfx/archive-satellite.ogg",
+      "original": "https://commons.wikimedia.org/wiki/File:Gagarin-Poyekhali.ogg",
+      "bytes": 12549,
+      "sha256": "c65e8400a893501b55c9f093ef19b4ae0a9e3eb6fe809290d9c4f4f0517a6419"
     },
     {
       "key": "ishikari-lore",

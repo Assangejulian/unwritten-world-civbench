@@ -7,7 +7,7 @@ export const AGE_BASE_PERIODS=60;
 export function agePeriods(g){return Math.max(10,Math.round(AGE_BASE_PERIODS*(gamePace(g).factor||1)));}
 export function ageThresholds(index){const dark=8+2*Math.max(0,index);return {dark,golden:dark+10};}
 const CAPS={tech:6,civic:6,city:5,conquest:9};
-const POINTS={eraFirst:5,era:2,tech:1,civic:1,city:1,wonder:4,greatperson:2,religion:4,conquest:3,alliance:3,space:3,dedication:1,natural:2};
+const POINTS={eraFirst:5,era:2,tech:1,civic:1,city:1,wonder:4,greatperson:2,religion:4,conquest:3,alliance:3,space:3,dedication:1,heritage:1,natural:2,village:1,ruin:1,camp:2,voyage:3};
 const LABEL={eraFirst:'世界首个进入',era:'进入',tech:'世界首个完成科技',civic:'世界首个完成市政',city:'建立城市',wonder:'奇观落成',greatperson:'招募伟人',religion:'创立宗教',conquest:'征服城市',alliance:'结成同盟',space:'太空计划'};
 const blankAge=(g,p,tier='normal')=>({tier,score:0,archivedScore:0,counts:{},moments:[],bonuses:[],pending:null,objectiveProgress:{points:0,seen:[]},era:civilizationEra(p),allies:Object.entries(p.relations||{}).filter(([,r])=>r.status==='alliance').map(([id])=>+id),religion:!!p.religion,space:p.spaceStage||0,history:[]});
 
@@ -20,8 +20,25 @@ export function ensureAges(g){
   for(const p of g.players)if(!p.age){p.age=blankAge(g,p);p.ageEffects=computeEffects(p.age.tier,p.age.bonuses);}
   return g.ages;
 }
-function award(g,p,key,text,emit,cap){const a=p.age;if(cap!==undefined){a.counts[key]=(a.counts[key]||0)+1;if(a.counts[key]>cap)return;}const points=POINTS[key];a.score+=points;a.moments.unshift({turn:g.turn,key,points,text});if(a.moments.length>40)a.moments.length=40;}
+function recordMoment(g,p,key,text,points){
+  const a=p.age;a.score+=points;a.moments.unshift({turn:g.turn,key,points,text});
+  if(a.moments.length>40)a.moments.length=40;
+}
+function award(g,p,key,text,cap){
+  const a=p.age;
+  if(cap!==undefined){a.counts[key]=(a.counts[key]||0)+1;if(a.counts[key]>cap)return;}
+  recordMoment(g,p,key,text,POINTS[key]);
+}
+export function ageHeritage(g,p,points,text){
+  // Loyalty pressure still uses the cumulative heritage stat across eras.
+  p.heritageEraScore=(p.heritageEraScore||0)+points;
+  ensureAges(g);recordMoment(g,p,'heritage',text,points);
+}
 export function ageNaturalDiscovery(g,p,name){ensureAges(g);award(g,p,'natural','发现自然奇观：'+name);}
+export function ageExploration(g,p,key){
+  const labels={village:'访问部落村庄',ruin:'探索遗迹',camp:'清除蛮族营寨',voyage:'首次完成环球航行'};
+  ensureAges(g);award(g,p,key,labels[key]);return POINTS[key];
+}
 
 // Called only after an authoritative accomplishment succeeds. Bounded identities prevent
 // pillage/repair, duplicate callbacks and save/reload from farming the same objective.
@@ -32,7 +49,7 @@ export function ageRecord(g,p,kinds,identity){
   const progress=a.objectiveProgress??={points:0,seen:[]},id=String(identity);
   if(progress.points>=goal.cap||progress.seen.includes(id))return;
   const earned=Math.min(points,goal.cap-progress.points);progress.points+=earned;progress.seen.push(id);
-  a.score+=earned;a.moments.unshift({turn:g.turn,key:'dedication',points:earned,text:`${bonus.name}：${goal.label}`});if(a.moments.length>40)a.moments.length=40;
+  recordMoment(g,p,'dedication',`${bonus.name}：${goal.label}`,earned);
 }
 
 const selectedRules=p=>(p.age?.bonuses||[]).map(k=>AGE_BONUSES[k]).filter(Boolean);
@@ -63,7 +80,7 @@ const poolOf=tier=>tier==='heroic'?'golden':tier,countOf=tier=>tier==='heroic'?3
 const bad=what=>{throw new Error('Invalid age state: '+what+'.');};
 const flagMap=(v,what)=>{if(v===undefined||v===null)return {};if(!isObj(v)||Object.values(v).some(x=>x!==1))bad(what);return v;};
 function validMoments(v,max,turn,what){if(v===undefined||v===null)return [];if(!Array.isArray(v)||v.length>max)bad(what);
-  for(const m of v)if(!isObj(m)||!isInt(m.turn,0,turn+1)||!Object.hasOwn(POINTS,m.key)||(m.key==='dedication'?!isInt(m.points,1,3):m.points!==POINTS[m.key])||typeof m.text!=='string'||m.text.length>500)bad(what);return v;}
+  for(const m of v)if(!isObj(m)||!isInt(m.turn,0,turn+1)||!Object.hasOwn(POINTS,m.key)||(m.key==='dedication'?!isInt(m.points,1,3):m.key==='heritage'?!isInt(m.points,1,2):m.points!==POINTS[m.key])||typeof m.text!=='string'||m.text.length>500)bad(what);return v;}
 // Legacy worlds (saved before the age system) are migrated exactly once, at the first mutation entry point
 // (applyAction / finishTurn / event) after restore, so the baseline is taken BEFORE any new accomplishment.
 const LEGACY=new WeakSet();
@@ -135,23 +152,29 @@ export function chooseAgeBonus(g,p,items){ensureAges(g);const a=p.age,pd=a?.pend
   if(!Array.isArray(items)||items.length!==pd.count||new Set(items).size!==items.length||items.some(k=>!pd.options.includes(k)))throw new Error(`请从可选加成中选择 ${pd.count} 项。`);
   apply(p,items.slice());}
 
-export function ageTurn(g,{event}={}){
-  const A=ensureAges(g),emit=event||(()=>{});
-  // moments from new world events since last period
+// Settle on success before a busy turn can evict entries from the event log.
+// The turn sweep also covers pending events in saves made by older versions.
+export function settleAgeMoments(g){
+  const A=ensureAges(g);
   const fresh=(g.events||[]).filter(e=>e.id>=A.lastEventId);A.lastEventId=g.eventId??A.lastEventId;
   for(const e of fresh){const p=g.players[e.player];if(!p?.alive||!p.age)continue;
-    if(e.type==='greatperson'&&/加入了/.test(e.text))award(g,p,'greatperson',e.text,emit);
-    else if(e.type==='conquest'&&/占领了/.test(e.text))award(g,p,'conquest',e.text,emit,CAPS.conquest);}
-  for(const c of g.cities)if(c.id>A.lastCityId){const p=g.players[c.originalOwner];if(p?.alive&&p.age&&c.owner===c.originalOwner)award(g,p,'city',`建立 ${c.name}`,emit,CAPS.city);}
+    if(e.type==='greatperson'&&/加入了/.test(e.text))award(g,p,'greatperson',e.text);
+    else if(e.type==='conquest'&&/占领了/.test(e.text))award(g,p,'conquest',e.text,CAPS.conquest);}
+  for(const c of g.cities)if(c.id>A.lastCityId){const p=g.players[c.originalOwner];if(p?.alive&&p.age&&c.owner===c.originalOwner)award(g,p,'city',`建立 ${c.name}`,CAPS.city);}
   A.lastCityId=Math.max(A.lastCityId,...g.cities.map(c=>c.id));
-  for(const [k,w] of Object.entries(g.wonders||{}))if(!A.wonders.includes(k)){A.wonders.push(k);const p=g.players[w.owner];if(p?.alive&&p.age)award(g,p,'wonder',`奇观落成：${WONDERS[k]?.name||k}`,emit);}
+}
+
+export function ageTurn(g,{event}={}){
+  const A=ensureAges(g),emit=event||(()=>{});
+  settleAgeMoments(g);
+  for(const [k,w] of Object.entries(g.wonders||{}))if(!A.wonders.includes(k)){A.wonders.push(k);const p=g.players[w.owner];if(p?.alive&&p.age)award(g,p,'wonder',`奇观落成：${WONDERS[k]?.name||k}`);}
   for(const p of g.players){if(!p.alive||!p.age)continue;const a=p.age;
-    for(const k of p.techs||[])if(!A.knownTech[k]){A.knownTech[k]=1;award(g,p,'tech',TECHS[k]?.name||k,emit,CAPS.tech);}
-    for(const k of p.civics||[])if(!A.knownCivic[k]){A.knownCivic[k]=1;award(g,p,'civic',CIVICS[k]?.name||k,emit,CAPS.civic);}
-    const era=civilizationEra(p);while(a.era<era){a.era++;if(!A.eraFirst[a.era]){A.eraFirst[a.era]=1;award(g,p,'eraFirst',ERAS[a.era]||String(a.era),emit);}else award(g,p,'era',ERAS[a.era]||String(a.era),emit);}
-    if(p.religion&&!a.religion){a.religion=true;award(g,p,'religion','创立宗教',emit);}
-    if((p.spaceStage||0)>a.space){a.space=p.spaceStage;award(g,p,'space','太空计划阶段',emit);}
-    for(const [id,r] of Object.entries(p.relations||{}))if(r.status==='alliance'&&!a.allies.includes(+id)){a.allies.push(+id);award(g,p,'alliance',g.players[+id]?.name||String(id),emit);}
+    for(const k of p.techs||[])if(!A.knownTech[k]){A.knownTech[k]=1;award(g,p,'tech',TECHS[k]?.name||k,CAPS.tech);}
+    for(const k of p.civics||[])if(!A.knownCivic[k]){A.knownCivic[k]=1;award(g,p,'civic',CIVICS[k]?.name||k,CAPS.civic);}
+    const era=civilizationEra(p);while(a.era<era){a.era++;if(!A.eraFirst[a.era]){A.eraFirst[a.era]=1;award(g,p,'eraFirst',ERAS[a.era]||String(a.era));}else award(g,p,'era',ERAS[a.era]||String(a.era));}
+    if(p.religion&&!a.religion){a.religion=true;award(g,p,'religion','创立宗教');}
+    if((p.spaceStage||0)>a.space){a.space=p.spaceStage;award(g,p,'space','太空计划阶段');}
+    for(const [id,r] of Object.entries(p.relations||{}))if(r.status==='alliance'&&!a.allies.includes(+id)){a.allies.push(+id);award(g,p,'alliance',g.players[+id]?.name||String(id));}
     if(a.pending&&g.turn>=a.pending.deadline)apply(p,autoPick(p,a.pending.tier,a.pending.count,g));
   }
   // age boundary

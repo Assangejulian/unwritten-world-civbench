@@ -1,3 +1,20 @@
+// Keep the price, successor and blocking reasons from the owner's snapshot.
+export function unitCare({u,spec,units,turns,territory,esc}){
+  const options=u.upgradeOptions||[],buttons=[];
+  if(options.length&&!options.some(o=>o.available)){
+    const op=options.find(o=>o.available)||options[0];
+    const title=options.map(o=>[units[o.item].name,o.goldCost+' 金币',...o.reasons].join(' · ')).join('\n');
+    buttons.push(`<button type="button" data-care="upgrade" data-ready="${op.available}" title="${esc(title)}">↑ 升级${options.length>1?'兵种':esc(units[op.item].name)}${op.available?' · '+op.goldCost+' 金':''}</button>`);
+  }
+  if(!spec.civilian&&(u.stance==='recover'||u.hp<(u.maxHp||100))){
+    const resting=u.stance==='recover',blocked=!resting&&(u.acted||u.moves<=0||u.activity||u.receivingTreatment);
+    const label=resting?'停止休整':blocked&&turns?'下回合驻防':turns?'驻防至痊愈':'驻防恢复';
+    const title=resting?'结束驻防疗伤':blocked?'等待行动恢复':(territory?'己方领土':'境外')+' · '+label;
+    buttons.push(`<button type="button" data-care="${resting?'wake':turns?'recover':'fortify'}" title="${title}" ${blocked?'disabled':''}>${label}</button>`);
+  }
+  return buttons.length?'<div class="cud-care">'+buttons.join('')+'</div>':'';
+}
+
 import {unitModelKey} from './great-person-art.js';
 
 // Stroke icons share a 24-unit grid and inherit the side's accent.

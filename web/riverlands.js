@@ -7,7 +7,7 @@ import {militaryDistrict} from './fortification-models.js';
 import {beacon,facade,illuminate} from './miniature-light.js';
 import {INVENTORY} from './riverlands-catalog.js';
 import {Wayside} from './wayside.js';
-import {activeFarm,adjoiningFarm,fieldCrop,structureDensity,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
+import {activeFarm,adjoiningFarm,fieldCrop,structureDensity,airfield,airfieldWidth,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
 import {cityBodyCondition} from './facility-condition.js';
 import {uniqueCityKeys} from './unique-structures.js';
 import {Streetscape} from './streetscape.js';
@@ -21,7 +21,7 @@ import {crownPivot} from './woodland.js';
 const catalog=new Map(INVENTORY.map(e=>[e.key,e]));
 export const TREE_ZOOM=1.6;
 export const FRINGE_ZOOM=2.25;
-const MODEL_ZOOM=1.35;
+export const MODEL_ZOOM=1.35;
 const ports=new Set(['harbor','shipyard','lighthouse','seaport','fishery','royal_dockyard']);
 const winds=`
   float tag=motionTag.x;
@@ -90,6 +90,45 @@ const winds=`
     transformed.xy=pivot+mat2(cos(a),sin(a),-sin(a),cos(a))*(position.xy-pivot);
   }`;
 
+// Estimate local sky exposure once per city mesh. A small roof-height
+// grid shades narrow streets and the bases of towers without another pass.
+function cityOcclusion(geometry){
+  const pos=geometry.attributes.position,col=geometry.attributes.color;
+  const {min,max}=geometry.boundingBox;
+  const side=48,k=(side-1)/Math.max(max.x-min.x,max.z-min.z);
+  const roofs=new Float32Array(side*side);
+  const cell=i=>Math.round((pos.getZ(i)-min.z)*k)*side+Math.round((pos.getX(i)-min.x)*k);
+  for(let i=0;i<pos.count;i++){
+    const j=cell(i);
+    roofs[j]=Math.max(roofs[j],pos.getY(i)-min.y);
+  }
+  // Keep the occupied roof cells for banner placement, not a single rise
+  // baked at one angle. The same skyline serves every instance of this era.
+  const peaks=[];
+  for(let j=0;j<roofs.length;j++)if(roofs[j]+min.y>0){
+    peaks.push(min.x+j%side/k,roofs[j]+min.y,min.z+Math.floor(j/side)/k);
+  }
+  geometry.userData.skyline={peaks:new Float32Array(peaks),halfCell:.5/k};
+  const rays=[1,-1,side,-side,side+1,side-1,-side+1,-side-1];
+  for(let i=0;i<pos.count;i++){
+    const j=cell(i),height=pos.getY(i)-min.y;
+    let occlusion=0;
+    for(const ray of rays){
+      let shade=0;
+      for(const step of [1,3,6]){
+        const other=j+ray*step;
+        if(other<0||other>=roofs.length||Math.abs(other%side-j%side)>step)continue;
+        const gap=roofs[other]-height;
+        if(gap>0)shade=Math.max(shade,gap/(gap+step*1.8));
+      }
+      occlusion+=shade;
+    }
+    const sky=1-.59*occlusion/rays.length-.12*Math.max(0,1-height/5);
+    col.setXYZ(i,col.getX(i)*sky,col.getY(i)*sky,col.getZ(i)*(.12+.88*sky));
+  }
+  col.needsUpdate=true;
+}
+
 export async function loadRiverland(key,clock,studio=false,sky={value:new THREE.Vector4(0,0,0,0)}){
   const entry=catalog.get(key);
   const mesh=await loadMiniature(`/assets/map-3d/${entry.id}-${key}.glb`);
@@ -102,21 +141,15 @@ export async function loadRiverland(key,clock,studio=false,sky={value:new THREE.
     geometry.setIndex(new THREE.BufferAttribute(indices,1));
     geometry.userData.fieldProps=true;
   }
-  if(!studio&&key.startsWith('city-')){
-    // The furthest roof and the highest spire are rarely the same vertex.
-    // Project once at load time with the map's fixed oblique camera.
-    const p=geometry.getAttribute('position');
-    let rise=0;
-    for(let i=0;i<p.count;i++)rise=Math.max(rise,.8*p.getY(i)-.6*p.getZ(i));
-    geometry.userData.cityRise=rise;
-  }
+  const city=!studio&&key.startsWith('city-');
+  if(city)cityOcclusion(geometry);
   const falls=!!tag&&(key.endsWith('_falls')||['milford_sound','yosemite_valley','three_gorges_dam'].includes(key));
   const lantern=key==='lighthouse',lit=geometry.hasAttribute('_lamp');
   if(lit)material.roughness=.61;
   if(lantern&&studio)mesh.add(beacon(clock));
   const foliage=studio&&(key==='forest'||key==='jungle');
   const coated=geometry.hasAttribute('_finish');
-  material.customProgramCacheKey=()=>`riverlands:${!!tag}:${studio}:${falls}:${lit}:${lantern}:${foliage}:${coated}`;
+  material.customProgramCacheKey=()=>`riverlands:${city}:${!!tag}:${studio}:${falls}:${lit}:${lantern}:${foliage}:${coated}`;
   material.onBeforeCompile=shader=>{
     // At tree scale a whole atlas brush mark would read as a dark stain.
     if(foliage)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -143,7 +176,14 @@ export async function loadRiverland(key,clock,studio=false,sky={value:new THREE.
     }
     facade(shader,coated,sky);
     if(lit||lantern)illuminate(shader,lantern);
-    if(!studio)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    if(city)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // Cool reflected sky on shaded facades, warmer light on roof edges.
+      float roofFace=smoothstep(.45,.95,dot(normal,vec3(0.,.8,.6)));
+      float cityKey=smoothstep(-.38,.82,dot(normal,normalize(vec3(-.64,.74,.2))));
+      outgoingLight+=diffuseColor.rgb*mix(vec3(.065,.095,.15),vec3(.33,.255,.16),cityKey)
+        *mix(.82,1.16,roofFace)*(1.-.71*skyState.y)*(1.-skyState.z*.42);
+      #include <opaque_fragment>`);
+    else if(!studio)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       outgoingLight+=diffuseColor.rgb*mix(vec3(1.,.92,.82),vec3(.14,.23,.51),skyState.y)
         *(.21+.49*max(0.,dot(normal,vec3(-.55,.28,.77))))*(1.-skyState.z*.29);
       #include <opaque_fragment>`);
@@ -157,9 +197,19 @@ function canopyGeometry(mesh,key){
   if(pine)g.scale(.079,.052,.079);
   else g.scale(.108,.114,.108);
   g.translate(0,-crownPivot[key],0);
-  const colors=g.getAttribute('color');
-  for(let i=0;i<colors.count;i++)colors.setXYZ(i,Math.min(1,colors.getX(i)*1.94),
-    Math.min(1,colors.getY(i)*(pine?1.82:1.48)),Math.min(1,colors.getZ(i)*2.06));
+  // Bake shade and sunlit leaf tips into the authored canopy once. The
+  // foliage shares the original vertex format, atlas budget and draw call.
+  const colors=g.getAttribute('color'),p=g.getAttribute('position');
+  for(let i=0;i<colors.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const crown=Math.min(1,Math.max(0,pine?y*1.16:y*.48+.47));
+    const light=.77+.42*crown+.11*Math.sin(x*18+z*13+y*8)*Math.cos(z*19-y*15);
+    const leaf=colors.getY(i)>colors.getX(i);
+    const shade=leaf?light:1;
+    colors.setXYZ(i,Math.min(1,colors.getX(i)*1.94*shade*(leaf?.91+.26*crown:1)),
+      Math.min(1,colors.getY(i)*(pine?1.82:1.48)*shade),
+      Math.min(1,colors.getZ(i)*2.06*(leaf?1.1-.17*crown:1)));
+  }
   // Sort once on decode. A single index range toggles all fine sprays,
   // lianas and buttresses without another mesh, material or draw call.
   const fringe=g.getAttribute('_fringe');
@@ -226,6 +276,19 @@ function facing(r,t,key){
   return 0;
 }
 
+function roofRise(r,t,{peaks,halfCell},scale,y){
+  // Only on static rebuilds. Cities are axis aligned; the back corner of
+  // each cell bounds its projected roof even when the board turns.
+  const p=r.position(t),{s,c}=r.viewAngle;
+  const x=p.x+(r.renderOffset||0)-Math.sign(s)*halfCell*scale,z=p.y-Math.sign(c)*halfCell*scale;
+  const base=r.screen(t).y;
+  let top=base;
+  for(let i=0;i<peaks.length;i+=3){
+    top=Math.min(top,r.project(x+peaks[i]*scale,z+peaks[i+2]*scale,y+peaks[i+1]*scale).y);
+  }
+  return (base-top)/r.zoom;
+}
+
 function seat(r,t,key,width,shape,resource){
   const {x,y:z}=r.position(t),box=shape.boundingBox;
   const original=shape.userData.span;
@@ -252,7 +315,7 @@ function seat(r,t,key,width,shape,resource){
   const inset=t.naturalWonder&&t.terrain==='mountain'?1.18:0;
   matrix.setPosition(x+(r.renderOffset||0),h+.08-inset,z);
   return {id:t.id,matrix,depth:z*.8+h*.6+scale*(.8*box.max.z+.36*box.max.y),
-    cityRise:shape.userData.cityRise?shape.userData.cityRise*scale+(h+.08-ground)*.8:0};
+    cityRise:shape.userData.skyline?roofRise(r,t,shape.userData.skyline,scale,h+.08-inset):0};
 }
 
 export class Riverlands{
@@ -273,7 +336,7 @@ export class Riverlands{
     this.streets=new Streetscape();
     this.wayside=new Wayside(this);
     this.clock={value:0};
-    this.sites=new Map();
+    this.sites=new Map();this.runways=new Map();
     this.variants=new Set();
   }
 
@@ -402,7 +465,7 @@ export class Riverlands{
   }
 
   begin(){
-    this.sites.clear();this.depths.clear();this.cityRises.clear();this.attachments.clear();
+    this.sites.clear();this.runways.clear();this.depths.clear();this.cityRises.clear();this.attachments.clear();
     this.streets.sites.clear();
     this.previousRamparts=this.streets.ramparts.size;
     this.streets.ramparts.clear();
@@ -451,7 +514,7 @@ export class Riverlands{
   detail(t,unique,city){
     const r=this.renderer;
     if(t.hidden)return;
-    const far=t.district?.item!=='waterpark'&&r.zoom<(t.camp?1.6:MODEL_ZOOM),memory=t.visible===false;
+    const far=!['waterpark','airport'].includes(t.district?.item)&&r.zoom<(t.cityId!=null?1.03:t.camp?1.6:MODEL_ZOOM),memory=t.visible===false;
     if(memory){
       // Only the projected district stage or recorded city appearance may
       // inform this model. Ignore other live information about the owner.
@@ -508,7 +571,7 @@ export class Riverlands{
     }else if(t.district?.item==='aqueduct'){
       key='aqueduct';width=aqueductWidth(density);
     }else if(t.district?.item==='airport'){
-      key='airport';width=density===2?41:48;
+      key='airport';width=airfieldWidth(density);
     }else if(facility){
       if(memory&&t.cityId!=null&&!facility.remembered)return;
       entry=facility;
@@ -566,6 +629,8 @@ export class Riverlands{
     if(key==='furrows')width*=.91+.085*Math.sin(t.id*42.39);
     const site=seat(r,t,key,width,model.geometry,!!entry&&entry===resource);
     if(!siteWork&&detailed&&!memory&&activeFarm(t))this.streets.crops(r,t,key,site);
+    if(detailed&&!memory&&!stage&&!siteWork&&r.zoom>=TREE_ZOOM&&isWater(t)&&
+      (key==='harbor'||key==='shipyard'||key==='seaport'))this.streets.gangway(r,t,key,site);
     if(stage&&detailed){
       id=this.stage(key,stage);
       if(!memory)this.placeFire(t,site,id);
@@ -580,6 +645,12 @@ export class Riverlands{
     }
     if(id==='mine'&&r.structureLightingTrial){
       site.tint=({snow:0xdaf0ff,tundra:0xe1efff,desert:0xffdfae,grass:0xefffd7})[t.terrain];
+    }
+    if(key==='airport'&&!memory){
+      // Local coordinates in aviation.py. Keep the enlarged wings on the
+      // runway side of the hangar doors, including when the LOD changes.
+      const e=site.matrix.elements;
+      this.runways.set(t.id,{unit:e[0],y:e[13]+airfield.y*e[5],x:airfield.x*e[0],z:airfield.z*e[0],span:airfield.span*e[0]});
     }
     if(detailed&&!memory)this.depths.set(t.id,site.depth);
     if(!this.sites.has(id))this.sites.set(id,[]);

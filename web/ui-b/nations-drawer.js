@@ -13,7 +13,7 @@ export function mountNationsDrawer(panel, opener) {
     root.classList.toggle('b4-roster-open', next);
     opener.setAttribute('aria-expanded', String(next));
     if (next) {
-      // The floating world-rankings medallion is a separate control, not a close button.
+      // Keep both the roster shortcut and the rankings control accessible above the drawer.
       const rankBottom = document.getElementById('civ-rankings-btn')?.getBoundingClientRect().bottom || 0;
       const gap = Math.ceil(Math.max(opener.getBoundingClientRect().bottom, rankBottom) - panel.parentNode.getBoundingClientRect().top);
       panel.style.setProperty('--nations-top', Math.max(8, gap + 8) + 'px');

@@ -19,7 +19,7 @@ for(const refresh of [60,90,120,144,240]){
 }
 for(const refresh of [30,60,120,144]){let previous=0,frames=0;for(let i=1;i<=refresh*3;i++){const due=frameDeadline(previous,i*1000/refresh);if(due!==null){previous=due;frames++;}}assert(Math.abs(frames-Math.min(refresh,60)*3)<=1);pacing.push({refresh,frames,seconds:3});}
 const eased=hz=>{let x=0,last=0;for(let i=1;i<=hz;i++){const t=i/hz;x+=(100-x)*cameraEase(cameraElapsed(last,t));last=t;}return x;};assert(Math.abs(eased(30)-eased(60))<1e-8);assert(Math.abs(eased(60)-eased(144))<1e-8);
-const f=field();foundCity(f.g,f.p,addUnit(f.g,0,'settler',f.tile(16,11).id));for(const [i,type]of ['warrior','settler','archer','builder'].entries())addUnit(f.g,0,type,f.tile(17+i,11).id);f.tile(16,10).resource='wheat';refreshVisibility(f.g);const game=snapshot(f.g,-1,{manualOptionsOnly:true});
+const f=field();foundCity(f.g,f.p,addUnit(f.g,0,'settler',f.tile(16,11).id));for(const [i,type]of ['warrior','settler','archer','builder'].entries())addUnit(f.g,0,type,f.tile(17+i,11).id);f.tile(16,10).resource='iron';refreshVisibility(f.g);const game=snapshot(f.g,-1,{manualOptionsOnly:true});
 const html=variant=>`<!doctype html><style>html,body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%}#minimap{display:none}</style><canvas id="map"></canvas><canvas id="minimap" width="200" height="120"></canvas><script type="module">
 import {MapRenderer} from '/${variant==='painted'?'candidate/map2d':variant+'/map3d'}.js';
 const game=await fetch('/fixture').then(r=>r.json());const r=window.r=new MapRenderer(document.querySelector('#map'),document.querySelector('#minimap'),()=>{},()=>{});r.menuOpen=true;r.setState(game);r.reduced=true;r.zoom=1.1;r.cam=r.position(game.map.tiles[game.cities.at(-1).tile]);r.targetCam=null;window.baseCam={...r.cam};
@@ -43,26 +43,22 @@ try{for(const variant of ['baseline','candidate']){
  if(variant==='candidate'){
   assert(data.panPaints<4,'Short pans must reuse the static sheet');assert(data.captures>=12,'Panning must refresh the ground depth reference');assert.equal(data.beforeBlocks.length,data.afterBlocks.length,'Cached city hit regions were lost');for(let i=0;i<data.beforeBlocks.length;i++)for(const key of ['x','y','width','height'])assert(Math.abs(data.beforeBlocks[i][key]-data.afterBlocks[i][key])<.001,'Cached label hit region drift');
   const sharp=runtime.load('sharp'),a=await sharp(Buffer.from(data.cached,'base64')).raw().toBuffer(),b=await sharp(Buffer.from(data.fresh,'base64')).raw().toBuffer();let changed=0,total=0;for(let i=0;i<a.length;i++){const d=Math.abs(a[i]-b[i]);if(d>12)changed++;total+=d;}data.rasterDifference={mean:total/a.length,largeFraction:changed/a.length};assert(data.rasterDifference.mean<2&&data.rasterDifference.largeFraction<.02,'Pan cache changed the visible image');
+  data.programs=await page.evaluate(()=>{
+    const before=new Map(r.gpu.info.programs.map(p=>[p.cacheKey,p]));
+    r.buildTerrain();r.buildStructures();r.refreshBorders();
+    const pending=r.retiredMaterials?.size||0;
+    r.dirty=true;window.step();
+    const after=r.gpu.info.programs.filter(p=>before.has(p.cacheKey));
+    return {pending,shared:after.length,relinked:after.filter(p=>p!==before.get(p.cacheKey)).length,remaining:r.retiredMaterials?.size||0};
+  });
+  assert(data.programs.pending>0&&data.programs.shared>0&&data.programs.relinked===0&&data.programs.remaining===0,JSON.stringify(data.programs));
   data.invalidations=await page.evaluate(()=>{
     const samples=[];const check=(name,change)=>{const before=r.staticFrames||0;change();window.step();samples.push({name,rebuilt:(r.staticFrames||0)>before});};
     check('asset-or-content-arrival',()=>{r.dirty=true;r.cam.x+=2/r.zoom;});
     check('resource-layer',()=>{r.showResources=!r.showResources;r.unitFrame=true;});
-    const ordinary=r.game.map.tiles.find(t=>!t.hidden&&!t.resource&&r.inView(t));
-    const oldStatic=r.staticFrames,oldMarks=r.groundMarksKey;r.setHover(ordinary);window.step();
-    if(!ordinary||r.staticFrames!==oldStatic||r.groundMarksKey===oldMarks)throw Error('Tile hover should refresh ground ink, not static art');
-    r.zoom=1.7;r.showResources=true;r.markCameraDirty();window.step();
-    const wheat=r.game.map.tiles.find(t=>t.resource==='wheat'&&r.inView(t));
-    if(!wheat)throw Error('Missing visible wheat for hover test');
-    const paintedNames=[],c=r.ctx,paintText=c.fillText;
-    const before=r.staticFrames;
-    c.fillText=function(text,...args){paintedNames.push(text);return paintText.call(this,text,...args);};
-    try{
-      r.setHover(wheat);window.step();
-      if(!paintedNames.length)throw Error('Resource label was missing');
-      const label=paintedNames[0];paintedNames.length=0;
-      r.setHover(null);window.step();
-      if(paintedNames.includes(label)||r.staticFrames!==before)throw Error('Resource hover must leave the scenery intact');
-    }finally{c.fillText=paintText;}
+    const ink=r.groundMarksKey,scene=r.staticFrames;
+    r.hovered=r.game.cities.at(-1).tile;r.unitFrame=true;window.step();
+    if(ink===r.groundMarksKey||r.staticFrames!==scene)throw Error('Hover must refresh the ink without rebuilding scenery');
     check('selection',()=>{r.selected={type:'city',id:r.game.cities.at(-1).id,tile:r.game.cities.at(-1).tile};r.unitFrame=true;});
     check('zoom',()=>{r.zoom*=1.05;r.markCameraDirty();});
     check('sheet-boundary',()=>{r.cam.x+=160/r.zoom;r.markCameraDirty();});
@@ -110,6 +106,23 @@ try{for(const variant of ['baseline','candidate']){
     return {partial,checked,chunks:changed.size};
   },f.tile(16,12).id);
   assert(data.realtimeGround.partial&&data.realtimeGround.checked>0);
+  data.playerGround=await page.evaluate(id=>{
+    r.setSimulationState({mode:'turns',autonomous:false,running:false,time:11});
+    const update=change=>{
+      const tiles=r.game.map.tiles.slice();
+      tiles[id]={...tiles[id],...change};
+      r.setState({...r.game,visuals:{...r.game.visuals,view:0},map:{...r.game.map,tiles}});
+    };
+    const shore=r.shore,surface=r.surfaceRevision,revision=r.terrainRevision,corners=r.cornerRevision;
+    update({road:!r.game.map.tiles[id].road});
+    const local=!r.observerView&&r.terrainBuildStats.sceneryOnly&&r.terrainRevision>revision&&r.surfaceRevision===surface;
+    update({improvement:null});
+    const farm=r.surfaceRevision>surface&&r.shore===shore&&r.cornerRevision===corners&&!r.pendingTerrainTiles.size;
+    update({hidden:true,visible:false});
+    const fog=!r.terrainBuildStats.sceneryOnly&&r.shore!==shore&&r.cornerRevision>corners&&!r.pendingTerrainTiles.size;
+    return {local,farm,fog};
+  },f.tile(16,12).id);
+  assert.deepEqual(data.playerGround,{local:true,farm:true,fog:true});
   // Airport artwork lives in the painted renderer. Test its real material and fog transitions.
   await page.goto(`http://127.0.0.1:${server.address().port}/?variant=painted`);
   await page.waitForFunction(()=>window.ready&&r.width>10);

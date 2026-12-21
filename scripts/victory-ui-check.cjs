@@ -18,15 +18,15 @@ const root=process.cwd(),out=path.join(root,'output/playwright/victories-2026101
   const rankingTab=key=>rankings.locator('.cr-tabs [data-cr-tab="'+key+'"]');
   await rankings.locator('.cr-overview').waitFor();
   assert.equal(await rankings.locator('.cr-race').count(),6);
-  assert.match(await rankings.locator('.cr-unmet-note').innerText(),/× 2/);
+  assert.equal(await rankings.locator('.cr-unmet-note').count(),0);
   await rankingTab('score').click();
-  assert.equal(await rankings.locator('.cr-unknown').getAttribute('data-count'),'2');
+  assert.equal(await rankings.locator('.cr-unknown').count(),0);
   for(const nation of [fixture.q,fixture.z])assert(!(await rankings.innerText()).includes(nation.name));
   await rankings.locator('.cr-rules summary').click();
   assert.match(await rankings.locator('.cr-rules').innerText(),/金币与信仰储备不计入总分/);
   await rankings.locator('.cr-breakdown summary').click();
   assert(await rankings.locator('.cr-score-parts b').count());
-  pass('Rankings show all six victory routes, score parts and anonymous unmet nations');
+  pass('Rankings show all six victory routes, score parts and no unmet identities or counters');
   await rankingTab('diplomacy').click();
   assert.match(await rankings.locator('.cr-req-top').innerText(),/18\s*\/\s*20/);
   await rankings.locator('.cr-breakdown summary').click();

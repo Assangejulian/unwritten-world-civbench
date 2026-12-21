@@ -548,14 +548,44 @@ export function militaryDistrict(key,near){
     m.box(5,-6.82,3.1,9,.29,1.33,0x1b3740);
     m.round(7,-10,6.2,.31,7,steel);
     m.round(7,-10,13.2,.46,.64,0xd04c32);
+    // A raised maintenance gallery and fenced service spur break up the
+    // circular embankment without covering the animated hatch centre.
+    m.box(-8.5,-8,1,6,5,2.85,0x77857e,.85);
+    m.box(-8.5,-8,3.85,6.17,5.28,.51,rim);
+    m.box(-1,13.27,1.14,5.38,6.13,.16,steel);
+    m.box(5,-6.49,4.48,10,.94,.46,0xe79645);
     for(const x of [-13,11])m.box(x,0,1,2.1,9,2.37,rim);
     if(near){
+      for(let i=-2;i<=2;i++)m.box(5+i*1.81,-6.55,3.13,.23,.26,1.41,rim);
+      for(const x of [1.61,4.18]){
+        m.box(x,-9.44,6.18,2.07,3.21,.72,0x48545a);
+        for(let i=-1;i<=1;i++)m.box(x+i*.51,-9.44,6.91,.24,2.89,.16,rim);
+      }
+      for(const x of [-9.85,-7.11]){
+        m.round(x,-8,4.26,1.09,1.32,steel);
+        m.round(x,-8,5.58,1.14,.37,0xf1bb4c);
+        m.round(x,-8,5.95,.81,.12,shadow);
+      }
+      for(const s of [-1,1]){
+        for(let i=0;i<5;i++)m.box(-1+s*(1.03+i*1.13),2,3.06,.17,11.3-i*.92,.14,steel);
+        m.box(-1+s*5.94,2,3.08,.74,3.02,.31,0xde9f41);
+        m.box(-1+s*2.43,13.36,1.31,.25,5.54,.14,0xe4c35c);
+        m.round(-1+s*3.64,12.76,1.04,.3,1.54,steel);
+        m.round(-1+s*3.64,12.76,2.58,.36,.44,0xff7439);
+      }
+      for(let i=0;i<27;i++){
+        const a=.32+i*(tau-.64)/26,x=Math.sin(a)*15.45,z=Math.cos(a)*15.45;
+        m.box(x,z,1.09,.23,.27,2.29,rim,1,a);
+        m.box(x,z,3.38,.33,.38,.28,i%3?steel:0xec7a3e,1,a);
+        if(!i)continue;
+        const b=a-(tau-.64)/26;
+        for(const h of [1.64,3.04])m.bar([Math.sin(b)*15.45,h,Math.cos(b)*15.45],[x,h,z],.106,steel);
+      }
       for(let i=0;i<24;i++){
         const a=i*tau/24;
         m.box(-1+Math.sin(a)*9.42,2+Math.cos(a)*9.42,1.93,1.49,.84,.13,i%2?0xedb340:0x35373a,1,a);
       }
       for(let i=0;i<4;i++)m.box(7,-10,8+i*1.04,3.74-i*.42,.18,.2,rim);
-      for(let i=-2;i<=2;i++)m.box(2*i,2,3.04,.092,10.9-Math.abs(i),.15,rim);
       for(const x of [-13,11])for(let i=-2;i<=2;i++)m.box(x,i*1.42,3.37,1.4,.75,.11,steel);
     }
   }

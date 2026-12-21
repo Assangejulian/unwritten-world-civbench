@@ -7,7 +7,7 @@ import {MatchRuntime} from '../src/environment/match.mjs';
 const subjects = [
   {type: 'research', item: 'pottery', civic: false, output: 'science', bank: 'scienceBank', reserve: 'heritageScienceReserve',
     done: 'techs', boosts: 'boosts', catalogue: TECHS, progress: 'researchProgress'},
-  {type: 'civic', item: 'code', civic: true, output: 'culture', bank: 'cultureBank', reserve: 'heritageCultureReserve',
+  {type: 'civic', item: 'craftsmanship', civic: true, output: 'culture', bank: 'cultureBank', reserve: 'heritageCultureReserve',
     done: 'civics', boosts: 'inspirations', catalogue: CIVICS, progress: 'civicProgress'}
 ];
 

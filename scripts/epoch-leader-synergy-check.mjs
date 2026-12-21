@@ -34,10 +34,11 @@ test('Pericles: theater culture follows live suzerainty, ties, war and save/load
  const state=g.cityStates.states[0]; // Geneva's own benefit is science, not culture.
  assert.equal(state.name,'日内瓦');
  state.met=[p.id,q.id];p.envoys=4;q.envoys=3;
+ const baseCulture=epochCityBonuses(g,c).flat.culture??0;
  const send=player=>E.applyAction(g,player,{type:'sendCityEnvoy',state:state.id});
  const check=(game,n)=>{
   const bonus=epochCityBonuses(game,game.cities[0]);
-  assert.equal(bonus.flat.culture??0,n);
+  assert.equal(bonus.flat.culture??0,baseCulture+n);
   assert.equal(bonus.multipliers.culture??0,n*.05);
  };
  send(p);send(p);
@@ -65,7 +66,7 @@ test('Pericles: theater culture follows live suzerainty, ties, war and save/load
 });
 
 test('Peter: one era-scaled reward per eligible completion; preserve old building counter',()=>{
- let g=world('peter','EPOCH-PETER-4');
+ let g=world('peter','EPOCH-PETER-6');
  const owner=g.players[0];
  owner.techs.push('sailing','celestial','massproduction','apprenticeship','industrial');
  g.cities[0].population=8;owner.gold=2000;

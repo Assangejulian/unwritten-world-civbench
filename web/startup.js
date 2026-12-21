@@ -1,5 +1,5 @@
 // A failed module import must leave an actionable screen rather than an empty map shell.
-import('/ui-b/ui-b.js').then(interfaceModule=>{
+import('./i18n.js').then(locale=>locale.restoreLanguage()).then(()=>import('/ui-b/ui-b.js')).then(interfaceModule=>{
   interfaceModule.mount();
   return import('/app.js');
 }).catch(error=>{

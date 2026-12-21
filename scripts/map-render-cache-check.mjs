@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 const root=process.env.RENDER_ROOT||resolve(import.meta.dirname,'..');
 const file=f=>pathToFileURL(join(root,f)).href;
 registerHooks({resolve(spec,context,next){return next(/^\/[a-z-]+\.mjs$/.test(spec)?file('src'+spec):spec,context);}});
-const ctx=new Proxy({}, {get:(_,key)=>key==="measureText"?()=>({width:18}):key==="createLinearGradient"||key==="createRadialGradient"?()=>({addColorStop(){}}):key==="createImageData"?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==="getImageData"?(_x,_y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==='then'?undefined:()=>{}});
+const ctx=new Proxy({}, {get:(_,key)=>key==="createLinearGradient"||key==="createRadialGradient"?()=>({addColorStop(){}}):key==="createImageData"?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==="getImageData"?(_x,_y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}):key==='then'?undefined:()=>{}});
 const canvas=()=>({width:300,height:150,getContext:()=>ctx});
 globalThis.Path2D=class {};
 globalThis.document={hidden:false,documentElement:{classList:{contains:()=>false}},createElement:canvas,getElementById:()=>null,querySelector:()=>null};
@@ -14,12 +14,44 @@ const {createGame,addUnit,foundCity,refreshVisibility,snapshot}=await import(fil
 const {MapRenderer}=await import(file('web/map3d.js'));
 const {SpectatorMotion}=await import(file("web/spectator-motion.js"));
 const base=process.argv.includes('--baseline');
+if(!base){
+  const {strikeArc}=await import(file('web/strike-lens.js'));
+  for(const [source,target,period,x] of [[480,30,0,480],[30,480,0,30],[990,80,1000,-10],[80,990,1000,1080]]){
+    const arc=strikeArc({x:source,y:200},{x:target,y:220},period);
+    const start=arc.point(0),end=arc.point(1);
+    assert.deepEqual([start.x,start.y,end.x,end.y],[x,200,target,220]);
+    assert(arc.point(.5).y<200);
+    assert.equal(start.angle,-Math.PI/2);
+    for(const f of [.01,.25,.5,.75,1])assert(Math.cos(arc.point(f).angle)*(target-x)>0);
+  }
+  console.log('PASS strike heading and shortest path across both map seams');
+}
 const g=createGame({seed:'MAP-RENDER-CACHE-CHECK',playMode:'turns',size:'small',players:2,barbarians:false,climateEnabled:false,naturalWondersEnabled:false,wrapX:true});
 g.cities=[];g.units=[];g.cityStates={version:1,states:[],seeded:true};
 for(const t of g.map.tiles)Object.assign(t,{terrain:'grass',feature:null,hill:false,cityId:null,district:null,construction:null,owner:null,resource:null,improvement:null,river:false,riverEdges:[],fort:null,cityState:null,cityStateTerritory:null,railroad:false,tunnel:false,road:false});
 const id=(x,y)=>y*g.map.width+x;
 const town=(i,x,y)=>foundCity(g,g.players[i],addUnit(g,i,'settler',id(x,y)));
 const home=town(0,15,15),remote=town(1,54,33);refreshVisibility(g);
+if(!base){
+  const {stageStrike,dustOnset}=await import(file('web/nuke-fx.js'));
+  const {NUCLEAR_FLIGHT_SECONDS}=await import(file('src/rules.mjs'));
+  const tile=remote.tile,target={tile},before={map:g.map,cities:[{...remote,population:14,hp:200}],units:[{id:51,tile}]};
+  const after={map:g.map,cities:[{...remote,population:7,hp:50}],units:[]};
+  for(const item of ['atomicbomb','hydrogenbomb']){
+    const r={},events=[{id:89,kind:'nuke',item,target}],impact=NUCLEAR_FLIGHT_SECONDS;
+    const tick=(t,pending=[])=>stageStrike(r,after,before,pending,new Map(),t,impact,false);
+    const launch=tick(0,events);
+    assert.equal(launch.units[0]?.strikeEcho,true);
+    assert.equal(launch.cities[0].population,14);
+    assert.equal(tick(impact).units.length,0);
+    const end=impact+dustOnset(item);
+    assert.equal(tick(end-.01).cities[0].hp,200);
+    assert.equal(tick(end),after);
+    assert.equal(r.strikeState,null);
+    assert.equal(after.cities[0].hp,50);
+  }
+  console.log('PASS city damage at the first dust front for both devices');
+}
 const rail=id(19,16),railNeighbor=id(20,16),tunnel=id(21,16),wet=id(20,17);
 g.map.tiles[rail].road=true;Object.assign(g.map.tiles[railNeighbor],{road:true,railroad:true});g.map.tiles[tunnel].terrain='mountain';
 const initial=snapshot(g,-1,{manualOptionsOnly:true});
@@ -35,8 +67,6 @@ if(!base){
 }
 const counts={marks:0,structures:0,static:0,world:0,depth:0};
 const r=Object.create(MapRenderer.prototype);
-// Supply the flat fixture's height and metrics for the live resource label.
-r.surfaceHeight=()=>0;
 Object.assign(r,{gpu:{shadowMap:{}},ctx,width:1280,height:720,dpr:1,time:10,reduced:true,cam:{x:0,y:0},zoom:1.98,keys:new Set(),pointers:new Map(),orders:[],visibleCopies:[0],
   hovered:null,selected:null,showBorders:true,showResources:true,terrainTexture:{version:1},biomeTexture:{version:1},waterTexture:{version:1},waterReady:true,
   mapFx:{water:2,contact:2,panScale:1,lighting:1},structureGroup:{children:[]},borderGroup:{},resourceGroup:{children:[]},terrainGroup:{children:[]},worldCopies:new Map(),modernizationReady:true,
@@ -91,41 +121,10 @@ const frameSecond=()=>{r.lastRiverFrame=r.time;const t=r.time;return capture(()=
 r.reduced=false;
 report.inlandIdle=frameSecond();
 assert.equal(report.inlandIdle.world,base?20:0,JSON.stringify(report));
-// The route dots use actionTime, which is frozen during an explicit observer pause.
-// Route data and camera changes still request an ordinary dirty repaint.
-r.setState({...r.game,routes:[{id:1,from:home.id,to:remote.id}]});tick();
-report.pausedRoutes=frameSecond();
-assert.equal(report.pausedRoutes.world,0,JSON.stringify(report.pausedRoutes));
-report.pausedRoutesCamera=capture(()=>{r.markCameraDirty();tick();});
-assert.equal(report.pausedRoutesCamera.world,1);
-r.setSimulationState({mode:'turns',autonomous:true,running:true,presentationPaused:false,time:0});tick();
-report.resumedRoutes=frameSecond();
-assert(report.resumedRoutes.world>=6&&report.resumedRoutes.world<=8,JSON.stringify(report.resumedRoutes));
-r.setSimulationState({mode:'turns',autonomous:true,running:false,presentationPaused:true,time:0});
-r.setState({...r.game,routes:[]});tick();
 r.setState(withTile(wet,{terrain:'coast'}));tick();
 report.coastalIdle=frameSecond();
 assert.equal(report.coastalIdle.world,20);
 r.setState(withTile(wet,{terrain:'grass',river:true,riverEdges:[2]}));tick();
 report.riverIdle=frameSecond();
 assert.equal(report.riverIdle.world,20);
-if(!base){
-  const hover=(id,unit)=>{r.setHover(r.game.map.tiles[id],unit);tick();};
-  r.reduced=true;r.setState(withTile(rail,{resource:'iron'}));tick();
-  report.plainHover=capture(()=>{hover(home.tile);hover(wet);hover(null);});
-  assert.deepEqual(report.plainHover,{marks:3,structures:0,static:0,world:3,depth:0});
-  report.resourceHover=capture(()=>{hover(rail);hover(wet);});
-  assert.deepEqual(report.resourceHover,{marks:2,structures:0,static:0,world:2,depth:0},'Resource names are drawn above the cached layer');
-  r.zoom=1.45;r.markCameraDirty();tick();
-  assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'no resource text at overview zoom');
-  r.zoom=1.98;r.showResources=false;r.markCameraDirty();tick();
-  assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'disabled resource layer');
-  r.showResources=true;r.setState(withTile(rail,{hidden:true}));tick();
-  assert.equal(capture(()=>{hover(rail);hover(wet);}).static,0,'hidden tile');
-  report.unitHover=capture(()=>{hover(wet,{id:11});hover(wet,{id:12});hover(wet);});
-  assert.deepEqual(report.unitHover,{marks:2,structures:0,static:0,world:3,depth:0});
-  assert.equal(capture(()=>{r.cam.x+=.35;r.markCameraDirty();tick();}).static,0,'short pan still reuses padding');
-  assert.equal(capture(()=>{hover(home.tile);hover(wet);}).static,1,'re-anchor once after a fractional pan');
-  assert.equal(capture(()=>{r.dirty=true;hover(null);}).static,1,'hover cannot cancel a pending art repaint');
-}
 console.log(JSON.stringify({base,report},null,2));

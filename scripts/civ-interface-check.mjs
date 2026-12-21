@@ -76,11 +76,16 @@ try{
   await page.locator('#civ-rankings-btn').click();
   for(const key of ['overview','science','culture','domination','religion','diplomacy','score']){
    await page.locator(`[data-cr-tab="${key}"]`).first().click();
-   if(key!=='overview'){assert.equal(await page.locator('#civ-rankings .cr-unknown').getAttribute('data-count'),'2');assert.equal(await page.locator('#civ-rankings .cr-rank li:not(.cr-unknown)').count(),1);}
+   if(key!=='overview'){assert.equal(await page.locator('#civ-rankings .cr-unknown').count(),0);assert.equal(await page.locator('#civ-rankings .cr-rank li:not(.cr-unknown)').count(),1);}
    const size=await page.locator('#civ-rankings').boundingBox();assert(size.x>=-1&&size.x+size.width<=width+1);
   }
+  assert((await page.locator('.cr-rules').innerText()).includes('胜利条件'));
+  assert.equal(await page.locator('.cr-rules').getAttribute('open'),null);
   await page.locator('[data-cr-tab="science"]').first().click();
-  assert((await page.locator('#civ-rankings .cr-next').innerText()).includes('发射人造卫星'));assert((await page.locator('.cr-rules').innerText()).includes('胜利条件'));assert.equal(await page.locator('.cr-rules').getAttribute('open'),null);
+  assert((await page.locator('#civ-rankings .cr-next').innerText()).includes('发射人造卫星'));
+  const help=page.locator('#civ-rankings [data-rule-help][aria-label="科技胜利条件"]');
+  assert.match(await help.getAttribute('data-rule-help'),/发射人造卫星.*航天港/);
+  assert.equal(await help.getAttribute('aria-pressed'),'false');
   await page.evaluate(()=>{const el=document.querySelector('.cr-body');el.dataset.probe='preserved';el.scrollTop=10;});
   await page.evaluate(()=>window.__civ.refresh(true));assert.equal(await page.locator('.cr-body').getAttribute('data-probe'),'preserved');
   await shot('rankings-science-'+width);await page.keyboard.press('Escape');assert.equal(await page.locator('#civ-rankings.open').count(),0);
@@ -102,11 +107,11 @@ try{
  const glyphCheck=await gallery.evaluate(async()=>{
   const {drawUnitBadge,unitGlyph}=await import('/map.js'),{UNITS}=await import('/rules.mjs');
   document.head.innerHTML='<style>body{margin:0;padding:24px;background:#122330;color:#e9e5d7;font:12px "Microsoft YaHei",sans-serif}h1{font:24px Georgia,serif;margin:0 0 20px}main{display:grid;grid-template-columns:repeat(10,1fr);gap:8px}article{min-width:0;height:104px;border-bottom:1px solid #728fa244;text-align:center}.symbols{display:flex;align-items:center;justify-content:center;height:69px;gap:5px}svg{width:48px;height:48px}canvas{width:63px;height:63px}span{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c1cbd0}</style>';
-  document.body.innerHTML='<h1>Unit insignia · 104 types · panel / minimum map zoom</h1><main></main>';
+  document.body.innerHTML='<h1>Unit insignia · panel / minimum map zoom</h1><main></main>';
   const fingerprints=new Map(),empty=[];
   for(const [type,spec]of Object.entries(UNITS)){
    const card=document.createElement('article');card.innerHTML=`<div class="symbols">${unitGlyph(type)}<canvas width="126" height="126"></canvas></div><span title="${spec.name}">${spec.name}</span>`;document.querySelector('main').append(card);
-   const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');c.scale(2,2);drawUnitBadge(c,type,31,31,'#6aaeba',{scale:.72});
+   const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');c.scale(2,2);drawUnitBadge(c,type,31,31,'#6aaeba',{scale:.53});
    // Fingerprint only the glyph center; the common rim must not count as identity.
    const pixels=c.getImageData(42,42,40,40).data;let dark=0,signature='';for(let i=0;i<pixels.length;i+=4){const lum=(pixels[i]*299+pixels[i+1]*587+pixels[i+2]*114)/1000,ink=lum<75||lum>205||pixels[i]>90&&pixels[i]>pixels[i+1]*1.06&&pixels[i+1]>pixels[i+2]*1.05;signature+=ink?'1':'0';if(ink)dark++;}
    if(dark<35)empty.push(type);const group=fingerprints.get(signature)||[];group.push(type);fingerprints.set(signature,group);

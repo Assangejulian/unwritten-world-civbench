@@ -1,4 +1,7 @@
-import {cityOwnerView} from './city-owner-view.js';
+import {drawStrikeInset} from './strike-lens.js';
+import {t as localizedText} from './i18n.js';
+import {scenePixelRatio} from './display-settings.js';
+import {cityOwnerView,unitFactionName} from './city-owner-view.js';
 import {drawExpansionFacility2D,isExpansionFacility,PARK_FRAMES,drawPark2D} from './facility-expansion.js';
 import {conditionFilter,cityBodyCondition,tileBodyCondition} from './facility-condition.js';
 import {activeFarm,structureDensity} from './structure-layout.js';
@@ -25,11 +28,11 @@ import {TERRAINS,RESOURCES,UNITS,CIVS,dist,isWater,DIRECTIONS,waterDepths,SHALLO
 export const R=35,SQ=Math.sqrt(3),SY=.6,DEFAULT_ZOOM=1.98;
 // Ground ink keeps the terrain readable. Shape/pattern also separates the tiers.
 const PLANNING_INK={
- recommended:{fill:'rgba(37,132,104,.10)',line:'#ffda80',width:2.2,dash:[7,4]},
- legal:{fill:'rgba(186,232,155,.50)',line:'#d9f7bc',width:1.8,dash:[]},
- unscored:{fill:'rgba(244,241,225,.30)',line:'#f4f1e5',width:1.5,dash:[2,4]},
- blocked:{fill:'rgba(181,55,49,.46)',line:'#ffa393',width:1.7,dash:[5,3]},
- place:{fill:'rgba(36,170,92,.52)',line:'#99f5af',width:2.3,dash:[]}
+ recommended:{fill:'rgba(17,203,97,.54)',line:'#ffe28d',width:2.65,dash:[]},
+ legal:{fill:'rgba(66,190,92,.38)',line:'#adf0a5',width:1.55,dash:[]},
+ unscored:{fill:'rgba(127,137,150,.41)',line:'#d3d7db',width:1.35,dash:[3,4]},
+ blocked:{fill:'rgba(181,55,49,.23)',line:'#ffa393',width:1.7,dash:[5,3]},
+ place:{fill:'rgba(36,170,92,.29)',line:'#99f5af',width:2.3,dash:[]}
 };
 // Integer corner lattice: neighbouring cells (including across a world copy) share exact vertices.
 const PLANNING_CORNERS=[[1,-1],[1,1],[0,2],[-1,1],[-1,-1],[0,-2]];
@@ -126,15 +129,15 @@ function badgeArt(type,color,active,ready,secondary){
  // Annals (Civ VI-style flag): the owner's primary colour fills the medallion and the insignia is cut in the owner's
  // secondary colour, so every nation reads at a glance; a slim dark-and-gilt rim keeps it in the period skin.
  const cc=color||'#6a8091',sc0=secondary||mixHex(cc,'#f4ead2',.7),lum=h=>{const n=parseInt(String(h).slice(1,7),16);return ((n>>16&255)*299+(n>>8&255)*587+(n&255)*114)/255000;};
- const sc=Math.abs(lum(sc0)-lum(cc))<.28?(lum(cc)>.55?'#1b140b':'#f6efdc'):sc0;
+ const sc=Math.abs(lum(sc0)-lum(cc))<.43?(lum(cc)>.5?'#191710':'#fff4d6'):sc0;
  c.save();c.shadowColor='#000000b0';c.shadowBlur=2.4;c.shadowOffsetY=1.1;disk(20.2,'#0b0906');c.restore();
  const rim=c.createLinearGradient(-14,-18,14,18);rim.addColorStop(0,'#f2d896');rim.addColorStop(.5,'#a87d38');rim.addColorStop(1,'#5a3e15');disk(19.4,rim);disk(18,'#0b0906');
  const en=c.createRadialGradient(-5,-6,1,0,0,17.6);en.addColorStop(0,mixHex(cc,'#ffffff',.18));en.addColorStop(.55,cc);en.addColorStop(1,mixHex(cc,'#000000',.42));disk(17.4,en);
  c.save();c.beginPath();c.arc(0,0,17.4,0,TAU);c.clip();c.fillStyle='#ffffff1c';c.beginPath();c.ellipse(-3,-9,13,6.5,-.35,0,TAU);c.fill();c.restore();
- ring(16.6,.9,mixHex(sc,cc,.35)+'cc');
+ ring(16.6,.65,mixHex(sc,cc,.55)+'88');
  const [body,line,detail]=insigniaPaths[type]||insigniaPaths.warrior,draw=(fill,stroke,w)=>{c.fillStyle=fill;c.strokeStyle=stroke;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.fill(body);c.stroke(line);};
- c.save();c.scale(.72,.72);c.save();c.translate(.7,1);draw('#00000088','#00000088',2.6);c.restore();
- draw(sc,sc,2.2);c.strokeStyle=lum(sc)>.5?'#0d0904c0':'#ffffff55';c.lineWidth=.9;c.stroke(body);if(detail){c.strokeStyle=mixHex(cc,'#000000',.35);c.lineWidth=.85;c.stroke(detail);}c.restore();
+ c.save();c.scale(.80,.80);c.save();c.translate(.45,.75);draw('#00000080','#00000080',3.1);c.restore();
+ draw(sc,sc,2.75);c.strokeStyle=lum(sc)>.5?'#0d090490':'#ffffff36';c.lineWidth=.5;c.stroke(body);if(detail){c.strokeStyle=mixHex(cc,lum(sc)>.5?'#000000':'#ffffff',.25);c.lineWidth=1.45;c.stroke(detail);}c.restore();
  // Selected: pale-bronze notched outer ring + four inward chevrons (matte, no glow).
  if(active){c.lineCap='butt';for(let i=0;i<16;i++){const a=i/16*TAU+.1;ring(22,1.3,'#d8c08e',a,a+TAU/16-.2);}ring(22.9,.4,'#00000080');c.fillStyle='#d8c08e';c.strokeStyle='#1a1208';c.lineWidth=.5;for(let i=0;i<4;i++){c.save();c.rotate(i*Math.PI/2);c.beginPath();c.moveTo(-2.6,-23.6);c.lineTo(0,-20.4);c.lineTo(2.6,-23.6);c.lineTo(0,-22.4);c.closePath();c.fill();c.stroke();c.restore();}}
  c.beginPath();c.arc(12.5,12.5,3.4,0,TAU);c.fillStyle=ready?'#5f8a5c':'#22292d';c.fill();c.strokeStyle='#0a0d0e';c.lineWidth=.9;c.stroke();c.beginPath();c.arc(12.5,12.5,3,Math.PI*1.05,Math.PI*1.6);c.strokeStyle=ready?'#b9d6a066':'#8a979c55';c.lineWidth=.5;c.stroke();
@@ -168,26 +171,32 @@ export class MapRenderer{
     this.resizeObserver=new ResizeObserver(()=>{if(!signal.aborted)this.resize();});
     this.resizeObserver.observe(canvas);
     this.resize();
-    listen(canvas,'wheel',e=>{e.preventDefault();this.zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0012));},{passive:false});
-    let pendingHover=null,latestHover=null,hoverRaf=0;
+    let pendingHover=null,hoverRaf=0,latestHover=null;
     const runHover=()=>{
       hoverRaf=0;const e=pendingHover;pendingHover=null;
       if(!e||this.pointers.size||!this.game)return;
       const placing=!!this.placementLabels?.length,growth=placing?null:this.hitCityLabel(e.clientX,e.clientY,'growth');
-      // The badge may be drawn above its hex. Preview the same target as a right click.
-      const targeting=this.orders.some(a=>a.type==='attack'||a.type==='attackCityState'||a.type==='nuke'||a.type==='rebase');
-      const unit=placing||growth?null:this.hitUnit(e.clientX,e.clientY,targeting,{asyncDepth:true,onDepthReady:()=>{if(latestHover===e)scheduleHover(e);}});
+      const unit=placing||growth||this.strikeLens?null:this.hitUnit(e.clientX,e.clientY,true,{asyncDepth:true,onDepthReady:()=>{if(latestHover===e)scheduleHover(e);}});
       const t=placing?this.pick(e.clientX,e.clientY):growth||(unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY));
-      this.setHover(t,unit);
+      if(this.hovered!==(t?.id??null)){this.hovered=t?.id??null;this.hoveredUnit=unit?.id;this.markCameraDirty();}
+      else if(this.hoveredUnit!==unit?.id){this.hoveredUnit=unit?.id;this.unitFrame=true;}
       this.onHover(t,e,unit);
     };
-    const scheduleHover=e=>{if(signal.aborted)return;pendingHover=latestHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
+    const scheduleHover=e=>{if(signal.aborted)return;latestHover=pendingHover=e;if(!hoverRaf)hoverRaf=requestAnimationFrame(runHover);};
+    const cancelHover=()=>{latestHover=pendingHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
+    // A camera gesture invalidates the pending depth sample as well as the
+    // tooltip. A late GPU readback must not reopen it behind a menu.
+    const leaveHover=()=>{
+      cancelHover();
+      const hadTile=this.hovered!=null,hadUnit=this.hoveredUnit!==undefined;
+      this.hovered=null;this.hoveredUnit=undefined;this.onHover(null);
+      if(hadTile)this.markCameraDirty();else if(hadUnit)this.unitFrame=true;
+    };
     // A fast pointer may reach a target before the selected unit's orders arrive.
     this.refreshOrderHover=()=>{if(latestHover&&!this.pointers.size)scheduleHover(latestHover);};
-    const cancelHover=()=>{pendingHover=latestHover=null;if(hoverRaf){cancelAnimationFrame(hoverRaf);hoverRaf=0;}};
     signal.addEventListener('abort',cancelHover,{once:true});
-    const leaveHover=()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}};
     listen(window,'blur',leaveHover);
+    listen(canvas,'wheel',e=>{e.preventDefault();leaveHover();this.zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*.0012));},{passive:false});
     const endOrbit=e=>{
       const drag=this.orbitDrag;
       if(!drag||e.pointerId!=null&&e.pointerId!==drag.id)return;
@@ -222,8 +231,8 @@ export class MapRenderer{
         this.markCameraDirty();
       }else{scheduleHover(e);}
     });
-    const end=e=>{cancelHover();if(this.orbitDrag){endOrbit(e);return;}if(e.type==='pointerup'&&e.button!==0&&e.pointerType!=='touch')return;const click=e.type!=='pointercancel'&&this.pointerStart&&!this.pointerStart.moved&&this.pointers.size===1;this.pointers.delete(e.pointerId);let selected=false;if(click){const placing=!!this.placementLabels?.length,unit=placing?null:this.hitUnit(e.clientX,e.clientY,true),tile=placing?this.pick(e.clientX,e.clientY):unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY);if(tile){this.onSelect(tile,e,unit);selected=true;}}this.pointerStart=null;this.pinch=null;canvas.classList.remove('dragging');if(selected)this.dirty=true;else this.markCameraDirty();};
-    listen(canvas,'pointerup',end);listen(canvas,'pointercancel',end);listen(canvas,'pointerleave',()=>{cancelHover();if(!this.pointers.size){this.setHover(null);this.onHover(null);}});
+    const end=e=>{cancelHover();if(this.orbitDrag){endOrbit(e);return;}if(e.type==='pointerup'&&e.button!==0&&e.pointerType!=='touch')return;const click=e.type!=='pointercancel'&&this.pointerStart&&!this.pointerStart.moved&&this.pointers.size===1;this.pointers.delete(e.pointerId);let selected=false;if(click){const placing=!!this.placementLabels?.length,unit=placing||(this.strikeLens&&e.pointerType==='touch')?null:this.hitUnit(e.clientX,e.clientY,true),tile=placing?this.pick(e.clientX,e.clientY):unit?this.game.map.tiles[unit.tile]:this.hitCityLabel(e.clientX,e.clientY)||this.pick(e.clientX,e.clientY);if(tile){this.onSelect(tile,e,unit);selected=true;}}this.pointerStart=null;this.pinch=null;canvas.classList.remove('dragging');if(selected)this.dirty=true;else this.markCameraDirty();};
+    listen(canvas,'pointerup',end);listen(canvas,'pointercancel',end);listen(canvas,'pointerleave',leaveHover);
     const miniPan=e=>{if(!this.game)return;this.targetCam=null;const rect=minimap.getBoundingClientRect(),scale=this.miniScale;this.cam={x:((e.clientX-rect.left)*minimap.width/rect.width-this.miniOffset.x)/scale,y:((e.clientY-rect.top)*minimap.height/rect.height-this.miniOffset.y)/(scale*SY)};this.applyCameraBounds();this.markCameraDirty();};
     minimap.style.touchAction='none';minimap.style.cursor='grab';
     listen(minimap,'pointerdown',e=>{if(e.button!==0)return;e.preventDefault();this.miniPointer=e.pointerId;minimap.setPointerCapture(e.pointerId);minimap.style.cursor='grabbing';miniPan(e);});
@@ -263,7 +272,7 @@ export class MapRenderer{
     this.base.width=0;this.miniBase.width=0;
   }
   get isDragging(){return !!this.orbitDrag||this.pointers.size>0||this.keys.size>0;}
-  resize(){const dpr=Math.min(devicePixelRatio||1,2),rect=this.canvas.getBoundingClientRect();this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this._insets=null;this.dirty=true;}
+  resize(){const rect=this.canvas.getBoundingClientRect(),dpr=scenePixelRatio(rect.width,rect.height,devicePixelRatio);this.width=rect.width;this.height=rect.height;this.canvas.width=Math.round(rect.width*dpr);this.canvas.height=Math.round(rect.height*dpr);this.dpr=dpr;this._insets=null;this.dirty=true;}
   position(t){return {x:R*SQ*(t.q+t.r/2)+75,y:R*1.5*t.r+90};}
   screen(t){const w=this.position(t);return {x:(w.x-this.cam.x)*this.zoom+this.width/2,y:(w.y-this.cam.y)*this.zoom*SY+this.height/2};}
   world(x,y){return {x:(x-this.width/2)/this.zoom+this.cam.x,y:(y-this.height/2)/(this.zoom*SY)+this.cam.y};}
@@ -449,7 +458,7 @@ export class MapRenderer{
       if(t.naturalWonder){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawNaturalWonder(this,c,t);c.restore();}
       if(t.camp){c.fillStyle='#78554b';c.beginPath();c.moveTo(x-11,y+7);c.lineTo(x,y-10);c.lineTo(x+12,y+7);c.closePath();c.fill();c.fillStyle='#b55e48';c.fillRect(x+8,y-19,1,20);c.fillRect(x+9,y-19,10,6);}
       if(t.visible===false){polygon(c,x,y,R);c.fillStyle='#0c232965';c.fill();}
-      if(this.showYields&&!t.cityId&&!t.district){c.font='bold 9px Georgia';c.textAlign='center';c.fillStyle='#e0e8bd';c.fillText(this.yieldLabel(t),x,y+24);}
+      if(this.showYields&&!t.surveyed&&!t.cityId&&!t.district){c.font='bold 9px Georgia';c.textAlign='center';c.fillStyle='#e0e8bd';c.fillText(this.yieldLabel(t),x,y+24);}
       }});
     }
     if(this.showBorders){c.restore();this.drawBaseBorders(c);c.save();c.translate(this.width/2,this.height/2);c.scale(this.zoom,this.zoom*SY);c.translate(-this.cam.x,-this.cam.y);}this.drawRoutes(c);
@@ -539,13 +548,15 @@ export class MapRenderer{
     for(const label of this.unitLabels){
       if(this.combatAim?.to===label.unit.tile||this.orderPreview?.arrow?.to===label.unit.tile||['air','rebase'].includes(this.targetZone?.kind)&&this.orders.some(o=>o.tile===label.unit.tile))continue;
       const {unit:u,screen:p,color,active,ready,transport}=label;if(p.y<84||p.y>this.height-102||p.x<10||p.x>this.width-10)continue;
-      c.font='10px "Microsoft YaHei",sans-serif';const width=Math.max(48,c.measureText(u.greatPersonName||UNITS[u.type].name).width+12),height=28;
+      const title=localizedText(u.greatPersonName||UNITS[u.type].name);
+      const text=this.hoveredUnit===u.id?localizedText(unitFactionName(this.game,u,this.yieldView??this.game.visuals?.view))+' · '+title:title;
+      c.font='10px "Microsoft YaHei",sans-serif';const width=Math.max(48,c.measureText(text).width+12),height=28;
       const candidates=[[p.x-width/2,p.y+25],[p.x+25,p.y-13],[p.x-width-25,p.y-13],[p.x-width/2,p.y-57],[p.x+25,p.y+24],[p.x-width-25,p.y+24],[p.x+25,p.y-55],[p.x-width-25,p.y-55],[p.x-width/2,p.y+59],[p.x+width/2+30,p.y+4],[p.x-width*1.5-30,p.y+4]];
       const options=candidates.map(([x,y])=>({x,y,width,height}));const rect=options.find(r=>r.x>=4&&r.x+width<=this.width-4&&r.y>=80&&r.y+height<=this.height-90&&!this.labelBlocks.some(b=>overlaps(r,b)));if(!rect)continue;
       this.labelBlocks.push(rect);
       if(rect!==options[0]){c.beginPath();c.moveTo(p.x,p.y+15);c.lineTo(Math.max(rect.x,Math.min(rect.x+width,p.x)),Math.max(rect.y,Math.min(rect.y+height,p.y)));c.strokeStyle=color+'99';c.lineWidth=1;c.stroke();}
       c.fillStyle='#122931f5';c.beginPath();c.roundRect(rect.x,rect.y,width,height,3);c.fill();c.fillStyle=color;c.fillRect(rect.x,rect.y+2,2,height-4);if(active){c.strokeStyle='#f2d79a';c.lineWidth=.7;c.strokeRect(rect.x+.5,rect.y+.5,width-1,height-1);}
-      c.textAlign='center';c.fillStyle=active?'#ffe3ad':'#f0ebd7';c.fillText(u.greatPersonName||UNITS[u.type].name,rect.x+width/2+1,rect.y+12);c.font='8px "Microsoft YaHei",sans-serif';c.fillStyle=ready?'#b9ccaa':'#99aba7';c.fillText(this.game.realtime?(transport?(transport==='cargo'?'运输船':'木船')+' · ':u.greatPersonClass?(GREAT_PERSON_CLASS_NAMES[u.greatPersonClass]||'伟人')+' · ':'')+(u.activity?'行动中':!ready?(this.game.settings.playMode==='turns'?'本回合已行动':'恢复中'):(u.attackUntil||0)>this.actionTime?'攻击冷却':'就绪'):transport?(transport==='cargo'?'运输船':'木船')+(ready?' · '+u.moves:' · 已行动'):ready?`${u.moves} 行动力`:'已行动',rect.x+width/2+1,rect.y+23);this.unitHits.push({...rect,unit:u,kind:'label'});
+      c.textAlign='center';c.fillStyle=active?'#ffe3ad':'#f0ebd7';c.fillText(text,rect.x+width/2+1,rect.y+12);c.font='8px "Microsoft YaHei",sans-serif';c.fillStyle=ready?'#b9ccaa':'#99aba7';c.fillText(this.game.realtime?(transport?(transport==='cargo'?'运输船':'木船')+' · ':u.greatPersonClass?(GREAT_PERSON_CLASS_NAMES[u.greatPersonClass]||'伟人')+' · ':'')+(u.activity?'行动中':!ready?(this.game.settings.playMode==='turns'?'本回合已行动':'恢复中'):(u.attackUntil||0)>this.actionTime?'攻击冷却':'就绪'):transport?(transport==='cargo'?'运输船':'木船')+(ready?' · '+u.moves:' · 已行动'):ready?`${u.moves} 行动力`:'已行动',rect.x+width/2+1,rect.y+23);this.unitHits.push({...rect,unit:u,kind:'label'});
     }
   }
   drawRoutes(c){
@@ -625,7 +636,7 @@ export class MapRenderer{
         for(const t of tiles){
           if(!t||t.hidden||t.visible===false)continue;
           const tier=placement?placement.get(t.id):this.settlementLens.get(t.id)?.tier;
-          if((!placement&&tier!=='recommended')||!ink[tier]||!this.inView(t))continue;
+          if(!ink[tier]||!this.inView(t))continue;
           const x0=2*t.q+t.r,z0=3*t.r,worldShift=2*cycle*(map.width||0);
           const points=PLANNING_CORNERS.map(([dx,dz])=>{
             const key=(x0+dx+worldShift)+':'+(z0+dz);let v=vertices.get(key);
@@ -658,7 +669,7 @@ export class MapRenderer{
       for(const [tier,hexes] of bands){
         c.beginPath();for(const points of hexes){c.moveTo(points[0].x,points[0].y);for(let i=1;i<6;i++)c.lineTo(points[i].x,points[i].y);c.closePath();}
         // One non-zero fill gives neighbouring plots uninterrupted colour even under the dashed divider.
-        c.fillStyle=ink[tier].fill;c.fill();
+        c.fillStyle=!placement&&tier==='blocked'?'rgba(219,49,43,.42)':ink[tier].fill;c.fill();
       }
     };
     const outline=()=>{
@@ -695,10 +706,12 @@ export class MapRenderer{
     c.restore();
   }
   drawMinimap(){
-    const key=[this.viewAngle?.key,this.minimapRevision,this.cityMemoryKey,this.cam.x,this.cam.y,this.zoom,this.width,this.height].join(':');if(key===this.miniDrawKey)return;
+    const lens=this.strikeLens;
+    const key=[lens?.origin,lens?.item,lens?.focus?.id,this.minimapRevision,this.cityMemoryKey,this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height].join(':');if(key===this.miniDrawKey)return;
     const now=performance.now();if(this.isDragging&&now-(this._miniDrawAt||0)<66)return;
     this._miniDrawAt=now;this.miniDrawKey=key;
     const c=this.mc,scale=this.miniScale;c.drawImage(this.miniBase,0,0);c.save();c.translate(this.miniOffset.x,this.miniOffset.y);c.scale(scale,scale*SY);
+    if(lens)drawStrikeInset(this,c,R,PLANNING_CORNERS);
     for(const city of this.game.rememberedCities||[]){const p=this.position(this.game.map.tiles[city.tile]);c.beginPath();c.arc(chartX(p.x,this.chartBounds),p.y,(city.isCapital?2.5:1.8)/scale,0,Math.PI*2);c.strokeStyle=this.game.players[city.owner]?.color||'#c5bc93';c.lineWidth=1/scale;c.stroke();}c.strokeStyle='#f2e3b7';c.lineWidth=1/scale;c.fillStyle='#f2e3b718';
     if(this.viewCorners){
       const points=this.viewCorners(),b=this.chartBounds;

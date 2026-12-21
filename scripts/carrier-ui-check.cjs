@@ -19,26 +19,46 @@ const root=path.resolve(__dirname,'..'),checks=[],errors=[],pass=name=>{checks.p
    else throw Error('Unexpected fixture API '+url.pathname);
    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(result)});
   }catch(error){errors.push(error.message);await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:error.message})});}});
-  await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.__civ?.menuShown);await page.locator('#menu-continue').click();await page.waitForFunction(()=>!window.__civ.menuShown&&typeof window.__civ.renderer.position==='function');
+  const open=async mode=>{
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?view='+p.id);
+   await page.waitForFunction(()=>window.__appBooted&&window.__civ?.menuShown);
+   await page.locator('#menu-continue').click();
+   await page.waitForFunction(({mode,id})=>!__civ.menuShown&&__civ.renderer.mode===mode&&__civ.game.visuals.view===id&&__civ.renderer.modelsReady,{mode,id:p.id});
+  };
+  await open('3d');
   const select=async id=>{await page.evaluate(id=>{const a=window.__civ,u=a.game.units.find(v=>v.id===id);a.renderer.focus(u.tile);a.selectTile(a.game.map.tiles[u.tile],null,u);},id);};
-  await select(plane.id);await page.locator('[data-unit-action="rebase"]').click();await page.waitForFunction(()=>window.__civ.renderer.orders.some(a=>a.carrier));
-  assert(await page.locator('#order-hint').innerText().then(t=>t.includes('航母')));
+  const details=async()=>{
+   const toggle=page.locator('[data-cud-details]');
+   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+   const more=page.locator('#inspector:not(.b-expanded) [data-b-more]');
+   if(await more.isVisible())await more.click();
+   await page.locator('.carrier-panel').waitFor({state:'visible'});
+   await page.locator('[data-deck-unit]').scrollIntoViewIfNeeded();
+  };
+  await select(plane.id);await page.locator('[data-cud-key="a:rebase"]').click();await page.waitForFunction(id=>__civ.renderer.orders.some(a=>a.carrier===id),carrier.id);
   await page.evaluate(id=>{const r=window.__civ.renderer;r.cam=r.position(window.__civ.game.map.tiles[id]);r.targetCam=null;r.dirty=true;},carrier.tile);await page.waitForTimeout(250);
   const point=await page.evaluate(id=>{const r=window.__civ.renderer,p=r.screen(window.__civ.game.map.tiles[id]),b=r.canvas.getBoundingClientRect();return {x:p.x+b.left,y:p.y+b.top};},carrier.tile);
-  await page.mouse.click(point.x,point.y);await page.waitForFunction(id=>window.__civ.game.units.find(u=>u.id===id)?.activity?.action.type==='rebase',plane.id);sim.tick(3);revision++;await page.evaluate(()=>window.__civ.refresh());assert.equal(plane.carrierId,carrier.id);assert.equal(sim.stats.rejected,0);
-  await select(carrier.id);assert((await page.locator('.carrier-panel').innerText()).includes('舰载机 1 / 2'));assert((await page.locator('.carrier-panel').innerText()).includes('攻防 +20'));
-  await page.locator('[data-deck-unit]').click();assert((await page.locator('#inspector h2').innerText()).includes('轰炸机'));assert((await page.locator('.carrier-panel').innerText()).includes('随航母'));
+  await page.mouse.move(point.x,point.y);
+  await page.waitForFunction(()=>document.getElementById('order-hint').textContent.includes('航母'));
+  await page.mouse.click(point.x,point.y,{button:'right'});await page.waitForFunction(id=>window.__civ.game.units.find(u=>u.id===id)?.activity?.action.type==='rebase',plane.id);sim.tick(3);revision++;await page.evaluate(()=>window.__civ.refresh());assert.equal(plane.carrierId,carrier.id);assert.equal(sim.stats.rejected,0);
+  await page.waitForFunction(({id,host})=>__civ.renderer.unitHits.some(h=>h.unit.id===id&&h.unit.carrierId===host&&h.model?.name==='bomber'),{id:plane.id,host:carrier.id});
+  await select(carrier.id);await details();assert((await page.locator('.carrier-panel').innerText()).includes('舰载机 1 / 2'));assert((await page.locator('.carrier-panel').innerText()).includes('攻防 +20'));
+  await page.locator('[data-deck-unit]').click();assert.equal(await page.evaluate(()=>__civ.selection.id),plane.id);assert((await page.locator('#inspector .inspector-head h2').innerText()).includes('轰炸机'));assert((await page.locator('.carrier-panel').innerText()).includes('随航母'));
   pass('Actual transfer-button and map click land a plane on the carrier; capacity, active formation and clickable aircraft controls reflect authoritative state');
-  await select(carrier.id);await page.waitForFunction(()=>window.__civ.renderer.unitSprites.painted.sheets.has('aircraftcarrier'));
+  // The painted action and casualty sheets belong to the painted renderer.
+  await page.evaluate(()=>localStorage.setItem('hex-civilizations-renderer','2d'));
+  await open('2d');
+  await select(carrier.id);await details();await page.waitForFunction(()=>__civ.renderer.unitSprites.painted.sheets.has('aircraftcarrier'));
   const art=await page.evaluate(()=>{
    const atlas=window.__civ.renderer.unitSprites.painted,poses=new Set(),death=new Set();let opaque=0;
    for(const action of ['idle','move','attack'])for(let i=0;i<16;i++){const f=atlas.frame('aircraftcarrier',i,action);poses.add(f.paintedIndex);opaque+=f.alpha.filter(a=>a>=80).length;}
    for(let i=0;i<8;i++){const f=atlas.frame('aircraftcarrier',i*2,'death');if(!f.alpha.some(a=>a>=80))throw Error('Empty carrier death pose');death.add(f.canvas.toDataURL());}
    return {living:poses.size,death:death.size,opaque,errors:atlas.errors};
   });assert.equal(art.living,20);assert.equal(art.death,8);assert(art.opaque>0);assert.deepEqual(art.errors,[]);await page.screenshot({path:path.join(root,'output/playwright/carrier-inspector.png')});
-  pass('The actual 3D renderer loads all twenty ImageGen living poses and eight distinct nonempty generated sinking frames');
-  await page.setViewportSize({width:390,height:844});await select(carrier.id);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert(await page.locator('[data-deck-unit]').isVisible());await page.screenshot({path:path.join(root,'output/playwright/carrier-inspector-mobile.png')});pass('Carrier deck controls and formation rules remain usable on the real narrow-screen inspector');
-  await page.setViewportSize({width:1440,height:960});carrier.hp=1;const enemy=E.addUnit(g,1,'nuclearsubmarine',tile(15,15).id);see(g);E.applyAction(g,g.players[1],{type:'attack',unit:enemy.id,targetUnit:carrier.id});revision++;await page.evaluate(()=>window.__civ.refresh());await page.waitForFunction(id=>window.__civ.renderer.effects.some(e=>e.kind==='death'&&e.actor.id===id),carrier.id);
+  pass('The painted renderer loads all twenty living poses and eight distinct nonempty sinking frames');
+  await page.setViewportSize({width:390,height:844});await select(carrier.id);await details();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert(await page.locator('[data-deck-unit]').isVisible());await page.screenshot({path:path.join(root,'output/playwright/carrier-inspector-mobile.png')});pass('Carrier deck controls and formation rules remain usable on the real narrow-screen inspector');
+  await page.setViewportSize({width:1440,height:960});await page.locator('[data-cud-details]').click();
+  carrier.hp=1;const enemy=E.addUnit(g,1,'nuclearsubmarine',tile(15,15).id);see(g);E.applyAction(g,g.players[1],{type:'attack',unit:enemy.id,targetUnit:carrier.id});revision++;await page.evaluate(()=>window.__civ.refresh());await page.waitForFunction(id=>window.__civ.renderer.effects.some(e=>e.kind==='death'&&e.actor.id===id),carrier.id);
   const dying=await page.evaluate(id=>window.__civ.renderer.effects.find(e=>e.kind==='death'&&e.actor.id===id).duration,carrier.id);assert.equal(dying,2.4);await page.screenshot({path:path.join(root,'output/playwright/carrier-sinking.png')});sim.tick(3);revision++;await page.evaluate(()=>window.__civ.refresh());await page.waitForTimeout(300);assert(!await page.evaluate(id=>window.__civ.renderer.effects.some(e=>e.kind==='death'&&e.actor.id===id),carrier.id));assert.equal(plane.carrierId,undefined);
   pass('A real authoritative sinking plays the carrier death sheet for 2.4 seconds, retires the ghost and releases surviving aircraft to emergency bases');
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(root,'output/carrier-ui-checks.json'),JSON.stringify({passed:true,checks,art,errors,activeSaveSha256:hash(originalSave),activeSaveWritten:false,gameLaunched:false},null,2)+'\n');

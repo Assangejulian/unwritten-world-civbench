@@ -77,3 +77,36 @@ One short cue per medium of the title reel (web/assets/audio/sfx/menu-*.ogg). Tr
 - menu-slr.ogg (atomic-age slide film (crisp SLR shutter)): "Pentax MZ-7 Shutter" by AudioSea. CC0. Source: https://freesound.org/s/645335/ . License: https://creativecommons.org/publicdomain/zero/1.0/ .
 - menu-digicam.ogg (information-age digicam (focus-confirm beeps + compact shutter)): "Nikon D750 single shoot.wav" by hmilleo. CC0. Source: https://freesound.org/s/412543/ . License: https://creativecommons.org/publicdomain/zero/1.0/ .
 - menu-phone.ogg (future (phone shutter: two light clicks, pitched up and thinned)): "Camera shutter in Sony A55" by matthiastidlund. CC0. Source: https://freesound.org/s/249750/ . License: https://creativecommons.org/publicdomain/zero/1.0/ .
+
+## Map, company and desk effects - 2026-12-19
+
+These 38 one-shots use 32 kHz mono Ogg Vorbis. The source scripts render offline with Node and FFmpeg. The game streams individual effects on demand. Every runtime file has a source path and SHA-256 in `manifest.json`.
+
+- `desk-*.ogg` · Original synthesis for the CRT, plates, glass, press, paper, catches and controls. Run `node scripts/prepare-interface-audio.cjs`.
+- `field-*.ogg` · Original procedural wind, water, ash, seismic transients and storm textures. Run `node scripts/prepare-disaster-audio.cjs`.
+- `company-*.ogg` · Original music motifs and synthesis layered with the CC0 field recordings credited above from Kenney, Jan Schupke, rubberduck and congusbongus (D4XX and StephenSaldanha). Run `node scripts/prepare-company-audio.cjs` with the local source archive. The script identifies each clip and its mix settings.
+
+## Weapons, materials, equipment, fleet and flight - 2026-12-19
+
+These 91 mono 32 kHz Vorbis effects combine original synthesis with trimmed, retimed, filtered and layered recordings. Render offline with Node and FFmpeg using the local source archive and `scripts/foley-kit.cjs`. Each mix is specified in the corresponding script.
+
+- 22 weapon releases in `scripts/prepare-arms-audio.cjs`. Firearms include the CC BY 3.0 shots by Michel Baradari credited above.
+- 24 target contacts in `scripts/prepare-contact-audio.cjs`. Bow releases and impacts are rendered separately for synchronization with the map.
+- 19 fleet, aviation and nuclear cues in `scripts/prepare-fleet-audio.cjs` and 26 equipment gestures in `scripts/prepare-gear-audio.cjs`.
+- Foley sources include the CC0 recordings by Kenney, Jan Schupke, rubberduck and congusbongus credited above.
+- JoeDinesSound, [ARROW_SHOOT_SINGLE_02.wav](https://freesound.org/people/JoeDinesSound/sounds/534941/), and Ali_6868, [Bow Release (Bow and Arrow)](https://freesound.org/people/Ali_6868/sounds/384915/), [CC0](https://creativecommons.org/publicdomain/zero/1.0/). High-quality previews in `art-source/audio/archery` are named by sound ID. Only short separated excerpts are used.
+
+## City works and alerts
+
+- `city-*.ogg`: ten original mixes of synthetic resonances and the CC0 field recordings by Kenney, Jan Schupke and rubberduck credited above. Rebuild with `node scripts/prepare-city-audio.cjs`.
+- `alert-*.ogg`: three original synthetic game cues for warning, impact and aftershock. Rebuild with `node scripts/prepare-alert-audio.cjs`.
+- Both scripts use the shared offline mixer in `scripts/foley-kit.cjs` and produce 32 kHz mono Ogg Vorbis.
+
+## World-first broadcasts
+
+These cues are local mono Vorbis excerpts at 44.1 kHz. The game plays them at the recorded pitch and makes no network requests to the original archives.
+
+- `archive-atomicbomb.ogg` contains 4.45 seconds from the [J. Robert Oppenheimer interview](https://atomicarchive.com/media/videos/oppenheimer.html) in the 1965 NBC documentary *The Decision to Drop the Bomb*. The excerpt begins at 00:43.42 of the Atomic Archive transfer. Local preview only. Redistribution permission has not been established. Clear or replace this recording before distribution, including in preview videos.
+- `archive-satellite.ogg` uses Yuri Gagarin's [Vostok 1 launch recording](https://commons.wikimedia.org/wiki/File:Gagarin-Poyekhali.ogg), April 12, 1961. The clip retains the Russian phrase “Поехали!” and original radio texture. The source lists public domain status in Russia.
+- `archive-moon.ogg` contains two consecutive lines (5.56 seconds) from John F. Kennedy's [Rice University address](https://commons.wikimedia.org/wiki/File:Jfk_rice_university_we_choose_to_go_to_the_moon.ogg), September 12, 1962, John F. Kennedy Presidential Library and Museum. The source is marked public domain in the United States.
+- The offline edit uses `node scripts/prepare-archive-audio.cjs interview.mp4 gagarin.ogg rice.ogg`. The launch warning, ignition crack and sustained air rush are original synthesis in `scripts/prepare-alert-audio.cjs`. The engine sound crossfades into the blast at impact.

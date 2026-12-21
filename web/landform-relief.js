@@ -40,9 +40,17 @@ export function reliefFacets(tile,triangle){
  }
  if(reef){
   // A broken barrier shelters a lagoon. Leave the water visible between spurs.
-  const angle=(rand()-.5)*1.5;
+  const angle=turn,stretch=.76+.24*rand(),bend=rand()*4-2;
   const pose=(x,z)=>[x*Math.cos(angle)-z*Math.sin(angle),x*Math.sin(angle)+z*Math.cos(angle)];
-  const spurs=[[-15,5,5.2,4.3],[-14,-3,7.1,6.8],[-8,-9,8.1,6.4],[1,-12,6.3,4.7],[10,-10,7.6,6.8],[16,-4,6.3,5.2],[15,3,4.6,3.1],[11,9,4.3,3.2],[-9,9,3.5,2.4]];
+  const shape=rand();
+  const chain=shape<.36?
+   [[-17,-4,4,3],[-11,-6,6,5],[-4,-4,7,5],[3,1,5,4],[9,4,6,4],[16,5,4,4],[10,-8,4,3],[-12,7,4,3]]:
+   shape<.68?
+   [[-12,1,7,6],[-11,-7,5,4],[-6,7,6,6],[3,12,5,4],[9,-9,6,5],[14,-3,6,5],[13,5,4,3]]:
+   [[-15,5,5.2,4.3],[-14,-3,7.1,6.8],[-8,-9,8.1,6.4],[1,-12,6.3,4.7],[10,-10,7.6,6.8],[16,-4,6.3,5.2],[15,3,4.6,3.1],[11,9,4.3,3.2],[-9,9,3.5,2.4]];
+  const spurs=chain.map(([u,v,w,d])=>[
+    u*(.92+rand()*.11),v*stretch+bend+rand()*2-1,w*(.78+.28*rand()),d*(.79+.24*rand())
+  ]);
   for(const [u,v,w,d] of spurs){
    const [x,z]=pose(u,v);
    island(x,z,w,d,angle+rand(),[[1.4,.035,'#439698','#55b5b0',0,0],[1.09,.09,'#62c9be','#8ad9c3',0,.39],[.83,.17,'#388f89','#4ca797',0,.77],[.62,.31,'#276e74','#408d87'],[.38,.62,'#255960','#3b8270']],.24,14);

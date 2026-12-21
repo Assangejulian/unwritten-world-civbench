@@ -50,6 +50,26 @@ assert.equal(dock.focusTask,null);
 assert.equal(dock.focusStamp,'');
 pass('The task dock records the next unit without selecting it, and a view change arms the first focus again');
 
+const requests=[];
+state.session={...state.session,role:'player',busy:true};
+const pending=new PlayerTaskDock(element(),{state:()=>state,api:async()=>{
+ requests.push(state.session.revision);
+ if(requests.length===1)throw Error('Temporary failure');
+ return {game:'g1',world:'w',player:0,tasks:[]};
+}});
+pending.render=()=>{};
+pending.sync();
+state.menuShown=true;state.session.busy=false;state.session.revision++;
+pending.sync();
+assert.deepEqual(requests,[]);
+state.menuShown=false;
+pending.sync();await pending.loading;
+assert.deepEqual(requests,[2],'A failed request must not immediately trigger a retry loop');
+pending.sync();await pending.loading;pending.sync();
+assert.deepEqual(requests,[2,2]);
+assert.equal(pending.root.hidden,false);
+pass('Task requests wait for a visible human turn and retry only on a later sync');
+
 const types={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html'};
 const server=createServer(async (req,res)=>{
  const url=new URL(req.url,'http://localhost');
@@ -90,7 +110,13 @@ try{
   renderer.cam.x+=4000;draw();const farPan=renderer.chartFog.builds;
   const rebuilt=renderer.game.map.tiles.map(t=>({...t}));rebuilt.find(t=>t.q===16&&t.r===13).hidden=true;renderer.game.map.tiles=rebuilt;draw();const revealed=renderer.chartFog.builds;
   const rebuildStart=performance.now();for(let i=0;i<4;i++){renderer.terrainRevision++;draw();}const rebuildMs=performance.now()-rebuildStart;
-  return {first,afterPan,mildZoom,hardZoom,farPan,revealed,seenCount,reuseMs,rebuildMs};
+  renderer.cornerRevision=renderer.terrainRevision;
+  const before=renderer.chartFog.builds;
+  renderer.terrainRevision++;draw();
+  const local=renderer.chartFog.builds-before;
+  renderer.cornerRevision++;draw();
+  const relief=renderer.chartFog.builds-before;
+  return {first,afterPan,mildZoom,hardZoom,farPan,revealed,seenCount,reuseMs,rebuildMs,local,relief};
  });
  assert.equal(fog.first.builds,1);
  assert.ok(fog.first.edge>100, 'edge '+fog.first.edge);
@@ -111,6 +137,8 @@ try{
  assert.equal(fog.hardZoom,1);
  assert.equal(fog.farPan,2);
  assert.equal(fog.revealed,3);
+ assert.equal(fog.local,0);
+ assert.equal(fog.relief,1);
  assert.ok(fog.reuseMs*2<fog.rebuildMs, 'reuse '+fog.reuseMs+' rebuild '+fog.rebuildMs);
  assert.deepEqual(errors,[]);
  await writeFile(join(out,'fog-metrics.json'),JSON.stringify(fog,null,2));
@@ -130,6 +158,13 @@ try{
   const ctx=document.createElement('canvas').getContext('2d');
   drawChartFog(r,ctx);
   const before=r.chartFog.builds,ink=r.chartFog.illustrations;
+  const marks=r.chartFog.legends;
+  if(!marks.every(m=>m.motif<3))throw Error('A sea-only frontier received a land vignette');
+  for(const a of marks)for(const b of marks){
+   if(a===b)continue;
+   if(Math.hypot((a.x-b.x)/510,(a.y-b.y)/368)<1)throw Error('Crowded chart');
+   if(a.motif===b.motif&&Math.abs(a.x-b.x)<980&&Math.abs(a.y-b.y)<700)throw Error('Repeated local motif');
+  }
   tiles[210].visible=false;
   drawChartFog(r,ctx);
   const patched=r.chartFog.builds;
@@ -147,30 +182,28 @@ try{
    {id:3,terrain:'grass',visible:false,x:-168,y:12},
    {id:4,hidden:true,x:-68,y:-140,get terrain(){throw new Error('hidden terrain was inspected');}},
   ];
-  function sample(softWaterMemory){
-   const r={game:{id:'water-fog',map:{tiles}},width:600,height:400,zoom:1,cam:{x:0,y:0},visibleCopies:[0,1],cameraBounds:{period:280},softWaterMemory};
-   r.viewportTiles=()=>tiles;
-   r.fillTile=function(ctx,id){
-    const {x,y}=tiles[id];
-    ctx.fillStyle='#fff';ctx.fillRect(this.width/2+x+this.renderOffset,this.height/2+y,88,135);
-   };
-   const sheet=document.createElement('canvas');sheet.width=r.width;sheet.height=r.height;
-   drawChartFog(r,sheet.getContext('2d'));
-   const ctx=r.chartFog.frame.getContext('2d',{willReadFrequently:true}),alpha=(x,y)=>ctx.getImageData(x,y,1,1).data[3];
-   // Sample the same visible/remembered boundary in both cylindrical copies.
-   function edge(y,copy=0){return Array.from({length:21},(_,i)=>alpha(56+i+copy*140,y));}
-   return {water:edge(64),wrapped:edge(64,1),land:edge(140),unknown:alpha(138,64),landInterior:alpha(80,140)};
-  }
-  return {original:sample(false),soft:sample(true)};
+  const r={game:{id:'water-fog',map:{tiles}},width:600,height:400,zoom:1,cam:{x:0,y:0},visibleCopies:[0,1],cameraBounds:{period:280}};
+  r.viewportTiles=()=>tiles;
+  r.fillTile=function(ctx,id){
+   const {x,y}=tiles[id];
+   ctx.fillStyle='#fff';ctx.fillRect(this.width/2+x+this.renderOffset,this.height/2+y,88,135);
+  };
+  const sheet=document.createElement('canvas');sheet.width=r.width;sheet.height=r.height;
+  drawChartFog(r,sheet.getContext('2d'));
+  const ctx=r.chartFog.frame.getContext('2d',{willReadFrequently:true}),alpha=(x,y)=>ctx.getImageData(x,y,1,1).data[3];
+  // Sample the same visible/remembered boundary in both cylindrical copies.
+  function edge(y,copy=0){return Array.from({length:21},(_,i)=>alpha(56+i+copy*140,y));}
+  return {water:edge(64),wrapped:edge(64,1),land:edge(140),unknown:alpha(138,64),landInterior:alpha(80,140)};
  });
- assert(water.original.water.includes(0)&&water.original.water.includes(97));
- assert(!water.original.water.some(a=>a>0&&a<97),'control has the hard remembered hex boundary');
- assert(water.soft.water.filter(a=>a>0&&a<97).length>=8,'water grades across the remembered boundary');
- assert.deepEqual(water.soft.water,water.soft.wrapped,'map copies have identical transition');
- assert.deepEqual(water.soft.land,water.original.land,'land memory remains unchanged');
- assert.equal(water.soft.landInterior,97);
- assert.equal(water.soft.unknown,255,'undiscovered area remains opaque');
- pass('Discovered water fades through memory without exposing hidden terrain; land and map wraps retain their behavior');
+ for(const edge of [water.water,water.land]){
+  assert(edge.filter(a=>a>0&&a<138).length>=8,'memory softly grades across the sight boundary');
+  assert(edge[0]<8&&edge.at(-1)>130);
+  assert(edge.every((v,i)=>!i||v>=edge[i-1]),'no bright halo at the transition');
+ }
+ assert.deepEqual(water.water,water.wrapped,'map copies have identical transition');
+ assert.equal(water.landInterior,138);
+ assert.equal(water.unknown,255,'undiscovered area remains opaque');
+ pass('Land and water share denser, feathered memory, including across world seams');
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 await writeFile(join(out,'checks.json'),JSON.stringify({passed:true,checks,at:new Date().toISOString()},null,2));
 console.log('ALL PASS');

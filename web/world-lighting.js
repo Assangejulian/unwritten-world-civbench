@@ -10,12 +10,31 @@ export const WORLD_LIGHTING=Object.freeze({sun:MAP_SUN,sky:'#d7e0ef',bounce:'#46
 // Ground triangles keep separate fog/material attributes but share lighting
 // normals at coincident vertices, avoiding dark triangulation across gentle hills.
 export function smoothGroundNormals(geometry,wrapWidth=0,joins=[]){
-  const positions=geometry.getAttribute('position'),normals=geometry.getAttribute('normal'),sums=new Map(),keys=[];
+  const positions=geometry.getAttribute('position'),sums=new Map(),keys=[];
+  const faces=geometry.index?.array;
+  // Accumulate one unit vector per incident face, as on the old expanded
+  // geometry. Area-weighting would pull narrow cliff faces into the plateau.
+  if(faces){
+    const data=new Float32Array(positions.count*3);
+    const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+    for(let k=0;k<faces.length;k+=3){
+      a.fromBufferAttribute(positions,faces[k]);
+      b.fromBufferAttribute(positions,faces[k+1]);
+      c.fromBufferAttribute(positions,faces[k+2]);
+      c.sub(b).cross(a.sub(b)).normalize();
+      for(let j=k;j<k+3;j++){
+        const i=faces[j]*3;
+        data[i]+=c.x;data[i+1]+=c.y;data[i+2]+=c.z;
+      }
+    }
+    geometry.setAttribute('normal',new THREE.BufferAttribute(data,3));
+  }
+  const normals=geometry.getAttribute('normal');
   // 48 half-steps per column represent all 1/2/3/4/6/8/12-way subdivisions.
   // Snap before wrapping, so Float32 roundoff cannot split a seam normal.
   const pitch=35*Math.sqrt(3),period=wrapWidth*48,water=geometry.getAttribute('waterData');
   for(let i=0;i<positions.count;i++){
-    if(water?.getX(i)>.5)continue;
+    if(water?.getX(i)>.5){normals.setXYZ(i,0,1,0);continue;}
     const x=positions.getX(i),col=Math.round((x-75)*48/pitch);
     const key=(period?(col+period)%period:Math.round(x*100))+':'+Math.round(positions.getY(i)*100)+':'+Math.round(positions.getZ(i)*100);
     keys[i]=key;
@@ -28,8 +47,9 @@ export function smoothGroundNormals(geometry,wrapWidth=0,joins=[]){
   }
   const a=new THREE.Vector3(),b=new THREE.Vector3();
   for(const [offset,stencil] of joins)for(const [i,lo,hi,t] of stencil){
-    a.fromBufferAttribute(normals,offset+lo).lerp(b.fromBufferAttribute(normals,offset+hi),t).normalize();
-    normals.setXYZ(offset+i,a.x,a.y,a.z);
+    a.fromBufferAttribute(normals,faces?.[offset+lo]??offset+lo)
+      .lerp(b.fromBufferAttribute(normals,faces?.[offset+hi]??offset+hi),t).normalize();
+    normals.setXYZ(faces?.[offset+i]??offset+i,a.x,a.y,a.z);
   }
 }
 
@@ -175,7 +195,7 @@ export function bakeWorldLighting(renderer,region=null){
     if(tile.terrain==='mountain'&&!tile.naturalWonder)stats.mountains++;
     if(castProjected(tile,null,p,core)){stats.structures++;continue;}
     if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishingboats'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);if(core)stamp(0,p.x,p.y,tile.district?13:7,tile.district?11:6,0,.28*core);stats.structures++;}
-    else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y+15,7,5,0,.24*core);stats.resources++;}
+    else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','turtles','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y+15,7,5,0,.24*core);stats.resources++;}
   }
   const key=JSON.stringify([game.id,game.seed,game.map.width,game.map.height,game.map.wrapX,
     !!region,left,top,width,height,worldLeft,worldTop,worldWidth,worldHeight,scale,w,h]);

@@ -8,7 +8,7 @@ import {operationalBuilding} from './leader-events.mjs';
 // resource unit spends its stock cost; queued units commit their cost so other cities cannot spend it.
 // Buildings that need a resource (oil power plant) keep the supply gate. Older saves keep the legacy
 // rule (any copy unlocks the unit) and never gain fields.
-export const STOCK_RULES={version:1,perCopy:2,baseCap:50,barracksCap:10,barracksLimit:5,hubCap:10,hubLimit:4,eraCost:[10,10,15,15,20,20,25,25,40],itemCost:{drone:5,ambulance:10,nuclearsubmarine:25,atomicbomb:30,orbital_laser:15}};
+export const STOCK_RULES={version:1,perCopy:2,baseCap:50,barracksCap:10,barracksLimit:5,hubCap:10,hubLimit:4,eraCost:[10,10,15,15,20,20,25,25,40],itemCost:{drone:5,ambulance:10,nuclearsubmarine:25,atomicbomb:30,hydrogenbomb:45,orbital_laser:15}};
 export const STRATEGIC_KEYS=Object.keys(RESOURCES).filter(k=>RESOURCES[k].category==='strategic');
 export const stockRules=g=>g?.settings?.strategicStock===1;
 

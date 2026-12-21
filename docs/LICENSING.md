@@ -34,3 +34,8 @@ The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap
 The public source includes the game implementation, native AI source, SDK, MCP/API adapters, reusable test and packaging scripts, and curated documentation. Historical test outputs, comparison results, model/agent reviews, private development notes, local client configuration, credentials, browser profiles and saved games remain local.
 
 Older root-level feature and review documents are retained locally because they mix reusable explanations with session history. Current usage and rule documentation is maintained under `docs/`. Excluding private records does not withhold the implementation or prevent others from generating their own test results.
+
+## Campaign effects and interface art
+
+Sound sources and processing notes for the campaign, city, unit and milestone cues are listed in [the audio credits](../web/assets/audio/CREDITS.md).
+The technology and civic plates, top toolbar and archive illustrations are shipped as optimized game assets. The production sheet is rendered from the project models by the offline production art script.

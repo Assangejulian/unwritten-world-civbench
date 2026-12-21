@@ -3,6 +3,10 @@ const orders=new Set(['farm','mine','pasture','horse-ranch','camp','plantation',
   'plantForest','clearMarsh','harvestResource','chop','repair','removeImprovement','buildRoad',
   'excavate','establishPark','concert','religiousHeal','theologicalDuel','buyLand','citizens']);
 export function orderArt(key){
+  if(key==='atomicbomb'||key==='hydrogenbomb'){
+    const image='/assets/air-warfare/'+key+'-medal.webp';
+    return `<img class="order-art" src="${image}" alt="" aria-hidden="true" style="width:26px;height:26px;object-fit:contain">`;
+  }
   if(key==='buildDepot')return '<img class="order-art" src="/assets/fortifications/depot.webp" alt="" aria-hidden="true">';
   if(key==='report')return '<img class="order-art" src="/assets/unit-busts/journalist.webp" alt="" aria-hidden="true">';
   if(key==='trade')return '<img class="order-art" src="/assets/unit-busts/trader.webp" alt="" aria-hidden="true" style="border-radius:50%">';

@@ -69,6 +69,35 @@ batch.begin();batch.add(33,0,0,false,0,false,{kind:'sea',height:0,heading:0});ba
 assert.deepEqual(batch.stats.samples.map(s=>s.kind),['sea','air']);assert(batch.stats.triangles>0);
 console.log('Ships, transports, flight height, water/land receivers, fog and batching passed');
 
+// Inspect the receiver mesh, not just the reported heading. The long axis
+// must rotate with the rig, without rotating the sun's cast direction.
+function extents({vertices},mode){
+  const points=[];
+  for(let i=0;i<vertices.length;i+=7)if(vertices[i+6]===mode)points.push(vertices.slice(i,i+3));
+  return [0,2].map(axis=>{
+    const coords=points.map(p=>p[axis]);
+    return Math.round(Math.max(...coords)-Math.min(...coords));
+  });
+}
+const bow=surfaceUnitShadowFootprint(0,0,MAP_SUN,flat,{kind:'sea',hull:28,keel:true,heading:Math.PI/2});
+assert.deepEqual(extents(bow,3),[12,56]);
+const road={terrain:'grass',visible:true,road:true};
+renderer.tileAtWorld=()=>road;
+const motor=heading=>{
+  batch.begin();
+  batch.add('motor',0,0,false,0,true,{kind:'walker',vehicle:true,height:14,trackLength:12,trackBreadth:6,heading});
+  batch.end();return batch.instances[0].entry.footprint;
+};
+const across=motor(0),along=motor(Math.PI/2);
+assert.deepEqual(extents(across,2),[24,12]);
+assert.deepEqual(extents(along,2),[12,24]);
+assert.deepEqual(across.tip,along.tip);
+assert(along.vertices[1]>.48);
+assert.equal(motor(Math.PI/2),along);
+road.roadPillaged=true;renderer.structureRevision=1;
+assert(motor(Math.PI/2).vertices[1]<.48);
+console.log('PASS directional track and keel contacts, road clearance and cache invalidation');
+
 const {unitShadowCalibration}=await import('../web/unit-shadow-calibration.js');
 const {UNITS}=await import('../src/rules.mjs');
 const {UNIQUE_UNITS}=await import('../src/unique-content.mjs');
@@ -133,3 +162,24 @@ assert.equal(indexed.mesh.visible,false);
 assert.equal(drawIndexed([[3,41]]).triangles,64);
 assert.equal(Math.max(...readIndices()),44);
 console.log('Indexed batch: same triangle order; moving one of three only queues 1,260 bytes, idle queues zero; unconsumed ranges, wrapping, shrinking and reappearing passed');
+
+// One receiver cache for foot soldiers, mounted ranks and equipment.
+renderer.tileAtWorld=()=>({terrain:'grass',visible:true});
+renderer.surfaceHeight=flat;
+renderer.sky={altitudeStep:16};renderer.sun={intensity:2.5};
+const ranks=(heading=0)=>{
+  batch.begin();
+  for(let i=0;i<3;i++)batch.add('rank'+i,i*8,0,i===1,0,false,{kind:'walker',height:14,heading,vehicle:i===2,hull:8});
+  batch.end();
+  return batch.stats;
+};
+const noon=ranks();
+assert.equal(noon.casters,3);
+assert.deepEqual(batch.instances.map(i=>i.entry.footprint.vertices[6]),[6,7,8]);
+assert.equal(ranks(1).updatedBytes,0);
+renderer.sky.altitudeStep=10;renderer.sun.intensity=1;
+const dusk=ranks();
+assert.equal(dusk.solves,3);assert(dusk.samples[0].reach>noon.samples[0].reach);
+assert(batch.mesh.material.uniforms.sunStrength.value<.5);
+assert.equal(ranks().updatedBytes,0);
+console.log('PASS rank contours, instanced cache and sky elevation');

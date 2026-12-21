@@ -51,6 +51,25 @@ assert(all.some(([x,y,z,k])=>k===1&&x>at(fixture[6]).x),'rail palette used on th
 assert.notEqual(structureTileKey(fixture[2]),structureTileKey({...fixture[2],riverEdges:[]}));
 assert.equal(structureTileKey(fixture[2]),structureTileKey({...fixture[2],variant:123}));
 
+// A working road can be paved by a nearby modern district, but not by
+// another owner's district, a remembered building or an unobserved one.
+const accessRoad=tile(0,0,0,{owner:0}),gate=tile(1,1,0,{owner:0});
+const factory=tile(2,0,1,{road:false,owner:0,district:{item:'industrial',city:3}});
+const suburb=[accessRoad,gate,factory],city={visualEra:5,owner:0};
+function paved(){
+  const group=new THREE.Group();
+  const art=createRoadArt({...renderer,index:new Map(suburb.map(t=>[`${t.q},${t.r}`,t])),
+    citiesById:new Map([[3,city]])},{roadAllowed:()=>true},0,left);
+  art.network(suburb);art.finish(group);
+  return group.children.some(m=>m.geometry.attributes.roadPaint.getZ(0)===6);
+}
+assert(paved());
+city.remembered=true;assert(!paved());city.remembered=false;
+factory.visible=false;assert(!paved());factory.visible=true;
+gate.owner=1;assert(!paved());
+assert.notEqual(structureTileKey(accessRoad),structureTileKey({...accessRoad,visible:false}));
+assert.notEqual(structureTileKey(accessRoad),structureTileKey({...accessRoad,owner:1}));
+
 // buildTunnel marks the mountain as a road as well. Through traffic must
 // disappear into both mouths instead of drawing a road across the summit.
 const ridge=tile(0,4,4,{terrain:'mountain',tunnel:true});

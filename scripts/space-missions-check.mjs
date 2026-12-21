@@ -75,8 +75,7 @@ async function render(){
     page.on('console',e=>{if(e.type()==='error'||e.text().includes('Mission view unavailable')){errors.push(e.text());console.error(e.text().slice(0,360));}});
     await page.addInitScript(({flat,english})=>{
       if(flat)localStorage.setItem('hex-civilizations-renderer','2d');
-      // The public build has a fixed document language. Exercise the film's English captions explicitly.
-      if(english)document.addEventListener('DOMContentLoaded',()=>{document.documentElement.lang='en';},{once:true});
+      if(english)localStorage.setItem('hex.language','en');
       localStorage.setItem('hex-civilizations-audio',JSON.stringify({muted:true}));
     },{flat:process.argv.includes('--2d'),english:process.argv.includes('--en')});
     const suffix=(process.argv.includes('--2d')?'-2d':'')+(small?'-compact':'')+(process.argv.includes('--en')?'-en':'');
