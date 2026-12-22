@@ -27,7 +27,7 @@ export class GameAudio {
     this.onDelay=onDelay;
     this.preferences={music:.25,effects:.55,muted:false,mood:'auto'};
     try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-audio'));if(saved){this.preferences.music=clamp(saved.music);this.preferences.effects=clamp(saved.effects);this.preferences.muted=!!saved.muted;if(['auto','soft','majestic','heroic'].includes(saved.mood))this.preferences.mood=saved.mood;}}catch{}
-    this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Set();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
+    this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Map();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
     this.cueTimers=new Set();this.soundGeneration=0;this.uiGeneration=0;
     this.film=null;this.launchSerial=0;
     this.preview=null;this.previewResume=null;this.previewError='';this.previewSerial=0;this.previewLoading=false;
@@ -288,7 +288,7 @@ export class GameAudio {
       'buildDepot','buildTunnel','buildRailroad','destroyFort','destroyRoad','pillage','trainVeteran',
       'harvestResource','clearMarsh','removeImprovement','plunderTrade'].includes(action.type))return;
     if(['patrol','cancelPatrol'].includes(action.type))return this.accent('gear-radio');
-    if(['mergeCorps','linkUnits','unlinkUnits','levyCityState'].includes(action.type))return this.accent('company-orders');
+    if(['mergeCorps','linkUnits','unlinkUnits','levyCityState','fortRelief'].includes(action.type))return this.accent('company-orders');
     if(action.type==='voteCongress'&&immediate)return this.accent('desk-vote-seal');
     if(action.type==='cyberOp')return this.accent('desk-data');
     if(['purchase','buyTile','trade','donateDisasterRelief'].includes(action.type))return this.accent('trade',.85);
@@ -445,14 +445,26 @@ export class GameAudio {
     this.announcer.panel.remove();this.announcer=null;
     if(!this.menuShown&&this.music===this.gameMusic&&!this.gameMusic.paused&&!this.preferences.muted)this.gameMusic.volume=this.musicLevel;
   }
+  releasePanelCue(){
+    this.panelRequest=null;
+    for(const entry of this.uiVoices)if(entry.panel){
+      entry.release();
+      this.uiVoices.delete(entry);
+    }
+  }
   async play(kind,{signal,gain=1,pan=0,endPan,launchAt,variant,valid=()=>true,ui=false,after,finish}={}){
     const spec=SOUND_SETS[kind]||CUES[kind]||MENU_CUES[kind],now=performance.now();
     if(signal?.aborted)return false;
     const generation=ui?this.uiGeneration:this.soundGeneration;
     if(!spec||!this.unlocked||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects||!valid())return false;
     const speech=kind.startsWith('archive-');
+    // A new page supersedes the previous page sound. Don't let several
+    // overlapping tails crowd out input feedback during rapid navigation.
+    const panel=ui&&['desk-hall','desk-boot','desk-off','desk-scroll','desk-glass'].includes(kind);
+    const request=panel?{}:null;
+    if(panel&&!this.cooling(kind)){this.releasePanelCue();this.panelRequest=request;}
     const urgent=speech||kind==='launch'||kind.startsWith('alert-')||kind==='city-found'||kind==='city-collapse';
-    if(urgent&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=[...this.voices].find(v=>v!==this.announcer?.source);if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
+    if(urgent&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=[...this.voices.keys()].find(v=>v!==this.announcer?.source);if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
     if(this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices||now-(this.cooldowns.get(kind)??-Infinity)<spec.cooldown){this.dropped++;return false;}
     const candidates=spec.files.filter(file=>file!==this.lastVariant.get(kind));
     const choice=candidates.length?candidates:spec.files;
@@ -465,16 +477,17 @@ export class GameAudio {
     this.lastVariant.set(kind,file);this.cooldowns.set(kind,now);
     const buffer=await this.buffer(file);
     if(after?.ready)await after.ready;
+    if(panel&&this.panelRequest!==request)return false;
     if((ui?this.uiGeneration:this.soundGeneration)!==generation||performance.now()-now>(speech?8000:ui&&kind.startsWith('desk-')?450:1300))return false;
     if(!buffer||signal?.aborted||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
     const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=speech||kind==='alert-launch'||kind.startsWith('era-')?1:.97+Math.random()*.06;volume.gain.value=spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.output());
     if(ui){
-      const entry={sources:[source],nodes:[volume,panner],out:volume};
       const release=()=>{
         const at=this.context.currentTime;
         volume.gain.setTargetAtTime(0,at,.009);
         source.stop(at+.055);
       };
+      const entry={sources:[source],nodes:[volume,panner],out:volume,panel,release};
       signal?.addEventListener('abort',release,{once:true});
       this.uiVoices.add(entry);
       source.onended=()=>{
@@ -483,7 +496,7 @@ export class GameAudio {
       };
     }
     else{
-      this.voices.add(source);
+      this.voices.set(source,volume.gain);
       if(kind==='launch')this.eventLaunch={source,volume};
       if(speech)this.caption(kind.slice(8),source);
       source.onended=()=>{
@@ -562,11 +575,25 @@ export class GameAudio {
   }
   stopVoices({ui=true,film=true}={}){
     if(film)this.film?.stop();
+    if(this.menuShown&&!ui)this.releasePanelCue();
     this.archiveQueue=null;this.warning=null;this.clearCaption();
     this.soundGeneration++;if(ui)this.uiGeneration++;
     for(const timer of this.cueTimers)clearTimeout(timer);
     this.cueTimers.clear();
-    for(const voice of this.voices)try{voice.stop();}catch{}this.voices.clear();if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}}
+    // Release in-world sounds on the audio clock before the title takes
+    // over. Cutting a nonzero waveform can produce a loud pop.
+    const release=this.menuShown&&!ui&&this.context?.state==='running';
+    for(const [voice,gain] of this.voices)try{
+      if(release){
+        const now=this.context.currentTime;
+        gain.cancelScheduledValues(now);
+        gain.setTargetAtTime(0,now,.008);
+        voice.stop(now+.05);
+      }else voice.stop();
+    }catch{try{voice.stop();}catch{}}
+    this.voices.clear();
+    if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}
+  }
   playlist(){
     if(!this.desired)return [];
     const ids=this.desired.menu?[TITLE_TRACK]:this.nations.flatMap(p=>this.nationTracks(p).map(t=>t.key));

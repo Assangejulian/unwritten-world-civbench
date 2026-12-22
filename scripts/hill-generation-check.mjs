@@ -1,22 +1,23 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createGame,restore,serialize} from '../src/engine.mjs';
-import {dist,isWater} from '../src/rules.mjs';
+import {dist,isWater,RESOURCES} from '../src/rules.mjs';
 import {visibleRiverEdges} from '../src/river-network.mjs';
 import {generateMap,neighbors,tilesInRange} from '../src/world.mjs';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-// The original watershed snapshots predate splitting coastal fish into
-// several species. Preserve every position and all other tile attributes.
-const wholeMap=({index,...record})=>({
-  ...record,
-  tiles:record.tiles.map(t=>t.terrain==='coast'&&['crabs','turtles'].includes(t.resource)?{...t,resource:'fish'}:t)
-});
+// These slot hashes were measured before diversifying the resource roster.
+// Preserve the entire watershed, all deposit positions and each strategic key.
+const slotHashes={
+  continents:'207773ede1af41095fb19405b9d11878aea328e339bd99022887244b3e4ed393',
+  pangaea:'660228c06eb85a657193014bd6b58f0eecc259f47f3ef6935be48f93294a97fb',
+  islands:'9a6efc3c3e617014d9d9344478d6d48294c092657c51ffd2bced1df001bc075f'
+};
 const topology=map=>[map.starts,map.tiles.map(t=>t.terrain)];
 const presetHashes={
-  continents:'2761c787a6e1c99d893326ef94d9ff007671952944982a619a0130e1f089fcd7',
-  pangaea:'2804c4bfb6605967497c638a15491b4b5b21c6ac11b2628be53f5a033b6c20c9',
-  islands:'e412f755919bbb15805f76f6cca598fba1cd84f39d84743bc80c4cedda0cdd13'
+  continents:'c684f8269ec312cff165b6ecadeeaeadf66eb9b8ec46698f81d2ef81b4df5911',
+  pangaea:'f1b5771ffcc1d426fdd516a6d9e36205a8e765bf4b52efb93f585be131cb0b55',
+  islands:'5effa634836fdec4090533d55fd8a16efc51d1b0249f9cf0add8c87ba3cd8eaf'
 };
 const previousTopology=[
   ['DIVERSITY-0',true,'5e8a2b565977d2b3673b6c30b0639e83f77fb526ca8f192b036cf4711cfcdcb1'],
@@ -26,7 +27,10 @@ const previousTopology=[
 ];
 // Pin full watershed outputs separately from the existing terrain and spawn contract.
 for(const [type,hash] of Object.entries(presetHashes)){
-  assert.equal(digest(wholeMap(generateMap('DIVERSITY-0',106,66,8,type))),hash,type);
+  const {index,...record}=generateMap('DIVERSITY-0',106,66,8,type);
+  assert.equal(digest(record),hash,type);
+  for(const t of record.tiles)if(t.resource&&RESOURCES[t.resource].category!=='strategic')t.resource='deposit';
+  assert.equal(digest(record),slotHashes[type],type+' preserved deposits');
 }
 for(const [seed,wrapX,hash] of previousTopology){
   assert.equal(digest(topology(generateMap(seed,106,66,8,'random',wrapX))),hash,seed);

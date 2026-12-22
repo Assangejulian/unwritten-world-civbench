@@ -391,7 +391,7 @@ export const RELIGION_DESIGN = {
           "gold": 1
         }
       },
-      "description": "黄金与宝石矿山地块额外提供 +2 信仰与 +1 金币。",
+      "description": "黄金与钻石矿山地块额外提供 +2 信仰与 +1 金币。",
       "aiUtility": {
         "preferenceWeights": {
           "faith": 0.8,

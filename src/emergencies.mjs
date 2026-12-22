@@ -29,7 +29,8 @@ export function openTimedEmergency(g,a,now,emit){
   if(!delivered.length)return;
   const length=Math.max(EMERGENCY_RULES.minTurns,Math.min(EMERGENCY_RULES.maxTurns,Math.round(EMERGENCY_RULES.baseTurns*gamePace(g).factor)));
   a.emergency={status:'active',openedAt:now,deadline:now+length*20,lastScoredTurn:g.turn,recapture:c.owner!==a.defender,winners:[],points:Object.fromEntries(delivered.map(([id,v])=>[id,Math.floor((v.deliveredGold||0)/15)+(v.deliveredResource?5:0)]))};
-  emit(g,'diplomacy',c.name+' 的国际紧急援助已开启：'+(c.owner===a.defender?'守住':'夺回')+'城市。',a.defender,null,delivered.map(([id])=>+id));
+  const goal=a.reason==='stateLiberation'?'恢复城邦独立':c.owner===a.defender?'守住城市':'夺回城市';
+  emit(g,'diplomacy','国际紧急援助已开启，请在限期内'+goal+'。',a.defender,null,delivered.map(([id])=>+id));
 }
 
 export function finishTimedEmergency(g,a,status,now,emit){
@@ -48,9 +49,15 @@ export function settleTimedEmergencies(g,now,emit){
   for(const a of g.diplomacy.agendas){
     if(!active(a))continue;
     const c=cityOf(g,a),e=a.emergency;
+    // Annexed city records disappear on release or razing. Only independence wins.
+    if(a.reason==='stateLiberation'){
+      const s=g.cityStates.states.find(s=>s.tile===a.tile);
+      if(s&&!s.razed&&s.capturedBy===null&&now<=e.deadline){finishTimedEmergency(g,a,'succeeded',now,emit);continue;}
+      if(!c||now>=e.deadline){finishTimedEmergency(g,a,'failed',now,emit);continue;}
+    }
     if(!c){finishTimedEmergency(g,a,'failed',now,emit);continue;}
     if(now>=e.deadline){finishTimedEmergency(g,a,c.owner===a.defender?'succeeded':'failed',now,emit);continue;}
-    if(!g.players[a.defender].alive){
+    if(a.reason!=='stateLiberation'&&!g.players[a.defender].alive){
       // An intact occupied city may still be liberated. A third party's cession
       // cannot revive an eliminated civilization or count as coalition aid.
       if(c.owner!==a.attacker){finishTimedEmergency(g,a,'failed',now,emit);continue;}
@@ -69,7 +76,7 @@ export function settleTimedEmergencies(g,now,emit){
 
 export function emergencyLiberationRecipient(g,c,player){
   const now=g.realtime?.time??g.turn*20;
-  const mission=g.diplomacy?.agendas.find(a=>a.city===c.id&&active(a)&&now<a.emergency.deadline&&a.attacker===c.capturePending?.previousOwner&&a.votes[player.id]?.result==='joined');
+  const mission=g.diplomacy?.agendas.find(a=>a.reason!=='stateLiberation'&&a.city===c.id&&active(a)&&now<a.emergency.deadline&&a.attacker===c.capturePending?.previousOwner&&a.votes[player.id]?.result==='joined');
   return mission?g.players[mission.defender]:null;
 }
 

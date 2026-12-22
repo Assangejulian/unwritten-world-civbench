@@ -12,7 +12,7 @@ export function structureTileKey(t) {
   const approach=t.road&&!t.roadPillaged&&t.owner!=null;
   const visibilityAffectsMeshes=!!(t.district||t.improvement||t.tunnel||t.camp||approach);
   return JSON.stringify([t.district?.item,t.district?.stage,t.district?.variant,t.district?.kind,t.district?.city,t.district||approach?t.owner:null,
-    visibilityAffectsMeshes?t.visible!==false:null,t.construction?.item,t.construction?.stage,t.improvement,
+    visibilityAffectsMeshes?t.visible!==false:null,t.construction?.item,t.construction?.stage,t.construction?.variant,t.improvement,
     t.improvement==='pasture'&&t.resource==='horses',t.improvement==='plantation'&&t.resource==='silk',
     t.camp,t.terrain,t.hill,t.road,t.roadPillaged,t.road&&hasFoundation(t),t.road&&!t.roadPillaged&&!!t.railroad,
     t.terrain==='mountain'&&!!t.tunnel,(t.road&&!t.roadPillaged||t.tunnel)?t.riverEdges:null,t.pillaged,t.depot?.owner,t.fort?.hp]);

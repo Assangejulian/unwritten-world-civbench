@@ -11,7 +11,18 @@ const root=path.resolve(import.meta.dirname,'..');
 const fixture=path.join(root,'output','state-cache-fixture-'+Date.now());
 const sources=Object.fromEntries(await Promise.all(['server.mjs','src/state-transport.mjs','src/engine.mjs','scripts/state-cache-check.mjs'].map(async file=>[file,createHash('sha256').update(await readFile(path.join(root,file))).digest('hex')])));
 await mkdir(fixture,{recursive:true});
-await writeFile(path.join(fixture,'autosave.json'),await readFile(path.join(root,'output/world-systems-save-input.json')));
+const input=await readFile(path.join(root,'output/world-systems-save-input.json')).catch(async error=>{
+  if(error.code!=='ENOENT')throw error;
+  // Public checkouts do not ship the historical save.
+  const E=await import('../src/engine.mjs');
+  const game=E.createGame({seed:'STATE-CACHE',players:3,size:'small',playMode:'turns',autosaveEnabled:false});
+  for(const p of game.players){
+    const settler=game.units.find(u=>u.owner===p.id&&u.type==='settler');
+    E.applyAction(game,p,{type:'found',unit:settler.id});
+  }
+  return E.serialize(game);
+});
+await writeFile(path.join(fixture,'autosave.json'),input);
 globalThis.__reviewNow=0;
 globalThis.__reviewFakeServer=handler=>{globalThis.__reviewHandler=handler;return {on(){},listen(){}};};
 const serverUrl=pathToFileURL(path.join(root,'server.mjs')).href;
@@ -24,7 +35,7 @@ const hooks=registerHooks({load(url,context,next){
  source=source.replace("const saveDir=path.join(ROOT,'saves')",'const saveDir='+JSON.stringify(fixture));
  source=source.replace('http.createServer(', 'globalThis.__reviewFakeServer(');
  source=source.replace('const now=performance.now(),hasSince=', 'const now=globalThis.__reviewNow,hasSince=');
- source=source.replace(/^const timer=setInterval[^\n]+$/m,'const timer=undefined;');
+ source=source.replace('const timer=setInterval(','const timer=(()=>undefined)(');
  source=source.replace(/^for\(const signal of \['SIGINT','SIGTERM'\]\)[^\n]+$/m,'export function disposeFixture(){simulation.dispose();pool.dispose();observations.dispose();}');
  source+='\nexport const reviewAccess={get world(){return game;},get revision(){return revision;},changed,transport,snapshotViews,replaceGame};\n';
  return {...result,source};
@@ -49,6 +60,14 @@ try{
  globalThis.__reviewNow=201;
  const refreshed=await request('/api/state?view=-1&game='+id+'&since='+revision);
  check('After 200 ms, delta has the exact base revision and current gold',()=>{assert.equal(refreshed.body.delta.baseRevision,revision);assert.equal(refreshed.body.delta.fields.players[0].gold,oldGold+123);assert.equal(refreshed.body.session.revision,A.revision);});
+ const prior=refreshed.body.session.revision;
+ g.players[0].gold+=1;A.changed();globalThis.__reviewNow=205;
+ const immediate=await request('/api/state?view=-1&game='+id+'&since='+prior+'&fresh=1');
+ check('Post-action refresh bypasses pacing while preserving the exact delta base',()=>{
+   assert.equal(immediate.body.delta.baseRevision,prior);
+   assert.equal(immediate.body.delta.fields.players[0].gold,oldGold+124);
+   assert.equal(immediate.body.session.revision,A.revision);
+ });
  const own=await request('/api/state?view=0');
  check('Player perspective does not publish foreign treasury or terrain memories',()=>{assert(!('gold' in own.body.game.players[1]));assert(!('visible' in own.body.game.players[1]));assert(!('knownTiles' in own.body.game.players[1]));});
  const originalView=await request('/api/state?view=-1');
@@ -57,7 +76,7 @@ try{
  globalThis.__reviewNow=210;
  const loaded=await request('/api/load',{save:changedSave});assert.equal(loaded.status,200,JSON.stringify(loaded));
  const forced=await request('/api/state?view=-1');
- check('Force refresh after loading the same game id serves loaded contents',()=>{assert.equal(forced.body.game.players[0].gold,oldGold+123+456);assert.equal(forced.body.session.revision,A.revision);});
+ check('Force refresh after loading the same game id serves loaded contents',()=>{assert.equal(forced.body.game.players[0].gold,changedSave.players[0].gold);assert.equal(forced.body.session.revision,A.revision);});
  // A supported transport history clear must not relabel new contents as an old revision.
  const stable=await request('/api/state?view=-1');
  const stableRevision=stable.body.session.revision,stableGold=stable.body.game.players[0].gold;

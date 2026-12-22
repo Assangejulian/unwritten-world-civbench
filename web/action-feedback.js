@@ -1,7 +1,7 @@
 // Presentation receipts use the refreshed player view, never infer acceptance from a click.
 import {markMarchStop} from './march-presentation.js';
 import {TECHS,CIVICS,PRODUCTION,UNITS} from '/rules.mjs';
-const courtNames={friendship:'友谊',delegation:'使团',embassy:'大使馆',typedAlliance:'同盟',tradeDeal:'交易',demand:'索取'};
+const courtNames={requestPromise:'外交承诺',friendship:'友谊',delegation:'使团',embassy:'大使馆',typedAlliance:'同盟',tradeDeal:'交易',demand:'索取'};
 export function actionReceipt(action,before,after,player,queued=false){
  if(queued)return {message:queued==='running'?'军令已封缄呈递，候命施行。':'指令已入军簿，恢复推演后即行。',tone:'confirm'};
  const name=PRODUCTION[action.item]?.name||action.item||'',other=after.players.find(p=>p.id===action.player);
@@ -13,6 +13,14 @@ export function actionReceipt(action,before,after,player,queued=false){
   const previous=new Set((before.court?.offers||[]).map(o=>o.id));
   const offer=(after.court?.offers||[]).findLast(o=>o.from===player&&o.to===action.player&&o.kind===action.type&&!previous.has(o.id));
   if(offer)return {message:offer.status==='accepted'?`${other?.short||'对方'}已用印应允${courtNames[action.type]}`:offer.status==='rejected'?`${other?.short||'对方'}婉拒了${courtNames[action.type]}`:`${courtNames[action.type]}国书已递出，候其回音`,tone:offer.status==='rejected'?'decline':'confirm'};
+ }
+ if(action.type==='fortRelief'){
+  const origin=before.units.find(u=>u.id===action.unit&&u.owner===player)?.tile;
+  const fort=after.map.tiles[origin]?.fort;
+  if(fort&&after.units.some(u=>u.id===action.targetUnit&&u.tile===origin)){
+   const wait=fort.reliefUntilTurn?`${fort.reliefUntilTurn-after.turn} 回合`:`${Math.ceil(fort.reliefUntilTime-after.realtime.time)} 秒`;
+   return {message:'换防完成 · 堡垒冷却 '+wait,tone:'confirm'};
+  }
  }
  if(action.type==='route'){
   const u=after.units.find(v=>v.id===action.unit&&v.owner===player);

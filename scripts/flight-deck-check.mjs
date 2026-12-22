@@ -123,9 +123,8 @@ try{
             for(let i=0;i<m.geometry.attributes.position.count;i++){
               m.getVertexPosition(i,v).applyMatrix4(local);
               box.expandByPoint(v);
-              // Clearance for both window balconies and the deck tug.
-              if((v.x < -2.938&&v.z > -4.34&&v.z < 1.31)||
-                (v.x > 3.634&&v.z > -.813&&v.z < .703&&v.y<4.315))inside++;
+              // The island sits to port of the angled landing strip.
+              if(v.x < -2.25&&v.z > -2.7&&v.z < 1)inside++;
             }
             return {type:m.name,field:m.field,clearance:box.min.y-3.528,inside,
               roll:local.elements[1],z:[box.min.z,box.max.z],width:box.max.x-box.min.x,
@@ -191,7 +190,7 @@ try{
       assert(m.clearance>.04&&m.clearance<.12,m.type+' tyre height');
       assert.equal(m.inside,0,m.type+' superstructure clearance');
       assert(Math.abs(m.roll)<1e-5,m.type+' deck roll');
-      assert(!m.wash&&m.width>7.5&&m.width<11);
+      assert(!m.wash&&m.width>5.8&&m.width<7.6,m.type+' folded deck span');
       assert(m.z[0]>-12.14&&m.z[1]<12.24);
     }
     assert(measured[0].z[0]>measured[1].z[1]+.6);

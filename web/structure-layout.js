@@ -3,11 +3,12 @@ export const MODEL_ZOOM=1.35;
 const NEIGHBORS=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const EXTRACTIVE=new Set(['mine','quarry','well']);
 const BROAD_WONDERS=new Set(['colosseum','knossos_palace','weiyang_palace','great_zimbabwe']);
-const BROAD_DISTRICTS=new Set(['ikanda','basilikoi_paides','mongol_ordu','tenshu_keep','govplaza','diplomatic_quarter']);
+const BROAD_DISTRICTS=new Set(['ikanda','basilikoi_paides','mongol_ordu','tenshu_keep','govplaza','diplomatic_quarter',
+  'seowon','acropolis','jokamachi','chidao','westmarket']);
 const METROPOLIS=new Set(['city-modern','city-information']);
 const LANDMARKS=new Set(['broadcast','stadium','spaceport','govplaza']);
 const LARGE_BUILDINGS=new Set(['university','lab','museum','opera','exchange','factory','powerplant',
-  'nuclear','entertainment','diplomatic_quarter','roman_bath']);
+  'nuclear','entertainment','diplomatic_quarter','roman_bath','lavra']);
 
 // The ground tint, farmhouse and near rows must agree on the same banks.
 export const activeFarm=t=>!!t&&!t.hidden&&!t.pillaged&&!t.construction&&t.improvement==='farm'&&t.terrain!=='coast'&&t.terrain!=='ocean';
@@ -88,10 +89,11 @@ export function airfieldWidth(density){return density===2?53:density===1?56:59;}
 export const airfield={x:1.3,z:6.6,y:.76,span:22.6,crop:28,
   types:['bomber','stealthbomber','fighter','jetfighter','stealthfighter']};
 export const deckSpriteScale=3.68;
-const deckSpans={bomber:9.3,stealthbomber:9.5,drone:6.2,swarmdrone:6.8};
-const runwaySpans={fighter:16.2,jetfighter:16.9,stealthfighter:17.5,bomber:19,stealthbomber:19.5,swarmdrone:12.5};
+const deckSpans={bomber:7.4,stealthbomber:7.48,drone:5.6,swarmdrone:6.1};
+export const deckSocket=stern=>stern?-6.72:5.48;
+const runwaySpans={fighter:16.2,jetfighter:16.9,stealthfighter:17.5,bomber:19,stealthbomber:19.5,drone:11.8,swarmdrone:12.5};
 
-export const deckAircraftSpan=type=>deckSpans[type]??8.1;
+export const deckAircraftSpan=type=>deckSpans[type]??7;
 export const runwayAircraftSpan=type=>runwaySpans[type];
 
 export function facilityFootprintWidth(frame,width,density){

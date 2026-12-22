@@ -17,7 +17,9 @@ const animationTags={
   '109':[18,19,20],'110':[18,19,20],'111':[18,19,20],
   '119':[14,...Array.from({length:12},(_,i)=>30+i)],'210':[18,19,20],
   '229':[8,9],'234':[8,9],'242':[8,9],'243':[8,9],'244':[8,9],'249':[8,9],
-  '267':[17],'272':[1],'273':[1,24],'274':[1,24],'279':[17],'280':[16]
+  '267':[17],'272':[1],'273':[1,24],'274':[1,24],'279':[17],'280':[16],
+  // Each upgraded water park retains the wheel and its twelve independent gondolas.
+  ...Object.fromEntries([286,287,288].map(id=>[id,[14,...Array.from({length:12},(_,j)=>30+j)]]))
 };
 await mkdir(out,{recursive:true});
 for(const file of files){
@@ -75,7 +77,7 @@ for(const file of files){
 }
 if(!process.argv.includes('--draft')){
   const {INVENTORY,RIVERLANDS}=await import('../web/riverlands-catalog.js');
-  assert.equal(RIVERLANDS.length,208);
+  assert.equal(RIVERLANDS.length,224);
   assert.equal(new Set(INVENTORY.map(e=>e.key)).size,INVENTORY.length);
   assert.deepEqual(files,INVENTORY.map(e=>`${e.id}-${e.key}.glb`));
 }

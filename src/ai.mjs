@@ -5,6 +5,7 @@
 // gradually acquired intelligence in p.intel (rules in acquireIntel). No unlearned current hidden state is read.
 import {UNITS,dist,isWater,occupationUnit,siegeMatchesWall,cityWallTier,WALL_TIERS,unitTransport,siegeAidFits,siegeSupportEligible} from './rules.mjs';
 import {unitDetected} from './movement-rules.mjs';
+import {HISTORICAL_AGENDAS,evaluateAgendas,agendaContext,prepareAgendaTurn,publicModifiers,diplomaticAccess,hiddenAgenda} from './leader-agendas.mjs';
 import {occupationPosts,theaterObjective} from './campaign.mjs';
 import {goalAvailable,victoryEnabled} from './victory-rules.mjs';
 
@@ -77,7 +78,7 @@ export function attitudeOf(p,id){return p.attitudes?.[id]||null;}
 function record(p,id){p.attitudes??={};const rec=p.attitudes[id]??={opinion:0,mods:[],mem:{},prev:null,streak:{war:0,peace:0},warValue:0,intent:'none'};
   rec.mem={war:0,declared:0,betrayal:0,denied:0,denouncedBy:0,friendBy:0,...rec.mem};rec.seen??={denounce:0,friend:0,proposals:[]};return rec;}
 
-export function computeAttitude(g,p,o,ctx){
+export function computeAttitude(g,p,o,ctx,agendas){
   const pers=ctx.personality(p),r=p.relations[o.id]||{},rec=record(p,o.id),mem=rec.mem,mods=[];
   const add=(key,label,value)=>{value=r2(value);if(Math.abs(value)>=.5)mods.push({key,label,value});};
   add('border','边境接壤',-Math.min(25,(r.borderPressure||0)*.6));
@@ -106,10 +107,15 @@ export function computeAttitude(g,p,o,ctx){
   if(pers.aggression>1.2&&national>1.6)add('weak','看起来软弱可欺',-6);
   if(pers.aggression<.85&&!Object.values(o.relations).some(x=>x.status==='war'))add('peaceful','爱好和平',4);
   add('leader','领先者威胁：'+VICTORY_LABEL[threat.kind],-threat.value*55*pers.competitiveness);
+  const agenda=evaluateAgendas(g,p,o,agendas||agendaContext(g,ctx));
+  if(agenda){
+    add('historicalAgenda','历史议程「'+HISTORICAL_AGENDAS[p.leaderKey].name+'」',agenda.historical.delta);
+    add('hiddenAgenda','未公开的偏好',agenda.hidden.delta);
+  }
   const opinion=clamp(mods.reduce((s,m)=>s+m.value,0),-100,100);
   mods.sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
   const relationshipOpinion=clamp(mods.filter(m=>m.key!=='leader').reduce((s,m)=>s+m.value,0),-100,100);
-  return {opinion:r2(opinion),relationshipOpinion:r2(relationshipOpinion),mods,threat,assess,national};
+  return {opinion:r2(opinion),relationshipOpinion:r2(relationshipOpinion),mods,agenda,threat,assess,national};
 }
 
 // ---------- war value: national strength + prospective recruitment, no existing-army requirement ----------
@@ -154,6 +160,7 @@ function casusBelli(rec){const m=rec.mods||[],has=k=>m.find(x=>x.key===k&&x.valu
 // attitudes and intents. Phase 3 emits new declarations, which phase 1 of the next period reads.
 export function attitudeTurn(g,ctx){
   const time=g.realtime?.time??g.turn*20;acquireIntel(g);
+  const agendas=prepareAgendaTurn(g,ctx);
   const alive=g.players.filter(p=>p.alive);
   for(const p of alive){const pers=ctx.personality(p),decay=1-(.03+pers.forgiveness*.05);
     for(const id of p.met){const o=g.players[id],r=p.relations[id];if(!o?.alive||!r)continue;const rec=record(p,id),mem=rec.mem,seen=rec.seen;
@@ -170,7 +177,7 @@ export function attitudeTurn(g,ctx){
       if((theirs?.friendSeq||0)>seen.friend){mem.friendBy=Math.max(mem.friendBy,20);seen.friend=theirs.friendSeq;}
       rec.prev=r.status;}}
   for(const p of alive)for(const id of p.met){const o=g.players[id];if(!o?.alive||!p.relations[id])continue;const rec=record(p,id);
-    const att=computeAttitude(g,p,o,ctx);rec.opinion=att.opinion;rec.mods=att.mods.slice(0,8);rec.threatValue=att.threat.value;rec.threatKind=att.threat.kind;rec.national=Math.round(att.national*100)/100;
+    const att=computeAttitude(g,p,o,ctx,agendas);rec.opinion=att.opinion;rec.mods=att.mods;if(att.agenda)rec.agenda=att.agenda;rec.threatValue=att.threat.value;rec.threatKind=att.threat.kind;rec.national=Math.round(att.national*100)/100;
     const wv=warValue(g,p,o,att,ctx);rec.warValue=wv.value;rec.prospectiveRatio=wv.ratio;updateIntent(g,p,o,rec,ctx);rec.casusBelli=casusBelli(rec);}
   // Bilateral friendship and denouncement are resolved by the authoritative court.
   for(const p of alive){if(p.manual)continue;updateStrategy(g,p,ctx);updateOperations(g,p,ctx);}
@@ -439,5 +446,5 @@ export function proposalAcceptance(g,p,offer,assessment){
   return null;
 }
 export function unitPreference(pers,spec){if(!spec||spec.civilian)return 1;const u=pers.units;if(spec.domain==='sea')return u.naval;if(spec.domain==='air')return u.air;if(spec.siege)return u.siege;if(spec.ranged)return u.ranged;if(spec.class==='cavalry')return u.cavalry;return u.melee;}
-export function attitudeView(g,o,view){const rec=o.attitudes?.[view];if(!rec)return undefined;return {opinion:rec.opinion,mods:rec.mods.map(m=>({label:m.label,value:m.value})),denounced:(o.relations[view]?.denouncedUntil||0)>(g.realtime?.time??g.turn*20),friend:(o.relations[view]?.friendUntil||0)>(g.realtime?.time??g.turn*20)};}
+export function attitudeView(g,o,view){const rec=o.attitudes?.[view];if(!rec||!g.players[view]?.met.includes(o.id))return undefined;const unlocked=diplomaticAccess(g,g.players[view],o).accessLevel>=2;return {opinion:rec.opinion,mods:publicModifiers(rec,unlocked,unlocked?hiddenAgenda(g,o):null),denounced:(o.relations[view]?.denouncedUntil||0)>(g.realtime?.time??g.turn*20),friend:(o.relations[view]?.friendUntil||0)>(g.realtime?.time??g.turn*20)};}
 export function intelView(g,p){if(!p?.intel)return undefined;const out={};for(const [id,rec]of Object.entries(p.intel))if(rec.government)out[id]={government:{value:rec.government.value,learnedAt:rec.government.learnedAt,age:g.turn-rec.government.learnedAt}};return out;}

@@ -1,7 +1,8 @@
 import {returnWarhead} from './rules.mjs';
+import {honorPromises} from './court.mjs';
 import {RealtimeSimulation,ECONOMY_PERIOD,developmentAIOrders} from './realtime.mjs';
 import {assignController,isDecisionSeat,isInactiveSeat} from './environment/controllers.mjs';
-import {atWar,applyAction,buildable,cityPurchases,rebaseTargets,jumpTargets,healingTargets,tradeQuote,operationalAirBase,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
+import {atWar,applyAction,buildable,cityPurchases,unitDeployment,rebaseTargets,jumpTargets,healingTargets,fortReliefTargets,tradeQuote,operationalAirBase,attackOrderFailure,finishTurn,movementAllowance,linkedPartner,event,serialize,restore,reachable,moveFailureReason,linkFailureReason} from './engine.mjs';
 import {movementBlocked} from './movement-rules.mjs';
 import {maxUnitHp} from './air-warfare.mjs';
 import {cityStateAttackOrderFailure} from './city-states.mjs';
@@ -10,7 +11,7 @@ import {unitDetected} from './movement-rules.mjs';
 import {fieldActions,envoyDispatch} from './warfare.mjs';
 import {religionTargets} from './religion.mjs';
 import {stockShortfall} from './strategic-stock.mjs';
-import {routeConflict} from './traders.mjs';
+import {routeConflict,restingTrader,usesTraders} from './traders.mjs';
 import {tradeContact,tradeDestination} from './trade-destinations.mjs';
 import {unitRoute,advanceMoveOrder,advanceExploration} from './player-planning.mjs';
 
@@ -43,8 +44,16 @@ export function staleOrder(g,p,a){
 // Recheck only orders that were possible before another actor spent the shared resource.
 // A malformed or already illegal request still follows normal rejection and diagnostics.
 const fieldOrders=new Set(['buildFort','buildRoad','buildDepot','buildRailroad','buildTunnel','repair','pillage','destroyRoad','destroyFort']);
-const sharedOrders=new Set(['produce','purchase','rebase','jump','heal','trade','sendEnvoy','spread',...fieldOrders]);
+const sharedOrders=new Set(['produce','purchase','rebase','jump','heal','fortRelief','trade','relocateTrader','sendEnvoy','spread',...fieldOrders]);
 function sharedOrderAvailable(g,p,a){
+  // Two traders can choose the same last civilian slot from one observation.
+  if(a.type==='relocateTrader'){
+    const trader=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
+    const dest=g.cities.find(c=>c.id===a.city&&c.owner===p.id);
+    return usesTraders(g)&&restingTrader(trader)&&!movementBlocked(g,trader)&&
+      (trader.cooldownUntil||0)<=(g.realtime?.time??g.turn*20)&&!!dest&&
+      trader.tradeHome!==dest.id&&!!unitDeployment(g,p,dest,'trader');
+  }
   // A preceding move may have filled the last launch tile of the capital.
   if(a.type==='sendEnvoy')return !envoyDispatch(g,p,a.player,a.enemy).reason;
   // Another missionary may already have converted this city in the same batch.
@@ -52,6 +61,10 @@ function sharedOrderAvailable(g,p,a){
   if(a.type==='spread'){
     const u=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
     return !!u&&u.hp>0&&!u.acted&&u.moves>0&&religionTargets(g,p,u).some(c=>c.id===a.targetCity);
+  }
+  if(a.type==='fortRelief'){
+    const u=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
+    return fortReliefTargets(g,p,u).some(v=>v.targetUnit===a.targetUnit);
   }
   if(a.type==='heal'){
     const u=g.units.find(v=>v.id===a.unit&&v.owner===p.id);
@@ -293,7 +306,7 @@ export class GameSimulation extends RealtimeSimulation {
           // round must replay identically even when nobody requests a view.
           // The desktop worker already receives a detached world.
           const world=this.autonomousTurns&&!this.observationIsolated?restore(serialize(g)):g;
-          const obs=await this.prepareObservation(world,world.players[p.id]);
+          const seat=world.players[p.id],obs=honorPromises(world,seat,await this.prepareObservation(world,seat));
           if(expired||this.disposed)throw Error('回合决策已取消。');
           const extra=developmentAIOrders(obs),committedFaith=extra.reduce((n,a)=>n+(a.hint?.faithCost||0),0);
           const response=await this.execute(p,{...obs,player:{...obs.player,committedFaith}});return {extra,response};};

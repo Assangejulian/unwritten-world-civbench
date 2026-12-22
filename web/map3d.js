@@ -4,6 +4,7 @@ import {paintAttackArrow} from './unit-orders.js';
 import {cityOwnerView} from './city-owner-view.js';
 import {SkyCycle} from './sky-cycle.js';
 import {updateStormGround} from './storm-ground.js';
+import {soilReliefTexture} from './soil-relief.js';
 import {loadMapFx,MAP_FX_KEYS,MAP_FX_STORAGE,validEffect} from './map-effects.js';
 import {createRiverContactIndex} from './river-contact.js';
 import {cityDams,projectDam} from './dam-placement.js';
@@ -33,10 +34,10 @@ import {uniqueDistrictKey} from './unique-structures.js';
 import {cityLabelSize,drawCityLabel,drawCityPressure} from './city-label.js';
 import * as THREE from './vendor/three/three.module.js';
 import {MapRenderer as BaseRenderer,R,SQ,SY,DEFAULT_ZOOM,UNIT_SYMBOLS,unitGlyph,drawUnitBadge} from './map.js';
-import {RESOURCES,UNITS,DIRECTIONS,civilizationEra,isWater,unitTransport,dist,inNuclearCore} from '/rules.mjs';
-import {UNIT_MOTIONS,RESOURCE_MARKS,RESOURCE_NAME_ZOOM,drawResource,drawResourceLabel} from './visuals.js';
+import {RESOURCES,resourceImprovement,UNITS,DIRECTIONS,civilizationEra,isWater,unitTransport,dist,inNuclearCore} from '/rules.mjs';
+import {UNIT_MOTIONS,RESOURCE_MARKS,RESOURCE_NAME_ZOOM,drawResourceLabel} from './visuals.js';
 import {ModelLibrary} from './model-library.js';
-import {pineGeometry,leafGeometry,vergeGeometry,screeGeometry,groundMaterial,surfaceWeights,surfaceDetail,TERRAIN_MATERIALS,ContactPass,waterways,drapeRiver,shoreProfile} from './terrain-art.js';
+import {pineGeometry,leafGeometry,vergeGeometry,meadowWind,screeGeometry,groundMaterial,surfaceWeights,surfaceDetail,TERRAIN_MATERIALS,ContactPass,waterways,drapeRiver,shoreProfile} from './terrain-art.js';
 import {activeFarm,adjoiningFarm,fieldCrop} from './structure-layout.js';
 import {populateStructures} from './world-buildings.js';
 import {updateWallRearHealth} from './siege-art.js';
@@ -360,22 +361,27 @@ export class MapRenderer extends BaseRenderer{
   setColosseumFacadeTrial(enabled){const next=enabled===true;if(next===!!this.colosseumFacadeTrial)return;this.colosseumFacadeTrial=next;this.dirty=true;}
   setStructureShadowTrial(enabled){const next=enabled===true;if(next===this.structureShadowTrial)return;this.structureShadowTrial=next;this.dirty=true;}
   waterRate(){return (this.mapFx?.water||0)>1&&this.zoom>=.9?24:12;}
-  waterNearCamera(){
+  waterNearCamera(includeMeadow=false){
     const tiles=this.game.map.tiles,bounds=this.cameraBounds;
     if(!bounds)return true;
     const {x,y}=this.cam,zoom=this.zoom,width=this.width,height=this.height;
     const wrap=this.game.map.wrapX??this.wrapWorld;
     const {period}=bounds,key=[x,y,zoom,width,height,period,wrap,this.viewAngle?.key].join(':'),cached=this._wetView;
-    if(cached?.tiles===tiles&&cached.key===key)return cached.wet;
+    if(cached?.tiles===tiles&&cached.key===key)return cached.wet||includeMeadow&&cached.meadow;
     const offset=this.renderOffset;
-    let wet=false;
+    let wet=false,meadow=false;
     // The water shader extends onto coastal land and the river mesh can
     // cross the screen edge. Use the padded viewport, not just visible centers.
     try{
       const copies=boardCopies(this,160);
-      for(const copy of copies){this.renderOffset=copy*period;if(this.viewportTiles(160).some(waterNearCameraTile)){wet=true;break;}}
+      for(const copy of copies){
+        this.renderOffset=copy*period;
+        const view=this.viewportTiles(160);
+        if(view.some(waterNearCameraTile)){wet=true;break;}
+        meadow||=view.some(t=>!t.hidden&&(t.terrain==='grass'||t.terrain==='plains'||t.feature==='forest'||t.feature==='jungle'));
+      }
     }finally{this.renderOffset=offset;}
-    this._wetView={tiles,key,wet};return wet;
+    this._wetView={tiles,key,wet,meadow};return wet||includeMeadow&&meadow;
   }
   setMapFx(key,level,persist=true){
     if(!validEffect(key,level))return;
@@ -474,7 +480,6 @@ export class MapRenderer extends BaseRenderer{
     const near=this.world(reference.x,reference.y??this.height/2).x;
     return this.project(p.x+Math.round((near-p.x)/period)*period,p.y,this.heightAt(tile));
   }
-  resourceAnchor(tile){const p=this.position(tile);return this.projectGround(p.x,p.y+17);}
   applyCameraBounds(){
     if(this.viewAngle)this.focal=Math.max(this.height*5.3,this.width*2.5,1150);
     this.cameraBounds=this.chartBounds||worldBounds(this.game.map,R);this.wrapWorld=this.game.map.wrapX??(this.game.visuals?.view===-1&&!this.game.map.tiles.some(t=>t.hidden||t.visible===false));
@@ -850,7 +855,7 @@ export class MapRenderer extends BaseRenderer{
         const p=this.position(t),profile=this.reliefProfiles.get(t.id),isWaterTile=isWater(t);
         const light=t.visible===false&&!isWaterTile?.88:1,color=new THREE.Color(palette[t.terrain]).multiplyScalar(light);
         const weights=surfaceWeights(t),water=[isWaterTile?1:0,this.waterDepths.get(t.id)??1];
-        const fish=[p.x,p.y,RESOURCES[t.resource]?.improvement==='fishery'&&resourceSceneryVisible(t)?1:0];
+        const fish=[p.x,p.y,resourceImprovement(t)==='fishery'&&resourceSceneryVisible(t)?1:0];
         // Land shares the water-only scenery channel: negative encodes which
         // edges open onto another known field. Never inspect hidden crops.
         if(profile.volcano)fish[2]=80;
@@ -898,7 +903,7 @@ export class MapRenderer extends BaseRenderer{
         }
       }
       smoothGroundNormals(geometry,this.game.map.wrapX?this.game.map.width:0,joins);
-      const material=chunks?this.groundMaterial:groundMaterial(this.terrainTexture,this.waterTexture,this.biomeTexture,this.mapSurfaceLight);
+      const material=chunks?this.groundMaterial:groundMaterial(this.terrainTexture,this.waterTexture,this.biomeTexture,this.mapSurfaceLight,this.soilTexture??=soilReliefTexture());
       const ground=new THREE.Mesh(geometry,material);ground.receiveShadow=true;ground.name='terrain-ground';
       for(const mesh of spatialMeshes(ground,480,360)){if(!groundChunks||groundChunks.has(mesh.userData.spatialChunk))this.terrainGroup.add(mesh);else mesh.geometry.dispose();}
       this.groundMaterial=material;material.userData.softCoast.value=Number(this.softCoast);material.userData.coastContinuity.value=Number(this.coastContinuity!==false);material.userData.softCoastWrap.value.set(75-R*SQ*.5,this.game.map.wrapX?R*SQ*this.game.map.width:0);this.indexFogRanges();
@@ -907,19 +912,32 @@ export class MapRenderer extends BaseRenderer{
       if(!entries.length){shape.dispose();lod.mid?.dispose();return;}
       const buckets=new Map(),material=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,vertexColors:!!shape.attributes.color,flatShading:false});
       if(lod.herbs||shape.userData.canopy){
-        material.customProgramCacheKey=()=>lod.herbs?'river-verge':'woodland-canopy';
+        material.customProgramCacheKey=()=>lod.bloom?'meadow-flowers':lod.herbs?'river-verge':'woodland-canopy';
         if(lod.herbs)material.side=THREE.DoubleSide;
         material.onBeforeCompile=shader=>{
-          shader.uniforms.gustTime=this.riverlands?.clock??this.treeClock;
-          shader.vertexShader='uniform float gustTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          shader.uniforms.gustTime=this.treeClock;
+          shader.uniforms.meadowFx=this.groundMaterial.userData.meadowFx;
+          shader.uniforms.windPeriod={value:this.game.map.wrapX?R*SQ*this.game.map.width:0};
+          shader.vertexShader=meadowWind+'uniform float gustTime,windPeriod;uniform vec2 meadowFx;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
             #include <begin_vertex>
             vec3 root=instanceMatrix[3].xyz;
-            float wave=sin(gustTime*1.62+dot(root.xz,vec2(.047,.016)));
-            ${lod.herbs?'transformed.x+=max(0.,position.y)*.13*wave;':`
-            float tip=smoothstep(.03,1.,position.y);
-            transformed.x+=tip*.029*(wave+.36*sin(root.z*.06+gustTime*2.53));
-            transformed.z+=tip*.014*wave;`}
+            float wave=meadowFx.x*meadowWind(root.xz,gustTime,windPeriod);
+            float flutter=meadowFx.x*sin(root.y*2.+root.z*.53+gustTime*3.74)*smoothstep(0.,.75,gustTime);
+            // Rotate the common breeze back into each plant's local axes.
+            vec2 breeze=vec2(.93,.36);
+            vec2 lean=vec2(dot(normalize(instanceMatrix[0].xz),breeze),dot(normalize(instanceMatrix[2].xz),breeze));
+            ${lod.herbs?`
+              float tip=max(0.,position.y);
+              transformed.xz+=lean*tip*(.32*wave+.076*flutter);
+              transformed.y-=.067*tip*wave*wave;
+            `:`
+              float tip=smoothstep(.01,1.,position.y);
+              transformed.xz+=lean*tip*(.072*wave+.012*flutter);
+              vColor.rgb*=1.+tip*(vec3(.14,.19,.07)+.13*wave);
+            `}
           `);
+          if(lod.bloom)shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',
+            '#include <color_vertex>\n if(color.b<1.)vColor.rgb=color.rgb;');
           if(lod.herbs)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
             '#include <normal_fragment_begin>\n normal*=faceDirection;');
         };
@@ -1027,7 +1045,7 @@ export class MapRenderer extends BaseRenderer{
 
     // Position reeds against the final curved channel, not the nominal hex
     // boundary. Stay within the host plot so no clump crosses a fog seam.
-    const herbs=[],scree=[];
+    const herbs=[],flowers=[],scree=[];
     if(this.mapFx?.contact>0)for(const t of affected){
       if(t.hidden||t.cityId!=null||t.cityState!=null||t.district||t.construction||t.village||t.improvement||t.naturalWonder||
         t.resource||t.fort||t.depot||t.camp||t.ruin||t.archaeology)continue;
@@ -1064,14 +1082,33 @@ export class MapRenderer extends BaseRenderer{
           }
         }
       }
+      // A few weathered ledges at the shoulders of bare hills. They share
+      // the shoreline scree batches and never reach a road or a tile centre.
+      if(t.hill&&!t.feature&&!t.road&&!t.tunnel&&!t.riverEdges?.length&&
+        ['grass','plains','desert','tundra'].includes(t.terrain)&&random(seed+84)<.62){
+        const a=(Math.floor(random(seed+71)*6)+.5)*Math.PI/3;
+        const dx=Math.cos(a),dz=Math.sin(a),radius=13+random(seed+70)*8;
+        const ochre=t.terrain==='desert'||t.terrain==='plains';
+        for(let i=0;i<5;i++){
+          const shift=(i-2)*2.31,reach=radius+random(seed+31+i)*2.3;
+          const x=p.x+dx*reach-dz*shift,z=p.y+dz*reach+dx*shift;
+          const y=this.surfaceHeightOn(t,x,z);
+          if(y<3.4)continue;
+          const size=(2.8-.76*Math.abs(i-2))*(.59+.61*random(seed+23+i));
+          scree.push({position:[x,y-.25*size,z],scale:[size*.74,size*.72,size*1.27],
+            rotation:[.12,-a+random(seed+61+i)*.42,.22],
+            color:ochre?(i%2?'#b48c5d':'#c2aa7e'):(i%2?'#918776':'#888671')});
+        }
+      }
       if(!['grass','plains','desert'].includes(t.terrain))continue;
       const fen=profile.marsh;
-      const tuft=(x,z,size,h,yaw,color)=>{
+      const tuft=(x,z,size,h,yaw,color,bloom=false)=>{
         if(Math.hypot(x-p.x,z-p.y)>28)return;
         const y=this.surfaceHeightOn(t,x,z);
         if(y<1.48)return;
         if(profile.sloped&&Math.abs(y-this.surfaceHeightOn(t,x+size,z+size))>.65)return;
-        herbs.push({position:[x,y-.09,z],scale:[size,h,size],rotation:[0,yaw,0],color});
+        const cluster=bloom?flowers:herbs;
+        cluster.push({position:[x,y-.09,z],scale:[size,h,size],rotation:[0,yaw,0],color});
       };
       if(fen){
         const dx=Math.cos(fen.angle),dz=Math.sin(fen.angle);
@@ -1084,12 +1121,30 @@ export class MapRenderer extends BaseRenderer{
           tuft(x,z,size,size*(.92+random(seed+41+i)*.91),a,['#83a862','#99b563','#87b673','#b7be68','#dabe72'][i%5]);
         }
       }
-      if(!fen&&t.terrain!=='desert')for(let i=0;i<Math.floor(4*random(seed+74));i++){
-        // Leave the six road corridors empty even before a route is built.
-        const a=(Math.floor(random(seed+i)*6)+.5)*Math.PI/3,radius=16+random(seed+10+i)*6;
-        const x=p.x+Math.cos(a)*radius,z=p.y+Math.sin(a)*radius;
-        const size=.88+.44*random(seed+i+21);
-        tuft(x,z,size,size*.72,seed+i,t.terrain==='grass'?'#c5db74':'#f3d486');
+      if(!fen&&!t.feature&&t.terrain!=='desert'){
+        // Offset a short windrow from the road spokes. One large tussock
+        // shelters several small shoots rather than evenly spaced rosettes.
+        const green=t.terrain==='grass',lush=this.mapFx.contact>1&&!t.road&&!t.tunnel;
+        const clumps=Math.floor((lush?3.65:2.7)*random(seed+74));
+        for(let i=0;i<clumps;i++){
+          const k=seed+37*i,a=lush?random(k)*Math.PI*2:(Math.floor(random(k)*6)+.5)*Math.PI/3;
+          const radius=lush?10+random(k+10)*13:15+random(k+10)*7,dx=Math.cos(a),dz=Math.sin(a);
+          const count=(lush?3:2)+Math.floor((lush?6:4)*random(k+14));
+          const flowering=lush&&i===0&&random(k+63)<(green?.48:.3);
+          const species=random(k+65);
+          const petals=green?(species<.48?'#fff5d2':species<.78?'#ffcc36':'#aba2ff'):(species<.63?'#ff5c33':'#fff5cc');
+          for(let j=0;j<count;j++){
+            const spread=(j-(count-1)*.5)*(lush?2.95:2.4),reach=radius+(lush?
+              (random(k+23+j)-.5)*7+.045*spread*spread:random(k+23+j)*3);
+            const x=p.x+dx*reach-dz*spread,z=p.y+dz*reach+dx*spread;
+            if(lush&&t.riverEdges?.length&&this.riverContact?.(x,z,0,0,6))continue;
+            const size=((lush?1.52:1.2)-.21*Math.abs(spread/2.4))*((lush?.59:.8)+(lush?.79:.49)*random(k+33+j));
+            const dry=random(k+18+j);
+            const bloom=flowering&&dry<.73;
+            const leaf=green?(dry<.28?'#d2db68':dry<.7?'#96c852':'#649944'):(dry<.45?'#caa855':'#ebc669');
+            tuft(x,z,size,size*(1.08+dry*.85),a+dry*2.7,bloom?petals:leaf,bloom);
+          }
+        }
       }
       for(const dir of t.riverEdges||[]){
         const a=-dir*Math.PI/3,dx=Math.cos(a),dz=Math.sin(a);
@@ -1119,7 +1174,8 @@ export class MapRenderer extends BaseRenderer{
         }
       }
     }
-    if(herbs.length)add(vergeGeometry(),herbs,{near:1.64,herbs:true});
+    if(herbs.length)add(vergeGeometry(),herbs,{near:1.14,herbs:true});
+    if(flowers.length)add(vergeGeometry(true),flowers,{near:1.14,herbs:true,bloom:true});
     if(scree.length)add(screeGeometry(),scree,{near:1.39});
     this.terrainBuildStats={partial:!!chunks,sceneryOnly,replacedChunks:chunks?.size??null,tiles:affected.length};
     this.gpu.shadowMap.needsUpdate=true;this.terrainRevision=(this.terrainRevision||0)+1;this.applyMapFx();this.buildResources();
@@ -1691,10 +1747,19 @@ export class MapRenderer extends BaseRenderer{
     if(this.reduced)return;
     if(this.isDragging||this.keys.size||this.targetCam||this.movingCamera||this.marksMovingUntil>performance.now())return 1000/144;
     if(!this.simulationClock?.presentationPaused&&(this.movingUnits?.length||this.unitJourneys?.size||this.unitTurns?.size||this.spectatorMotion?.size||this.effects.length))return 1000/90;
+    // Batch ambient water, foliage and idle poses. Input and state updates
+    // bypass this budget even when the compositor recently fell behind.
+    if(!this.dirty&&!this.strikeState&&!this.villageNotices?.length){
+      return 1000/(performance.now()<this.ambientRecoveryUntil?12:30);
+    }
   }
   render(){
     if(!this.game||!this.gpu||this.contextLost)return;
     if(this.menuOpen||document.documentElement.classList.contains('b4-codex-open'))return;
+    // The archive covers the map. Keep invalidations queued for the first
+    // visible frame, including new borders when an envoy wins suzerainty.
+    const modal=this._modalEl??=document.getElementById('modal');
+    if(modal?.open&&modal.dataset?.page==='worldsystems'){this.renderTime=null;return;}
     const delta=cameraElapsed(this.renderTime,this.time);this.renderTime=this.time;
 
     if(this.keys.size&&!document.querySelector('dialog[open]')){
@@ -1727,8 +1792,9 @@ export class MapRenderer extends BaseRenderer{
       this.lastSpectatorFrame=this.time;
       if(this.spectatorMotion.tick(this.time,this.movementContext(this.game)))this.unitFrame=true;
     }
-    if(!this.reduced&&(this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/this.waterRate()){
-      this.lastRiverFrame=this.time;if(!this.dirty&&!this.unitFrame&&this.waterNearCamera())this.waterFrame=true;
+    const meadow=!presentationPaused&&this.zoom>1.05&&this.mapFx?.blend>0&&this.mapFx.detail>0;
+    if(!this.reduced&&(meadow||this.riverStats?.segments||this.waterReady)&&this.time-(this.lastRiverFrame||0)>=1/this.waterRate()){
+      this.lastRiverFrame=this.time;if(!this.dirty&&!this.unitFrame&&this.waterNearCamera(meadow))this.waterFrame=true;
     }
     if(!this.reduced&&!presentationPaused&&(this.villageModel?.hearths?.count||this.riverlands?.animated)&&this.time-(this.lastHearthFrame||0)>=1/IDLE_FPS){
       this.lastHearthFrame=this.time;
@@ -1747,7 +1813,8 @@ export class MapRenderer extends BaseRenderer{
     this.borderGroup.visible=false;this.resourceGroup.visible=this.showResources;if(this.gridMesh)this.gridMesh.visible=this.showGrid;
     this.cullScenery();this.updateLightingBake();
     if(this.villageModel&&!presentationPaused)this.villageModel.fire.uniforms.clock.value=this.reduced?0:this.time;
-    if(!presentationPaused&&(this.riverlands||this.treeClock))(this.riverlands?.clock??this.treeClock).value=this.reduced?0:this.time;
+    if(!presentationPaused&&this.riverlands)this.riverlands.clock.value=this.reduced?0:this.time;
+    if(this.treeClock)this.treeClock.value=this.reduced?0:this.sky.elapsed;
     if(!this.isDragging&&this._shadowDirtyAfterPan){this._shadowDirtyAfterPan=false;this.gpu.shadowMap.needsUpdate=true;}
     // Unit bodies share scene depth. Water-only ticks reuse their cached paint;
     // reduced motion freezes water and all idle animation.
@@ -1862,8 +1929,8 @@ export class MapRenderer extends BaseRenderer{
     // Hover changes only the highlight and name. Keep the settlement and
     // street batches intact when the pointer crosses an otherwise static map.
     const hover=this.game.map.tiles[this.hovered];
-    if(this.showResources&&this.zoom>1.45&&hover?.resource&&!hover.hidden&&this.selected?.tile!==hover.id&&this.inView(hover)){
-      c.save();drawResourceLabel(c,hover,this.resourceAnchor(hover),RESOURCES[hover.resource]?.name||hover.resource);c.restore();
+    if(this.showResources&&this.zoom>RESOURCE_NAME_ZOOM&&hover?.resource&&!hover.hidden&&this.selected?.tile!==hover.id&&this.inView(hover)){
+      drawResourceLabel(c,hover,this.resourceAnchor(hover),RESOURCES[hover.resource]?.name||hover.resource);
     }
     if(rebuildMarks){
       gc.drawImage(layer.ground,left,top,scale*layer.ground.width/this.dpr,scale*layer.ground.height/this.dpr);
@@ -2014,7 +2081,7 @@ export class MapRenderer extends BaseRenderer{
         c.fillStyle='#cdb47e';c.fillRect(p.x-w/2,y,w*Math.min(1,t.fort.hp/160),3);
       }
       if(t.pillaged&&t.district?.kind!=='wonder'||t.roadPillaged){c.fillStyle='#dca38b';c.font='12px sans-serif';c.fillText('×',p.x+18*this.zoom,p.y+5);}
-      if(this.showResources&&t.resource&&this.zoom>.55)drawResource(c,t,this.resourceAnchor(t),this.zoom,this.selected?.tile===t.id?RESOURCES[t.resource]?.name||t.resource:'');
+      if(this.showResources&&t.resource&&this.zoom>.55)this.drawResource(c,t,p);
       if(this.showYields&&this.zoom>.5&&!t.surveyed&&!t.cityId&&!t.district){c.font='10px Georgia';c.textAlign='center';c.fillStyle=t.visible===false?'#b9c2ae':'#f5e9c3';c.fillText(this.yieldLabel(t),p.x,p.y+25*this.zoom);}
       if(t.camp){c.fillStyle='#d5866f';c.font='15px Georgia';c.fillText('⚑',p.x+12,p.y-18*this.zoom);}
     }
@@ -2288,7 +2355,9 @@ export class MapRenderer extends BaseRenderer{
       // The mounted mesh advances after projection. Its source tile can be
       // outside the camera while the rider is still fighting on screen.
       const pad=attack?.target&&this.civilians.incoming.get(attack.target.id)===attack?160+R*SQ*this.zoom:160;
-      if(p.x<-pad||p.x>this.width+pad||p.y<-pad||p.y-altitude>this.height+pad)continue;
+      // A city patrol can clear the skyline even with its home tile offscreen.
+      const lift=spec.domain==='air'?Math.max(altitude,54*this.zoom):altitude;
+      if(p.x<-pad||p.x>this.width+pad||p.y<-pad||p.y-lift>this.height+pad)continue;
 
       const transport=unitTransport(u,this.tileAtWorld(ground.x,ground.y)||t),active=!ghost&&this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted;
       const jump=this.unitJourneys.get(u.id),jumpProgress=pose.jumpProgress??(jump?.jump?(this.actionTime-jump.started)/jump.duration:null);

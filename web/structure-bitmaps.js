@@ -1,4 +1,4 @@
-import {cityWallTier} from '/rules.mjs';
+import {cityWallTier,districtStage} from '/rules.mjs';
 import {airfield,airfieldWidth,cityWallWidth,deckSpriteScale,structureDensity} from './structure-layout.js';
 import {structureLightingFrame,structureLightingProfile} from './structure-lighting.js';
 export const images=new Map();
@@ -25,7 +25,9 @@ export function drawCityWalls(renderer,c,city,rear=false){
 }
 export function drawAirport(renderer,c,t){
   if(t.hidden||t.district?.item!=='airport'||renderer.zoom<.35)return;
-  const plate=asset(renderer,'airfield-plate');
+  const frame=t.district.stage||districtStage('airport',t.visible===false?null:renderer.citiesById?.get(t.district.city));
+  const variant=frame==='hangar'||frame==='terminal'?'airfield-'+frame:null;
+  const plate=variant&&asset(renderer,variant)||asset(renderer,'airfield-plate');
   const image=plate||(images.get('airfield-plate')===null&&asset(renderer,'airport'));
   if(!image)return;
   const p=renderer.screen(t),width=airfieldWidth(structureDensity(renderer.index,t))*renderer.zoom;

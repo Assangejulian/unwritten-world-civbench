@@ -8,7 +8,24 @@ register('data:text/javascript,'+encodeURIComponent(`export async function resol
 globalThis.Path2D=class Path2D{};
 const {MapRenderer}=await import('../web/map3d.js'),THREE=await import('../web/vendor/three/three.module.js');
 const {terrainProfile,interiorRelief,TERRAIN_TRIANGLES,TERRAIN_FANS,wetlandSite,headlandHeight,reliefSteps}=await import('../web/terrain-relief.js');
-const {surfaceDetail,pineGeometry,leafGeometry,screeGeometry}=await import('../web/terrain-art.js');
+const {surfaceDetail,pineGeometry,leafGeometry,screeGeometry,vergeGeometry}=await import('../web/terrain-art.js');
+const {soilReliefTexture}=await import('../web/soil-relief.js');
+{
+  for(const biome of ['grass','plains','tundra']){
+    const ring=Array.from({length:6},(_,id)=>({id,terrain:biome}));
+    const tile=Array.from({length:20},(_,id)=>({id,terrain:biome})).find(t=>terrainProfile(t,ring).fold);
+    assert.ok(tile,'missing lowland variation in '+biome);
+    const p=terrainProfile(tile,ring);
+    assert.equal(reliefSteps(p),2);
+    assert.equal(interiorRelief(p,0,0,0,0,24),0);
+    for(let i=0;i<=10;i++)assert.equal(interiorRelief(p,i/10,1-i/10,12,12,24),0);
+    const samples=[0,1,2,3,4,5].map(i=>interiorRelief(p,.5,0,12*Math.sin(i*Math.PI/3),12*Math.cos(i*Math.PI/3),24));
+    assert(Math.max(...samples)-Math.min(...samples)>.1,'lowland relief must vary across the mesh');
+    for(const extra of [{cityId:0},{improvement:'farm'},{riverEdges:[2]},{feature:'marsh'}])
+      assert.equal(reliefSteps(terrainProfile({...tile,...extra},ring)),1,'keep occupied plains flat');
+    assert(!terrainProfile(tile,[{hidden:true},...ring.slice(1)]).fold);
+  }
+}
 {
   const triangles=g=>(g.index?.count??g.attributes.position.count)/3;
   for(const profile of [{rock:true},{cliff:true}]){
@@ -26,7 +43,12 @@ const {surfaceDetail,pineGeometry,leafGeometry,screeGeometry}=await import('../w
     edges.set(edge,(edges.get(edge)||0)+1);
   }
   assert([...edges.values()].every(n=>n===2),'warped broadleaf shell must stay closed');
-  for(const g of [pine,mid,leaf,scree]){
+  const grass=vergeGeometry(),flowers=vergeGeometry(true);
+  assert.deepEqual([grass,flowers].map(triangles),[26,52]);
+  for(const g of [pine,mid,leaf,scree,grass,flowers]){
+    assert.equal(g.attributes.color.count,g.attributes.position.count);
+    assert.equal(g.attributes.normal.count,g.attributes.position.count);
+    if(g.index)assert(g.index.array.every(i=>i<g.attributes.position.count));
     for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
     g.dispose();
   }
@@ -99,6 +121,25 @@ const renderer=Object.assign(Object.create(MapRenderer.prototype),{game:{map:{wi
 tiles.forEach(t=>renderer.indexTile(t));
 renderer.volcanoes=new Set([at(1,0).id]);
 renderer.buildTerrain();
+const soil=renderer.soilTexture,referenceSoil=soilReliefTexture();
+assert.equal(soil.wrapS,THREE.RepeatWrapping);
+assert.equal(soil.wrapT,THREE.RepeatWrapping);
+assert.equal(soil.minFilter,THREE.LinearMipmapLinearFilter);
+assert(soil.generateMipmaps);
+assert.deepEqual(soil.image.data,referenceSoil.image.data);
+referenceSoil.dispose();
+const {width:n,data}=soil.image;
+const height=(x,z)=>data[4*(((z+n)%n)*n+(x+n)%n)+2];
+let edgeSlopes=0;
+for(let i=0;i<n;i++)for(const [x,z] of [[0,i],[n-1,i],[i,0],[i,n-1]]){
+  const dx=height(x-1,z)-height(x+1,z),dz=height(x,z-1)-height(x,z+1);
+  if(Math.abs(dx)<12||Math.abs(dz)<12)continue;
+  const k=4*(z*n+x);
+  assert((data[k]-127.5)*dx>0&&(data[k+1]-127.5)*dz>0,'Soil slopes must wrap at texture edges');
+  edgeSlopes++;
+}
+assert(edgeSlopes>100);
+console.log('PASS deterministic, mip-filtered soil slopes at all four texture edges');
 const vent=renderer.position(at(1,0)),floor=renderer.heightAt(at(1,0));
 assert(renderer.surfaceHeight(vent.x+10,vent.y)>floor+4,'a vent needs a raised rim, including at the wrap seam');
 assert.equal(renderer.surfaceHeight(vent.x,vent.y),floor);
@@ -271,4 +312,5 @@ assert(!renderer.reliefProfiles.get(bend.id).terrace);
 bend.pillaged=false;renderer.buildTerrain([bend.id]);
 assert.deepEqual(benchShape(),shelves);
 assert(Math.abs(initial.area-partial.area)<.01,'changing a bank must not move the river');
+assert.equal(renderer.soilTexture,soil,'Map rebuilds reuse the detail texture');
 console.log('PASS river interiors follow steep folds through partial and full terrain rebuilds');

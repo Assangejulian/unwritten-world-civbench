@@ -4,6 +4,14 @@
 
 当前开发版本：**v2.50.1**，规则集 3「纪元律典」。游戏本体、原生 AI、SDK、MCP / API 适配器和可复用的构建与检查脚本全部以源码形式提供，许可见 [docs/LICENSING.md](docs/LICENSING.md)。
 
+## 12 月 22 日更新 · Windows 试玩版 v2.50.1-preview.6
+
+- 新局可遇见 6 类共 30 座城邦。派驻 1、3、6、9 名使者逐级解锁收益，争取宗主权还能获得专属能力和 6 种建造者改良。
+- 8 种特色区域拥有各自的相邻收益或落成效果。地图上可查看 47 种常规资源的模型和圆章，资源分布随地形与气候变化。
+- 点击头像可查看领袖议程和邦交。在发生边境摩擦、近邻建城、主动传教或间谍活动后，可向对方要求承诺。宣战理由与国际援助也有相应调整。
+- 调整高速对局的前两个时代和开拓者报价。修正测绘地块读档后才获得已知自然奇观收益，以及多名商人同时迁往同一驻地时的冲突。
+- 建议新开一局体验完整规则。旧存档保留原有城邦与已锁定的区域造价。
+
 ## 12 月 21 日更新 · Windows 试玩版 v2.50.1-preview.5
 
 - 左上方的彩色快捷栏包括科技、市政、总督、城邦、伟人、商路等十个入口。羽毛笔与金字塔之间的双箭头可以打开全国商路算盘。
@@ -141,7 +149,7 @@
 
 ## 下载试玩
 
-[下载 Windows x64 试玩版](https://github.com/Assangejulian/unwritten-world-civbench/releases/tag/v2.50.1-preview.5)（或 [AtomGit / GitCode 备用镜像](https://gitcode.com/2401_82599375/CivBench-civbench-releases/releases)），完整解压后打开 `Start.cmd` 即可，运行时和内置对手都已打包在内。客户端内置自动检查更新，GitHub 不可达时自动切换备用镜像。说明见 [试玩版指南](docs/PLAYABLE_PREVIEW.md)。
+[下载 Windows x64 试玩版](https://github.com/Assangejulian/unwritten-world-civbench/releases/tag/v2.50.1-preview.6)（[历史版本镜像](https://gitcode.com/2401_82599375/CivBench-civbench-releases/releases)），完整解压后打开 `Start.cmd` 即可，运行时和内置对手都已打包在内。客户端内置自动检查更新，GitHub 不可达时自动切换备用镜像。说明见 [试玩版指南](docs/PLAYABLE_PREVIEW.md)。
 
 试玩包支持双源检查更新。旧存档保留地理布局，体验新版出生偏向和河网需要新建对局。
 

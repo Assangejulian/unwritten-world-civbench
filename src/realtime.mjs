@@ -1,5 +1,6 @@
 import {NUCLEAR_DEVICES,NUCLEAR_FLIGHT_SECONDS,nuclearOrigin,nuclearKey,returnWarhead} from './rules.mjs';
-import {canShareUnitTile,unitHasRanged} from './rules.mjs';
+import {honorPromises} from './court.mjs';
+import {canShareUnitTile,unitHasRanged,nationalEffects} from './rules.mjs';
 import {civilianMissionActions,matchingMission} from './civilian-missions.mjs';
 import {buildable,validateRemoval,validateFeatureOrder} from './engine.mjs';
 import {plunderOptions,plunderTrade} from './trade-security.mjs';
@@ -19,6 +20,22 @@ import {UNIT_MOTIONS} from '../web/visuals.js';
 import {unitCooldown,ACTION_LIMITS,fortConstructionSeconds,maintainFortresses,protectedEnvoy} from './warfare.mjs';
 
 export const ECONOMY_PERIOD=20,STEP=.05;
+
+// A delayed timer must not silently slow down fast playback. Carry at most
+// one second of wall time and pay it down in slices to keep input responsive.
+export class PlaybackClock {
+  constructor(now){this.reset(now);}
+  reset(now){this.last=now;this.pending=0;}
+  take(now){
+    const gap=Math.max(0,(now-this.last)/1000);
+    this.last=now;
+    // Do not replay a laptop suspend or a long debugger stop.
+    this.pending=gap>2?.25:Math.min(1,this.pending+gap);
+    const elapsed=Math.min(.25,this.pending);
+    this.pending-=elapsed;
+    return elapsed;
+  }
+}
 export const timed=new Set(['excavate','establishPark','concert','theologicalDuel','religiousHeal','report','nuke','move','rebase','attack','cityAttack','found','improve','chop','plantForest','clearMarsh','harvestResource','removeImprovement','fortify','upgrade','spread','buildFort','buildRoad','buildDepot','repair','pillage','destroyRoad','destroyFort','trainVeteran','heal']);
 const entityKey=a=>a.type==='cyberOp'?'cyber:'+a.op+':'+a.player+':'+(a.city??''):a.spy!==undefined?'spy'+a.spy:a.unit!==undefined?'u'+a.unit:a.type==='assignGovernor'&&a.governor!==undefined?'gov'+a.governor:a.city!==undefined?(a.type==='cityAttack'?'ca'+a.city:a.type==='nuke'?'cn'+a.city:a.type==='trade'?'ct'+a.city:['keepCity','razeCity'].includes(a.type)?'cd'+a.city:['produce','purchase','recruitFaith'].includes(a.type)?'c'+a.city:'c:'+a.type+':'+a.city):['government','policies'].includes(a.type)?'constitution':a.type==='voteCongress'?'congress:'+a.topic:a.type;
 const cooldown=a=>['move','attack','cityAttack','fortify'].includes(a.type)?.4:2;
@@ -58,6 +75,7 @@ export function migrateRealtime(g){
 // Scheduler candidate selection shared by advance() and read-only diagnostics. It reflects the current
 // tick only: start() may still return false or reject, so it is never a guarantee of future execution.
 export function admissionCandidates(g,cursor){
+  if(!g.players.some(p=>p.alive&&g.realtime.queues[p.id]?.length))return [];
   const r=g.realtime,players=g.players,admissionUnits=new Map(g.units.map(u=>[u.id,u])),citiesById=new Map(g.cities.map(c=>[c.id,c])),active=g.units.filter(u=>u.activity),patients=new Set(active.filter(u=>u.activity.action.type==='heal').map(u=>u.activity.action.targetUnit));const activeOwners=new Map(),reservedCells=new Map(),departingCells=new Set();let moving=0;for(const v of active){activeOwners.set(v.owner,(activeOwners.get(v.owner)||0)+1);if(['move','rebase'].includes(v.activity.action.type)){moving++;const ids=reservedCells.get(v.activity.to)||[];ids.push(v.id);reservedCells.set(v.activity.to,ids);if(v.activity.action.type==='move')departingCells.add(v.tile);}}
   const candidates=[];
   for(let n=0;n<players.length;n++){const p=players[(cursor+n)%players.length],queue=r.queues[p.id];if(!p.alive||!queue?.length)continue;
@@ -121,7 +139,29 @@ export class RealtimeSimulation{
     this.onChange();return queue.length;
   }
   cancel(p,unit){const u=this.game.units.find(u=>u.id===unit&&u.owner===p.id);if(!u)throw new Error('单位不存在。');const v=linkedPartner(this.game,u),pair=v&&u.activity?.action.type==='move'&&!u.activity.action.detach&&v.activity?.from===u.activity.from&&v.activity?.to===u.activity.to?[u,v]:[u],ids=new Set(pair.map(x=>x.id));this.game.realtime.queues[p.id]=(this.game.realtime.queues[p.id]||[]).filter(q=>!ids.has(q.action.unit));for(const x of pair)if(['move','rebase'].includes(x.activity?.action.type)){const action=x.activity.action.type;delete x.activity;x.cooldownUntil=this.game.realtime.time+unitCooldown(x.type,action);x.moveUntil=x.cooldownUntil;}this.ready();this.onChange();}
-  ready(){const t=this.game.realtime.time;let changed=false;for(const u of this.game.units){const ready=!u.activity&&(u.cooldownUntil||0)<=t&&!(UNITS[u.type].civilian&&movementBlocked(this.game,u)),moves=ready?movementAllowance(this.game,u):0;changed||=u.acted!==!ready||u.moves!==moves;u.acted=!ready;u.moves=moves;}for(const c of this.game.cities){const attacked=!!c.activity||Math.max(c.cooldownUntil||0,c.attackUntil||0)>t;changed||=c.attacked!==attacked;c.attacked=attacked;}this.leaderStates??=new Map();for(const p of this.game.players){const key=String((p.leaderAbility?.activeUntil||0)>t)+':'+String((p.leaderAbility?.readyAt||0)<=t);if(this.leaderStates.has(p.id)&&this.leaderStates.get(p.id)!==key)changed=true;this.leaderStates.set(p.id,key);}return changed;}
+  ready(){
+    const g=this.game,t=g.realtime.time,effects=[];
+    let changed=false;
+    // Limit sharing to this readiness pass. A new order, even at the same
+    // timestamp, can change national policies or activate a leader ability.
+    for(const u of g.units){
+      const ready=!u.activity&&(u.cooldownUntil||0)<=t&&!(UNITS[u.type].civilian&&movementBlocked(g,u));
+      const player=g.players[u.owner];
+      const moves=ready?movementAllowance(g,u,player?(effects[u.owner]??=nationalEffects(player,t)):undefined):0;
+      changed||=u.acted!==!ready||u.moves!==moves;u.acted=!ready;u.moves=moves;
+    }
+    for(const c of g.cities){
+      const attacked=!!c.activity||Math.max(c.cooldownUntil||0,c.attackUntil||0)>t;
+      changed||=c.attacked!==attacked;c.attacked=attacked;
+    }
+    this.leaderStates??=new Map();
+    for(const p of g.players){
+      const key=String((p.leaderAbility?.activeUntil||0)>t)+':'+String((p.leaderAbility?.readyAt||0)<=t);
+      if(this.leaderStates.has(p.id)&&this.leaderStates.get(p.id)!==key)changed=true;
+      this.leaderStates.set(p.id,key);
+    }
+    return changed;
+  }
   reserved(unit,to){const partner=linkedPartner(this.game,unit);return tileReserved(this.game,to,[unit.id,...(partner?[partner.id]:[])],unit);}
   moveSegment(u,a,p){
     const g=this.game,r=g.realtime,from=g.map.tiles[u.tile],to=g.map.tiles[a.path[a.index]],cost=movementCost(g,p,u,from,to);
@@ -247,8 +287,9 @@ export class RealtimeSimulation{
       if(!p.alive||p.manual||this.jobs.has(p.id)||!force&&(this.nextDecision.get(p.id)||0)>wall)continue;
       this.nextDecision.set(p.id,wall+this.decisionInterval);
       let heritageOrders=[];const readyObservedUnits=new Set(),file=p.driver.file,planRevision=p.planRevision||0,prepared=this.prepareObservation(this.game,p);
-      const job=Promise.resolve(prepared).then(obs=>{
+      const job=Promise.resolve(prepared).then(preview=>{
         if(this.disposed||generation!==this.generation||p.manual||!p.alive||file!==p.driver.file||planRevision!==(p.planRevision||0))return null;
+        const obs=honorPromises(this.game,p,preview);
         for(const act of obs.legalActions||[])if(act?.unit!==undefined)readyObservedUnits.add(act.unit);heritageOrders=developmentAIOrders(obs);const committedFaith=heritageOrders.reduce((n,a)=>n+(a.hint?.faithCost||0),0);return this.execute(p,{...obs,player:{...obs.player,committedFaith}});
       }).then(response=>{
         if(!response)return;

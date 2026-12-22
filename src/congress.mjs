@@ -1,5 +1,5 @@
 import {activeGovernor} from './governor-data.mjs';
-import {POLICIES,UNITS,BUILDINGS,RELIGIONS,RESOURCES,PLANT_FUEL,CITY_STATE_TYPES,DISTRICT_LEVELS,usesSpecialtySlot,resourceRevealed,removeTradeRoutes,unitRoleClass,leaderFor,nationalEffects,civilizationEra,gamePace} from './rules.mjs';
+import {POLICIES,UNITS,BUILDINGS,RELIGIONS,RESOURCES,PLANT_FUEL,CITY_STATE_TYPES,DISTRICT_LEVELS,usesSpecialtySlot,resourceRevealed,developedResource,removeTradeRoutes,unitRoleClass,leaderFor,nationalEffects,civilizationEra,gamePace} from './rules.mjs';
 import {GREAT_PERSON_CLASSES} from './heritage-data.mjs';
 import {awardDiplomaticPoints,victoryEnabled} from './victory-rules.mjs';
 
@@ -43,7 +43,7 @@ const motions={
 };
 export const CONGRESS_TOPICS={...legacyTopics,...motions};
 const names=catalogue=>Object.fromEntries(Object.entries(catalogue).map(([k,v])=>[k,v.name]));
-const roleNames={melee:'近战',cavalry:'骑兵',ranged:'远程',siege:'攻城',naval:'海军',air:'空军'};
+const roleNames={melee:'近战',cavalry:'骑兵',ranged:'远程',siege:'攻城',naval:'海军',recon:'侦察',air:'空军'};
 const roles=new Set(Object.keys(UNITS).filter(k=>!UNITS[k].civilian).map(unitRoleClass));
 const arm=Object.fromEntries(Object.entries(roleNames).filter(([k])=>roles.has(k)));
 const labels={
@@ -82,12 +82,17 @@ export function congressEffects(g){const effects={};for(const r of g.congress?.r
 export function diplomaticFavorIncome(g,p,suzerain=()=>null){
  const time=g.realtime?.time??g.turn*20;
  const tiers={chiefdom:0,republic:1,oligarchy:1,autocracy:1,merchant:2,monarchy:2,theocracy:2,democracy:3,communism:3,fascism:3,digital:4,synthetic:4,technocracy:4};
- const government=tiers[p.government]||0,cityStates=(g.cityStates?.states||[]).filter(s=>suzerain(g,s)===p.id).length;
+ const government=tiers[p.government]||0;
+ let cityStates=0,patrons=0;
+ for(const s of g.cityStates?.states||[])if(suzerain(g,s)===p.id){
+   patrons++;
+   cityStates+=s.envoys?.[p.id]>=9?2:1;
+ }
  const alliances=Object.entries(p.relations).filter(([id,r])=>g.players[id]?.alive&&r.status==='alliance'&&r.allianceUntil>time).reduce((n,[,r])=>n+Math.min(3,1+Math.floor((r.alliancePoints||0)/30)),0);
  const occupiedCapitals=g.players.filter(o=>o.id!==p.id&&(o.originalCapital??o.capital)!==null&&g.cities.find(c=>c.id===(o.originalCapital??o.capital))?.owner===p.id).length,occupation=occupiedCapitals?-5*occupiedCapitals:0;
  const dqCity=g.cities.find(c=>c.owner===p.id&&c.districts?.some(d=>d.item==='diplomatic_quarter'&&!g.map.tiles[d.tile]?.pillaged));
  const diplomaticDistrict=dqCity?(1+(dqCity.buildings?.includes('consulate')?1:0)+(dqCity.buildings?.includes('chancery')?1:0)):0;
- const league=p.ageEffects?.league?cityStates:0;
+ const league=p.ageEffects?.league?patrons:0;
  return {government,cityStates,alliances,occupation,...(league?{league}:{}),...(diplomaticDistrict?{diplomaticDistrict}:{}),total:p.ageEffects?.fallout?0:government+cityStates+alliances+occupation+diplomaticDistrict+league};
 }
 export function settleDiplomaticFavor(g,suzerain){for(const p of g.players)if(p.alive)p.diplomaticFavor=p.ageEffects?.fallout?0:Math.min(1e7,Math.max(0,(p.diplomaticFavor||0)+diplomaticFavorIncome(g,p,suzerain).total));}
@@ -105,7 +110,7 @@ function votePreference(g,p,topic){
  if(topic==='luxury_ban')score+=wars||goal==='industry'?4:-1;
  return score>0?'support':score<0?'oppose':'abstain';
 }
-function selectTarget(g,p,a){
+function selectTarget(g,p,a,resources){
  const t=a.targets,goal=congressGoal(p),war=id=>p.relations[id]?.status==='war';
  if(motions[a.topic].targetType==='civ'){
   const rival=t.find(id=>p.met.includes(id)&&g.players[id]?.alive&&war(id));
@@ -117,8 +122,16 @@ function selectTarget(g,p,a){
  if(a.topic==='doctrine'){
   if(t.includes(p.religion))target=p.religion;else choice='oppose';
  }else if(a.topic==='luxuries'){
-  const owned=k=>g.map.tiles.some(t=>t.owner===p.id&&t.resource===k&&!t.pillaged&&t.improvement);
-  target=t.find(owned)??t[0];if(!owned(target))choice='oppose';
+  // The browser imports this module for ballot labels. Inject the engine's
+  // live inventory only when scoring a luxury. Standalone callers can still
+  // rank domestic deposits without pulling in server-side simulation modules.
+  const goods=resources?resources(g,p):{};
+  if(!resources)for(const tile of g.map.tiles){
+    if(tile.owner===p.id&&t.includes(tile.resource)&&developedResource(tile)&&resourceRevealed(tile.resource,p))
+      goods[tile.resource]=(goods[tile.resource]||0)+1;
+  }
+  target=t.find(k=>goods[k]>1)??t.find(k=>goods[k]>0)??t[0];
+  if(!goods[target])choice='oppose';
  }else if(a.topic==='arms'||a.topic==='forces'){
   target=best(k=>g.units.filter(u=>u.owner===p.id&&!UNITS[u.type].civilian&&service(u.type,t)===k).length);
  }else if(a.topic==='patronage'){
@@ -137,8 +150,8 @@ function service(item,choices){
  const role=unitRoleClass(item);
  return choices.includes('land')&&!['air','naval','siege'].includes(role)?'land':role;
 }
-function recommend(g,p,c,a,budget){
- let [choice,target]=a.targets&&a.topic!=='leadership'?selectTarget(g,p,a):[votePreference(g,p,a.topic),undefined];
+function recommend(g,p,c,a,budget,resources){
+ let [choice,target]=a.targets&&a.topic!=='leadership'?selectTarget(g,p,a,resources):[votePreference(g,p,a.topic),undefined];
  if(a.topic==='leadership'){
   const leader=c.participants.filter(id=>g.players[id].alive&&id!==p.id&&(!a.targets||p.met.includes(id))).sort((a,b)=>(g.players[b].diplomaticPoints||0)-(g.players[a].diplomaticPoints||0)||a-b)[0];
   const threat=leader!==undefined&&(g.players[leader].diplomaticPoints||0)>=14;
@@ -149,9 +162,9 @@ function recommend(g,p,c,a,budget){
  if(choice==='abstain')extra=0;
  return {type:'voteCongress',congress:c.id,topic:a.topic,choice,...(target!==undefined?{target}:{}),extra,hint:{votes:c.weights[p.id]+extra,favorCost:extraVoteCost(extra),utility:a.topic==='leadership'?160:80}};
 }
-export function congressActions(g,p){
+export function congressActions(g,p,resources){
  const c=g.congress?.current;if(!c||c.closesTurn<=g.turn||!p.alive||!c.participants.includes(p.id))return [];
- let budget=p.diplomaticFavor||0;return c.agenda.filter(a=>a.ballots[p.id]===undefined).map(a=>{const v=recommend(g,p,c,a,budget);budget-=v.hint.favorCost;return v;});
+ let budget=p.diplomaticFavor||0;return c.agenda.filter(a=>a.ballots[p.id]===undefined).map(a=>{const v=recommend(g,p,c,a,budget,resources);budget-=v.hint.favorCost;return v;});
 }
 // The player menu enumerates legal choices; native recommendations stay separate.
 export function congressPlayerActions(g,p){
@@ -298,10 +311,10 @@ function agendaFor(g,s,id,participants){
  if(era>=5&&victoryEnabled(g,'diplomacy'))topics.push('leadership');
  return topics;
 }
-export function congressTurn(g,event,record){
+export function congressTurn(g,event,record,resources){
  const state=initializeCongress(g),schedule=congressSchedule(g);state.resolutions=state.resolutions.filter(r=>r.expires>g.turn);const current=state.current;
  if(current&&g.turn>=current.closesTurn){
-  for(const id of current.participants){const p=g.players[id];if(p.alive&&!p.manual)for(const a of current.agenda)if(a.ballots[id]===undefined)commit(g,p,current,a,recommend(g,p,current,a,p.diplomaticFavor||0));}
+  for(const id of current.participants){const p=g.players[id];if(p.alive&&!p.manual)for(const a of current.agenda)if(a.ballots[id]===undefined)commit(g,p,current,a,recommend(g,p,current,a,p.diplomaticFavor||0,resources));}
   for(const a of current.agenda)resolveAgenda(g,current,a,event,schedule.effectPeriods,record);
   state.history.unshift({...current,finishedTurn:g.turn});state.history=state.history.slice(0,CONGRESS_RULES.history);state.current=null;
  }
@@ -323,8 +336,7 @@ function motionFacts(g,a,view,fuelUse){
  if(type==='luxury'){
   const developed=new Set(),count=Object.keys(labels.luxury).length;
   for(const t of g.map.tiles){
-   if(t.resource&&t.owner>=0&&t.owner!=null&&!t.pillaged&&labels.luxury[t.resource]&&
-     (t.improvement===RESOURCES[t.resource].improvement||t.cityId!=null))developed.add(t.resource);
+   if(t.resource&&(t.owner!=null&&t.owner>=0||t.cityStateTerritory)&&labels.luxury[t.resource]&&developedResource(t))developed.add(t.resource);
    if(developed.size===count)break;
   }
   return {developed:[...developed]};

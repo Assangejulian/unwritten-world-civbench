@@ -1,24 +1,35 @@
 // Bounded, perspective-local snapshot history. Signatures never retain live engine references.
 const isOmitted=v=>v===undefined||typeof v==='function'||typeof v==='symbol';
+// The right-hand value always belongs to the detached JSON history. Omitted
+// object fields have already been stripped there, including at nested levels.
 function sameValue(a,b){
   if(Object.is(a,b))return true;
   if(typeof a==='number'&&typeof b==='number'){if(a===0&&b===0)return true;return !Number.isFinite(a)&&!Number.isFinite(b);}
   if(a==null||b==null||typeof a!=='object'||typeof b!=='object')return false;
   if(Array.isArray(a)||Array.isArray(b)){
     if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
-    for(let i=0;i<a.length;i++){const x=isOmitted(a[i])?null:a[i],y=isOmitted(b[i])?null:b[i];if(!sameValue(x,y))return false;}
+    for(let i=0;i<a.length;i++){const x=isOmitted(a[i])?null:a[i];if(!sameValue(x,b[i]))return false;}
     return true;
   }
-  const keysA=Object.keys(a),keysB=Object.keys(b);
-  let countA=keysA.length,countB=keysB.length;
+  const keysA=Object.keys(a);
+  let countA=keysA.length;
   for(let i=0;i<keysA.length;i++){
     const key=keysA[i],av=a[key];
     if(isOmitted(av)){countA--;continue;}
-    if(!Object.hasOwn(b,key)||!sameValue(av,b[key]))return false;
+    const bv=b[key];
+    if(!Object.hasOwn(b,key)||(av!==bv&&!sameValue(av,bv)))return false;
   }
-  if(countA>countB)return false;
-  for(let i=0;i<keysB.length;i++)if(isOmitted(b[keysB[i]]))countB--;
-  return countA===countB;
+  return countA===Object.keys(b).length;
+}
+function sameTile(tile,previous){
+  // Large unexplored regions consist only of these six public fields.
+  // Fall back to the full comparison for a new key or a fog transition.
+  if(tile?.hidden===true&&previous?.hidden===true&&Number.isInteger(tile.id)&&
+     tile.id===previous.id&&tile.q===previous.q&&tile.r===previous.r&&
+     tile.col===previous.col&&tile.row===previous.row&&
+     tile.q!=null&&tile.r!=null&&tile.col!=null&&tile.row!=null&&
+     Object.keys(tile).length===6&&Object.keys(previous).length===6)return true;
+  return sameValue(tile,previous);
 }
 function cloneJson(v){
   if(v===null||typeof v==='boolean'||typeof v==='string')return v;
@@ -69,7 +80,7 @@ export class StateTransport{
       const nextTiles=new Array(tiles.length);
       for(let i=0;i<tiles.length;i++){
         const t=tiles[i];
-        nextTiles[i]=prevTiles&&prevTiles.length===tiles.length&&sameValue(t,prevTiles[i])?prevTiles[i]:cloneJson(t);
+        nextTiles[i]=prevTiles&&prevTiles.length===tiles.length&&sameTile(t,prevTiles[i])?prevTiles[i]:cloneJson(t);
       }
       detached.map={...metaDetached,tiles:nextTiles};
       current={revision,game:detached,fieldNames,metadata:metaDetached};

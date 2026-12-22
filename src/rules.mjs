@@ -1,8 +1,9 @@
 import {GOVERNOR_TITLE_CIVICS} from './governor-data.mjs';
 import {HERITAGE_WONDERS,GREAT_PEOPLE} from './heritage-data.mjs';
 import {REWORKED_LEADERS,HISTORICAL_TRADITIONS} from './leader-rework.mjs';
-import {registerUniqueUnits,registerUniqueBuildings,baseItem,hasBuilding,UNIQUE_BUILDINGS,buildingOperational} from './unique-content.mjs';
+import {registerUniqueUnits,registerUniqueBuildings,baseItem,hasBuilding,UNIQUE_BUILDINGS,buildingOperational,replacementFor} from './unique-content.mjs';
 export const VERSION = 1;
+export const FORT_RELIEF=Object.freeze({turns:3,seconds:60,range:3});
 import {NEW_UNITS,NEW_TECHS,TECH_REQUIRES,TECH_DESIGN,NEW_CIVICS,CIVIC_REQUIRES,CIVIC_DESIGN,POLICY_DESIGN,GOVERNMENT_DESIGN,NEW_BUILDINGS,TECH_EXTRA_TEXT,CIVIC_EXTRA_TEXT,RETIRED_POLICIES,describeSpec,describeBoost,EPOCH_RULES_VERSION} from './epoch-data.mjs';
 import {LEADER_SIGNATURES,WONDER_DESIGN,NEW_GREAT_PEOPLE,GP_EPOCH_LEGACIES} from './epoch-content.mjs';
 export {EPOCH_RULES_VERSION,RETIRED_POLICIES};
@@ -10,9 +11,18 @@ export {EPOCH_RULES_VERSION,RETIRED_POLICIES};
 export const RESEARCH_FEATURES=Object.fromEntries([...Object.entries(TECH_EXTRA_TEXT).map(([k,v])=>['t:'+k,v]),...Object.entries(CIVIC_EXTRA_TEXT).map(([k,v])=>['c:'+k,v])]);
 // Equipment strength remains decisive even for long-lived veteran units.
 export function veteranCombatBonus(unit){return Math.min(5,Math.max(0,Math.floor(unit.level||0)))*3;}
+export const VETERAN_RANK_XP=25;
+// Fixed grants (training, wonders, great people) bypass combat multipliers.
+// Resolve the rank immediately so newly earned slots work before the next hit.
+export function addUnitExperience(unit,amount){
+  const previous=unit.level||0;
+  unit.xp=(unit.xp||0)+amount;
+  unit.level=Math.max(previous,Math.floor(unit.xp/VETERAN_RANK_XP));
+  return unit.level>previous;
+}
 // Shared by authoritative hits, public combat estimates and movement risk.
 // Compress passive bonuses only. Formation tactics like an intact five-role fleet keep their full value.
-const stackableStrength=new Set(['training','experience','formation','foreignMinistry','promotion','leader','dedication','national','civilization','epoch','heritage','intelligence','militaryAlliance']);
+const stackableStrength=new Set(['training','experience','formation','foreignMinistry','cityState','promotion','leader','dedication','national','civilization','epoch','heritage','intelligence','militaryAlliance']);
 export function strengthAdjustment(modifiers){
   const extra=modifiers.reduce((total,m)=>total+(stackableStrength.has(m.key)?Math.max(0,m.value):0),0)-24;
   if(extra<=0)return 0;
@@ -29,6 +39,7 @@ export const MAP_SIZES = {
 };
 export const MAX_CIVILIZATIONS=16;
 // Shared by the engine, legal-action projection and the city-state bookmark.
+export const PEACE_RULES={envoyCooldown:200,proposalSeconds:200,maxGold:5000,maxCities:3,maxTradeShare:40,maxTotalShare:60,minDuration:10,maxDuration:30};
 export const CITY_STATE_ENVOY_CAP=100;
 export const cityStateTruceActive=(s,id,now)=>(s.truces?.[id]??0)>now;
 export function cityStateEnvoyBlock(s,id,reserve,g){
@@ -174,17 +185,75 @@ export const RESOURCES = {
   iron:{name:'铁矿',icon:'⬡',production:1,improvement:'mine',category:'strategic',tech:'bronze'},
   horses:{name:'马匹',icon:'♞',food:1,production:1,improvement:'pasture',category:'strategic',tech:'animal'},
   gold:{name:'黄金',icon:'◆',gold:3,improvement:'mine',category:'luxury'},
-  gems:{name:'宝石',icon:'♦',gold:2,improvement:'mine',category:'luxury'},
+  gems:{name:'钻石',icon:'♦',gold:2,improvement:'mine',category:'luxury'},
   spices:{name:'香料',icon:'✤',food:1,gold:2,improvement:'plantation',category:'luxury'},
   silk:{name:'丝绸',icon:'❦',culture:1,gold:2,improvement:'plantation',category:'luxury'},
   oil:{name:'石油',icon:'●',production:2,improvement:'well',category:'strategic',tech:'combustion'},
   uranium:{name:'铀矿',icon:'☢',science:1,production:2,improvement:'mine',category:'strategic',tech:'atomic'},
   niter:{name:'硝石',icon:'❖',food:1,production:1,improvement:'mine',category:'strategic',tech:'gunpowder'},
   coal:{name:'煤炭',icon:'◼',production:2,improvement:'mine',category:'strategic',tech:'industrial'},
-  aluminum:{name:'铝矿',icon:'◈',science:1,production:1,improvement:'mine',category:'strategic',tech:'flight'}
+  aluminum:{name:'铝矿',icon:'◈',science:1,production:1,improvement:'mine',category:'strategic',tech:'flight'},
+  // Preserve existing keys and their ordering for saves, bots and outstanding deals.
+  bananas:{name:'香蕉',icon:'☽',food:1,improvement:'plantation',category:'bonus'},
+  maize:{name:'玉米',icon:'穗',gold:2,improvement:'farm',category:'bonus'},
+  rice:{name:'稻米',icon:'稻',food:1,improvement:'farm',category:'bonus'},
+  sheep:{name:'羊群',icon:'♈',food:1,improvement:'pasture',category:'bonus'},
+  amber:{name:'琥珀',icon:'◉',culture:1,improvement:'mine',waterImprovement:'fishery',category:'luxury'},
+  citrus:{name:'柑橘',icon:'橘',food:2,improvement:'plantation',category:'luxury'},
+  cocoa:{name:'可可',icon:'豆',gold:3,improvement:'plantation',category:'luxury'},
+  coffee:{name:'咖啡',icon:'☕',culture:1,improvement:'plantation',category:'luxury'},
+  cotton:{name:'棉花',icon:'✿',gold:3,improvement:'plantation',category:'luxury'},
+  dyes:{name:'染料',icon:'染',faith:1,improvement:'plantation',category:'luxury'},
+  furs:{name:'毛皮',icon:'皮',food:1,gold:1,improvement:'camp',category:'luxury'},
+  gypsum:{name:'石膏',icon:'▱',production:1,gold:1,improvement:'quarry',category:'luxury'},
+  honey:{name:'蜂蜜',icon:'⬢',food:2,improvement:'camp',category:'luxury'},
+  incense:{name:'熏香',icon:'香',faith:1,improvement:'plantation',category:'luxury'},
+  ivory:{name:'象牙',icon:'牙',production:1,gold:1,improvement:'camp',category:'luxury'},
+  jade:{name:'玉石',icon:'玉',culture:1,improvement:'mine',category:'luxury'},
+  marble:{name:'大理石',icon:'▥',culture:1,improvement:'quarry',category:'luxury'},
+  mercury:{name:'水银',icon:'☿',science:1,improvement:'mine',category:'luxury'},
+  olives:{name:'橄榄',icon:'枝',production:1,gold:1,improvement:'plantation',category:'luxury'},
+  pearls:{name:'珍珠',icon:'○',faith:1,improvement:'fishery',category:'luxury'},
+  salt:{name:'盐',icon:'盐',food:1,gold:1,improvement:'mine',category:'luxury'},
+  silver:{name:'白银',icon:'银',gold:3,improvement:'mine',category:'luxury'},
+  sugar:{name:'蔗糖',icon:'糖',food:2,improvement:'plantation',category:'luxury'},
+  tea:{name:'茶叶',icon:'茶',science:1,improvement:'plantation',category:'luxury'},
+  tobacco:{name:'烟草',icon:'叶',faith:1,improvement:'plantation',category:'luxury'},
+  truffles:{name:'松露',icon:'菌',gold:3,improvement:'camp',category:'luxury'},
+  whales:{name:'鲸群',icon:'鲸',production:1,gold:1,improvement:'fishery',category:'luxury'},
+  wine:{name:'葡萄酒',icon:'酒',gold:1,food:1,improvement:'plantation',category:'luxury'}
 };
 export function resourceRevealed(resource,player){const spec=RESOURCES[resource];return !!spec&&(!spec.tech||(player?.techs||[]).includes(spec.tech));}
+export function resourceImprovement(tile){
+  const spec=RESOURCES[tile?.resource];
+  if(!spec)return null;
+  const item=isWater(tile)?spec.waterImprovement||spec.improvement:spec.improvement;
+  return isWater(tile)===(item==='fishery')?item:null;
+}
+export function developedResource(tile){
+  if(!tile?.resource||tile.pillaged)return false;
+  const item=resourceImprovement(tile);
+  return !!item&&(tile.improvement===item||tile.cityId!=null);
+}
+export function developedLuxury(tile){
+  return RESOURCES[tile?.resource]?.category==='luxury'&&developedResource(tile);
+}
+// Builder choices use the same keys in orders, the map, and save files.
+export const PATRON_SITES = {
+  cahokia_mound:{name:'卡霍基亚土墩',state:'卡霍基亚',gold:3,housing:1,description:'金币 +3，住房 +1。相邻两座农场再加 1 食物，每城首座提供 1 宜居度。'},
+  moai:{name:'摩艾石像',state:'拉帕努伊',culture:1,description:'文化 +1，沿海再加 1，每座相邻摩艾再加 1（最多 2）。飞行后按文化提供旅游。'},
+  colossal_head:{name:'巨石头像',state:'拉文塔',faith:2,description:'信仰 +2，毗邻树林或雨林再加 1。飞行后按信仰提供旅游。'},
+  alcazar:{name:'阿尔卡萨堡',state:'格拉纳达',culture:2,description:'文化 +2，己方陆军在此防御时战斗力 +4。飞行后提供 2 旅游。'},
+  mahavihara:{name:'摩诃维哈拉',state:'纳兰陀',science:2,housing:1,description:'科技 +2，住房 +1。相邻圣地再加 1 信仰。'},
+  trading_dome:{name:'商贸圆顶',state:'撒马尔罕',gold:2,description:'金币 +2，每种相邻奢侈资源再加 1（最多 3）。'}
+};
+export function patronSiteAllowed(p,t){
+  return !!t&&t.owner===p.id&&!t.hidden&&!isWater(t)&&t.terrain!=='mountain'&&!t.feature&&
+    !t.district&&!t.fort&&!t.depot&&!t.improvement&&!t.pillaged&&t.cityId==null&&t.cityState==null&&
+    !t.village&&!t.camp&&!t.naturalWonder&&!t.construction&&!t.park&&!resourceRevealed(t.resource,p);
+}
 export const IMPROVEMENTS = {
+  ...PATRON_SITES,
   farm:{name:'农场',food:2,production:0},mine:{name:'矿山',production:2,tech:'mining'},
   pasture:{name:'牧场',food:1,production:1,tech:'animal'},camp:{name:'营地',food:1,gold:1,tech:'animal'},
   quarry:{name:'采石场',production:2,tech:'masonry'},plantation:{name:'种植园',gold:2,culture:1,tech:'irrigation'},
@@ -736,20 +805,46 @@ export function waterDepths(map){
 // District identity follows the administering civilization. Keep the base order ID for
 // placement, trade, adjacency, AI clients, prerequisite chains and captured cities.
 export const DISTRICT_VARIANTS={
-  dockyard:{leader:'elizabeth',base:'harbor',name:'皇家海军船坞',requires:'lighthouse',yield:'production',amount:1},
-  seowon:{leader:'sejong',base:'campus',name:'书院',requires:'library',yield:'culture',amount:1},
-  suguba:{leader:'mansa-musa',base:'commercial',name:'撒哈拉商埠',requires:'market',yield:'faith',amount:1},
-  lavra:{leader:'peter',base:'holy',name:'大修道院',requires:'shrine',yield:'culture',amount:1},
-  acropolis:{leader:'pericles',base:'theater',name:'卫城',requires:'amphitheater',yield:'culture',amount:1},
-  jokamachi:{leader:'tokugawa',base:'industrial',name:'城下町',requires:'workshop',yield:'gold',amount:2}
+  dockyard:{leader:'elizabeth',base:'harbor',name:'皇家海军船坞',requires:'lighthouse',yield:'production',amount:1,
+    perk:'距首都市中心至少 12 格时，金币相邻 +2。'},
+  seowon:{leader:'sejong',base:'campus',name:'书院',requires:'library',yield:'culture',amount:1,
+    perk:'丘陵上科技相邻 +3，周围每座专业区域抵消 1 点，最低为 0。'},
+  suguba:{leader:'mansa-musa',base:'commercial',name:'苏古巴',requires:'market',yield:'faith',amount:1,
+    perk:'邻接己方圣地时金币相邻 +2，可与沿河加成叠加。'},
+  lavra:{leader:'peter',base:'holy',name:'拉夫拉修道院',requires:'shrine',yield:'culture',amount:1,
+    perk:'每周期大作家点数 +1。伟人在本城耗尽次数时，边界向可用空地扩展 1 格。'},
+  acropolis:{leader:'pericles',base:'theater',name:'卫城',requires:'amphitheater',yield:'culture',amount:1,
+    perk:'丘陵、邻接己方市中心各使文化相邻 +1。落成时获得 1 名使节。'},
+  jokamachi:{leader:'tokugawa',base:'industrial',name:'城下町',requires:'workshop',yield:'gold',amount:2,
+    perk:'每座相邻的己方专业区域提供 +1 生产力相邻，最多 +2。'},
+  chidao:{leader:'qin',base:'industrial',name:'将作监·驰道工坊',requires:'workshop',yield:'production',amount:1,since:1,
+    perk:'相邻己方矿山、采石场和堡垒各提供 +1 生产力相邻，最多 +2。落成时向周围己方陆地铺路。'},
+  westmarket:{leader:'taizong',base:'commercial',name:'西市·鸿胪坊',requires:'market',yield:'culture',amount:1,since:1,
+    perk:'邻接己方市中心或剧院广场时金币相邻 +2。每条从本城出发的对外商路提供 +1 文化，最多 +2。'}
 };
 const variantByLeader=new Map(Object.entries(DISTRICT_VARIANTS).map(([id,s])=>[s.leader,{id,...s}]));
-export function districtVariant(player,item){
-  const v=player?.leaderRulesVersion===2&&variantByLeader.get(player.leaderKey);
+export function leaderDistrict(player,g){
+  if(player?.leaderRulesVersion!==2)return null;
+  const v=variantByLeader.get(player.leaderKey);
+  return v&&(!g||!v.since||g.settings?.districtRules===1)?v:null;
+}
+export function districtVariant(player,item,g){
+  const v=leaderDistrict(player,g);
   return v&&v.base===item?v:null;
 }
+// These leaders keep their independent tier-two buildings and active skills.
+// The one district discount replaces the former discount and still uses a slot.
+const districtDiscount=g=>g?.settings?.districtRules===1?25:15;
+export function districtVariantDescription(v,g){
+  const perk=g?.settings?.districtRules===1?v.perk:'';
+  const upgrade=BUILDINGS[replacementFor({leaderKey:v.leader,leaderRulesVersion:2},v.requires)];
+  return `替代${BUILDINGS[v.base].name}，造价 −${districtDiscount(g)}%。${perk}${upgrade.name}运转时，${YIELD_LABELS[v.yield]} +${v.amount}。`;
+}
+export function districtBuildingPerk(item,g){
+  return item==='ikanda'&&g?.settings?.districtRules===1?'本城境内的陆军可在「探索」后编成军团，在「民族主义」后编成军队。':'';
+}
 export function districtStage(item,city){
-  const buildings=city?.buildings||[],levels=DISTRICT_LEVELS[item]||[];
+  const buildings=city?.buildings||[],levels=DISTRICT_LEVELS[baseItem(item)]||[];
   for(let i=levels.length-1;i>=0;i--)for(const key of [...levels[i]].reverse())if(buildings.includes(key))return key;
   return item;
 }
@@ -758,7 +853,7 @@ export const POWER_PLANTS=['coalplant','oilplant','powerplant','hydroplant','win
 export const DISTRICT_LEVELS={airport:[['airport'],['hangar'],['terminal']],campus:[['campus'],['library'],['university'],['lab'],['nuclear','datacenter']],holy:[['holy'],['shrine'],['temple']],industrial:[['industrial'],['workshop'],['factory'],POWER_PLANTS],commercial:[['commercial'],['market'],['bank'],['exchange']],harbor:[['harbor'],['lighthouse'],['shipyard'],['seaport']],theater:[['theater'],['amphitheater'],['museum','archaeological_museum','opera'],['broadcast'],['mediahub']],entertainment:[['entertainment'],['stadium']],govplaza:[['govplaza'],['ancestralhall','warlords_throne','foreignministry']],diplomatic_quarter:[['diplomatic_quarter'],['consulate'],['chancery']],preserve:[['preserve'],['grove'],['sanctuary']],barracks:[['barracks'],['cybercommand']],waterpark:[['waterpark'],['ferriswheel'],['aquarium'],['aquaticscenter']]};
 for(const [key,spec]of Object.entries(UNIQUE_BUILDINGS))for(const levels of Object.values(DISTRICT_LEVELS))for(const group of levels)if(group.includes(spec.replaces))group.push(key);
 export function districtStatus(item,city,district){
-  const levels=DISTRICT_LEVELS[item],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
+  const levels=DISTRICT_LEVELS[baseItem(item)],stage=district?.stage||districtStage(item,city),level=levels?levels.findIndex(group=>group.includes(stage))+1:1;
   const variant=DISTRICT_VARIANTS[district?.variant];
   const nameOf=key=>variant?.base===key?variant.name:BUILDINGS[key]?.name||key;
   return {item,stage,level:Math.max(1,level),name:nameOf(stage),chain:levels?.map(group=>group.map(nameOf).join(' / '))||[],built:city?.buildings?.filter(key=>levels?.some(group=>group.includes(key)))||[]};
@@ -768,19 +863,19 @@ export function cityEraStyle(era){return era<1?'ancient':era<2?'classical':era<4
 // Shared builder rules keep native orders and the manual inspector in agreement.
 export function improvementFor(player,tile){
   if(!tile||tile.hidden||tile.naturalWonder||tile.district||tile.fort||tile.cityId!=null||tile.terrain==='mountain')return null;
-  const techs=player?.techs||[],resource=RESOURCES[tile.resource],revealed=resourceRevealed(tile.resource,player);
+  const techs=player?.techs||[],revealed=resourceRevealed(tile.resource,player),deposit=revealed?resourceImprovement(tile):null;
   let item=null;
-  if(isWater(tile))item=revealed&&resource.improvement==='fishery'?'fishery':null;
+  if(isWater(tile))item=deposit;
   else if(tile.feature){
     // A horse pasture can use a woodland clearing without a separate logging action.
     if(revealed&&tile.resource==='horses'&&['forest','jungle'].includes(tile.feature))item='pasture';
-    else if(revealed&&resource.improvement==='camp')item='camp';
+    else if(deposit==='camp')item='camp';
     else if(!revealed&&(tile.feature==='forest'||tile.feature==='jungle'&&techs.includes('massproduction')))item='lumbermill';
-  }else if(revealed&&resource.improvement!=='fishery')item=resource.improvement;
+  }else if(deposit)item=deposit;
   else if(tile.hill)item='mine';
   else if(['grass','plains'].includes(tile.terrain))item='farm';
   if(!item||IMPROVEMENTS[item].tech&&!techs.includes(IMPROVEMENTS[item].tech)||tile.improvement===item)return null;
-  if(tile.improvement&&!(revealed&&item===resource.improvement))return null;
+  if(tile.improvement&&item!==deposit)return null;
   return item;
 }
 // A harvest consumes the deposit. Clearing a feature or starting a district
@@ -792,7 +887,11 @@ export const HARVESTS={
   crabs:{tech:'celestial',yield:'gold',base:50},
   deer:{tech:'animal',yield:'production',base:20},
   stone:{tech:'masonry',yield:'production',base:20},
-  copper:{tech:'mining',yield:'gold',base:50}
+  copper:{tech:'mining',yield:'gold',base:50},
+  bananas:{tech:'irrigation',yield:'food',base:20},
+  maize:{tech:'pottery',yield:'gold',base:50},
+  rice:{tech:'pottery',yield:'food',base:20},
+  sheep:{tech:'animal',yield:'food',base:20}
 };
 export function canRemoveImprovement(player,tile){
   return !!tile&&!tile.hidden&&tile.visible!==false&&tile.owner===player?.id&&tile.cityId==null&&
@@ -804,7 +903,7 @@ export function harvestSpec(player,tile){
     tile.improvement||tile.fort||tile.construction||tile.naturalWonder||tile.terrain==='mountain'||tile.pillaged||
     RESOURCES[tile.resource]?.category!=='bonus'||!resourceRevealed(tile.resource,player))return null;
   const spec=HARVESTS[tile.resource];
-  return spec&&player.techs.includes(spec.tech)&&isWater(tile)===(RESOURCES[tile.resource].improvement==='fishery')?spec:null;
+  return spec&&player.techs.includes(spec.tech)&&resourceImprovement(tile)?spec:null;
 }
 // Work availability must be identical on a hidden deposit and an empty plot.
 export function featureWork(player,tile){
@@ -2002,6 +2101,38 @@ export function applyClimateTileYield(tile, base, protectedYield=false) {
   return y;
 }
 
+function patronSiteYields(tile,player,map,y){
+  let adjacent=0,coast=false,forest=false,shrine=false;
+  const luxuries=new Set();
+  if(map?.tiles)for(const [x,z] of DIRECTIONS){
+    const r=tile.r+z;
+    if(r<0||r>=map.height)continue;
+    let col=tile.q+x+Math.floor(r/2);
+    if(map.wrapX)col=(col+map.width)%map.width;
+    if(col<0||col>=map.width)continue;
+    const n=map.tiles[r*map.width+col];
+    if(!n||n.hidden)continue;
+    if(isWater(n))coast=true;
+    if(n.feature==='forest'||n.feature==='jungle')forest=true;
+    if(RESOURCES[n.resource]?.category==='luxury'&&resourceRevealed(n.resource,player))luxuries.add(n.resource);
+    if(n.pillaged||n.owner!==tile.owner)continue;
+    if(n.district?.item==='holy')shrine=true;
+    if(n.improvement==='moai')adjacent++;
+  }
+  const flight=player.techs?.includes('flight');
+  switch(tile.improvement){
+    case 'cahokia_mound': if(adjacentOwnFarms(tile,player,map)>=2)y.food++;break;
+    case 'moai':{
+      const extra=Number(coast)+Math.min(2,adjacent);
+      y.culture+=extra;
+      if(flight)y.tourism=1+extra;
+      break;
+    }
+    case 'colossal_head':y.faith+=Number(forest);if(flight)y.tourism=2+Number(forest);break;
+    case 'trading_dome':y.gold+=Math.min(3,luxuries.size);break;
+    case 'mahavihara':y.faith+=Number(shrine);break;
+  }
+}
 function adjacentOwnFarms(tile,player,map){
  if(!map?.tiles||tile.owner!==player.id||!Number.isInteger(tile.q)||!Number.isInteger(tile.r))return 0;
  let count=0;
@@ -2025,7 +2156,7 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1},game=null) {
   if(tile.river)y.gold++;
   const resource=tile.pillaged?null:RESOURCES[tile.resource],imp=tile.pillaged?null:IMPROVEMENTS[tile.improvement];
   if(resource&&resourceRevealed(tile.resource,player))for(const k of YIELD_KEYS)y[k]+=resource[k]||0;
-  if(imp){for(const k of YIELD_KEYS)y[k]+=imp[k]||0;y.tourism=improvementTourism(tile,player);}
+  if(imp){for(const k of YIELD_KEYS)y[k]+=imp[k]||0;y.tourism=improvementTourism(tile,player);if(imp.state)patronSiteYields(tile,player,game?.map,y);}
   if(!tile.pillaged&&tile.improvement==='farm')y.food+=Number(traditionIndex(player)===2)+Number(!!player.ageEffects?.iron&&tile.owner===player.id);
   if(!tile.pillaged&&tile.improvement==='mine'&&traditionIndex(player)===7)y.production++;
   for(const r of epochPlayerSpecs(player).tiles){if(r.imp&&(tile.pillaged||tile.improvement!==r.imp)||r.resource&&(tile.pillaged||tile.resource!==r.resource||!tile.improvement||!resourceRevealed(tile.resource,player))||r.feature&&tile.feature!==r.feature||r.terrain&&tile.terrain!==r.terrain||r.hill&&!tile.hill||r.river&&!tile.river)continue;const n=r.adjacentFarms&&civ6Rules(game)?Math.floor(adjacentOwnFarms(tile,player,game.map)/r.adjacentFarms):1;for(const k in r.flat)y[k]=(y[k]||0)+r.flat[k]*n;}
@@ -2039,7 +2170,11 @@ export function tileYield(tile,player={techs:[],civics:[],id:-1},game=null) {
 // A movement order has both an action-point budget and a model-specific cell limit.
 // Aircraft use their separate transfer radius rather than ordinary ground movement.
 export function movementStepLimit(type){return UNITS[type]?.domain==='air'?0:UNITS[type]?.moves||0;}
-export function unitMovement(unit,player,time=0,partner=null){const spec=UNITS[unit.type],effects=player?nationalEffects(player,time):{},land=(spec?.domain||'land')==='land',moves=(spec?.moves||0)+(unit.movementBonus||0)+(land&&!spec?.civilian?(effects.landMove||0)+(spec.class==='cavalry'?(effects.cavalryMove||0):0):0)+(spec?.domain==='sea'&&!spec.civilian?effects.navalMove||0:0);return spec?.civilian&&partner&&UNITS[partner.type]?.escortMovement?Math.max(moves,unitMovement(partner,player,time)):moves;}
+export function unitMovement(unit,player,time=0,partner=null,effects=player?nationalEffects(player,time):{}){
+  const spec=UNITS[unit.type],land=(spec?.domain||'land')==='land';
+  const moves=(spec?.moves||0)+(unit.movementBonus||0)+(land&&!spec?.civilian?(effects.landMove||0)+(spec.class==='cavalry'?(effects.cavalryMove||0):0):0)+(spec?.domain==='sea'&&!spec.civilian?effects.navalMove||0:0);
+  return spec?.civilian&&partner&&UNITS[partner.type]?.escortMovement?Math.max(moves,unitMovement(partner,player,time,null,effects)):moves;
+}
 export function movementDuration(type,cost,moves=UNITS[type].moves){return Math.max(.4,Math.min(2.5,cost*2.1/moves));}
 export function cityGrowth(g,city,yields){
   const capacity=(14+city.population*8)*developmentFactor(g);
@@ -2088,7 +2223,7 @@ function scaledCost(g,key,player,gold){
   // Finishing the first builder can span several turns. Keep calendar
   // inflation out of the gold quote, even at a cost rounding boundary.
   const turn=gold&&baseItem(key)==='builder'&&civ6Rules(g)?1:g.turn;
-  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold)*(districtVariant(player,key) ? .85 : 1);
+  const cost=baseProductionCost(g,key,turn),scale=unitEscalation(g,key,player,gold)*(districtVariant(player,key,g)?1-districtDiscount(g)/100:1);
   return scale===1?cost:Math.ceil(cost*scale);
 }
 export function productionCost(g,key,player,city){

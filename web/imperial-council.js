@@ -1,9 +1,10 @@
 import {leaderInsignia} from './leader-insignia.js';
-import {BUILDINGS,UNITS,DISTRICT_VARIANTS,RESOURCES,leaderFor,CIVICS} from '/rules.mjs';
-import {lmIcon,mountLmDefs,leaderMood} from './leader-meeting.js';
+import {BUILDINGS,UNITS,leaderDistrict,districtVariantDescription,districtBuildingPerk,RESOURCES,leaderFor,CIVICS,GOVERNMENTS} from '/rules.mjs';
+import {AGENDAS,agendaEffect} from './national-agendas.js';
+import {lmIcon,mountLmDefs,leaderMood,moodBadge} from './leader-meeting.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeAct=async(fn,a,p)=>{try{return await fn(a,p,{rethrow:true});}catch{return null;}};
-const labels={friendship:'宣布友谊',delegation:'派遣使团',embassy:'建立大使馆',typedAlliance:'缔结同盟',tradeDeal:'交易',demand:'索取',denounce:'公开谴责',formalWar:'正式战争',surpriseWar:'突袭战争'};
+const labels={requestPromise:'外交承诺',friendship:'宣布友谊',delegation:'派遣使团',embassy:'建立大使馆',typedAlliance:'缔结同盟',tradeDeal:'交易',demand:'索取',denounce:'公开谴责',formalWar:'正式战争',surpriseWar:'突袭战争'};
 const icons={friendship:'❧',delegation:'✉',embassy:'⚑',typedAlliance:'⚭',tradeDeal:'⚖',demand:'◈',denounce:'♜',formalWar:'⚔',surpriseWar:'⚡'};
 const GREETINGS={
  qin:'六王毕，四海一。远使见朕，所奏何事？',
@@ -49,8 +50,134 @@ function assets(catalogue,side,disabled){if(!catalogue)return '<p class="lm-none
  return `<div class="lm-group"><h5>财富</h5>${number('gold','gold','金币',catalogue.gold,'可用 '+catalogue.gold)}${number('goldPerTurn','goldPerTurn','分期金币',500,'每周期')}${number('faith','faith','信仰',catalogue.faith,'可用 '+catalogue.faith)}${number('favor','favor','外交支持',Math.min(10000,catalogue.favor||0),'可用 '+(catalogue.favor||0))}</div><div class="lm-group"><h5>协定</h5>${itemCard(side,`<input type="checkbox" data-deal-side="${side}" data-deal-key="openBorders" ${b.openBorders?'checked':''} ${disabled?'disabled':''}>`,'openBorders','开放边界','协定期限内',!!b.openBorders,disabled)}</div><div class="lm-group"><h5>资源</h5>${catalogue.resources.map(r=>itemCard(side,`<input type="number" data-deal-side="${side}" data-deal-resource="${r.key}" min="0" max="${Math.min(3,r.amount)}" value="${b.resources?.find(v=>v.key===r.key)?.amount||0}" ${disabled?'disabled':''} aria-label="${esc(RESOURCES[r.key]?.name)}">`,'res-'+r.key,RESOURCES[r.key]?.name||r.key,'持有 '+r.amount,(b.resources?.find(v=>v.key===r.key)?.amount||0)>0,disabled)).join('')||'<small class="lm-none">无可交易资源</small>'}</div><div class="lm-group"><h5>城市与巨作</h5>${catalogue.cities.map(c=>check('cities',c.id,'city',c.name,'城市')).join('')}${catalogue.works.map(w=>check('works',w.id,'work',w.title,'巨作')).join('')}${!catalogue.cities.length&&!catalogue.works.length?'<small class="lm-none">—</small>':''}</div>${catalogue.prisoners?.length?`<div class="lm-group"><h5>被俘间谍</h5>${catalogue.prisoners.map(s=>check('prisoners',s.id,'prisoner','情报员 '+s.id,'可交换')).join('')}</div>`:''}`;
 }
 function chips(g,b,side,cat){const out=[],c=(icon,label,key)=>out.push(`<button type="button" class="lm-chip" data-chip="${esc(key)}" data-chip-side="${side}" title="移除">${lmIcon(icon)}<span>${esc(label)}</span></button>`);if(b.gold)c('gold',`${b.gold} 金币`,'gold');if(b.goldPerTurn)c('goldPerTurn',`${b.goldPerTurn} 金币／周期`,'goldPerTurn');if(b.faith)c('faith',`${b.faith} 信仰`,'faith');if(b.favor)c('favor',`${b.favor} 外交支持`,'favor');if(b.openBorders)c('openBorders','开放边界','openBorders');for(const r of b.resources||[])c('res-'+r.key,`${RESOURCES[r.key]?.name} × ${r.amount}`,'res:'+r.key);for(const id of b.cities||[])c('city',cat?.cities.find(x=>x.id===id)?.name||'城市','cities:'+id);for(const id of b.works||[])c('work',cat?.works.find(x=>x.id===id)?.title||'巨作','works:'+id);for(const id of b.prisoners||[])c('prisoner','情报员 '+id,'prisoners:'+id);return out.join('')||'<small class="lm-none">尚未选择</small>';}
-function attitude(g,ours,theirs,war,friend,p,other){const why=(other.attitudeToward?.mods||[]).map(m=>m.label+' '+(m.value>0?'+':'')+m.value);if(war)why.push('双方处于战争状态');if(ours.status==='alliance')why.push('同盟关系 +');if(friend)why.push('已宣布友谊 +');if(theirs.grievances)why.push(`不满 ${Math.round(theirs.grievances)}`);if(theirs.borderPressure)why.push(`边境压力 ${Math.round(theirs.borderPressure)}`);if(theirs.militaryPressure)why.push(`军事压力 ${Math.round(theirs.militaryPressure)}`);if((ours.denouncedUntil||0)>time(g))why.push('近期遭到谴责');if(ours.embassy)why.push('设有大使馆 +');else if(ours.delegation)why.push('已派遣使团 +');return {label:leaderMood(g,p,other).label,why:why.join('\n')||'暂无明显因素'};}
-function abilityList(o,l,stats){
+const accessNames=['无','有限','公开','机密','绝密'];
+const treatyNames={alliance:'同盟',friendship:'友谊',war:'交战中',denounced:'谴责',peace:'和平',truce:'停战'};
+const charterLines={
+ qin:'千里同轨，天下方能通行。','han-wudi':'驿骑西去，且看群山之外还有多少城郭。',
+ taizong:'四方来朝，也当听四方之言。','wu-zetian':'铜匦已开，天下之事，皆可上闻。',
+ sejong:'愿田间的百姓，也能读懂自己的文字。',tokugawa:'关隘有守，城下方能安居。',
+ alexander:'翻过前面那座山，我们再看地图的边界。',caesar:'架桥渡河，军团明日便在对岸扎营。',
+ augustus:'愿罗马的孩子生在和平，长在和平。',pericles:'在雅典，每一位公民都有发言之地。',
+ cyrus:'王道所至，诸城皆可各安其俗。',darius:'驿站之间，传递的是整个帝国的消息。',
+ cleopatra:'尼罗河的风会把远方的商船送来。',hatshepsut:'向蓬特扬帆，把乳香树带回两岸。',
+ ramesses:'石匠们已在等候，今日要刻下什么功业？',ashoka:'让远行的人沿途都有树荫和清水。',
+ chandragupta:'守好边境，方可从容谋划天下。',saladin:'让求学者和朝圣者都能平安抵达。',
+ suleiman:'公正的法令，须在每一座城里生效。',genghis:'马蹄踏过草原，地平线上又升起一轮朝阳。',
+ 'mansa-musa':'让商队带回黄金，也带回书卷。',shaka:'号角响起时，两翼须如一人。',
+ elizabeth:'随潮水出航吧，远方的港口在等着我们。',peter:'先学会造船，再把目光投向大海。',
+ pachacuti:'顺着山势开出梯田，云上也会有收成。'
+};
+const signed=value=>value>0?'+'+value:String(value||0);
+function score(value){
+ return `<b class="lm-value" data-sign="${Math.sign(value)||0}">${esc(signed(value))}</b>`;
+}
+// Keep long disclosures outside the scrolling column. Templates never expose
+// unprojected agendas. Keyboard focus and touch can open the same details.
+function hint(key,label,body){
+ return `<button type="button" class="lm-hint" data-hint="${key}">${label}<template>${body}</template></button>`;
+}
+function wireHints(stage){
+ const tip=document.createElement('div');
+ tip.id='lm-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;
+ stage.append(tip);
+ let current,leaveTimer;
+ function hide(){
+   clearTimeout(leaveTimer);
+   current?.removeAttribute('aria-describedby');
+   current=null;tip.hidden=true;tip.replaceChildren();
+ }
+ function show(button){
+   clearTimeout(leaveTimer);
+   if(button===current)return;
+   hide();
+   current=button;
+   button.setAttribute('aria-describedby',tip.id);
+   tip.replaceChildren(button.querySelector('template').content.cloneNode(true));
+   tip.hidden=false;
+   const pos=button.getBoundingClientRect(),box=stage.getBoundingClientRect();
+   const w=tip.offsetWidth,h=tip.offsetHeight,pad=12;
+   const x=pos.left-box.left,y=pos.top-box.top;
+   let top=y+pos.height+10;
+   if(top+h>box.height-pad)top=y-h-10;
+   tip.style.left=Math.max(pad,Math.min(x,box.width-w-pad))+'px';
+   tip.style.top=Math.max(pad,Math.min(top,box.height-h-pad))+'px';
+ }
+ for(const button of stage.querySelectorAll('[data-hint]')){
+   button.onpointerenter=e=>{if(e.pointerType!=='touch')show(button);};
+   button.onpointerleave=e=>{
+     if(e.pointerType!=='touch'&&button===current)leaveTimer=setTimeout(hide,120);
+   };
+   button.onfocus=()=>show(button);
+   button.onblur=()=>{if(button===current&&!tip.matches(':hover'))hide();};
+   if(!button.hasAttribute('data-visit'))button.onclick=()=>show(button);
+ }
+ tip.onpointerenter=()=>clearTimeout(leaveTimer);
+ tip.onpointerleave=e=>{if(e.pointerType!=='touch')hide();};
+ stage.addEventListener('scroll',e=>{if(e.target!==tip)hide();},true);
+ stage.addEventListener('pointerdown',e=>{if(!current?.contains(e.target)&&!tip.contains(e.target))hide();});
+ new ResizeObserver(()=>{
+   if(!stage.isConnected||!current)return;
+   const button=current;
+   hide();show(button);
+ }).observe(stage);
+}
+function policyInfo(other,report,self){
+ const clause=(a,label)=>a?`<section class="lm-preference">
+    <header><strong>${esc(a.name)}</strong><small>${label}</small>${self?'':score(a.delta)}</header>
+    <p><span class="lm-like">欣赏</span>　${esc(a.likesText)}<br><span class="lm-dislike">反感</span>　${esc(a.dislikesText)}</p>
+    ${a.reason?`<p class="lm-reason">${esc(a.reason)}</p>`:''}</section>`:'';
+ const doctrine=Object.hasOwn(AGENDAS,other.doctrine)?AGENDAS[other.doctrine]:null;
+ const policy=doctrine?`<section><header><strong>${esc(doctrine.name)}</strong><small>国家议题</small></header><p>${esc(agendaEffect(other.doctrine))}</p></section>`:'';
+ const secret=self?'':report.hidden?clause(report.hidden,'隐藏议程'):'<p class="lm-secret">隐藏议程需达到「公开」能见度</p>';
+ const body=policy+clause(report.historical,'历史议程')+secret;
+ return body?hint('policy','政策',body):'';
+}
+function rapport(g,p,other,report,ours,theirs,status){
+ const mood=leaderMood(g,p,other);
+ const mods=report.mods??other.attitudeToward?.mods??[];
+ const total=report.total??other.attitudeToward?.opinion;
+ const balance=Math.round((ours.grievances||0)-(theirs.grievances||0));
+ const body=`<header><strong>关系修正</strong><span>态度 ${score(total)}</span></header>
+    ${mods.map(m=>`<div class="lm-mod">${esc(m.label)}${score(m.value)}</div>`).join('')}
+    <p class="lm-reason">对方压力 ${tension(theirs)}　我方压力 ${tension(ours)}</p>
+    <div class="lm-mod">我方不满 ${Math.round(ours.grievances||0)} · 对方不满 ${Math.round(theirs.grievances||0)}${score(balance)}</div>
+    ${ours.status==='war'&&ours.aggressor===other.id?'<p>我方净不满每满 25 点，可抵扣一次针对非首都的反击谴责。</p>':''}`;
+ const access=report.accessLevel||0;
+ const sources=`<header><strong>外交能见度</strong><span>${accessNames[access]}</span></header>
+  <div class="lm-access">${accessNames.map((name,i)=>`<span class="${i<=access?'lit':''}">${name}</span>`).join('')}</div>
+  <p>${(report.accessSources||[]).map(m=>esc(m.label)+' '+esc(signed(m.value))).join(' · ')}</p>
+  ${(report.signals||[]).map(text=>`<p>${esc(text)}</p>`).join('')}`;
+ return `<div class="lm-rapport"><b>${status}</b>
+   ${hint('opinion',moodBadge(mood.k)+esc(mood.label),body)}
+   ${hint('access','能见度 · '+accessNames[access]+(report.signals?.length?' ◆':''),sources)}
+   ${policyInfo(other,report,false)}</div>`;
+}
+function foreignRelations(g,p,other,known,report){
+ const home=p.id===other.id,now=time(g);
+ const rows=known.filter(o=>o!==other&&o!==p).map(o=>{
+   let detail='',standing,badge;
+   if(home){
+     const {ours:r,theirs:s}=bilateral(g,p,o.id),intel=g.court?.agendas?.[o.id];
+     standing=r.status==='war'?'war':r.status==='alliance'?'alliance':r.friendUntil>now?'friendship':r.truceUntil>now?'truce':Math.max(r.denouncedUntil||0,s.denouncedUntil||0)>now?'denounced':'peace';
+     const until=({friendship:r.friendUntil,alliance:r.allianceUntil,truce:r.truceUntil,denounced:Math.max(r.denouncedUntil||0,s.denouncedUntil||0)})[standing];
+     const mood=leaderMood(g,p,o);
+     badge=mood.k;
+     detail=`<p>${esc(mood.label)} ${score(intel?.total??o.attitudeToward?.opinion)} · 能见度 ${accessNames[intel?.accessLevel||0]}</p>`;
+     if(until>now)detail+=`<small>剩余 ${Math.ceil((until-now)/20)} ${g.settings?.playMode==='turns'?'回合':'周期'}</small>`;
+   }else{
+     // Third parties only expose their public treaty, never private attitudes.
+     standing=report.relations?.find(r=>r.player===o.id)?.status;
+     if(!standing)return '';
+     badge=({war:'war',alliance:'ally',friendship:'green',truce:'yellow',denounced:'red'})[standing]||'neutral';
+   }
+   const name=esc(leaderFor(o).name),treaty=treatyNames[standing]||'中立';
+   return `<button type="button" class="lm-country" data-visit="${o.id}" data-hint="country" aria-label="${name} · ${treaty}">${smallFace(o)}${moodBadge(badge)}<template><header><strong>${name}</strong><span>${esc(o.name)}</span></header><p>${esc(other.name)} · ${treaty}</p>${detail}</template></button>`;
+ }).join('');
+ return rows?`<div class="lm-connections"><span>${home?'万邦关系':'邦交'}</span><div>${rows}</div></div>`:'';
+}
+function abilityList(o,l,stats,g,command=null){
+ const turns=g.settings?.playMode==='turns';
+ const duration=s=>turns?Math.ceil(s/20)+' 回合':s+' 游戏秒';
  const entry=(kind,title,name,text,more='')=>name?`<div class="lm-skill" data-fx="${kind}">
     ${leaderInsignia(l.key,kind)}<div><h4>${esc(name)}<small>${title}</small></h4>
     <p>${esc(text)}</p>${more}</div></div>`:'';
@@ -58,61 +185,71 @@ function abilityList(o,l,stats){
    const book=kind==='unit'?UNITS:BUILDINGS,s=book[item],base=book[s?.replaces];
    if(!s||!base)return '';
    const info=`<button class="replacement-info" data-base-kind="${kind}" data-base-key="${esc(s.replaces)}" aria-label="查看${esc(base.name)}属性">i</button>`;
-   return entry(kind,kind==='unit'?'特色单位':'特色建筑',s.name,s.abilityDescription||'保留原版能力。',
+   const effect=[s.abilityDescription,districtBuildingPerk(item,g)].filter(Boolean).join('。');
+   return entry(kind,kind==='unit'?'特色单位':s.kind==='district'?'特色区域':'特色建筑',s.name,effect||'保留原版能力。',
     `<p class="lm-stats">替代${esc(base.name)} ${info}　${[...stats(s,kind),['造价',s.cost]].map(([label,value])=>esc(label)+' '+esc(value)).join(' · ')}</p>`);
  };
- const variant=o.leaderRulesVersion===2&&Object.values(DISTRICT_VARIANTS).find(v=>v.leader===l.key);
- const yieldName={faith:'信仰',gold:'金币',production:'生产力',culture:'文化',science:'科技'};
- return `<div class="lm-scroll" tabindex="0" aria-label="领袖技能">${entry('tradition','文明',o.trait,o.description)}
+ const variant=leaderDistrict(o,g);
+ return `<div class="lm-records" aria-label="领袖技能">${command??''}${entry('tradition','文明',o.trait,o.description)}
    ${l.origin?entry('passive','常驻',l.passiveName,l.passiveDescription):''}
-   ${entry('active','主动',l.skill,l.description,`<p class="lm-stats">持续 ${l.duration||40} 游戏秒 · 冷却 ${l.cooldown||120} 游戏秒</p>`)}
+   ${command?'':entry('active','主动',l.skill,l.description,`<p class="lm-stats">持续 ${duration(l.duration||40)} · 冷却 ${duration(l.cooldown||120)}</p>`)}
    ${entry('signature','标志',l.signature?.name,l.signature?.description)}
    ${unique(l.uniqueUnit,'unit')}${unique(l.uniqueBuilding,'building')}
-   ${variant?entry('district','特色区域',variant.name,`替代${BUILDINGS[variant.base].name}，造价 −15%。${BUILDINGS[variant.requires].name}运转时，${yieldName[variant.yield]} +${variant.amount}。`):''}</div>`;
+   ${variant?entry('district','特色区域',variant.name,districtVariantDescription(variant,g)):''}</div>`;
 }
 export function mountCourt(root,g,p,{target,control,act,openLeader,redraw,peace,replacementStats,homeControls,bindHomeControls}){
  mountLmDefs();
- const known=g.players.filter(o=>o.id===p.id||o.alive&&(p.met?.includes(o.id)||g.visuals?.view<0));
+ const known=[p,...g.players.filter(o=>o.id!==p.id&&o.alive&&(p.met?.includes(o.id)||g.visuals?.view<0))];
  const other=known.find(o=>o.id===target)??p,self=other.id===p.id;
  const before=root.querySelector('.ic-court.lm'),same=before?.dataset.seat===String(other.id)&&before?.dataset.owner===String(p.id);
- const scroll=same?before.querySelector('.lm-scroll')?.scrollTop||0:0;
+ const offset=same?before.querySelector('.lm-scroll')?.scrollTop||0:0;
  if(!same){meetView='meet';draftKind='tradeDeal';draft={give:{},receive:{},durationTurns:30};}
- const leader=leaderFor(other);
- const shell=`<section class="ic-court lm" data-view="${meetView}" data-seat="${other.id}" data-owner="${p.id}" style="--civ:${esc(other.color||'#8a6a3a')}">
- <nav class="ic-countries" aria-label="已遇文明">${known.map(o=>`<button data-court-target="${o.id}" class="${o===other?'selected':''}" aria-label="${esc(leaderFor(o).name)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)}">${smallFace(o)}</button>`).join('')}</nav>
- <button type="button" class="lm-leave" data-lm-leave aria-label="离开会晤">离开 <kbd>Esc</kbd></button>
+ const leader=leaderFor(other),report=g.court?.agendas?.[other.id]||{};
+ const contacts=foreignRelations(g,p,other,known,report);
+ const head=`<header class="lm-name"><h3>${esc(leader.name)}</h3><span>${esc([other.name,GOVERNMENTS[other.government]?.name].filter(Boolean).join(' · '))}</span>${self?policyInfo(other,report,true):''}</header>`;
+ const shell=`<section class="ic-court lm" data-view="${meetView}" data-seat="${other.id}" data-owner="${p.id}">
  <div class="lm-stage"><section class="lm-meet" ${meetView==='meet'?'':'inert aria-hidden="true"'}>
- <aside class="lm-gallery">${face(other)}</aside>
- <main class="lm-folio"><header class="lm-name"><h3>${esc(leader.name)}</h3><span>${esc(other.name)}</span></header>
- ${abilityList(other,leader,replacementStats)}`;
- const bindNav=()=>{
-   root.querySelector('[data-lm-leave]').onclick=()=>document.getElementById('close-modal')?.click();
-   const nav=root.querySelector('.ic-countries');
-   nav.querySelectorAll('button').forEach(btn=>btn.onclick=()=>openLeader(Number(btn.dataset.courtTarget)));
-   nav.scrollLeft=nav.querySelector('.selected').offsetLeft-nav.clientWidth/2+22;
-   root.querySelector('.lm-scroll').scrollTop=scroll;
+ <aside class="lm-gallery" style="--backdrop:url('/assets/leaders/${esc(other.leaderKey)}.webp')">${face(other)}</aside>
+ <main class="lm-folio">${head}<div class="lm-scroll" tabindex="0" aria-label="${esc(leader.name)}">`;
+ const records=abilityList(other,leader,replacementStats,g,self?homeControls(p,control):'');
+ const bindPage=()=>{
+   const stage=root.querySelector('.lm-stage');
+   for(const btn of stage.querySelectorAll('[data-visit]'))btn.onclick=()=>openLeader(Number(btn.dataset.visit));
+   stage.querySelector('.lm-scroll').scrollTop=offset;
+   wireHints(stage);
  };
  if(self){
-   root.innerHTML=`${shell}${homeControls(p,control)}</main></section></div></section>`;
-   bindNav();bindHomeControls(p,control);
-   return;
+   root.innerHTML=`${shell}${contacts}${records}</div></main><blockquote class="lm-quote">「${esc(charterLines[leader.key]||leader.skill)}」</blockquote></section></div></section>`;
+   bindPage();bindHomeControls(p,control);return;
  }
  const {ours,theirs}=bilateral(g,p,other.id),t=time(g),friend=(ours.friendUntil||0)>t,war=ours.status==='war',recent=(g.court?.dialogues||[]).find(d=>d.from===other.id&&d.to===p.id),pending=(g.court?.offers||[]).filter(o=>o.status==='pending'&&(o.from===other.id&&o.to===p.id||o.to===other.id&&o.from===p.id)),incoming=pending.filter(o=>o.to===p.id),outgoing=pending.some(o=>o.from===p.id),mine=g.court?.catalogues.find(c=>c.player===p.id),theirsAssets=g.court?.catalogues.find(c=>c.player===other.id),locked=!control||war||outgoing||(g.court?.ready?.[p.id+':'+other.id]||0)>t;
- const att=attitude(g,ours,theirs,war,friend,p,other),statusName=war?'战争':ours.status==='alliance'?esc(g.court.alliances[ours.allianceType]?.name||'同盟'):friend?'友谊':'和平',dealOffer=incoming.find(o=>o.deal),me=leaderFor(p),them=leader;
+ const news=(g.court?.dialogues||[]).filter(d=>d.from===other.id&&d.to===p.id&&d.text).slice(1,4);
+ const statusName=war?'战争':ours.status==='alliance'?esc(g.court.alliances[ours.allianceType]?.name||'同盟'):friend?'友谊':'和平',dealOffer=incoming.find(o=>o.deal),me=leaderFor(p),them=leader;
  const inAlliance=ours.status==='alliance',renewal=inAlliance&&ours.allianceUntil>t&&ours.allianceUntil-t<=(g.court?.rules?.renewalWindow||100),allianceButton=renewal?'续约':'结盟';
- const btn=(kind,dis)=>action({type:kind,player:other.id},`${lmIcon(kind==='formalWar'?'war':kind)}<span>${kind==='friendship'&&friend?'已宣布友谊':pending.some(o=>o.from===p.id&&o.kind===kind)?'等待答复…':kind==='delegation'&&ours.delegation?'使团已驻扎':kind==='embassy'&&ours.embassy?'已建立大使馆':labels[kind]}</span>`,dis,`data-lm-kind="${kind}"`);
- root.innerHTML=`${shell}<section class="lm-negotiations">
- <header class="lm-rapport"><b>${statusName}</b><span title="${esc(att.why)}">${att.label}${Number.isFinite(other.attitudeToward?.opinion)?' · 态度 '+Math.round(other.attitudeToward.opinion):''}</span>
- <small>对方压力 ${tension(theirs)}　/　我方压力 ${tension(ours)}</small></header>
-<div class="ic-incoming">${incoming.map(o=>`<article><b>${esc(o.renewal?'续订同盟':labels[o.kind])}${o.allianceType?' · '+esc(g.court.alliances[o.allianceType]?.name):''}</b>${o.deal?`<p>对方给予：${esc(bundleSummary(g,o.deal.give))}<br>我方给予：${esc(bundleSummary(g,o.deal.receive))}</p>`:''}<div>${action({type:'acceptCourt',offer:o.id},'同意',!control)}${action({type:'rejectCourt',offer:o.id},'拒绝',!control)}</div></article>`).join('')}</div>
-${outgoing?'<p class="lm-pending" role="status">文书已送达 · 等待对方答复</p>':''}<div class="lm-options" role="group" aria-label="外交选项">
+ const grounds=g.diplomacy?.warCauses?.[other.id]||[];
+ const alternatives=grounds.map(cause=>action({type:'war',player:other.id,warKind:cause.kind},
+   `${lmIcon('war')}<span>${esc(cause.name)}</span><small>不满 +${cause.grievances}</small>`,!control,
+   `data-lm-kind="justifiedWar" data-cause="${esc(cause.kind)}" title="${esc(cause.reason)}"`)).join('');
+ const blockedWar=!control||friend||ours.status==='alliance'||ours.truceUntil>t||theirs.truceUntil>t;
+ const promiseSpec=o=>g.court?.promiseTypes?.[o.item];
+ const terms=o=>`${g.court.promiseDuration} 回合 · 违约不满 +${g.court.breachPenalty}。 ${promiseSpec(o)?.terms||''}`;
+ const pledges=(g.court?.pledges||[]).filter(o=>!war&&(o.from===p.id&&o.to===other.id||o.from===other.id&&o.to===p.id)).map(o=>
+   `<p class="lm-pending" title="${esc(terms(o))}">${o.to===p.id?'我方':'对方'}承诺 · ${esc(promiseSpec(o).name)} · 剩余 ${Math.max(0,o.until-g.turn)} 回合</p>`).join('');
+ const requests=(g.court?.requests||[]).filter(o=>o.player===other.id).map(o=>action({type:'requestPromise',player:other.id,item:o.item},
+   `${lmIcon({withdrawal:'peace',conversion:'faith',settlement:'city',intrusion:'prisoner'}[o.item])}<span>要求${esc(promiseSpec(o).name)}</span><small>${g.court.promiseDuration} 回合</small>`,locked,
+   `data-lm-kind="requestPromise" data-promise="${esc(o.item)}" title="${esc(terms(o))}"`)).join('');
+ const btn=(kind,dis)=>action({type:kind,player:other.id},`${lmIcon(kind==='formalWar'?'war':kind)}<span>${kind==='friendship'&&friend?'已宣布友谊':incoming.some(o=>o.kind===kind)?'提案待处理':outgoing&&pending.some(o=>o.from===p.id&&o.kind===kind)?'等待答复…':kind==='delegation'&&ours.delegation?'使团已驻扎':kind==='embassy'&&ours.embassy?'已建立大使馆':labels[kind]}</span>${kind==='formalWar'?'<small>不满 +35</small>':kind==='surpriseWar'?'<small>不满 +70</small>':''}`,dis||incoming.some(o=>o.kind===kind),`data-lm-kind="${kind}"`);
+ root.innerHTML=`${shell}${rapport(g,p,other,report,ours,theirs,statusName)}${contacts}<section class="lm-negotiations">
+<div class="ic-incoming">${incoming.map(o=>`<article><b>对方提议 · ${esc(o.kind==='requestPromise'?promiseSpec(o)?.name:o.renewal?'续订同盟':labels[o.kind])}${o.allianceType?' · '+esc(g.court.alliances[o.allianceType]?.name):''}</b>${o.kind==='requestPromise'?`<p>${esc(terms(o))}</p>`:''}${o.deal?`<p>对方给予：${esc(bundleSummary(g,o.deal.give))}<br>我方给予：${esc(bundleSummary(g,o.deal.receive))}</p>`:''}<div>${action({type:'acceptCourt',offer:o.id},'同意',!control)}${action({type:'rejectCourt',offer:o.id},'拒绝',!control)}</div></article>`).join('')}</div>
+${pledges}${outgoing?'<p class="lm-pending" role="status">文书已送达 · 等待对方答复</p>':''}<div class="lm-options" role="group" aria-label="外交选项">
 <button type="button" class="lm-opt" data-deal-kind="tradeDeal" ${war?'disabled':''}>${lmIcon('trade')}<span>交易</span></button>
 <button type="button" class="lm-opt" data-deal-kind="demand" ${war?'disabled':''}>${lmIcon('demand')}<span>索取</span></button>
 <div class="ic-diplomatic-actions">${['friendship',p.civics?.includes('diplomacy')?'embassy':'delegation','denounce'].map(kind=>btn(kind,locked||kind==='friendship'&&friend||kind==='denounce'&&(friend||ours.status==='alliance')||kind==='delegation'&&!!(ours.delegation||ours.embassy)||kind==='embassy'&&!!ours.embassy)).join('')}
-<label class="ic-alliance">${lmIcon('alliance')}<select id="ic-alliance" aria-label="同盟类型" ${locked||!friend||inAlliance?'disabled':''}>${Object.entries(g.court?.alliances||{}).map(([key,v])=>`<option value="${key}" title="${esc(v.description)}" ${key===ours.allianceType?'selected':''}>${esc(v.name)}</option>`).join('')}</select><button id="ic-alliance-send" class="ic-action" ${locked||(!renewal&&(inAlliance||!friend||!p.civics?.includes('civilservice')))?'disabled':''} title="${renewal?'续约保留同盟等级':inAlliance?'到期前 5 回合可续约':allianceButton}">${allianceButton}</button></label></div>
-<footer class="ic-war-actions">${war?`<button id="ic-peace" class="ic-action lm-peace">${lmIcon('peace')}<span>议和文书</span></button>`:btn('formalWar',!control||friend||ours.status==='alliance'||(ours.denouncedUntil||0)<=t||t-(ours.denouncedAt??t)<100)+btn('surpriseWar',!control||friend||ours.status==='alliance')}<small>${ours.truceUntil>t?'停战保护 '+Math.ceil((ours.truceUntil-t)/20)+' 周期':''}</small></footer>
-</div>${control?'':'<p class="lm-readonly">观察者视角 · 只读</p>'}</section></main>
-<blockquote class="lm-quote">${esc(stripDialoguePrefix(recent?.text,them.name)||`「${GREETINGS[them.key]||'请说出你的来意。'}」`)}</blockquote></section>
+<label class="ic-alliance">${lmIcon('alliance')}<select id="ic-alliance" aria-label="同盟类型" ${locked||!friend||inAlliance?'disabled':''}>${Object.entries(g.court?.alliances||{}).map(([key,v])=>`<option value="${key}" title="${esc(v.description)}" ${key===ours.allianceType?'selected':''}>${esc(v.name)}</option>`).join('')}</select><button id="ic-alliance-send" class="ic-action" ${locked||incoming.some(o=>o.kind==='typedAlliance')||(!renewal&&(inAlliance||!friend||!p.civics?.includes('civilservice')))?'disabled':''} title="${renewal?'续约保留同盟等级':inAlliance?'到期前 5 回合可续约':allianceButton}">${allianceButton}</button></label></div>
+<footer class="ic-war-actions">${requests}${war?`<button id="ic-peace" class="ic-action lm-peace">${lmIcon('peace')}<span>议和文书</span></button>`:alternatives+btn('formalWar',blockedWar||(ours.denouncedUntil||0)<=t||t-(ours.denouncedAt??t)<100)+btn('surpriseWar',blockedWar)}<small>${ours.truceUntil>t?'停战保护 '+Math.ceil((ours.truceUntil-t)/20)+' 周期':''}</small></footer>
+</div>${control?'':'<p class="lm-readonly">观察者视角 · 只读</p>'}</section><h4 class="lm-caption">领袖与国典</h4>${records}
+${news.length?`<h4 class="lm-caption">近期往来</h4>${news.map(d=>`<p class="lm-note">${esc(stripDialoguePrefix(d.text,leader.name))}</p>`).join('')}`:''}</div></main>
+<blockquote class="lm-quote">${esc(stripDialoguePrefix(recent?.text,them.name)||report.quote||`「${GREETINGS[them.key]||'请说出你的来意。'}」`)}</blockquote></section>
 <section class="lm-deal ic-negotiation" ${meetView==='deal'?'':'inert aria-hidden="true"'} data-kind="${draftKind}">
 <header class="lm-deal-head"><button type="button" class="lm-back" data-lm-back>‹ 返回</button><h3>${lmIcon(draftKind==='demand'?'demand':'trade')}${draftKind==='demand'?'索取':'交易'} · ${esc(them.name)}</h3><span class="lm-duration">期限 <select id="ic-deal-duration" ${locked?'disabled':''}>${[10,20,30].map(n=>`<option ${n===draft.durationTurns?'selected':''}>${n}</option>`).join('')}</select> 周期</span></header>
 <div class="ic-deal-columns lm-cols"><section class="lm-col lm-col-me"><h4>${smallFace(p)}<span>我方可给予<small>${esc(me.name)}</small></span></h4><div class="lm-items">${draftKind==='demand'?'<p class="lm-none">索取时我方不提供任何条件</p>':assets(mine,'give',locked)}</div></section>
@@ -123,7 +260,7 @@ ${outgoing?'<p class="lm-pending" role="status">文书已送达 · 等待对方�
 </section>`;
  const court=root.querySelector('.ic-court'),setView=v=>{meetView=v;court.dataset.view=v;const m=court.querySelector('.lm-meet'),d=court.querySelector('.lm-deal');for(const [el,on] of [[m,v==='meet'],[d,v==='deal']]){el.toggleAttribute('inert',!on);on?el.removeAttribute('aria-hidden'):el.setAttribute('aria-hidden','true');}(v==='deal'?d.querySelector('.lm-back'):m.querySelector('[data-deal-kind]'))?.focus({preventScroll:true});};
  const refreshSel=()=>{for(const side of ['give','receive'])court.querySelector(`[data-sel="${side}"]`).innerHTML=chips(g,draft[side],side,side==='give'?mine:theirsAssets);court.querySelectorAll('.lm-item').forEach(l=>{const i=l.querySelector('input');l.classList.toggle('on',i.type==='checkbox'?i.checked:+i.value>0);});};
- bindNav();
+ bindPage();
  root.querySelectorAll('[data-deal-kind]').forEach(b=>b.onclick=()=>{const k=b.dataset.dealKind;if(k!==draftKind||k==='demand'){draftKind=k;if(k==='demand')draft.give={};meetView='deal';redraw();return;}setView('deal');});
  root.querySelectorAll('[data-lm-back]').forEach(b=>b.onclick=()=>setView('meet'));
  root.querySelector('[data-lm-accept]')?.addEventListener('click',async e=>{if(!control)return;e.currentTarget.disabled=true;await safeAct(act,{type:'acceptCourt',offer:+e.currentTarget.dataset.lmAccept||e.currentTarget.dataset.lmAccept},p.id);meetView='meet';redraw();});

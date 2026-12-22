@@ -70,9 +70,9 @@ def city(k,number):
         k.block(0,-5,.31,26,8,3.74,'a5523b')
         vaulted(k,0,-5,4.16,18,8,5.3)
         for x in [-11,11]:
-            elevation(k,x,-6,.46,5,7,7.4,BRICK,JADE,2,2)
+            elevation(k,x,-6,.46,5,7,7.4,BRICK,LEAD,2,2)
         gallery(k,0,-9.44,.47,18,3.87,5,STONE,None)
-        elevation(k,1,.6,.42,6,6,16.62,BRICK,JADE,3,2)
+        elevation(k,1,.6,.42,6,6,16.62,BRICK,'864a32',3,2)
         clock(k,1,-2.52,14.28,1.94)
         for y in [-11.24,-12.85]:
             for x in range(-11,12,2):k.block(x,y,.38,.52,1.62,.26,BEAM)
@@ -84,7 +84,7 @@ def precinct(k,n):
     k.plaza()
     if n in (78,88):
         college=n==88
-        roof=JADE if college else TILE
+        roof=LEAD if college else TILE
         elevation(k,0,7,.41,24,6,9 if college else 6,STONE,roof,2,9)
         for s in (-1,1):
             with k.local(s*10,-1,angle=-s*pi/2):
@@ -100,8 +100,8 @@ def precinct(k,n):
             elevation(k,0,3,.34,7,6,17,'daae78',None,3,2)
             clock(k,0,-.05,14.34,2.18)
             for x in (-3,3):
-                for y in (.23,5.77):lantern(k,x,y,17.36,.86,2.95,JADE)
-            k.roof(0,3,17.95,7.36,6.44,6.8,JADE,.05)
+                for y in (.23,5.77):lantern(k,x,y,17.36,.86,2.95,BLUE)
+            k.roof(0,3,17.95,7.36,6.44,6.8,BLUE,.05)
         else:portico(k,2,.58,10,6,3,6)
     elif n in (87,94,97,120):
         opera=n==120
@@ -111,14 +111,14 @@ def precinct(k,n):
         k.steps(0,-5,.44,15,7,.39)
         portico(k,-3.17,2.72,15,7.24,3.61,8)
         if opera:
-            k.dome(0,5,10.67,7.57,JADE)
+            k.dome(0,5,10.67,7.57,'853046')
             for s in [-1,1]:
                 k.drum(s*10,-1,.43,4.27,9.52,color,n=16)
                 for j in range(6):
                     with k.local(s*10,-1,angle=(j-2.5)*.61):
                         k.column(0,-4.13,.54,9.41,.37)
                         with k.local(light=.58):k.block(.97,-4.1,3,1.07,.11,4,'ffb247')
-                k.dome(s*10,-1,9.8,4.62,JADE)
+                k.dome(s*10,-1,9.8,4.62,'6e2632')
             k.block(0,-10,.53,4.73,8.2,.12,WINE,tex='cloth')
         elif n==97:
             k.roof(0,4,10.98,26,12,3.2,BLUE)

@@ -236,13 +236,129 @@ def tug(k):
             k.beam((x,side*1.05,1.05),(x,side*1.11,1.05),.22,EDGE,n=8)
 
 
-def airport(k):
+def watch(k):
+    # Braced timber observation deck with a checkerboard recognition panel.
+    for s in [-1,1]:
+        for t in [-1,1]:
+            k.beam((s*2.3,t*2.3,.36),(s*1.85,t*1.85,6.5),.24,'71543b',n=4)
+            k.beam((s*2.3,t*2.3,.47),(-s*1.85,t*1.85,6.4),.13,'a08053',n=4)
+            k.beam((s*2.3,t*2.3,.47),(s*1.85,-t*1.85,6.4),.13,'a08053',n=4)
+    k.block(0,0,6.3,5.9,5.9,.35,'b48149')
+    k.block(0,0,6.62,4.4,4.4,1.8,'776847')
+    for i in range(5):
+        for j in range(2):
+            k.block((i-2)*.85,-2.26,6.63+.85*j,.86,.16,.86,PAINT if (i+j)%2 else 'b2372a')
+    with k.local(finish='glass',light=.34):
+        k.block(0,0,8.35,4.54,4.54,1.72,PANE)
+    for s in [-1,1]:
+        for i in range(-2,3):
+            k.block(1.1*i,2.3*s,8.3,.13,.16,1.86,BONE)
+    k.block(0,0,10,5.1,5.1,1.08,'687253',(.4,.4),'canvas')
+    k.drum(0,0,11,.09,2,STEEL,n=5)
+    with k.local(light=2):
+        k.oval(0,0,13.04,.22,.22,.24,'ff361a')
+
+
+def shelter(k):
+    # The soil mantle flares into the taxiway, with a recessed armoured portal.
+    def arch(i,y,r):
+        a=pi*i/14
+        return (r*cos(a),y,.54+r*.84*sin(a))
+    for i in range(14):
+        a,b=i,i+1
+        for r1,y1,r2,y2,c,tex in [
+            (4.97,5.14,5.62,5.14,'c6bda4','paving'),
+            (5.62,5.14,5.62,6.27,'877f73','paving'),
+            (5.62,6.27,6.09,7.02,'789055','grass'),
+            (6.09,7.02,6.09,12.29,'657e43','grass'),
+            (6.09,12.29,5.28,13.41,'586e3d','grass'),
+            (4.97,6.34,4.97,5.14,'4a504b','paving')]:
+            k.face([arch(a,y1,r1),arch(a,y2,r2),arch(b,y2,r2),arch(b,y1,r1)],c,tex)
+        k.face([arch(a,6.32,4.98),arch(b,6.32,4.98),(0,6.32,.54)],'17212a')
+        k.face([arch(b,13.41,5.28),arch(a,13.41,5.28),(0,13.41,.54)],'546b3f','grass')
+    for i in range(9):
+        x=(i-4)*.99
+        h=.84*(4.97**2-(abs(x)+.5)**2)**.5
+        k.block(x,6.02,.54,.94,.31,h,'626d62' if i!=4 else '384a46')
+        k.block(x,5.84,1.38,.94,.08,.36,'e6b557')
+    k.block(0,10.8,5.26,3.27,1.62,.91,'868975')
+    for i in range(5):
+        k.block(0,10.2+i*.29,6.15,2.77,.16,.14,INK)
+    with k.local(light=1.32):
+        k.block(0,5.1,4.86,2.66,.23,.29,PAINT)
+
+
+def strategic_bay(k):
+    # Low, wide maintenance hall. The roof trusses span the entire open bay.
+    k.block(0,9.41,.41,20.8,7.93,.26,'999d99')
+    k.block(0,12.88,.65,20.8,1.03,5.92,STEEL)
+    k.block(0,12.31,.67,16,.14,5.62,'172b39')
+    for s in [-1,1]:
+        k.block(9.1*s,9.33,.64,2.64,7.97,6.03,'748899',tex='canvas')
+        for i in range(6):
+            k.block(s*(5.39+i*.91),5.49,.68,.87,.42,5.68,'9aaab2')
+            k.block(s*(5.39+i*.91),5.25,2.94,.84,.13,.55,STEEL)
+        for i in range(7):
+            k.block(10.42*s,6.07+i*1.12,.69,.24,.25,5.98,EDGE)
+        k.block(10.13*s,5.16,.65,.44,.51,5.94,SAFETY)
+        k.block(3.86*s,8.78,.67,.12,6.26,.05,WHEAT)
+        for j in range(5):
+            k.block(10.12*s,4.88,.87+j*1.04,.47,.12,.52,BONE)
+    k.block(0,9.25,6.44,21.52,8.54,.64,INK)
+    for i in range(8):
+        x=(i-3.5)*2.68
+        with k.local(finish='alloy'):
+            k.block(x,9.25,7.02,2.67,8.54,.5,'c2cbd0',tex='canvas')
+        for y in [5.13,13.28]:
+            k.beam((x-1.34,y,6.52),(x,y,7.47),.12,PAINT,n=4)
+            k.beam((x+1.34,y,6.52),(x,y,7.47),.12,PAINT,n=4)
+        with k.local(finish='glass',light=.15):
+            k.block(x,9.36,7.51,1.28,5.43,.18,'39879d')
+        for y in [8.1,9.41,10.72]:
+            k.block(x,y,7.69,1.3,.12,.07,EDGE)
+    for i in range(4):
+        with k.local(light=1.27):
+            k.block(0,6.14+i*1.58,6.33,8.84,.28,.16,BONE)
+    for i in range(-4,5):
+        k.block(i*2.36,5.01,6.41,2.34,.28,.25,SAFETY)
+    # Fixed sloped radar array and jet blast deflectors off the active lane.
+    k.drum(-8.22,10.44,7.49,.96,1.38,INK,n=8)
+    for i in range(3):
+        k.block(-8.22,10.16+i*.29,8.73+i*.84,4.31,.74,.86,STEEL)
+        for j in range(6):
+            k.block(-9.96+j*.695,9.75+i*.29,8.76+i*.84,.64,.16,.74,'819795')
+    for j in range(5):
+        y=.65+j*.91
+        k.face([(12.53,y,.54),(17.44,y,2.74),(17.44,y+.85,2.74),(12.53,y+.85,.54)],EDGE,'paving')
+        k.beam((17.31,y,2.67),(17.31,y,.42),.11,STEEL,n=4)
+        k.block(17.44,y+.42,2.66,.21,.91,.24,SAFETY if j%2 else BONE)
+
+
+def airport(k,n):
     apron(k)
-    with k.local(x=-9.99):
-        hangar(k)
-    terminal(k)
-    with k.local(x=13.1,y=8.98):
-        control_tower(k)
+    if n==86:
+        with k.local(x=-9.18):
+            hangar(k)
+        with k.local(x=11.6,y=9.4):
+            watch(k)
+        for j in range(3):
+            x=1.19+j*2.42
+            k.drum(x,10,.35,1.13,2.51,'b7ac82',n=10)
+            k.drum(x,10,2.7,1.19,.26,'ba5332',n=10)
+            k.drum(x,10,2.96,.68,.23,'766c51',n=10)
+    elif n==289:
+        for x in [-9.74,2.78]:
+            with k.local(x=x):
+                shelter(k)
+        with k.local(x=12.94,y=8.96,z=-2.33,s=.84):
+            control_tower(k)
+    else:
+        with k.local(x=-5.64):
+            strategic_bay(k)
+        with k.local(x=7.91,y=3.82,z=.18,s=.65):
+            terminal(k)
+        with k.local(x=11.2,y=9.24,z=-1.19):
+            control_tower(k)
     with k.local(x=-15.12,y=2.63,angle=-.26):
         tug(k)
     # Windsock, entirely outside the parking rectangle and runway.
@@ -250,6 +366,8 @@ def airport(k):
     for i in range(5):
         k.beam((-17.58-.44*i,5.68,6.94-.17*i),(-18.02-.44*i,5.68,6.77-.17*i),
                .51-.065*i,SAFETY if i%2==0 else PAINT,.445-.065*i,n=6)
+    if n==290:
+        return
     for j in range(2):
         k.block(15.61+j*1.51,2.73,.53,1.29,1.73,1.31,SAFETY if j else EDGE)
         k.block(15.61+j*1.51,2.73,1.8,.32,1.75,.1,INK)

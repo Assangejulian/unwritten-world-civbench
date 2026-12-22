@@ -16,7 +16,8 @@ function rebuild(g){
     if(!plots.has(t.id))plots.set(t.id,[]);plots.get(t.id).push(source.naturalWonder);
   }
   for(const [id,keys]of plots){keys.sort();Object.defineProperty(g.map.tiles[id],'naturalAuras',{value:keys,enumerable:false,configurable:true});}
-  const result={landmarks,plots};caches.set(g.map.tiles,result);return result;
+  const movement=landmarks.filter(t=>NATURAL_WONDERS[t.naturalWonder].perk?.unitMove);
+  const result={landmarks,plots,movement};caches.set(g.map.tiles,result);return result;
 }
 const geometry=g=>caches.get(g.map.tiles)||rebuild(g);
 
@@ -135,7 +136,7 @@ export function naturalUnitMove(g,u){
   const p=g.players[u.owner],ut=g.map.tiles[u.tile],spec=UNITS[u.type];
   if(!p||!ut||!spec)return 0;
   let best=0;
-  for(const t of geometry(g).landmarks){
+  for(const t of geometry(g).movement){
     if(!sourceKnown(p,t.naturalWonder)||dist(t,ut,g.map)>2)continue;
     const rule=NATURAL_WONDERS[t.naturalWonder]?.perk?.unitMove;if(!rule)continue;
     if(rule.domain&&(spec.domain||'land')!==rule.domain)continue;

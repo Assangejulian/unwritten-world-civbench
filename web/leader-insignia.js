@@ -226,9 +226,9 @@ const cartouche=p('M6 6L14 3H43V50L38 54H6Z','bronze')+p('M6 6H38V53H6Z','paper'
 // Passive, active, signature, unique unit, unique building, tradition, unique district.
 // Keep these keyed to the historical leader rather than the seat or translated title.
 const arms={
- qin:[bamboo,over(bastion,hammer),over(wheel(8),scroll),over(bow,shield('ink')),bastion,hammer],
+ qin:[bamboo,over(bastion,hammer),over(wheel(8),scroll),over(bow,shield('ink')),bastion,hammer,over(wheel(8),hammer,38,29,.76)],
  'han-wudi':[over(anvil,coin),over(horse,banner()),over(camel,spark(28,28,22),40,14),over(horse,bow),over(palace('ink'),anvil),crossed],
- taizong:[palace(),drum,eagle,over(horse,shield('ink')),over(palace('gold'),invitation),wheat],
+ taizong:[palace(),drum,eagle,over(horse,shield('ink')),over(palace('gold'),invitation),wheat,over(palace('ruby'),scales,28,36,.68)],
  'wu-zetian':[over(scroll,plume('ruby'),37,26,.84),palace('gold',true),over(coffer,scroll,41,38,.47),over(bow,sword),over(palace('ruby',true),seal),star()],
  sejong:[over(palace('blue'),tome('blue')),orb,typeSet,over(wheel(6),times(3,i=>g(spear,`translate(${10*i-10} 0)`)),36,24,.81),over(temple(),tome()),tome('blue'),over(gate(),plume(),37,29,.72)],
  tokugawa:[leaves,kabuto,over(gate('bronze'),lock),over(kabuto,sword),palace('ink',true),hammer,over(city,roof(),28,20,.95)],
@@ -260,7 +260,14 @@ for(const [key,[art,tradition]] of Object.entries(legacy)){
  arms[key]=[art,art,art,crossed,city,tradition];
 }
 
-const matters={...diplomaticArt,...Object.fromEntries(Object.entries(materials).map(([k,art])=>['res-'+k,art]))};
+import {RESOURCE_MARKS} from './resource-badges.js';
+// Share the map silhouettes with trade and congress. Retain the painted
+// miniatures where a larger diplomatic version is available.
+const marks=Object.entries(RESOURCE_MARKS).map(([key,mark])=>{
+ const paths=[[mark.color,mark.path],...mark.facets].map(([color,path])=>`<path fill="${color}" d="${path}"/>`).join('');
+ return ['res-'+key,materials[key]||`<g transform="translate(28 28) scale(1.98)">${paths}</g>`];
+});
+const matters={...diplomaticArt,...Object.fromEntries(marks)};
 export const LM_ICON_KEYS=Object.freeze(Object.keys(matters));
 const iconAliases={formalWar:'war',tradeDeal:'trade',diplomaticFavor:'favor',openBorder:'openBorders',allies:'alliance',friend:'friendship'};
 const slots={passive:0,active:1,signature:2,unit:3,building:4,tradition:5,district:6,skill:1,uniqueUnit:3,uniqueBuilding:4,uniqueDistrict:6,trait:5};

@@ -191,7 +191,7 @@ def gate(k):
     park(k)
     k.block(0,0,.29,19,30,.31,'a28e76',tex='paving')
     for s in [-1,1]:
-        k.hall(s*12,1.81,7.66,9.67,5.72,JADE)
+        k.hall(s*12,1.81,7.66,9.67,5.72,SLATE)
         for j in range(6):k.column((j-2.5)*3.5,3.65*s,.59,12.92,.91)
     for z,w,d,h,c in [(13.51,20.7,10.12,.92,MARBLE),(14.43,20.1,9.7,1.56,STONE),
                       (15.99,21.27,10.66,.6,BONE),(16.59,19.2,9.71,1.97,SANDSTONE),
@@ -365,8 +365,8 @@ def skyscraper(k,key):
                     y=6.14-i*1.52
                     r=2.26-i*.32
                     h=5.1+i*5.57+j*1.73
-                    k.turn((0,y,.53),[(r,0,STEEL),(r,h*.31,'356a92'),(r,h*.7,'407aa4'),
-                           (r,h,'7bbccc'),(r,.28+h,ICE)],16,'canvas')
+                    k.turn((0,y,.53),[(r,0,STEEL),(r,h*.31,'506583'),(r,h*.7,'849ebc'),
+                           (r,h,'c4d3e5'),(r,.28+h,IVORY)],16,'canvas')
                     for n in range(1,round(h/.87)):
                         z=n*.87
                         for seg in range(8):
@@ -374,7 +374,7 @@ def skyscraper(k,key):
                             u,v=(r+.08)*cos(a),y+(r+.08)*sin(a)
                             m,l=(r+.08)*cos(b),y+(r+.08)*sin(b)
                             with k.local(light=.62 if (n*17+seg*5+j)%11<2 else .045,finish='glass'):
-                                k.face([(u,v,z),(m,l,z),(m,l,z+.144),(u,v,z+.144)],ICE)
+                                k.face([(u,v,z),(m,l,z),(m,l,z+.144),(u,v,z+.144)],'c0dfff')
                     with k.local(finish='alloy'):
                         for s in range(-4,5):
                             a=pi/2+s*.375

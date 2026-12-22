@@ -69,7 +69,9 @@ try{
     pass('In-game stop/resume gates an external harness without killing it or replacing the world');
     for(const [width,height] of [[1440,1000],[1280,720],[390,844]]){
       await page.setViewportSize({width,height});await page.evaluate(()=>window.__civ.openModal('leaders'));await page.locator('.lm-gallery').waitFor();
-      const main=page.locator('.lm-gallery>.ic-portrait');await main.evaluate(e=>e.decode());assert(await main.evaluate(e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==='cover'));
+      const main=page.locator('.lm-gallery>.ic-portrait');
+      await main.evaluate(e=>e.decode());
+      assert(await main.evaluate(e=>e.naturalWidth>0&&e.naturalHeight>0&&e.clientWidth>0&&e.clientHeight>0&&getComputedStyle(e).objectFit==='contain'),'The local meeting view must show the complete portrait');
       await main.scrollIntoViewIfNeeded();await shot(page,'portrait-main-'+width);
       await page.evaluate(()=>window.__civ.openModal('leaders',{archive:true}));
       for(const leader of LEADERS){await page.locator('#historical-preview').selectOption(leader.key);const image=page.locator('#historical-profile>.leader-portrait');await image.evaluate(e=>e.decode());assert(await image.evaluate(e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==='contain'));}

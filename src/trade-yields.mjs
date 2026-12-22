@@ -1,11 +1,11 @@
-import {accord,BUILDINGS,usesSpecialtySlot,traditionIndex,nationalEffects} from './rules.mjs';
+import {accord,BUILDINGS,usesSpecialtySlot,traditionIndex,nationalEffects,districtVariant} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
 import {tilesInRange} from './world.mjs';
 import {CITY_STATE_TYPES,suzerain} from './city-states.mjs';
 import {heritageEffects,heritageRouteGold} from './heritage.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {naturalCityBonuses} from './natural-wonders.mjs';
-import {tradeDestination,usesStateTrade} from './trade-destinations.mjs';
+import {tradeDestination,usesStateTrade,countsForTrade} from './trade-destinations.mjs';
 import {railwayService,tradeCanalGold} from './trade-network.mjs';
 
 const districtGoods={campus:'science',holy:'faith',theater:'culture',commercial:'gold',harbor:'gold',industrial:'production',barracks:'production'};
@@ -29,6 +29,17 @@ function districtTrade(g,p,from,to,seen,add){
   const item=to.owner!==p.id?key:provisions.has(type)?'food':'production';
   add('目的地·'+BUILDINGS[type].name,{[item]:item==='gold'?2:1});
  }
+}
+
+// The oldest two active foreign departures earn the perk. A new preview comes last.
+function westMarketCulture(g,p,from,route){
+ if(districtVariant(p,'commercial',g)?.id!=='westmarket'||!operationalBuilding(g,from,'commercial'))return false;
+ let count=0;
+ for(const r of g.routes){
+  if(r===route||route.id!=null&&route.id===r.id)break;
+  if(r.owner===p.id&&r.from===from.id&&countsForTrade(g,r,'foreignRoute')&&++count===2)return false;
+ }
+ return true;
 }
 
 // Route receipts precede city-wide multipliers. Treaty shares use the commercial
@@ -62,6 +73,7 @@ export function tradeLedger(g,p,from,to,route,{seen,settle=false,commercialOnly=
    add('币制改革',{gold:3+districts});
  }
  if(commercialOnly){if(e?.corsair)yields.gold*=.5;return {yields};}
+ if(foreign&&westMarketCulture(g,p,from,route))add('西市·鸿胪坊',{culture:1});
  const road=settle?id=>g.map.tiles[id]:seen;
  if(route.routing){
   add('铁路',{gold:railwayService(g.map,route.path,road).gold});

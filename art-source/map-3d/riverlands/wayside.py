@@ -3,8 +3,9 @@ from math import cos, pi, sin
 
 from atelier import BEAM, BONE, BRASS, BRICK, GLASS, INK, JADE, MARBLE, OAK, SLATE, STONE, TILE, WHEAT, WINE, tint
 from aviation import airport
+from installations import installation
+from heritage import pavilion
 from countryside import field, pile, wheel
-from skyline import grove
 
 
 # Additional pieces use their own keys, never extra gameplay/catalogue IDs.
@@ -12,10 +13,13 @@ PARTS = {
     18:('outpost','野外营地'),283:('timber-span','木桩桥'),284:('rail-span','桁架桥'),
     33:('stone-span','双拱桥'),34:('tunnel','山地隧道'),64:('construction','营造工地'),
     75:('monument','纪念碑'),76:('granary','粮仓'),86:('airport','机场'),
+    289:('hangar','机库'),290:('terminal','航站楼'),
+    291:('datacenter','数据中心'),292:('mediahub','媒体中心'),293:('cybercommand','网络司令部'),
+    294:('barracks','军营'),295:('missilesilo','导弹发射井'),
     95:('archaeological_museum','考古博物馆'),101:('watermill','水磨'),
     112:('dam','水坝'),113:('reservoir','蓄水库'),114:('floodbarrier','防洪堤'),
     125:('ancestralhall','祖祠'),126:('warlords_throne','议政厅'),127:('foreignministry','外交部'),
-    129:('consulate','领事馆'),130:('chancery','大使办公厅'),132:('woodland-path','林间小径'),
+    129:('consulate','领事馆'),130:('chancery','大使办公厅'),132:('woodland-path','林地'),
     133:('sanctuary','自然圣所'),267:('train','山谷列车'),268:('station','站台'),
     269:('viaduct','高架桥'),270:('cable-span','斜拉桥'),271:('survey','测绘地基'),
     272:('terraces','山间梯田'),273:('furrows','阡陌'),274:('harvester','机械农场'),
@@ -130,9 +134,119 @@ def site(k,n):
             k.block(-5.4+j*3.6,3,1.4,3.34,3.9,1.3,MARBLE)
 
 
+def council_annex(k,n):
+    # These small buildings share a plaza. Leave the forecourt open so
+    # each roofline and the object of ceremony read from the game camera.
+    k.block(0,0,-1.18,19.6,14.6,1.46,STONE)
+    if n==125:
+        pavilion(k,0,2.8,.38,12.8,5.2,5.54,'395365',WINE)
+        k.steps(0,-3.24,.26,6.45,3,.3)
+        k.block(0,-.36,4.05,4.47,.23,1.22,INK)
+        for i in (-1,0,1):
+            k.block(i*1.04,-.51,4.32,.39,.1,.67,BRASS)
+        for s in (-1,1):
+            x=7.65*s
+            k.block(x,-3.1,.28,2.93,7.13,2.79,WINE,tex='wood')
+            with k.local(x,-3.1,3.03,pi/2):
+                k.roof(0,0,0,8.39,4.29,1.98,'395365')
+            k.cypress(s*8.72,4.61,.28,7.2)
+            for y in (-5.87,-3.12,-.38):
+                k.drum(s*6.03,y,.24,.21,2.86,WINE,n=6)
+            with k.local(light=1.8):
+                k.oval(s*4.58,-.79,4.42,.55,.53,.77,'ff6729')
+        # Three-legged bronze censer and curled handles.
+        for j in range(3):
+            a=j*pi*2/3
+            k.beam((cos(a),-5+sin(a),.23),(.77*cos(a),-5+.77*sin(a),1.42),.2,'426961')
+        k.turn((0,-5,1.23),[(.94,0,JADE),(1.44,.73,'43665d'),(1.28,.89,BRASS),
+                             (1.56,1.12,'385751'),(.22,1.12,INK)],12)
+        for s in (-1,1):
+            k.beam((s,-5,1.69),(s*2.07,-5,2.59),.18,BRASS)
+    elif n==126:
+        k.hall(0,1,15,7,10,SLATE)
+    else:
+        # Two archive wings under a copper clock lantern.
+        for s in (-1,1):
+            k.house(5.82*s,1.14,6.8,7.28,6.68,SLATE,'cf8e64',storeys=2)
+            k.block(5.82*s,-2.59,3.46,7.1,.61,.43,MARBLE)
+            k.block(7.16*s,2.72,8.02,1.28,1.26,2.53,BRICK,tex='brick')
+            k.block(7.16*s,2.72,10.53,1.52,1.52,.37,MARBLE)
+            k.bush(7.75*s,-4.56,.32,1.56)
+        k.block(0,.14,.25,5.78,9.39,9.27,'e2bc8d',tex='brick')
+        k.block(0,.14,9.51,6.72,10,.59,MARBLE)
+        k.block(0,.14,10.05,6.58,9.87,3.01,JADE,(3.2,5.2),'slate')
+        k.drum(0,0,13,1.65,1.48,MARBLE,n=8)
+        k.dome(0,0,14.38,1.83,JADE)
+        k.opening(0,-4.59,.4,2.94,4.34,True)
+        k.steps(0,-6.68,.17,4.85,3,.15)
+        k.oval(0,-4.62,7.16,1.78,.28,1.78,INK,12)
+        k.oval(0,-4.83,7.16,1.42,.23,1.43,BONE,12)
+        for x,z in ((-.77,7.7),(.39,8.31)):
+            k.beam((0,-5.06,7.16),(x,-5.06,z),.119,INK,n=5)
+
+
+def preserve_annex(k,sanctuary):
+    # The grove shelters a single old tree. The sanctuary is an open
+    # observation deck over a spring, approached across a raised bridge.
+    k.drum(0,0,-1.42,10.12,1.57,'788242',9.49,n=15,squash=.92)
+    if not sanctuary:
+        k.tree(.23,2.44,.12,11.62)
+        for i in range(9):
+            a=-.44+i*.49
+            x,y=6.78*cos(a),1.18+5.84*sin(a)
+            h=2.75+1.4*sin(i*2.28)
+            k.stone((x,y,.35),1.36,'aeaa89',h)
+            k.bush(7.88*cos(a),1+6.37*sin(a),.17,1.21+.51*cos(i))
+        for i in range(5):
+            a=pi*.4*i
+            k.beam((.23,2.44,3.51),(3.6*cos(a),2.44+3.36*sin(a),.18),.78,BEAM,.29,6)
+        for i in range(9):
+            a=pi+i*pi/8
+            with k.local(4.04*cos(a),1.36+4.04*sin(a),.11,angle=a):
+                k.block(0,0,0,1.38,1.33,.48,STONE if i%2 else MARBLE)
+        for i in range(6):
+            k.drum(.88*sin(i),-8.07+i*.93,.14,1.33,.34,STONE,n=6,squash=.42)
+        for s in (-1,1):
+            k.cypress(7.55*s,-3.2,.12,4.84)
+            k.bush(4.92*s,-5.31,.16,1.68)
+        return
+    k.drum(0,.7,.17,8.15,.34,'399390',n=18,squash=.85)
+    k.ring(0,.7,.49,6.8,.16,.07,'86c8ac',.74,n=19,arc=2.5,start=3.01)
+    for i in range(12):
+        a=-1.23+i*.5
+        k.stone((8.45*cos(a),.7+6.89*sin(a),.24),1.36+.32*cos(i),'aba387',1.3)
+    for s in (-1,1):
+        k.cypress(7.67*s,3.25,.16,8.28)
+        k.bush(6.62*s,-3.72,.14,2.04)
+    for i in range(12):
+        u=i/11
+        k.block(0,-8.9+u*9.86,.34+1.31*u+.45*sin(pi*u),3.72,.91,.49,OAK,tex='wood')
+    for s in (-1,1):
+        for i in range(5):
+            y,z=-8.75+i*2.32,.79+i*.33+.45*sin(pi*i/4)
+            k.drum(1.89*s,y,-.31,.17,z+2.11,BEAM,n=6)
+            if i:k.beam(prev,(s*1.89,y,z+1.78),.16,TILE,n=6)
+            prev=(s*1.89,y,z+1.78)
+    k.drum(0,3.2,1.51,5.21,.71,BEAM,n=8)
+    k.drum(0,3.2,2.19,5.14,.23,WHEAT,n=8)
+    for j in range(8):
+        a=(j+.5)*pi/4
+        x,y=4.26*cos(a),3.2+4.26*sin(a)
+        k.drum(x,y,.39,.32,7.36,BEAM,n=7)
+        for z in (2.4,7.13):k.drum(x,y,z,.47,.38,BRASS,n=7)
+    k.turn((0,3.2,7.46),[(5.97,0,BEAM),(6.24,.36,JADE),(3.14,1.83,'267373'),
+             (3.56,2.21,BRASS),(3.62,2.53,JADE),(.57,4.93,'2a6763')],8,'slate')
+    k.drum(0,3.2,12.29,.51,1.69,BRASS,.08,n=7)
+    with k.local(light=1.37):
+        k.oval(0,3.2,6.21,.82,.82,1.49,'ffbd55')
+
+
 def civil(k,n):
-    if n==86:
-        airport(k)
+    if n in (125,126,130):
+        council_annex(k,n)
+        return
+    if n in (86,289,290):
+        airport(k,n)
     elif n in (112,114):
         # A sea wall has armoured stepped banks. A dam has steel sluices
         # between the buttresses and travelling hoists on the crest.
@@ -266,19 +380,30 @@ def civil(k,n):
             k.oval(-5+j%2*1.79,-4+j//2*1.46,1.18,.95,.92,1.49,BONE)
             k.drum(-5+j%2*1.79,-4+j//2*1.46,2.5,.28,.53,BEAM)
     elif n in (132,133):
-        for j in range(16):
-            k.block(2*sin(j*.38),j-8,.3,4,.94,.31,OAK,tex='wood')
-        if n==133:k.house(0,6,9,6,4,JADE,BEAM,.59)
-        else:
-            for j in range(7):k.stone((4*cos(j),4*sin(j),1),1.3,STONE,2)
-        for j in (-1,1):grove(k,j*6,0,.2,8)
+        preserve_annex(k,n==133)
     else:
-        c={125:WINE,126:SLATE,127:JADE,129:'3f788c',130:'58718a'}[n]
-        k.hall(0,1,15 if n!=130 else 21,7,6 if n!=126 else 10,c)
-        if n in (127,129):k.dome(0,1,9.8,3.7 if n==127 else 2.3,c)
-        if n==125:k.steps(0,-4,.1,9)
-        if n==130:
-            for s in [-1,1]:k.house(11*s,1,5,7,8,c,MARBLE)
+        if n==127:
+            k.hall(0,2.8,16.8,6.6,6.74,'485065')
+            with k.local(finish='gilt'):
+                k.dome(0,2.8,10.12,4.15,'b87d38')
+            for s in (-1,1):
+                k.house(7.37*s,-2.8,4.6,7.7,5.23,'485065',MARBLE,storeys=2)
+                with k.local(light=.7):
+                    k.oval(4.8*s,-6.43,3.52,.21,.21,.42,'ffd896',8)
+            for i,color in enumerate([WINE,'32659d',WHEAT,'38776d']):
+                with k.local(-5.35+i*2.84,-6,.23,s=.62):
+                    k.flag(0,0,0,8.25,color)
+            return
+        if n==129:
+            k.house(0,1.7,12.3,8.2,7.14,SLATE,'ebc992',storeys=2)
+            k.hall(0,-2.42,6.38,3.4,4.2,SLATE)
+            k.steps(0,-6,.12,5,3,.34)
+            for s in (-1,1):
+                for i in range(7):
+                    k.drum((3.61+i*.82)*s,-5.86,.2,.12,2.04,INK,n=5)
+                k.block(6.1*s,-5.86,1.62,5.41,.2,.26,INK)
+            k.flag(-7,-1.8,.32,11,WINE)
+            return
 
 
 IVORY='fff4dd'
@@ -320,7 +445,8 @@ def rice_steps(k):
 
 
 def make_part(k,n):
-    if n in (283,284,33,269,270):crossing(k,n)
+    if 291<=n<=295:installation(k,n)
+    elif n in (283,284,33,269,270):crossing(k,n)
     elif n in (267,279):
         with k.local(motion=17):railcar(k,n==279)
     elif n in (64,271):site(k,n)
@@ -358,24 +484,37 @@ def make_part(k,n):
         k.block(0,0,-2,19,6,2.33,STONE)
         if n==282:k.house(-3,0,9,5,5,TILE,STONE,.34)
         else:
-            k.roof(0,0,4.83,19,6,1.67,JADE)
+            # Iron barrel vault with daylight panels above the platform.
+            def arch(x,j):
+                a=(j-4)*pi/8
+                return x,3.06*sin(a),4.83+1.73*cos(a)
+            for j in range(8):
+                with k.local(finish='glass' if 2<=j<6 else 'alloy',light=.16 if 2<=j<6 else 0):
+                    k.face([arch(-9.5,j),arch(9.5,j),arch(9.5,j+1),arch(-9.5,j+1)],
+                           'aec3d1' if 2<=j<6 else SLATE,'canvas')
+                for x in (-9.5,-8,-5.5,-3,0,3,5.5,8,9.5):
+                    k.beam(arch(x,j),arch(x,j+1),.096,INK,n=5)
+            for j in (0,2,4,6,8):
+                k.beam(arch(-9.5,j),arch(9.5,j),.118,BRASS if j==4 else SLATE,n=6)
             for x in (-8,-3,3,8):
-                for y in (-2,2):k.beam((x,y,0),(x,y,5),.2,SLATE)
-            k.block(0,.7,.3,5,3,4,BRICK)
+                k.beam((x,-3,4.83),(x,3,4.83),.14,INK)
+                for y in (-2,2):k.beam((x,y,0),(x,y,6.1),.2,SLATE)
+            k.block(0,0,.3,5,4.4,4.54,BRICK)
+            k.block(0,0,4.84,2.56,1.22,2.65,BRICK)
             for side in [-1,1]:
-                k.beam((0,side*1.061,3.162),(0,side*.719,3.162),1.087,BRASS,n=20)
-                with k.local(light=.336):
-                    k.beam((0,side*1.092,3.162),(0,side*1.065,3.162),.912,BONE,n=20)
-                for dx,dz in [(.43,.192),(0,.722)]:
-                    k.beam((0,side*1.124,3.162),(dx,side*1.124,3.162+dz),.063,INK,n=6)
+                k.block(0,side*2.27,.36,1.58,.2,3.24,OAK)
+                with k.local(0,side*.61,7.49,pi if side>0 else 0):
+                    k.beam((0,-.12,0),(0,.61,0),1.29,BRASS,n=20)
+                    with k.local(light=.44):
+                        k.beam((0,-.18,0),(0,-.12,0),1.09,BONE,n=20)
+                    for dx,dz in [(-.47,.34),(.32,.8)]:
+                        k.beam((0,-.21,0),(dx,-.21,dz),.076,INK,n=6)
                 for x in [-8,-3,3,8]:
                     for f in [-1,1]:k.beam((x,side*2,3.317),(x+f*1.393,side*2,4.801),.106,OAK)
                     with k.local(light=1.174):k.oval(x,side*2.197,3.869,.206,.21,.41,'ffcc79',10)
                 for x in range(-8,9,2):k.block(x,side*2.786,.334,1.757,.188,.047,'f2d295')
                 k.block(4.985,side*1.518,.982,2.73,.662,.226,OAK)
                 for x in [4.031,5.952]:k.block(x,side*1.518,.334,.184,.521,.668,SLATE)
-            for x in range(-9,10):
-                for side in [-1,1]:k.beam((x,0,6.611),(x,side*3.023,4.938),.053,'78a898',n=5)
         for x in (-8,6,8):k.block(x,-1,.28,1.6,1.7,1.52,OAK,tex='wood')
     elif n==272:
         rice_steps(k)

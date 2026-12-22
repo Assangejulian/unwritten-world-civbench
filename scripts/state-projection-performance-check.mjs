@@ -77,6 +77,17 @@ assert.equal(before.map.tiles[0].nested.road,true);
 assert.deepEqual(delta.tiles,[{id:0,hill:false,nested:{road:false},list:[null,1]}]);
 assert.equal(mergeStateDelta(before,delta,2,-1).map.tiles[0].nested.road,false);
 console.log('PASS projected bytes, omitted keys, and detached nested transport deltas');
+{
+  const wire=new StateTransport(),mask={id:0,q:-1,r:2,col:0,row:2,hidden:true};
+  const send=(n,t)=>wire.response('fog',n,0,n-1,'fog',()=>({id:'fog',map:{tiles:[t]}}));
+  send(1,{...mask});
+  assert.deepEqual(send(2,{...mask}).delta.tiles,[]);
+  for(const [n,t] of [
+    [3,{...mask,q:0}],[4,{...mask,explored:true}],
+    [5,{...mask}],[6,{...mask,hidden:false,resource:'silver'}],[7,{...mask}]
+  ])assert.deepEqual(send(n,t).delta.tiles,[t]);
+}
+console.log('PASS fog position, key changes, reveal and concealment remain distinct');
 
 // The city-state view now looks up a radius-four hex ring directly. Check
 // exact ordering and membership at both edges and around wrapped seams.

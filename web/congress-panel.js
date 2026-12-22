@@ -152,7 +152,8 @@ export function mountCongress(host,g,p,{control,act,esc,portrait}){
   if(!crises.length)return c?'':'<p class="wc-quiet">暂无特别紧急会议</p>';
   return `<section class="wc-aid"><h3>特别紧急会议</h3>${crises.map(a=>{
    const e=a.emergency,top=Object.entries(e?.points||{}).filter(([id])=>known(+id)).sort((a,b)=>b[1]-a[1]).slice(0,3);
-   return `<p>${esc(a.cityName||'国际援助')} · ${e?.remaining??Math.ceil(Math.max(0,a.endsAt-(g.realtime?.time??g.turn*20))/20)} ${unit}　${top.map(([id,n])=>nation(+id)+' '+n).join(' · ')}</p>`;
+   const cause={stateLiberation:'城邦解放',betrayal:'背盟干预',nuclear:'核袭救援'}[a.reason];
+   return `<p>${esc([cause,a.cityName].filter(Boolean).join(' · ')||'国际援助')} · ${e?.remaining??Math.ceil(Math.max(0,a.endsAt-(g.realtime?.time??g.turn*20))/20)} ${unit}　${top.map(([id,n])=>nation(+id)+' '+n).join(' · ')}</p>`;
   }).join('')}</section>`;
  }
  function recess(){

@@ -684,9 +684,9 @@ export const companies={
     "family": "fleet",
     "style": "deck",
     "prop": "3",
-    "field": 14368,
-    "triangles": 104216,
-    "height": 11.253,
+    "field": 3104,
+    "triangles": 20764,
+    "height": 9.471,
     "width": 24.517,
     "bones": 2
   },

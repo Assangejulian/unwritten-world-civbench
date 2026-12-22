@@ -1,4 +1,5 @@
 import {ageRecord} from './ages.mjs';
+import {promiseIncident,promised} from './court.mjs';
 // 网络攻防 (cyber operations) and 算力 (compute). Operations are national, model-free like strategic spies:
 // each occupies one capacity slot for its duration, then resolves against the target's cyber defense.
 // Failed operations may be traced (grievances, 'cyberDefended' for the defender). Native AIs pick
@@ -79,12 +80,12 @@ function resolve(g,o,ctx){
   if(spec.target!=='self'){epochHooks.fire?.(g,target.id,'cyberHit',{op:o.op},ctx);report(g,target.id,`本国遭受网络攻击：「${spec.name}」${c?'（'+c.name+'）':''}。`,false);ctx.event?.(g,'cyber',`${target.short} 遭受网络攻击：「${spec.name}」。`,target.id);}
  }else{const traced=roll(g)<.5;report(g,p.id,`「${spec.name}」失败${traced?'，行动被溯源':''}。`,false);
   epochHooks.fire?.(g,target.id,'cyberDefended',{op:o.op},ctx);report(g,target.id,`网络防御挫败了一次「${spec.name}」${traced?'，攻击来源：'+p.short:''}。`,true);
-  if(traced&&target.relations[p.id]){target.relations[p.id].grievances=Math.min(200,(target.relations[p.id].grievances||0)+15);ctx.event?.(g,'cyber',`${target.short} 溯源到 ${p.short} 的网络入侵。`,target.id);}}
+  if(traced&&target.relations[p.id]){target.relations[p.id].intrusionTurn=g.turn;promiseIncident(g,target.id,p.id,'intrusion',ctx.event);target.relations[p.id].grievances=Math.min(200,(target.relations[p.id].grievances||0)+15);ctx.event?.(g,'cyber',`${target.short} 溯源到 ${p.short} 的网络入侵。`,target.id);}}
 }
 export function cyberTurn(g,ctx={}){
  initializeCyber(g);const now=time(g),due=g.cyber.ops.filter(o=>o.readyAt<=now);g.cyber.ops=g.cyber.ops.filter(o=>o.readyAt>now);
  for(const o of due)resolve(g,o,ctx);g.cyber.effects=g.cyber.effects.filter(e=>e.until>now).slice(-160);
- for(const p of g.players)if(p.alive&&!p.manual){const best=cyberActions(g,p).filter(a=>a.hint.utility>12).sort((a,b)=>b.hint.utility-a.hint.utility||a.op.localeCompare(b.op))[0];if(best)try{applyCyberAction(g,p,best,ctx.event);}catch{}}
+ for(const p of g.players)if(p.alive&&!p.manual){const best=cyberActions(g,p).filter(a=>a.hint.utility>12&&!promised(g,p,a.player,'intrusion')).sort((a,b)=>b.hint.utility-a.hint.utility||a.op.localeCompare(b.op))[0];if(best)try{applyCyberAction(g,p,best,ctx.event);}catch{}}
 }
 export function cyberCityEffects(g,c){return active(g,'blackout',e=>e.city===c.id).length?{production:-.5}:{};}
 export function cyberUnitPenalty(g,u){let n=0;for(const e of g.cyber?.effects||[])if(e.kind==='jam'&&e.target===u.owner&&e.until>time(g))n=Math.max(n,e.value||0);return n;}

@@ -23,7 +23,7 @@ async function run(){
     child=spawn(process.execPath,['--preserve-symlinks','server.mjs'],{cwd:w,env:{...process.env,PORT:String(port)},stdio:'ignore'});
     let ready=false;for(let i=0;i<150;i++){try{if((await fetch(url+'/health')).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,50));}assert(ready);
     browser=await load('playwright').chromium.launch({executablePath:chromiumExecutable(),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=user-gesture-required']});
-    const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:900,height:650}});
+    const page=await browser.newPage({reducedMotion:'no-preference',viewport:{width:900,height:650}});
     page.setDefaultTimeout(30000);
     await page.addInitScript(()=>{
       localStorage.setItem('hex-civilizations-audio',JSON.stringify({music:.20,effects:0,muted:false,mood:'soft'}));
@@ -47,11 +47,17 @@ async function run(){
     await page.locator('#menu-continue').click({timeout:60000});
     await page.waitForFunction(()=>!window.__civ.menuShown&&!window.__civ.audio.track?.titleMenu&&window.__civ.audio.music.currentTime>.25&&window.__civ.audio.music.volume>.15);
     const before=titleRequests;returning=true;
-    await page.evaluate(()=>{window.mediaEvents.length=0;});
+    await page.evaluate(()=>{
+      window.mediaEvents.length=0;
+      const audio=window.__civ.audio,feedback=audio.feedback.bind(audio);
+      window.returnCues=[];
+      audio.feedback=(cue,...args)=>{window.returnCues.push(cue);return feedback(cue,...args);};
+    });
     await page.locator('[data-b4-mainmenu]').click();
     await page.locator('[data-b4-menu="leave"]').click();
     await page.waitForFunction(()=>window.__civ.menuShown&&window.__civ.audio.track?.titleMenu&&window.__civ.audio.music.readyState>=3&&!window.__civ.audio.music.paused);
     await page.waitForTimeout(350);
+    assert(await page.evaluate(()=>!window.returnCues.includes('intro')&&!document.querySelector('#start-menu.an-intro')),'return must not replay the opening impact');
     const observed=await page.evaluate(()=>({events:window.mediaEvents.slice(),playing:window.mediaElements.filter(a=>!a.paused).length,position:window.__civ.audio.music.currentTime,volume:window.__civ.audio.music.volume,loop:window.__civ.audio.music.loop}));
     console.log(JSON.stringify({coldTitleRequestsOnReturn:titleRequests-before,...observed}));
     if(process.env.CIV_MENU_AUDIO_DIAGNOSTIC==='1')return;
@@ -61,6 +67,21 @@ async function run(){
     assert(title.position>.15,'return keeps the original title playhead');
     assert(observed.loop&&observed.playing===1&&observed.volume===.2,'stable title scene has one audible loop at chosen volume');
     assert(await page.evaluate(()=>mediaElements.length<=2&&window.__civ.audio.context===null));
+    // Render a worst-case constant waveform offline. A hard stop would
+    // jump straight to zero at the scene boundary.
+    const tail=await page.evaluate(async()=>{
+      const ctx=new OfflineAudioContext(1,4800,48000);
+      const tone=ctx.createConstantSource(),level=ctx.createGain();
+      tone.connect(level).connect(ctx.destination);tone.start();
+      const scene=Object.assign(Object.create(window.__civ.audio),{
+        context:{state:'running',currentTime:0},menuShown:true,announcer:null,
+        voices:new Map([[tone,level.gain]]),cueTimers:new Set()
+      });
+      scene.stopVoices({ui:false,film:false});
+      const pcm=(await ctx.startRendering()).getChannelData(0);
+      return [pcm[0],pcm[384],pcm[1920],pcm[2496]];
+    });
+    assert(tail[0]>.99&&tail[1]>.25&&tail[1]<.5&&tail[2]<.01&&tail[3]===0,'smooth release before silence: '+tail);
     await page.locator('#menu-audio').click();await page.locator('#audio-muted').check();
     assert(await page.evaluate(()=>mediaElements.every(a=>a.paused)));
     await page.locator('#audio-muted').uncheck();

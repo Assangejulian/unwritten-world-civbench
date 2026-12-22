@@ -156,9 +156,11 @@ test('a blocked deployment removes envoy candidates without starting the cooldow
   for(const c of [other,third])p.knownCities[c.id]={id:c.id,owner:c.owner,name:c.name,tile:c.tile,isCapital:true};
   beginWar(g,p,q,E.event);
   const places=[g.map.tiles[home.tile],...neighbors(g.map,g.map.tiles[home.tile])].filter(t=>t.owner===p.id);
-  const blockers=places.map(t=>E.addUnit(g,p.id,'warrior',t.id));
+  const guards=places.map(t=>E.addUnit(g,p.id,'warrior',t.id));
   const funds=p.gold;
   const options=()=>E.legalActions(g,p).filter(a=>a.type==='sendEnvoy');
+  assert(options().some(a=>a.player===q.id),'friendly guards leave the civilian slot open');
+  const blockers=places.map(t=>E.addUnit(g,p.id,'builder',t.id));
   assert.equal(options().length,0);
   const view=publicDiplomacy(g,p.id).negotiators[0];
   assert.match(view.budgets[0].blocked,/部署/);
@@ -169,5 +171,6 @@ test('a blocked deployment removes envoy candidates without starting the cooldow
   g.units=g.units.filter(u=>u!==blockers[0]);
   assert(options().some(a=>a.player===q.id));
   E.applyAction(g,p,{type:'sendEnvoy',player:q.id,terms:{}});
+  assert(g.units.some(u=>u.type==='envoy'&&u.tile===guards[0].tile));
   assert.equal(p.gold,funds-10);
 });

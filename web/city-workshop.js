@@ -4,7 +4,7 @@ import {FACILITY_FRAMES,MODERNIZATION_FRAMES,EXPANSION_FACILITY_FRAMES} from './
 import {landButton,orderArt} from './order-art.js';
 import {ruleHelp} from './rule-help.js';
 import {workshopScene} from './workshop-scenes.js';
-import {DISTRICT_VARIANTS,districtVariant,UNITS,BUILDINGS,WONDERS,PROJECTS,WALL_REPAIR,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,TERRAINS,dist,tileYield,cityEraStyle,civilizationEra,productionQueueConflict} from '/rules.mjs';
+import {DISTRICT_VARIANTS,districtVariant,districtVariantDescription,districtBuildingPerk,UNITS,BUILDINGS,WONDERS,PROJECTS,WALL_REPAIR,PRODUCTION,RESOURCES,YIELD_LABELS,TECHS,CIVICS,TERRAINS,dist,tileYield,cityEraStyle,civilizationEra,productionQueueConflict} from '/rules.mjs';
 import {etchingSvg} from './unit-etchings.js';
 import {PICTO_SYMBOLS,pictoId} from './ui-b/ui-b-picto.js';
 // Civ6-style production panel (2026-12-09): a narrow dark column with the current order, its queue, three modes,
@@ -41,7 +41,7 @@ export function workshopGlyph(key){
  const model=facilityBadge(PRODUCTION[key]?.replaces||key);if(model)return model;
  const spec=PRODUCTION[key],base=spec?.replaces||key,symbol=PICTO_SYMBOLS[pictoId(WONDERS[key]?'wonder':'building',base)]||PICTO_SYMBOLS[pictoId('building',key)];return etchingSvg(key)||(symbol?`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">${symbol}</svg>`:workshopIcon(category(key)));}
 const adjacencyText=(item,n)=>n>0?`相邻 +${n} ${YIELD_LABELS[DISTRICT_YIELD[PRODUCTION[item]?.replaces||item]]||''}`.trim():'';
-function effectDetails(row){
+function effectDetails(row,game){
   const item=row.item,spec=PRODUCTION[item]||{},u=UNITS[item],w=WONDERS[item],cat=category(item),metrics=[];
   const yields=spec.recurringYields||spec.yields;
   if(yields)for(const [key,value] of Object.entries(yields))if(Number.isFinite(value)&&value)metrics.push((value>0?'+':'')+num(value)+' '+(yieldLabels[key]||key));
@@ -59,7 +59,7 @@ function effectDetails(row){
   const plotYield=DISTRICT_YIELD[spec.replaces||item];
   if(cat==='district'&&row.placement&&plotYield)metrics.push('最佳相邻 +'+row.best+' '+yieldLabels[plotYield]);
   const special=DISTRICT_VARIANTS[row.variant];
-  const benefit=special?`特色${spec.name}，建造费用降低 15%。本城的${BUILDINGS[special.requires].name}运作时，${yieldLabels[special.yield]} +${special.amount}。`:null;
+  const benefit=special?districtVariantDescription(special,game):districtBuildingPerk(item,game);
   const descriptions=[benefit,ordinary,notable&&ordinary!==notable&&!ordinary?.includes(notable)?notable:null].filter(Boolean);
   if(!descriptions.length&&item==='settler')descriptions.push('在合法地块建立新城市，建城消耗本单位。');
   if(!descriptions.length&&item==='builder')descriptions.push('消耗次数改良地块或采伐，建设道路等设施。');
@@ -83,8 +83,8 @@ function effectDetails(row){
   }
   return {metrics,descriptions,requires:[...new Set(requires)],restrictions};
 }
-function effectMarkup(row){
-  const {metrics,descriptions,requires,restrictions}=effectDetails(row);
+function effectMarkup(row,game){
+  const {metrics,descriptions,requires,restrictions}=effectDetails(row,game);
   if(row.rushFee)metrics.push('本回合追加招募 +' + num(row.rushFee) + (row.currency==='gold'?' 金币':' 信仰'));
   return `<header><i class="cw-ic">${workshopGlyph(row.item)}</i><div><small>${GROUPS.find(([k])=>k===category(row.item))?.[1]||'项目'}效果</small><strong>${esc(title(row))}</strong></div></header>`+
     (metrics.length?`<div class="cw-tip-metrics">${metrics.map(x=>`<span>${yieldText(esc(x))}</span>`).join('')}</div>`:'')+
@@ -93,7 +93,7 @@ function effectMarkup(row){
     (requires.length?`<small>条件：${requires.map(esc).join(' · ')}</small>`:'')+
     (row.reasons?.length?`<p class="cw-tip-lock">${row.reasons.map(esc).join('；')}</p>`:'');
 }
-function mountEffectTooltip(root,rows){
+function mountEffectTooltip(root,rows,game){
   const box=root.querySelector('.cw6'),tip=box.querySelector('.cw-tip'),lookup=new Map(rows.map(row=>[row.id,row]));
   let timer=null,anchor=null;
   function hide(){
@@ -105,7 +105,7 @@ function mountEffectTooltip(root,rows){
     const row=lookup.get(id);
     if(!row||!el.isConnected||!box.closest('dialog')?.open){hide();return;}
     if(anchor&&anchor!==el)hide();anchor=el;
-    tip.innerHTML=effectMarkup(row);tip.hidden=false;el.setAttribute('aria-describedby',tip.id);
+    tip.innerHTML=effectMarkup(row,game);tip.hidden=false;el.setAttribute('aria-describedby',tip.id);
     const a=el.getBoundingClientRect(),b=box.getBoundingClientRect(),h=tip.offsetHeight,below=a.bottom-b.top+7;
     tip.style.top=Math.min(Math.max(7,box.clientHeight-h-7),below+h<=box.clientHeight-7?below:Math.max(7,a.top-b.top-h-7))+'px';
   }
@@ -206,8 +206,8 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
  ${mode==='production'?`<div class="cw-yields">${['food','production','gold','science','culture','faith'].map(k=>`<span class="y-${k}" title="${YIELD_LABELS[k]} / 周期">${yieldArt(k)}<b>${num(c.yields?.[k])}</b></span>`).join('')}</div>
  <label class="cw-work-focus"><span><b>市民侧重</b><small>${Number.isInteger(c.worked?.length)?'已耕作 '+c.worked.length+' 格 · ':''}${lowFood?'<em>食物不足</em>':'调整工作地块'}</small></span><select data-cw-work-focus aria-label="市民侧重" title="影响自动挑选的工作地块与专家，不额外增加产出；仍保留手动指定的专家。" ${control?'':'disabled'}>${typeof workFocus==='object'?'<option disabled value="custom" selected>自定偏好</option>':''}${WORK_FOCUS.map(([key,label])=>`<option value="${key}" ${key===workFocus?'selected':''}>${label}</option>`).join('')}</select></label>
  ${workerMarkup}
- <div class="cw-current"${work?' data-cw-effect="active-order" tabindex="0"':''}><span class="cw-ring" style="--pct:${pct.toFixed(1)}">${work?workshopGlyph(work.item):workshopIcon('production')}</span><div><small>当前生产</small><div class="cw-current-title"><strong>${work?esc(districtVariant(p,work.item)?.name||PRODUCTION[work.item]?.name):'等待安排'}</strong>${control&&PROJECTS[work?.item]?.repeatable?repeatButton(work.item,work.repeat===true):''}</div><progress max="${status?.cost||1}" value="${work?.progress||0}"></progress><small>${work?`${num(work.progress)} / ${num(status?.cost||work.cost)} · ${status?.paused?'停工 · '+esc(c.wallRepair?.reason||'城墙已完好'):(status?.turns||'—')+' 周期'}${work.tile!=null?' · 地块 '+work.tile:''}${work.funded?' · 已有资助订单':''}`:''}</small></div></div>
- ${queue.length?`<ol class="cw-queue" aria-label="生产队列">${queue.map((qi,i)=>`<li data-cw-effect="queue-${i}" tabindex="0"><i class="cw-ic">${workshopGlyph(qi.item)}</i><span>${i+1}. ${esc(districtVariant(p,qi.item)?.name||PRODUCTION[qi.item]?.name||qi.item)}</span>${control?`<button class="cw-dequeue" data-cw-dequeue="${i}" aria-label="移出队列：${esc(PRODUCTION[qi.item]?.name||qi.item)}">×</button>`:''}</li>`).join('')}</ol>`:''}`:''}
+ <div class="cw-current"${work?' data-cw-effect="active-order" tabindex="0"':''}><span class="cw-ring" style="--pct:${pct.toFixed(1)}">${work?workshopGlyph(work.item):workshopIcon('production')}</span><div><small>当前生产</small><div class="cw-current-title"><strong>${work?esc(districtVariant(p,work.item,game)?.name||PRODUCTION[work.item]?.name):'等待安排'}</strong>${control&&PROJECTS[work?.item]?.repeatable?repeatButton(work.item,work.repeat===true):''}</div><progress max="${status?.cost||1}" value="${work?.progress||0}"></progress><small>${work?`${num(work.progress)} / ${num(status?.cost||work.cost)} · ${status?.paused?'停工 · '+esc(c.wallRepair?.reason||'城墙已完好'):(status?.turns||'—')+' 周期'}${work.tile!=null?' · 地块 '+work.tile:''}${work.funded?' · 已有资助订单':''}`:''}</small></div></div>
+ ${queue.length?`<ol class="cw-queue" aria-label="生产队列">${queue.map((qi,i)=>`<li data-cw-effect="queue-${i}" tabindex="0"><i class="cw-ic">${workshopGlyph(qi.item)}</i><span>${i+1}. ${esc(districtVariant(p,qi.item,game)?.name||PRODUCTION[qi.item]?.name||qi.item)}</span>${control?`<button class="cw-dequeue" data-cw-dequeue="${i}" aria-label="移出队列：${esc(PRODUCTION[qi.item]?.name||qi.item)}">×</button>`:''}</li>`).join('')}</ol>`:''}`:''}
  <div class="cw-tabs" role="tablist" aria-label="生产与购买方式">${[['production','生产'],['gold','金币'],['faith','信仰']].map(([k,label])=>`<button role="tab" id="cw-tab-${k}" aria-selected="${mode===k}" aria-controls="cw-content" tabindex="${mode===k?0:-1}" data-cw-mode="${k}">${workshopIcon(k)}<span>${label}<small>${k==='gold'?num(p.gold):k==='faith'?num(p.faith):num(c.yields?.production)+'/周期'}</small></span></button>`).join('')}</div>
  <div class="cw-tools"><label><span aria-hidden="true">⌕</span><input class="cw-search" type="search" placeholder="查找生产项目" aria-label="查找生产项目" value="${esc(draft.query)}"></label><select aria-label="筛选项目类型" class="cw-filter">${[['all','全部'],...GROUPS].map(([k,n])=>`<option value="${k}" ${draft.category===k?'selected':''}>${n}</option>`).join('')}</select></div>
  <div id="cw-content" class="cw-content" role="tabpanel" aria-labelledby="cw-tab-${mode}"><div class="cw-list" tabindex="0" aria-label="可选项目">${groups||'<p class="cw-empty">没有符合筛选条件的项目。<br>完成研究、建设前置设施，或调整筛选。</p>'}</div>
@@ -235,7 +235,7 @@ ${powerSources||'当前没有可用电源。'}`) }`:'';
      finally{pendingOrders.delete(root);button.removeAttribute('aria-busy');button.disabled=false;}
    };
  }
- mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item,recruitment:c.options?.find(o=>o.item===work.item)?.recruitment,variant:districtVariant(p,work.item)?.id}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item,variant:districtVariant(p,qi.item)?.id}))]);
+ mountEffectTooltip(root,[...ordered,...(work?[{id:'active-order',item:work.item,recruitment:c.options?.find(o=>o.item===work.item)?.recruitment,variant:districtVariant(p,work.item,game)?.id}]:[]),...queue.map((qi,i)=>({id:'queue-'+i,item:qi.item,variant:districtVariant(p,qi.item,game)?.id}))],game);
  const focusInput=root.querySelector('[data-cw-work-focus]');
  if(focusInput)focusInput.onchange=async()=>{
   focusInput.disabled=true;

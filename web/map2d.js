@@ -2,8 +2,8 @@
 // This layer supplies only authored artwork in place of the building and company models.
 import {MapRenderer as TerrainRenderer} from './map3d.js';
 import {R,SQ,SY,DEFAULT_ZOOM,UNIT_ATLAS_TYPES,EXTRA_UNIT_TYPES} from './map.js';
-import {RESOURCES,UNITS,cityWallTier,isWater,unitTransport,veteranChoices} from '/rules.mjs';
-import {UNIT_MOTIONS,drawResource} from './visuals.js';
+import {UNITS,cityWallTier,isWater,unitTransport,veteranChoices} from '/rules.mjs';
+import {UNIT_MOTIONS} from './visuals.js';
 import {UnitSpriteLibrary,UNIT_RIGS,facingTransform,drawTravelEffects,aircraftAltitude} from './unit-animation.js';
 import {PAINTED_UNITS} from './painted-actions.js';
 import {meleeApproach} from './unit-combat.js';
@@ -85,14 +85,14 @@ export class MapRenderer extends TerrainRenderer {
         this.paintedLights.get(light).push(t);
       }
       const painted=t.fort||t.depot||t.construction||unique||t.district?.kind==='wonder'||['barracks','airport','missilesilo'].includes(item);
-      if(painted)this.worldSprites.draw('static','tile:'+t.id,this.position(t),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:135*this.zoom},sc=>{drawFortification(this,sc,t);if((t.district||t.construction)&&!drawWorldWonder(this,sc,t))drawUniqueDistrictStructure(this,sc,t);drawAirport(this,sc,t);drawMissileSilo(this,sc,t);return {key:[t.id,structureDensity(this.index,t),t.visible===false?0:1,t.depot?.owner,t.roadPillaged,t.fort?.hp,t.fort?.owner,t.pillaged?1:0,t.district?.item,t.district?.stage,t.district?.kind,t.construction?.item,t.construction?.stage,t.owner,city?.buildings?.join(','),city?.hp].join('|')};},{bottom:12,paintShadow:t.visible!==false&&(!this.structureShadowTrial||structureShadowCasterKind(t)!=='colosseum'),surfaceLight:this.mapSurfaceLight&&t.visible!==false&&item!=='colosseum'?.94:0});
+      if(painted)this.worldSprites.draw('static','tile:'+t.id,this.position(t),{x:p.x-80*this.zoom,y:p.y-95*this.zoom,width:160*this.zoom,height:135*this.zoom},sc=>{drawFortification(this,sc,t);if((t.district||t.construction)&&!drawWorldWonder(this,sc,t))drawUniqueDistrictStructure(this,sc,t);drawAirport(this,sc,t);drawMissileSilo(this,sc,t);return {key:[t.id,structureDensity(this.index,t),t.visible===false?0:1,t.depot?.owner,t.roadPillaged,t.fort?.hp,t.fort?.owner,t.pillaged?1:0,t.district?.item,t.district?.stage,t.district?.variant,t.district?.kind,t.construction?.item,t.construction?.stage,t.construction?.variant,t.owner,city?.buildings?.join(','),city?.hp].join('|')};},{bottom:12,paintShadow:t.visible!==false&&(!this.structureShadowTrial||structureShadowCasterKind(t)!=='colosseum'),surfaceLight:this.mapSurfaceLight&&t.visible!==false&&item!=='colosseum'?.94:0});
       if(encounterArtKind(this,t))this.worldSprites.draw('static','encounter:'+t.id,this.position(t),{x:p.x-33*this.zoom,y:p.y-52*this.zoom,width:66*this.zoom,height:65*this.zoom},sc=>drawEncounterArt(this,sc,t),{bottom:10,paintShadow:t.visible!==false,surfaceLight:this.mapSurfaceLight&&t.visible!==false?.94:0});
       if(t.cityState)drawCityStateLabel(this,c,t);
       if(t.archaeology)this.worldSprites.draw('static','archaeology:'+t.id,this.position(t),{x:p.x-18*this.zoom,y:p.y-12*this.zoom,width:42*this.zoom,height:34*this.zoom},sc=>drawArchaeologyMark(sc,t,p,this.zoom),{bottom:12});
       if(t.ruin)this.worldSprites.draw('static','ruin:'+t.id,this.position(t),{x:p.x-26*this.zoom,y:p.y-42*this.zoom,width:52*this.zoom,height:54*this.zoom},sc=>drawRuin(this,sc,t,p),{bottom:8,surfaceLight:this.mapSurfaceLight&&t.visible!==false?.67:0});
       if(t.naturalWonder)this.worldSprites.draw('static','natural:'+t.id,this.position(t),{x:p.x-45*this.zoom,y:p.y-82*this.zoom,width:90*this.zoom,height:104*this.zoom},sc=>drawNaturalWonder(this,sc,t,p),{bottom:12,surfaceLight:this.mapSurfaceLight&&t.visible!==false?.66:0});
       if(t.pillaged&&t.district?.kind!=='wonder'||t.roadPillaged){c.fillStyle='#dca38b';c.font='12px sans-serif';c.fillText('×',p.x+18*this.zoom,p.y+5);}
-      if(this.showResources&&t.resource&&this.zoom>.55)drawResource(c,t,this.resourceAnchor(t),this.zoom,this.selected?.tile===t.id?RESOURCES[t.resource]?.name||t.resource:'');
+      if(this.showResources&&t.resource&&this.zoom>.55)this.drawResource(c,t,p);
       if(this.showYields&&this.zoom>.5&&!t.cityId&&!t.district){c.font='10px Georgia';c.textAlign='center';c.fillStyle=t.visible===false?'#b9c2ae':'#f5e9c3';c.fillText(this.yieldLabel(t),p.x,p.y+25*this.zoom);}
       if(t.camp){c.fillStyle='#d5866f';c.font='15px Georgia';c.fillText('⚑',p.x+12,p.y-18*this.zoom);}
     }
@@ -205,8 +205,8 @@ export class MapRenderer extends TerrainRenderer {
           const stern=units.some(v=>v.carrierId===deckHost.id&&v.id<u.id);
           const sign=Math.cos(pose.heading)<0?-1:1;
           // Project the 3D deck sockets into the second orthographic camera.
-          p.x+=sign*(resting?(stern?-6.76:5.02)*deckUnit:(stern?-18:19)*deckScale);
-          p.y=center.y-(resting?(stern?3.31:1.67)*deckUnit:(stern?15:12)*deckScale);
+          p.x+=sign*(resting?(stern?-6.58:5.26)*deckUnit:(stern?-18:19)*deckScale);
+          p.y=center.y-(resting?(stern?3.60:1.62)*deckUnit:(stern?15:12)*deckScale);
         }
       }
       if(p.x<-160||p.x>this.width+160||p.y<-160||p.y-altitude>this.height+160)continue;

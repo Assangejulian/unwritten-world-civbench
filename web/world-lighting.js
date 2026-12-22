@@ -194,8 +194,8 @@ export function bakeWorldLighting(renderer,region=null){
     if(tile.hidden||isWater(tile)||tile.cityId!=null)continue;const p=renderer.position(tile);
     if(tile.terrain==='mountain'&&!tile.naturalWonder)stats.mountains++;
     if(castProjected(tile,null,p,core)){stats.structures++;continue;}
-    if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishingboats'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);if(core)stamp(0,p.x,p.y,tile.district?13:7,tile.district?11:6,0,.28*core);stats.structures++;}
-    else if(tile.resource&&!tile.improvement&&!['wheat','rice','fish','crabs','turtles','cattle','horses','sheep','deer','bananas'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y+15,7,5,0,.24*core);stats.resources++;}
+    if(tile.district||tile.fort||tile.improvement&& !['farm','pasture','plantation','fishery'].includes(tile.improvement)){caster(p.x,p.y,tile.district?23:12,tile.district?19:11,.26,.20);if(core)stamp(0,p.x,p.y,tile.district?13:7,tile.district?11:6,0,.28*core);stats.structures++;}
+    else if(tile.resource&&!tile.improvement&&!['wheat','rice','maize','cattle','horses','sheep','deer','furs'].includes(tile.resource)){caster(p.x,p.y,12,9,.18,.13);if(core)stamp(0,p.x,p.y,7,5,0,.24*core);stats.resources++;}
   }
   const key=JSON.stringify([game.id,game.seed,game.map.width,game.map.height,game.map.wrapX,
     !!region,left,top,width,height,worldLeft,worldTop,worldWidth,worldHeight,scale,w,h]);

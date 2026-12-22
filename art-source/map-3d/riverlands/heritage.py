@@ -70,14 +70,37 @@ def east(k,key):
             for i in [-1,0,1]:k.opening(i*4.27,-6,7.38,2.16,3.53)
             for j in range(10):
                 for s in [-1,1]:k.block(j*1.64-7.34,5.32*s,12.23,1.12,.64,1.3,STONE)
-            pavilion(k,0,1,12.28,10,7,4.76,JADE,WINE)
+            pavilion(k,0,1,12.28,10,7,4.76,SLATE,WINE)
             k.flag(6,3,12.31,9,RED)
         k.opening(0,-7.84,.22,4.91,5.22,True)
         k.steps(0,-11,.03,6,4,.25)
         return
     hall=key=='mingtang_hall'
     school=key=='jiphyeonjeon'
-    roof=BRASS if hall else '346482' if school else JADE if key=='honglu_pavilion' else SLATE
+    embassy=key=='honglu_pavilion'
+    roof=BRASS if hall else '536b83' if school else '635967' if embassy else SLATE
+    if key=='salt_iron_office':
+        # A salt store, two kiln stacks and an open casting yard.
+        pavilion(k,-5,6,.48,15,7,5,roof,'d5b184')
+        with k.local(-11,-4,.22,-pi/2):
+            pavilion(k,0,0,0,9,4,3.62,roof,'d5b184')
+        for x,y,h in [(7,4,13.7),(11,-3,9.3)]:
+            k.turn((x,y,.12),[(4,0,SHADE),(3.82,2,BRICK),(3.5,4.5,BRICK),
+                     (2.36,h-2,'7a4131'),(2.74,h-1,BEAM),(2.62,h,'563832'),
+                     (1.95,h,INK),(1.76,h-1.6,INK)],12,'brick')
+            for z,r in [(3.92,3.59),(h-3,2.82)]:
+                k.drum(x,y,z,r,.53,INK,n=12)
+            k.block(x,y-3.53,.41,2.76,.74,2.68,INK)
+            with k.local(light=1.9):
+                k.block(x,y-3.96,.52,1.9,.22,1.89,'ff8138')
+                k.drum(x,y,h-1.5,1.76,.23,'f06a25')
+        for i in range(3):
+            x=-5.72+i*2.74
+            k.drum(x,-7,.04,1.26,1.82,'98522d',1.31,9)
+            k.oval(x,-7,1.92,1.31,1.31,.89,MILK,7)
+        for i in range(6):
+            k.block(3+i%2*1.93,-10+i//2*1.11,.08,1.7,.94,1.22,SHADE,(1.24,.47))
+        return
     if hall:
         for i in range(3):
             k.drum(0,2,i*.77,14-i,1,MARBLE,14-i,12,.83)
@@ -87,23 +110,45 @@ def east(k,key):
                           (1.1,8.16,BRASS),(.29,10,BONE)],12,'tiles')
         stair(k,0,-14,.11,5.2,7.3,2.91,9)
     else:
-        pavilion(k,0,5,.48,18,9,6.3,roof,'eddaa7' if school else WINE)
+        pavilion(k,0,5,.48,18,9,6.3,roof,'eddaa7' if school else 'fff1d4' if embassy else WINE)
+        if embassy:
+            # Raised gilt chiwen sit directly on the two ends of the main ridge.
+            with k.local(finish='gilt'):
+                for s in (-1,1):
+                    with k.local(5.97*s,5,10.62):
+                        k.block(0,0,0,.95,.75,1.16,BRASS,(.53,.46))
+                        k.beam((0,0,.87),(.55*s,0,1.84),.34,BRASS,.09,6)
+            k.block(0,.24,5.91,18.61,.51,.56,WINE)
+            k.block(0,-.04,5.46,3.41,.24,.89,BRASS)
+            k.block(0,-.18,5.54,3.12,.13,.72,INK)
         for s in [-1,1]:
             with k.local(12*s,-3,.27,s*pi/2):
                 pavilion(k,0,0,0,11,4.1,3.71,roof,'f0d39f')
         k.steps(0,-2,.09,6,3,.31)
-        if key=='salt_iron_office':
-            for i in range(3):
-                k.drum(-5.72+i*2.5,-7,.04,1.07,1.6,'a05f3c',1.17,9)
-                k.oval(-5.72+i*2.5,-7,1.66,1.1,1.1,.54,MILK,6)
-            for i in range(6):k.block(4+i%2*1.93,-6+i//2*.86,.08,1.7,.74,1.2,SHADE,(1.24,.47))
-        elif school:
+        if school:
             pavilion(k,0,-9,.37,6,3.92,3.67,roof,WINE)
+            # Painted eaves and pale stone approach steps.
+            for width,y,z in [(18,.26,6.05),(6,-11.15,3.37)]:
+                k.block(0,y,z,width+.76,.47,.31,'296168')
+                k.block(0,y-.24,z-.11,width+.87,.12,.13,'e09951')
+                for i in range(-width//2,width//2+1):
+                    k.block(i,y-.21,z+.03,.36,.23,.22,'80b3a1' if i%2 else RED)
+            for i in range(3):
+                k.block(0,-12.61+.45*i,.12,4.64,.51,.19*(i+1),MILK)
             for s in [-1,1]:grove(k,s*7,-7,.11,5)
         else:
             k.block(0,-6,.12,13,6,.3,JADE)
             for x in range(-6,7):k.block(x,-6,.41+1.26*cos(x/4),1,2.3,.29,RED)
-            for s in [-1,1]:k.flag(s*7,-3,.24,6.81,RED)
+            for s in [-1,1]:
+                k.flag(s*7,-3,.24,6.81,RED)
+                k.block(s*5.8,-10,.18,3.91,3.7,4.32,WINE)
+                k.roof(s*5.8,-10,4.5,5.32,4.87,2.67,roof)
+                k.block(s*5.8,-10,6.3,2.82,2.16,1.57,RED)
+                k.roof(s*5.8,-10,7.87,4.69,3.56,1.92,BRASS)
+                with k.local(light=1.1):
+                    k.oval(s*4.94,-11.92,3.42,.52,.52,.81,'ff8041')
+            k.block(0,-10,3.56,8.6,1.32,.77,RED)
+            k.roof(0,-10,4.33,9.1,3.34,1.34,roof)
     for s in [-1,1]:k.cypress(14*s,7,.09,7)
 
 
@@ -114,14 +159,38 @@ def west(k,key):
         k.arch(0,0,1.54,11,12,6.3,MARBLE)
         for s in [-1,1]:
             k.arch(8*s,0,1.54,6.5,8,5.6,STONE)
-            k.block(8*s,0,9.22,6.53,5.68,4.22,STONE)
+            k.block(8*s,0,9.51,6.53,5.68,3.9,STONE)
             for u in [5.12,10.77]:k.column(u*s,-3.42,1.42,12.1,.54)
+            for side in (-1,1):
+                k.block(8*s,side*2.91,10.75,3.95,.34,2.21,WINE)
+                k.oval(8*s,side*3.11,11.89,.85,.14,.89,BRASS)
+            k.flag(s*12,-5.32,1.23,9.17,WINE)
+        # The metal rim follows the intrados. Leave all three spans open.
+        with k.local(finish='gilt'):
+            for x,r,h,depth in [(0,4.07,9.58,3.27),(-8,2.4,7.2,2.9),(8,2.4,7.2,2.9)]:
+                for j in range(10):
+                    a,b=j*pi/10,(j+1)*pi/10
+                    k.beam((x+r*cos(a),-depth,h+r*sin(a)),(x+r*cos(b),-depth,h+r*sin(b)),.24,BRASS,n=5)
         for j,c in enumerate([MARBLE,BRASS,STONE,MARBLE]):
             k.block(0,0,13.4+j*.6,24+sin(j*2),7.66,.64,c)
         k.block(0,0,15.66,13,7,3.12,MARBLE)
         k.block(0,-3.53,16,11,.18,2,BRASS)
         for j in range(3):k.block(0,-3.66,16.58+j*.48,7-j,.18,.15,BEAM)
-        for s in [-1,1]:k.cypress(s*13,5,.14,9)
+        # Crossed wings, a bronze victory wreath and paired legion standards.
+        k.block(0,0,18.77,13.7,7.73,.63,STONE)
+        k.block(0,0,19.39,6.4,3.84,.73,INK)
+        with k.local(finish='patina'):
+            for j in range(16):
+                a,b=j*pi/8,(j+1)*pi/8
+                k.beam((2.3*cos(a),0,22.31+2.3*sin(a)),(2.3*cos(b),0,22.31+2.3*sin(b)),.49,JADE,n=6)
+            for s in (-1,1):
+                for j in range(4):
+                    k.beam((1.73*s,0,20.43+j*.56),(s*(4.65+j*1.22),0,20.97+j*1.63),.61,JADE,.12,6)
+        for s in (-1,1):
+            k.cypress(s*13,5,.14,9)
+            k.block(9.1*s,0,15.81,3.82,3.82,1.05,STONE)
+            k.drum(s*9.1,0,16.81,.86,3.31,JADE,1.4,n=8)
+            k.oval(s*9.1,0,20.44,1.35,1.35,1.21,BRASS)
     elif key=='acropolis_odeon':
         k.drum(0,-4,.01,9,.59,'d9aa76',n=30)
         for j in range(9):
@@ -136,14 +205,14 @@ def west(k,key):
             k.column(s*7,-7,1,4)
             k.flag(s*10,-7,.17,6.81,WINE)
     elif key=='ptolemaic_mouseion':
-        k.hall(0,3,19,11,7.4,JADE)
+        k.hall(0,3,19,11,7.4,TILE)
         k.drum(0,4,9,5,5.1,STONE,5.4,16)
         k.dome(0,4,14,5.6,AZURE)
         for s in [-1,1]:
             for j in range(6):k.column(s*12,6-j*2.7,.11,5.5,.44)
-            k.roof(s*12,-1,5.55,3.42,17,1.48,JADE)
+            k.roof(s*12,-1,5.55,3.42,17,1.48,TILE)
             k.cypress(s*8,-7,.11,6)
-        with k.local(0,-6,4,0):
+        with k.local(0,-6,4,0,finish='gilt'):
             k.drum(0,0,-4,1.1,3,STONE)
             for i in range(3):
                 pts=[(3*cos(t),3*sin(t)*cos(i),3*sin(t)*sin(i)) for t in [j*tau/18 for j in range(19)]]
@@ -254,14 +323,14 @@ def court(k,key):
             for j in range(5):
                 with k.local(s*12.54,8-j*4,.14,s*pi/2):
                     k.arch(0,0,0,4.19,5.74,3.41,HONEY)
-                    k.block(0,0,5.67,4.19,3.7,.82,JADE)
+                    k.block(0,0,5.67,4.19,3.7,.82,SLATE if bazaar else JADE)
                     if bazaar:
-                        k.turn((0,0,6.3),[(2,0,TILE),(1.74,1.14,TILE),(.22,2,BRASS)],10)
+                        k.turn((0,0,6.3),[(2,0,'675e60'),(1.82,1.03,'a5a0a2'),(1.05,1.86,'c5b7a8'),(.22,2.3,BRASS)],10)
             if madrasa:
                 k.drum(s*11,7,2,1.58,15.4,HONEY,1.01,12)
                 for z in [8,12,16.7]:k.drum(s*11,7,z,1.97,.78,AZURE,1.62,16)
                 k.drum(s*11,7,17.41,1.41,4,CYAN,.14,12)
-            elif bazaar:stalls(k,7*s,-8,RED if s>0 else JADE)
+            elif bazaar:stalls(k,7*s,-8,RED if s>0 else '384b85')
             else:k.cypress(s*9,-7,.16,8)
     if garden:
         for i in [-1,1]:
@@ -271,7 +340,7 @@ def court(k,key):
     else:
         k.block(0,7,.2,18,8,8.1,HONEY)
         k.block(0,7,8.24,18.51,8.64,.68,MILK)
-        k.dome(0,7,8.87,5.21,AZURE if madrasa else JADE if bazaar else BRASS)
+        k.dome(0,7,8.87,5.21,AZURE if madrasa else '827782' if bazaar else BRASS)
         for i in [-1,1]:k.opening(i*6,3,1,2.16,4.76)
         k.arch(0,2,.17,7,9.46,2.73,AZURE)
         k.opening(0,3.12,.18,4.17,6.51,True)
@@ -338,16 +407,25 @@ def north(k,key):
     else:
         k.court(18,15)
         for s in [-1,1]:
-            k.house(s*10,3,10,11,9,JADE,'8ed5c7',.23,2)
+            k.house(s*10,3,10,11,9,SLATE,'82aed9',.23,2)
             for i in range(3):k.column(7*s+s*i*2.8,-2.82,.28,8.84,.33)
-        k.drum(0,2,.1,5.71,13.86,'7fc6bb',n=12)
+        k.drum(0,2,.1,5.71,13.86,'739aca',n=12)
         for z,r in [(9,6.18),(14,5.93),(19,4.32)]:
             k.drum(0,2,z,r,.84,MARBLE,n=16)
-        k.drum(0,2,14.72,4,4.49,JADE,n=12)
+        k.drum(0,2,14.72,4,4.49,'425d90',n=12)
         for j in range(10):
             a=j*tau/10
             k.column(4*cos(a),2+4*sin(a),14.77,4.32,.26)
-        k.dome(0,2,19.72,3.91,JADE)
+        k.dome(0,2,19.72,3.91,'455370')
+        # A gilded armillary sphere crowns the observation tower.
+        with k.local(finish='gilt'):
+            k.drum(0,2,25.32,.23,2.48,BRASS,n=6)
+            k.oval(0,2,27.78,.51,.51,.51,BRASS)
+            for tilt in (.44,1.73):
+                def orbit(a):
+                    return (1.93*cos(a),2+1.93*sin(a)*cos(tilt),27.78+1.93*sin(a)*sin(tilt))
+                for j in range(14):
+                    k.beam(orbit(j*tau/14),orbit((j+1)*tau/14),.145,BRASS,n=5)
         clock(k,0,-3.72,11,1.84)
         k.steps(0,-7,.1,6.3,5)
         for s in [-1,1]:grove(k,10*s,-8,.12,7.2)

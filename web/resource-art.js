@@ -1,7 +1,8 @@
 import * as THREE from './vendor/three/three.module.js';
-import {isWater} from '/rules.mjs';
+import {isWater,RESOURCES} from '/rules.mjs';
 import {billboardDepthLift,faceAtlas} from './facility-art.js';
 import {isMarineResource,marineBatches} from './marine-models.js';
+import {FIELD_RESOURCES,fieldBatches} from './resource-models.js';
 
 export const RESOURCE_FRAMES=['wheat','cattle','deer','fish','stone','iron','horses','gold','gems','spices','silk','oil','uranium','niter','coal','aluminum'];
 export function resourceSceneryVisible(tile){return !!tile.resource&&!tile.hidden&&tile.cityId==null&&!tile.district&&!tile.fort&&!tile.depot&&!tile.improvement&&(!isMarineResource(tile.resource)||isWater(tile));}
@@ -20,20 +21,21 @@ export function resourceBounds(image){
 }
 
 export function populateResources(renderer){
-  renderer.resourceFrameCounts=Object.fromEntries(RESOURCE_FRAMES.map(name=>[name,0]));
+  renderer.resourceFrameCounts=Object.fromEntries(Object.keys(RESOURCES).map(name=>[name,0]));
   renderer.tileResourceDepths=new Map();
-  if(!renderer.resourceReady)return;
   const texture=renderer.resourceTexture,buckets=new Map(),cos=.8,copperTint=new THREE.Color('#ec9767');
-  const marine=new Map();
-  Object.assign(renderer.resourceFrameCounts,{copper:0,crabs:0,turtles:0});
+  const marine=new Map(),fields=new Map();
   for(const tile of renderer.game.map.tiles){
     if(!resourceSceneryVisible(tile))continue;
-    if(isMarineResource(tile.resource)){
+    const batch=isMarineResource(tile.resource)?marine:FIELD_RESOURCES.has(tile.resource)?fields:null;
+    if(batch){
+      if(tile.village||tile.camp||tile.ruin||tile.cityState||tile.construction||tile.naturalWonder)continue;
       renderer.resourceFrameCounts[tile.resource]++;
-      if(!marine.has(tile.resource))marine.set(tile.resource,[]);
-      marine.get(tile.resource).push(tile);
+      if(!batch.has(tile.resource))batch.set(tile.resource,[]);
+      batch.get(tile.resource).push(tile);
       continue;
     }
+    if(!renderer.resourceReady)continue;
     const p=renderer.position(tile),cell=RESOURCE_FRAMES.indexOf(tile.resource==='copper'?'iron':tile.resource);if(cell<0)continue;
     if(renderer.streetClearance){
       const width=['horses','cattle','deer'].includes(tile.resource)?33:28;
@@ -45,6 +47,7 @@ export function populateResources(renderer){
     buckets.get(chunk).push({tile,p,cell});renderer.resourceFrameCounts[tile.resource]++;
   }
   marineBatches(renderer,marine);
+  fieldBatches(renderer,fields);
   for(const bucket of buckets.values()){
     const positions=[],uvs=[],colors=[],anchors=[],geometry=new THREE.BufferGeometry();
     for(const {tile,p,cell}of bucket){

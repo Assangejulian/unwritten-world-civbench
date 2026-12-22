@@ -4,6 +4,9 @@ import {roadRiverCrossing} from './river-contact.js';
 import {cityBodyCondition} from './facility-condition.js';
 import {MODEL_ZOOM} from './structure-layout.js';
 
+// Wheel centres at ±0.92 must track the rails at ±1.21.
+export const TRAIN_SCALE=1.32;
+
 const clear=t=>t&&!t.hidden&&t.visible!==false;
 const road=t=>clear(t)&&t.road&&!t.roadPillaged&&!isWater(t);
 const occupied=t=>t.village||t.ruin||t.archaeology||t.naturalWonder||t.construction||t.cityState!=null||t.camp||t.fort;
@@ -86,7 +89,8 @@ export class Wayside{
     const seed=t.id+3*t.r+5*i;
     const freight=rail&&r.game.routes?.some(route=>route.path?.some((node,j,path)=>
       j>0&&((node===t.id&&path[j-1]===n.id)||(node===n.id&&path[j-1]===t.id))));
-    if(rail?!freight&&seed%7===4:seed%5===1)this.add(rail?'train':'shuttle',t,px,pz,base+.59,angle,.94,.98,.94,slope);
+    if(rail&&!freight&&seed%7===4)this.add('train',t,px,pz,base+.59,angle,TRAIN_SCALE,TRAIN_SCALE,TRAIN_SCALE,slope);
+    if(!rail&&seed%5===1)this.add('shuttle',t,px,pz,base+.59,angle,.94,.98,.94,slope);
     if(rail&&!t.feature&&!n.feature&&!t.district&&!n.district&&t.cityId==null&&n.cityId==null&&!t.resource&&!n.resource&&(seed%11===10||freight&&seed%7===4)){
       const u=px-dz*6,v=pz+dx*6;
       if(Math.abs(r.surfaceHeight(u,v)-base)<1&&!r.riverContact?.(u,v,0,0,6))
@@ -128,9 +132,13 @@ export class Wayside{
       const keys=annexes[t.district.item]?.filter(k=>city.buildings?.includes(k));
       if(keys?.length){
         const placed=new Set();
+        // Fill a single forecourt. Two annexes share the widening edge of
+        // the hex, and legacy saves can contain all three plaza buildings.
+        const scale=keys.length===1?.81:keys.length===2?.7:.52;
+        const pitch=keys.length===2?15.9:13;
         for(const [j,key] of keys.entries()){
-          const u=x+(j-(keys.length-1)/2)*13;
-          if(this.add(key==='grove'?'woodland-path':key,t,u,z+18.2,r.surfaceHeight(u,z+18.2),0,.52))placed.add(key);
+          const u=x+(j-(keys.length-1)/2)*pitch;
+          if(this.add(key==='grove'?'woodland-path':key,t,u,z+18.2,r.surfaceHeight(u,z+18.2),0,scale))placed.add(key);
         }
         if(placed.size)l.attachments.set(t.id,placed);
       }
@@ -147,14 +155,35 @@ export class Wayside{
       }
       if(placed.size)l.attachments.set(t.id,placed);
       const has=k=>home.buildings?.includes(k);
-      if(has('floodbarrier')||era>=2||!occupiedBank&&(has('watermill')||has('reservoir'))){
+      const riverside=has('watermill')||has('reservoir');
+      if(has('floodbarrier')||era>=2||riverside){
         let mill=false,basin=false;
         for(let i=0;i<6;i++){
           const n=neighbor(i);
           if(!clear(n)||occupied(n)||n.district||n.cityId!=null||n.improvement||n.resource||road(n))continue;
-          if(occupiedBank&&!isWater(n))continue;
+          // Walled towns can use a clear, owned far bank. Never infer a
+          // structure on a neighbour hidden by fog or across a border.
+          const outer=occupiedBank&&!isWater(n);
+          if(outer&&(!riverside||t.owner==null||n.owner!==t.owner||n.hill||n.feature||
+            n.terrain==='mountain'||n.depot||n.railroad||!t.riverEdges?.includes(i)))continue;
           const a=i*Math.PI/3,dx=Math.cos(a),dz=-Math.sin(a),reach=occupiedBank?30.2:29,u=x+dx*reach,v=z+dz*reach;
           const wet=r.riverContact?.(u,v,-dz,dx,7);
+          if(outer){
+            if(!wet)continue;
+            const wheel=!mill&&has('watermill');
+            if(!wheel&&(basin||!has('reservoir')))continue;
+            const inset=wet.halfWidth+(wheel?1.3:4.2);
+            const xx=wet.x+dx*inset,zz=wet.z+dz*inset;
+            const depth=(xx-x)*dx+(zz-z)*dz;
+            if(depth<(wheel?33:35)||depth>41||r.tileAtWorld(xx,zz)?.id!==n.id)continue;
+            const h=r.surfaceHeight(xx,zz);
+            if(Math.abs(h-r.surfaceHeight(xx+dx*4,zz+dz*4))>1.25)continue;
+            if(wheel){
+              mill=this.add('watermill',t,xx,zz,h,a-Math.PI/2,.53);
+              if(mill)l.attachments.set(t.id,placed.add('watermill'));
+            }else basin=this.add('reservoir',t,xx,zz,h,a-Math.PI/2,.49);
+            continue;
+          }
           if(occupiedBank&&wet)continue;
           if(wet&&!mill&&has('watermill')){
             const b=wet.halfWidth+1.4,xx=wet.x-dx*b,zz=wet.z-dz*b;
@@ -172,12 +201,13 @@ export class Wayside{
         }
       }
     }
-    if(r.zoom<1.89||t.feature||t.improvement||t.district||home||t.resource||t.road)return;
-    if(isWater(t)){
-      if(t.id%47===0&&t.terrain==='coast'&&DIRECTIONS.every((_,i)=>clear(neighbor(i))))
-        this.add('birds',t,x,z,13,0,.84);
-      return;
+    if(t.improvement||t.district||home||t.resource||t.road)return;
+    if(t.id%47===0&&!t.hill&&DIRECTIONS.every((_,i)=>clear(neighbor(i)))){
+      if(t.terrain==='coast')this.add('birds',t,x,z,13,0,.88);
+      else if(r.mapFx?.detail>0&&(t.feature==='forest'||t.feature==='jungle'||t.riverEdges?.length))
+        this.add('birds',t,x,z,r.surfaceHeight(x,z)+28,0,.97);
     }
+    if(r.zoom<1.89||t.feature||isWater(t))return;
     if(t.id%3===0)for(let i=0;i<6;i++){
       const n=neighbor(i);
       if(!clear(n)||!isWater(n)||n.improvement||n.naturalWonder||n.district||n.resource)continue;

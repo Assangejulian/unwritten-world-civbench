@@ -2,7 +2,7 @@ import * as T from './vendor/three/three.module.js';
 
 // One shared indexed mesh per shoal and level of detail. Each animal faces
 // local +Z. Bake its rest pose and joint excursions into the same buffer.
-const species=['fish','crabs','turtles'];
+const species=['fish','crabs','turtles','whales','pearls'];
 export const isMarineResource=key=>species.includes(key);
 const shapes=new Map();
 const {sin,cos,PI,sqrt}=Math,turn=2*PI;
@@ -13,7 +13,9 @@ const members={
   fish:[[8.9,.5,1.09,1.64,.1],[-5.4,-9.5,.97,1.39,3.4],[-9,.7,.91,1.54,2.3],
     [-.9,10.6,.87,1.74,5.8],[11.3,-9.6,.72,1.65,1.7]],
   crabs:[[.5,10.5,1.04,.3,.3],[-9.7,-7.1,.83,-.44,2.4],[10.6,-9.5,.79,.9,4.9]],
-  turtles:[[-10.2,-6.6,1,-.82,.12],[10.5,-2.4,.8,-.54,2.1],[.3,11.6,.62,-1.17,4.4]]
+  turtles:[[-10.2,-6.6,1,-.82,.12],[10.5,-2.4,.8,-.54,2.1],[.3,11.6,.62,-1.17,4.4]],
+  whales:[[-4,1,1,.71,.3],[8,-4,.59,.77,3.1]],
+  pearls:[[-8.53,2.47,1.13,-.34,0],[2.4,8.3,1.04,.14,0],[10,-4.8,.84,.38,0],[1.69,-11.08,.61,-.47,0]]
 };
 
 function model(key,near){
@@ -140,6 +142,132 @@ function model(key,near){
         }
       }
     }
+  }else if(key==='whales'){
+    for(const [index,member]of members.whales.entries()){
+      pose(...member);
+      const dark=0x1d3544,back=index?0x536f79:0x435d72,flank=0x79919b;
+      const throat=0xdde4dc,pale=0xbfced1;
+      // The peduncle oscillates vertically, without hinging the tail tips
+      // independently of the flukes. Keep the rostrum steady at the surface.
+      const stroke=(i,x,y,z)=>[0,.011*Math.max(0,-z-1.8)**2,.009*Math.min(0,z+5),z*.135];
+      const spine=[
+        [0,1.35,-11.82,.67,.62,dark],[0,1.25,-11.08,.69,.88,back],
+        [0,1.14,-9.51,1.08,1.28,back],[0,1.21,-7.62,1.57,1.61,back],
+        [0,1.32,-5.35,2.24,2.27,back],[0,1.13,-3.28,2.93,2.64,back],
+        [0,1.02,-.46,3.47,2.98,back],[0,1.06,2.28,3.79,3.23,back],
+        [0,1.1,4.87,3.94,3.27,back],[0,1.03,6.64,3.86,3.16,back],
+        [0,.91,8.03,3.64,2.93,back],[0,.83,9.41,3.42,2.51,back],
+        [0,.74,10.96,3.03,2.14,back],[0,.68,12.33,2.47,1.66,back],
+        [0,.67,13.36,1.66,1.15,back],[0,.74,13.91,.76,.62,back],
+        [0,.78,14.06,.23,.22,flank]
+      ];
+      const sample=(d,z,angle,offset=0)=>{
+        const i=spine.findIndex(r=>r[2]>=z),a=spine[i-1],b=spine[i];
+        const mix=k=>a[k]+(b[k]-a[k])*(z-a[2])/(b[2]-a[2]);
+        return [d*(mix(3)+offset)*cos(angle),mix(1)+(mix(4)+offset)*sin(angle),z];
+      };
+      sweep(near?spine:[0,3,6,8,11,13,16].map(i=>spine[i]),near?24:8,stroke,
+        (rgb,i,v,u)=>v<-.27?throat:v<.05?pale:v<.32?flank:v>.86?dark:rgb);
+      for(const d of [-1,1]){
+        // Broad crescent flukes meet in a notch. Their leading edges start
+        // inside the tail stock and taper to the same plane at both tips.
+        const fluke=[[0,1.34,-11.92,.84,.39,dark],[d*.79,1.35,-12.12,1.29,.47,back],
+          [d*1.66,1.42,-12.27,1.65,.45,back],[d*2.65,1.59,-12.46,1.71,.39,back],
+          [d*3.94,1.82,-12.65,1.48,.33,back],[d*5.09,2.05,-13.05,1.06,.26,back],
+          [d*6.02,2.19,-13.64,.61,.19,back],[d*6.66,2.05,-14.57,.06,.04,dark]];
+        sweep(near?fluke:[0,2,4,7].map(i=>fluke[i]),near?9:4,stroke,
+          (rgb,i,v,u)=>v<-.13?pale:Math.abs(u)>.91?dark:rgb);
+        const fin=[[d*2.91,.69,5.66,1.12,.59,back],[d*4.07,.86,4.84,1.22,.53,back],
+          [d*5.27,.83,3.58,1.41,.42,pale],[d*6.12,.74,2.09,1.43,.37,throat],
+          [d*6.67,.65,.68,1.41,.29,throat],[d*7.34,.56,-.69,1.13,.22,throat],
+          [d*7.57,.44,-2.37,.64,.18,pale],[d*7.52,.26,-3.66,.07,.052,flank]];
+        const flap=(i,x,y,z)=>[0,.032*Math.max(0,Math.abs(x)-3)**2,0,d*.67+z*.03];
+        sweep(near?fin:[0,2,5,7].map(i=>fin[i]),near?9:4,flap,
+          (rgb,i,v,u)=>u*d<-.48?flank:u*d<.12?pale:rgb);
+        if(!near)continue;
+        const eye=sample(d,7.58,.29,.04);
+        sweep([[-.06*d+eye[0],eye[1],7.16,.07,.07,dark],[...eye,.17,.24,0x0a141c],
+          [eye[0]-.08*d,eye[1]-.07,7.93,.06,.07,dark]],6);
+        // Trace the mouth directly on the changing section of the jaw.
+        const lip=Array.from({length:12},(_,j)=>{
+          const z=7.96+j*.542;
+          return [...sample(d,z,.09+.16*sin(j*.26),.016),.078,.07,dark];
+        });
+        sweep(lip,4);
+        for(let groove=0;groove<3;groove++){
+          const pleat=Array.from({length:7},(_,j)=>{
+            const z=8.2+j*.87;
+            return [...sample(d,z,-.055-.092*groove+.069*sin(j*.49),.011),.045,.032,0x83969c];
+          });
+          sweep(pleat,3);
+        }
+        for(let j=0;j<7;j++){
+          const [x,y,z]=sample(d,8.82+j*.69,1.12-.11*sin(.8*j),.015);
+          spot(x,y,z,.16+.045*cos(j),.23,0x778e99,.16);
+        }
+        for(let j=0;j<9;j++){
+          const [x,y,z]=sample(d,4.54+j*.33,.69+.09*sin(j*2.3),.027);
+          spot(x,y,z,.127,.11,0x8c9ca1,.055);
+        }
+        const hole=[0,1,2,3].map(j=>[...sample(d,5.58+j*.31,1.49-j*.023,.065),.13,.072,0x10202b]);
+        sweep(hole,5);
+      }
+      const fin=[[0,3.01,-2.24,.53,.36,back],[0,3.72,-3.5,.45,.48,back],
+        [0,4.27,-4.07,.34,.61,dark],[0,4.81,-4.77,.21,.41,dark],[0,5.19,-5.67,.04,.053,back]];
+      sweep(near?fin:[fin[0],fin[2],fin[4]],near?8:4,stroke);
+    }
+  }else if(key==='pearls'){
+    // A pair of valves share one hinge. Ribbing radiates from the ligament,
+    // changing both the nacre colour and the contour of the growing edge.
+    for(const [i,member]of members.pearls.entries()){
+      pose(...member);
+      const outer=i%2?0x675964:0x866754,enamel=i%2?0xc98777:0xcda66f;
+      const hinge=1.19,opening=i===3?.47:2.08+.14*cos(i*2.3);
+      for(const lid of [false,true]){
+        const angle=lid?opening:0;
+        const shell=(x,h,z,rgb,k=1)=>vertex(x,lid?hinge+sin(angle)*z-cos(angle)*(h-hinge):h,
+          -2.76+cos(angle)*z+sin(angle)*(h-hinge),rgb,still,k);
+        const layers=near?[[.34,-.21,outer],[.67,.16,outer],[.86,.52,enamel],
+          [.94,.79,outer],[1,1.15,enamel],[.98,1.35,0xeac8a2],[.9,1.29,0xc88b7e],
+          [.81,1.08,0xf9e4d6],[.65,.91,0xe2d2de],[.42,.68,0xaabec2],[.23,.55,0xc2a5ad]]:
+          [[.52,.11,outer],[1,1.13,enamel],[.86,1.28,0xffdcc2],[.44,.81,0xc9b2c0]];
+        let prev;
+        const n=near?36:12;
+        for(const [f,h,rgb]of layers){
+          const ring=[];
+          for(let j=0;j<n;j++){
+            const a=turn*j/n,rib=cos(a*9),wave=.044*sin(a*3+i)+.025*cos(7*a)-.05*rib;
+            const x=4.38*f*sin(a)*(1+.21*cos(a)+wave*f);
+            const z=4.24+4.26*f*cos(a)*(1+wave*f);
+            const relief=f*f*f*(rib*.18+.074*sin(j*2.54));
+            const height=h+relief+.15*sin(a*3)*f;
+            ring.push(shell(x,height,z,rgb,1+f*(.13*rib+.102*cos(j*.73))));
+          }
+          if(prev)join(prev,ring);
+          else cap(ring.slice().reverse(),shell(0,-.38,4.24,outer));
+          prev=ring;
+        }
+        cap(prev,shell(0,.51,4.24,0xad959d));
+      }
+      if(i===3)continue;
+      const radius=i===0?1.92:1.67,cy=radius+.61,cz=1.74;
+      let prev;
+      const n=near?14:7,levels=near?10:5;
+      for(let j=0;j<levels;j++){
+        const lat=PI*((j+.5)/levels-.5),v=sin(lat),r=radius*cos(lat),ring=[];
+        for(let k=0;k<n;k++){
+          const a=turn*k/n,x=sin(a)*cos(lat),z=cos(a)*cos(lat);
+          const tint=v<-.28?0xaa8a94:v<.1?0xb6a9c4:x>.46?0xc5ddde:z>.43?0xffdfd9:0xfff8e7;
+          const shine=Math.pow(Math.max(0,-.54*x+.76*v+.36*z),32);
+          ring.push(vertex(x*radius,cy+radius*v,cz+r*cos(a),tint,still,.93+.19*v+2.23*shine));
+        }
+        if(prev)join(prev,ring);
+        else cap(ring.slice().reverse(),vertex(0,cy-radius,cz,0xc18a83));
+        prev=ring;
+      }
+      cap(prev,vertex(0,cy+radius,cz,0xfffbea));
+      if(near)spot(-radius*.32,cy+radius*.88,cz+radius*.23,.23,.25,0xfffbec,.19);
+    }
   }else{
     for(const [i,member]of members.turtles.entries()){
       pose(...member);
@@ -224,20 +352,26 @@ const swimVertex=`
     gait=cycle*4.;
     turn=.07*sin(cycle*.85);
     drift=side*.76*sin(cycle*.72);
-  }else{
+  }else if(creature<2.5){
     gait=cycle*1.83;
     turn=.095*sin(cycle*.47);
     drift=forward*1.48*sin(cycle*.44)+side*.47*sin(cycle*.82);
+  }else if(creature<3.5){
+    gait=cycle*1.39;
+    turn=.073*sin(cycle*.57);
+    drift=forward*1.42*sin(cycle*.46)+side*.61*sin(cycle*.66);
+  }else{
+    gait=0.;turn=0.;drift=vec2(0.);
   }
   transformed+=stroke.xyz*sin(gait+stroke.w);
-  transformed.y+=.084*sin(cycle*1.46);
+  if(creature<3.5)transformed.y+=.084*sin(cycle*1.46);
   float ct=cos(turn),st=sin(turn);
   transformed.xz=mat2(ct,-st,st,ct)*(transformed.xz-pose.xy)+pose.xy+drift;
 `;
 
 function contactGeometry(key){
   const positions=[],poses=[],uv=[],indices=[];
-  const [width,length]=key==='fish'?[3.7,7.3]:key==='crabs'?[8,6.8]:[7.7,9.5];
+  const [width,length]=key==='fish'?[3.7,7.3]:key==='crabs'?[8,6.8]:key==='whales'?[7,16]:key==='pearls'?[6.5,8.5]:[7.7,9.5];
   for(const [x,z,k,angle,delay]of members[key]){
     const base=positions.length/3;
     for(const [u,v]of [[-1,-1],[-1,1],[1,1],[1,-1]]){
@@ -304,7 +438,7 @@ export function marineBatches(renderer,sites){
         #include <opaque_fragment>
       `);
     };
-    material.customProgramCacheKey=()=> 'marine-shoals-2';
+    material.customProgramCacheKey=()=> 'marine-shoals-3';
     for(const lod of ['near','far','contact']){
       const shadow=lod==='contact';
       const geometry=shadow?contactGeometry(key):model(key,lod==='near').clone();

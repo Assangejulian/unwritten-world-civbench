@@ -21,8 +21,8 @@ const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   await page.route('http://insignia.test/**',route=>{
-   const mod=route.request().url().endsWith('leader-insignia.js');
-   return route.fulfill(mod?{path:path.join(root,'web/leader-insignia.js'),contentType:'text/javascript'}:{body:'<!doctype html><meta charset="utf-8"><main></main>',contentType:'text/html'});
+   const mod=new URL(route.request().url()).pathname.slice(1);
+   return route.fulfill(['leader-insignia.js','resource-badges.js'].includes(mod)?{path:path.join(root,'web',mod),contentType:'text/javascript'}:{body:'<!doctype html><meta charset="utf-8"><main></main>',contentType:'text/html'});
   });
   await page.goto('http://insignia.test/');
   await page.addStyleTag({content:`

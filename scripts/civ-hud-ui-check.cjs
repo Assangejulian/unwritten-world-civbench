@@ -35,10 +35,17 @@ const root=path.resolve(__dirname,'..'),PORT=Number(process.env.PORT)||43992,STR
    await page.locator('#civ-rankings-btn').click();await page.locator('[data-cr-close]').click();assert.equal(await page.locator('#civ-rankings.open').count(),0,'close button closes');
    checks.push(`${w}: dock fits; rankings drawer opens only on click, 7 tabs switch without stale panels, Esc and close work`);}
   await page.evaluate(()=>window.__hexUi.openLeader(1));await page.waitForSelector('.ic-court');await page.waitForTimeout(300);
-  await page.screenshot({path:path.join(out,`${w}-court.png`)});const r=await page.locator('.ic-countries button').first().boundingBox(),clip=await page.locator('.ic-countries button').first().evaluate(b=>getComputedStyle(b).clipPath);metrics[`portrait${w}`]={w:r?.width,h:r?.height,clip};
-  if(hasDock){assert(r&&r.width>=40&&r.height>=40&&Math.abs(r.width-r.height)<2,`portrait size ${w} ${JSON.stringify(r)}`);assert.equal(clip,'none');}
+  await page.screenshot({path:path.join(out,`${w}-court.png`)});
+  const stage=page.locator('.ic-court.lm');
+  assert.equal(await stage.getAttribute('data-seat'),'1');
+  assert.equal(await stage.locator('.ic-countries,.lm-sections').count(),0);
+  const rect=await stage.boundingBox();
+  assert(Math.abs(rect.width-w)<1);
+  const portrait=stage.locator('.ic-portrait');
+  metrics[`portrait${w}`]=await portrait.boundingBox();
+  assert.equal(await portrait.evaluate(img=>getComputedStyle(img).objectFit),'contain');
   await page.locator('#close-modal').click();}
- if(hasDock)checks.push('Court portrait rail renders full circular faces (>=40px, no tab clip-path) at 1920/1280/390');
+ if(hasDock)checks.push('Full-screen audience shows the requested portrait at 1920/1280/390');
  if(hasDock){await page.setViewportSize({width:1920,height:1080});await page.evaluate(()=>document.getElementById('rankings').click());await page.waitForTimeout(150);metrics.legacyRankingsOpensDrawer=await page.locator('#civ-rankings.open').count()===1;await page.keyboard.press('Escape');}
  assert.deepEqual(errors.filter(e=>!e.startsWith('Failed to load resource')),[]);assert(missing.every(m=>m==='/health'),'All game assets must load; only the legacy fixture health route may be absent: '+missing);
  }finally{await browser.close();await new Promise(r=>server.close(r));}fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({checks,actions,errors,metrics},null,2));console.log(JSON.stringify({checks:checks.length,actions:actions.length,errors,metrics}));

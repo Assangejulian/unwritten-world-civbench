@@ -1,7 +1,7 @@
 import * as T from './vendor/three/three.module.js';
 import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
 import {useFieldDetail} from './map-effects.js';
-import {deckAircraftSpan,runwayAircraftSpan} from './structure-layout.js';
+import {deckAircraftSpan,deckSocket,runwayAircraftSpan} from './structure-layout.js';
 import {hullWash,rowCrew} from './company-marine.js';
 import {flightGlow,rotorWash} from './company-rotors.js';
 import {crawler,workshop} from './company-workshop.js';
@@ -1272,14 +1272,14 @@ export function poseCompany(mesh,action,phase,weight=1,still=false,stridePhase=n
 }
 
 // Longest horizontal axis [normal, overview cap]. The flight deck corners
-// sweep a 30.23 radius at 57, just inside the 30.31 apothem at any bearing.
+// sweep a 28.89 radius at 57, inside the 30.31 apothem at any bearing.
 const flightAndFleetSpans={
   quadrireme:[31,36],athenian_trireme:[31,36],ptolemaic_flagship:[32,37],
   punt_expedition_ship:[31,36],caravel:[30,35],great_admiral:[20,25],
   frigate:[35,41],privateer:[34,40],sea_dog:[35,41],ironclad:[36,42],
   submarine:[33,39],nuclearsubmarine:[36,42],destroyer:[38,44],
   missilecruiser:[42,48],assaultship:[45,50],battleship:[47,52],aircraftcarrier:[57,57],
-  'passage-wood':[28,33],'passage-cargo':[30,36],
+  'passage-wood':[22,28],'passage-cargo':[25,30],
   // A drone includes its ground station and rotors. Keep the body readable.
   drone:[18.5,22],observationdrone:[18.5,22],swarmdrone:[21,25],helicopter:[29,35],
   fighter:[24,31],jetfighter:[25,32],stealthfighter:[26,33],bomber:[35,39],stealthbomber:[37,41]
@@ -1464,6 +1464,58 @@ function mapPose(mesh,action,phase,weight,still,crossing,rest,seconds){
 // slots persist after every improvement, so nobody jumps across the tile.
 const crewSlots=[[-9.35,-6.3],[9.5,-4.2],[-5.3,9.5],[6.2,10.4],[-3.4,-16],[7.9,-15.4],[-16,3.1],[17,4.3]];
 const sameSource=(m,source)=>m.rigSource?m.rigSource===source:m.geometry===source.geometry;
+// Fixed-wing aircraft have a parking socket, a one-plane city circuit or
+// an actual deck. Resolve the endpoint once from the journey, never from a
+// random airfield underneath the aircraft halfway through the route.
+function airApproach(layer,u,pose,attack,plot,ground,span){
+  const r=layer.r,off=r.renderOffset||0,time=r.actionTime;
+  let site=plot,progress=0;
+  if(attack){
+    // Match the outbound, strike and inbound legs in MapRenderer.drawUnits.
+    const f=(time-attack.started)/1.1;
+    progress=r.reduced?0:Math.max(0,Math.min(f/.375,(1-f)/.3));
+    site=r.game.map.tiles[u.tile];
+  }else if(pose.stage==='move'){
+    const move=u.activity,journey=r.unitJourneys.get(u.id);
+    if(move?.action.type==='rebase'){
+      const p=(time-move.started)/Math.max(.001,move.ends-move.started);
+      progress=Math.min(p,1-p);
+      site=r.game.map.tiles[p<.5?move.from:move.to];
+    }else if(journey){
+      const p=(time-journey.started-journey.turn)/journey.travel;
+      progress=Math.min(p,1-p);
+      const point=journey.points.at(p<.5?0:-1);
+      site=r.tileAtWorld(point.x,point.y);
+    }else return;
+  }
+  if(progress>=.25||!site||site.hidden||site.visible===false)return;
+  // Cover at most one tile, even for the longest strategic bomber sortie.
+  const center=r.position(site),period=r.game.map.wrapX&&r.cameraBounds?.period;
+  if(period)center.x+=Math.round((ground.x-center.x)/period)*period;
+  const reach=Math.hypot(ground.x-center.x,ground.y-center.y);
+  const ascent=step(0,1,Math.max(progress*4,reach/46));
+  if(ascent>=1)return;
+  if(site.cityId!=null){
+    // The tallest information-era city spires reach 46.9 world units.
+    // Keep the complete circuit and its wings within the hosting hex.
+    const angle=r.reduced?0:time*.6+u.id*1.731;
+    return {ascent,x:center.x+10*Math.cos(angle),z:center.y+9*Math.sin(angle),
+      y:r.heightAt(site)+53,heading:angle+pi*.5,span:Math.min(31,span),circuit:true};
+  }
+  const pad=site.district?.item==='airport'&&r.riverlands?.runways?.get(site.id);
+  if(pad)return {ascent,x:center.x+pad.x,z:center.y+pad.z,y:pad.y,heading:0,span:pad.unit*runwayAircraftSpan(u.type)};
+  const units=r.unitIndex.get(site.id),host=units?.find(v=>v.type==='aircraftcarrier'&&v.owner===u.owner);
+  if(!host)return;
+  const hull=layer.live.get(off+':'+host.id+':aircraftcarrier:false');
+  if(!hull)return;
+  const stern=units.some(v=>v.carrierId===host.id&&v.id<u.id);
+  hull.updateMatrix();hull.joints.root.updateMatrix();
+  const socket=new T.Vector3(.24,3.593,deckSocket(stern)).applyMatrix4(hull.joints.root.matrix).applyMatrix4(hull.matrix);
+  let x=socket.x-off;
+  if(period)x+=Math.round((ground.x-x)/period)*period;
+  return {ascent,x,z:socket.z,y:socket.y,heading:pi*.5-hull.rotation.y,span:hull.scale.y*deckAircraftSpan(u.type)};
+}
+
 export class CompanyLayer{
   constructor(renderer){
     this.r=renderer;this.live=new Map();this.pending=new Set();this.failed=new Set();
@@ -1596,11 +1648,18 @@ export class CompanyLayer{
     if(work)this.working?.add(work);
     const a=m.company;
     const crew=type==='builder'||type==='settler';
-    const parked=plot.district?.item==='airport'&&runwayAircraftSpan(type)&&!altitude&&!deck&&
+    // The one-way drone stays airborne while its control station sits on
+    // the apron. The observation unit is ground support, without a socket.
+    const parked=plot.district?.item==='airport'&&runwayAircraftSpan(type)&&(!altitude||type==='drone')&&!deck&&
       !attack&&!ghost&&pose.stage!=='move'&&r.riverlands?.runways?.get(plot.id);
     // Size against the actual flight deck, independently of camera distance.
     // The catalogue width is the longer horizontal axis (span or length).
-    const size=parked?parked.unit*runwayAircraftSpan(type)/a.width:deck?deck.ship.scale.y*deckAircraftSpan(type)/a.width:mapSize(type,a,r.zoom);
+    const cruise=mapSize(type,a,r.zoom);
+    const fixedWing=!deck&&!parked&&!ghost&&runwayAircraftSpan(type)&&!m.joints.station0;
+    const approach=fixedWing&&(attack||pose.stage==='move'||plot.cityId!=null)&&
+      airApproach(this,u,pose,attack,plot,ground,cruise*a.width);
+    const size=parked?parked.unit*runwayAircraftSpan(type)/a.width:deck?deck.ship.scale.y*deckAircraftSpan(type)/a.width:
+      approach?T.MathUtils.lerp(approach.span/a.width,cruise,approach.ascent):cruise;
     const event=ghost?.kind==='death'?ghost.charge:action==='attack'?attack:null;
     const contact=event?.target&&!r.reduced&&companyCharge(event.actor)&&!opts.transport
       ?encounter(r,u,m,pose,event,ghost,size):null;
@@ -1632,11 +1691,19 @@ export class CompanyLayer{
     if(parked){
       const center=r.position(plot);
       x=center.x+parked.x;z=center.y+parked.z;
+    }else if(approach){
+      x=T.MathUtils.lerp(approach.x,x,approach.ascent);
+      z=T.MathUtils.lerp(approach.z,z,approach.ascent);
     }
     const shifted=r.tileAtWorld(x,z);
     if(!shifted||shifted.visible===false||shifted.hidden){x=ground.x;z=ground.y;}
     const surface=r.surfaceHeight(x,z);
     let lift=parked?parked.y-surface:(plot.road&&!plot.roadPillaged?.48:.11)+altitude/(.8*r.zoom);
+    if(parked&&type==='drone')lift+=altitude/(.8*r.zoom);
+    // Screen-space altitude alone can put an approaching plane inside
+    // a tower as the player zooms in. Maintain clearance in world space.
+    if(fixedWing&&(attack||pose.stage==='move'))lift=Math.max(lift,53);
+    if(approach)lift=T.MathUtils.lerp(approach.y-surface,lift,Math.sqrt(approach.ascent));
     const px=size*r.zoom;
     m.visible=true;m.scale.setScalar(size);m.position.set(x+off,surface+lift,z);
     let heading=parked?0:pose.heading;
@@ -1651,7 +1718,11 @@ export class CompanyLayer{
         if(Math.hypot(dx,q.y-z)>1)heading=Math.atan2(q.y-z,dx);
       }
     }
-    m.rotation.set(0,pi*.5-heading,0);
+    if(approach){
+      const delta=heading-approach.heading;
+      heading=approach.heading+Math.atan2(Math.sin(delta),Math.cos(delta))*approach.ascent;
+    }
+    m.rotation.set(0,pi*.5-heading,approach?.circuit&&!r.reduced?-.17*(1-approach.ascent):0);
     const axles=chassis[type];
     if(axles)seatChassis(r,m,x,z,surface,heading,size,axles);
     if(type==='builder'&&action==='work'&&work?.action==='improve'){
@@ -1712,7 +1783,7 @@ export class CompanyLayer{
       const hull=deck.ship,root=hull.joints.root;
       hull.updateMatrix();root.updateMatrix();
       m.matrix.multiplyMatrices(hull.matrix,root.matrix);
-      m.position.set(deck.stern?.703:.226,3.593,deck.stern?-6.794:5.231).applyMatrix4(m.matrix);
+      m.position.set(.24,3.593,deckSocket(deck.stern)).applyMatrix4(m.matrix);
       m.quaternion.copy(hull.quaternion);
       m.rotateZ(root.rotation.z*Math.sign(hull.scale.x));
       x=m.position.x-off;z=m.position.z;

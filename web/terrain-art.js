@@ -61,7 +61,7 @@ export function pineGeometry(segments=10){
       const r=radius*(i%2?.64+.2*w:.87+.25*w);
       const y=base+.054*rand(3*i+tier)+(i%2?.067:0);
       positions.push(Math.cos(a)*r,y,Math.sin(a)*r);
-      color.set(i%2?'#3e7439':'#55843c').multiplyScalar(.71+.38*w+.052*tier);
+      color.set(i%2?'#377352':'#659f46').multiplyScalar(.76+.38*w+.066*tier);
       colors.push(color.r,color.g,color.b);
       indices.push(offset+i,offset+count,offset+(i+1)%count);
     }
@@ -82,7 +82,7 @@ export function leafGeometry(){
     const flank=Math.cos(x*6+.7)*Math.sin(z*4.8+1.3*y);
     const scale=.91+.19*n+.104*flank;
     p.setXYZ(i,x*scale,y*scale*.9+.112*flank,z*scale);
-    color.set(y>.1?'#86a444':'#426c32').multiplyScalar(.74+n*.32+.13*flank);
+    color.set(y>.1?'#b9d753':'#4b873f').multiplyScalar(.82+n*.36+.21*flank);
     colors.push(color.r,color.g,color.b);
   }
   g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
@@ -116,25 +116,51 @@ export function screeGeometry(){
 
 // A low rosette reads as one brush stroke even at two pixels per leaf.
 // The bent tips catch sky light on both faces instead of flashing black.
-export function vergeGeometry(){
+// Phase is evaluated in map space so fronds, crowns and grass highlights
+// move together, including across the seam of a cylindrical world.
+export const meadowWind=`
+  float meadowWind(vec2 p,float time,float period){
+    vec2 k=vec2(.053,.019);
+    if(period>0.)k=max(vec2(1.),floor(period*k/6.2831853+.5))*6.2831853/period;
+    vec2 phase=k*p.x;
+    float eddy=sin(phase.y-.041*p.y-.38*time)+.48*sin(phase.x+.063*p.y-.76*time);
+    float surge=sin(phase.x+.022*p.y+1.26*eddy-1.62*time);
+    return smoothstep(0.,.75,time)*(.64*surge+.36*eddy);
+  }
+`;
+
+export function vergeGeometry(bloom=false){
   const p=[],colors=[],indices=[],normals=[];
   for(let j=0;j<8;j++){
     const a=j*2.4,x=Math.cos(a),z=Math.sin(a),i=p.length/3;
-    const reach=1.28+1.39*rand(j+5),h=1.94-.42*reach+.51*rand(j+3);
+    const reach=.86+1.07*rand(j+5),h=1.73-.39*reach+.53*rand(j+3);
     const point=(r,w,y,c)=>{
       p.push(r*x-w*z,y,r*z+w*x);
       colors.push(...c);
       normals.push(.36*x,.933,.36*z);
     };
-    for(const s of [-1,1])point(.33,s*.76,-.44,[.26,.36,.13]);
-    for(const s of [-1,1])point(.56*reach,s*.65,h*.73,[.56,.74,.32]);
+    for(const s of [-1,1])point(.23,s*.65,-.44,[.16,.21,.11]);
+    for(const s of [-1,1])point(.48*reach,s*.35,h*.68,[.48,.63,.34]);
     point(reach,.23,h,[.98,1,.61]);
     indices.push(i,i+1,i+2,i+2,i+1,i+3,i+2,i+3,i+4);
-    if(j===1||j===4){
+    if(!bloom&&(j===1||j===4)){
       point(.57*reach,-.33,h*.83,[.88,.68,.29]);
       point(.57*reach,.33,h*.83,[1,.85,.51]);
       point(.71*reach,.12,h+.59,[1.42,1.12,.69]);
       indices.push(i+5,i+6,i+7);
+    }
+    if(bloom&&j%2===0){
+      // A tilted cup with a warm heart on a stem. Petals inherit the
+      // local flower colour, leaves keep their independent green pigment.
+      const stalk=h+.38+.5*rand(j+37),r=reach*.82,w=.4+.32*rand(j+75);
+      point(.35,-.086,.1,[.08,.24,.03]);point(.35,.086,.1,[.08,.24,.03]);
+      point(r,0,stalk,[.32,.52,.08]);indices.push(i+5,i+6,i+7);
+      point(r,0,stalk+.04,[1.5,.63,.05]);
+      for(let n=0;n<6;n++){
+        const u=Math.cos(n*Math.PI/3),v=Math.sin(n*Math.PI/3);
+        point(r+w*u,w*v,stalk+w*(.33-.42*u),[1.35,1.35,1.35]);
+        indices.push(i+8,i+9+(n+1)%6,i+9+n);
+      }
     }
   }
   const g=new THREE.BufferGeometry();
@@ -219,7 +245,8 @@ const biomeShader=`
   }
   vec3 biomeSurface(float biome,vec2 p,float hill){
     vec2 curl=waterCoordinates(vGround.xz,.015,6.2831853);
-    p+=vec2(sin(vGround.z*.019+sin(curl.x)),cos(curl.x+sin(vGround.z*.011)))*.28;
+    // Limit the warp gradient so a valley cannot stretch into parallel streaks.
+    p+=vec2(sin(vGround.z*.019+sin(curl.x)),cos(curl.x+sin(vGround.z*.011)))*.116;
     float patches=smoothstep(.20,.80,waterNoise(vGround.xz,1./93.,vec2(biome*7.)));
     if(hill>.995)return mix(biomeCell(biome,2.0,p),biomeCell(biome,3.0,p+vec2(.61,.29)),patches);
     vec3 flatSurface=mix(biomeCell(biome,0.0,p),biomeCell(biome,1.0,p+vec2(.37,.61)),patches);
@@ -228,7 +255,7 @@ const biomeShader=`
     return mix(flatSurface,slope,clamp(hill,0.0,1.0));
   }
 `;
-export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLight=false){
+export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLight=false,soilTexture=null){
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94});
   material.userData.mapSurfaceStrength={value:Number(surfaceLight)};
   material.userData.softCoast={value:0};
@@ -236,15 +263,20 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
   material.userData.softCoastWrap={value:new THREE.Vector2(0,0)};
   material.userData.skyState={value:new THREE.Vector4(0,0,0,0)};
   material.userData.skyTime={value:0};
+  material.userData.meadowFx={value:new THREE.Vector2()};
   material.userData.portCount={value:0};
   material.userData.portLights={value:Array.from({length:8},()=>new THREE.Vector3())};
   material.userData.ventCount={value:0};
   material.userData.vents={value:Array.from({length:6},()=>new THREE.Vector2())};
-  material.customProgramCacheKey=()=> 'biome-hills-cached-ground-lighting-v24-scarp';
+  // Switching flat water on/off already rebuilds the terrain mesh. Allow
+  // the driver to eliminate wave and foam code entirely in the flat pass.
+  material.customProgramCacheKey=()=> material.userData.fxWater===0?'biome-hills-v27-flat':'biome-hills-cached-ground-lighting-v27-coast';
   material.onBeforeCompile=shader=>{
+    shader.uniforms.soilRelief={value:soilTexture};
+    shader.uniforms.soilStrength={value:Number(!!soilTexture)};
     shader.uniforms.terrainAtlas={value:texture};shader.uniforms.biomeAtlas={value:biomeTexture||texture};shader.uniforms.useBiomeAtlas={value:biomeTexture?1:0};shader.uniforms.waterNormal={value:waterTexture};shader.uniforms.waterTime={value:0};shader.uniforms.showResourceScenery={value:1};shader.uniforms.waterFx={value:material.userData.fxWater??2};shader.uniforms.blendFx={value:material.userData.fxBlend??2};material.userData.waterFx=shader.uniforms.waterFx;material.userData.blendFx=shader.uniforms.blendFx;material.userData.time=shader.uniforms.waterTime;material.userData.resources=shader.uniforms.showResourceScenery;
     shader.uniforms.mapSurfaceSun={value:new THREE.Vector3(...MAP_SUN).normalize()};
-    for(const name of ['skyState','skyTime','portCount','portLights','vents','ventCount'])shader.uniforms[name]=material.userData[name];
+    for(const name of ['skyState','skyTime','meadowFx','portCount','portLights','vents','ventCount'])shader.uniforms[name]=material.userData[name];
     shader.uniforms.mapSurfaceStrength=material.userData.mapSurfaceStrength;shader.uniforms.softCoast=material.userData.softCoast;shader.uniforms.coastContinuity=material.userData.coastContinuity;shader.uniforms.softCoastWrap=material.userData.softCoastWrap;
     const bake=material.userData.bakedLighting;
     if(bake){shader.uniforms.bakedLightMap=bake.map;shader.uniforms.bakedLightBounds=bake.bounds;shader.uniforms.bakedShadowStrength=bake.shadow;shader.uniforms.bakedLightPeriod=bake.period;shader.uniforms.projectedShadowMap=bake.projectedMap;shader.uniforms.projectedShadowEnabled=bake.projectedEnabled;}
@@ -252,7 +284,8 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
     shader.vertexShader='attribute vec4 surfaceDetail;attribute float shoreDistance;attribute float roundedShoreDistance;attribute float shorePassage;attribute vec3 fishData;attribute vec3 waterData;attribute vec3 surfaceA;attribute vec3 surfaceB;attribute float surfaceLight;\n'+varyings+shader.vertexShader;
     shader.vertexShader='attribute vec4 storm;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvStorm=storm;vSurfaceDetail=surfaceDetail;vShoreDistances=vec3(shoreDistance,roundedShoreDistance,shorePassage);vFishData=fishData;vWaterData=waterData;vGround=position;vSurfaceA=surfaceA;vSurfaceB=surfaceB;vSurfaceLight=surfaceLight;vMapSurfaceNormal=normal;');
     shader.fragmentShader='float bhash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(bhash(i),bhash(i+vec2(1,0)),f.x),mix(bhash(i+vec2(0,1)),bhash(i+1.0),f.x),f.y);}\n'+'uniform float useBiomeAtlas;uniform sampler2D waterNormal;uniform float waterTime;uniform float showResourceScenery;uniform float waterFx;uniform float blendFx;uniform vec3 mapSurfaceSun;uniform float mapSurfaceStrength;uniform float softCoast;uniform float coastContinuity;\n'+atlasShader+varyings+biomeShader+shader.fragmentShader;
-    shader.fragmentShader=`uniform vec4 skyState;uniform float skyTime;
+    shader.fragmentShader=meadowWind+`uniform vec4 skyState;uniform float skyTime;uniform vec2 meadowFx;
+      uniform sampler2D soilRelief;uniform float soilStrength;
       uniform vec3 portLights[8];uniform int portCount;
       uniform vec2 vents[6];uniform int ventCount;
       uniform vec2 softCoastWrap;float bnoise(vec2 p);float bhash(vec2 p);
@@ -267,24 +300,29 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       }
       float waterNoise(vec2 q,float scale,vec2 phase){
         float period=softCoastWrap.y;
-        if(period<=0.0)return bnoise(q*scale+phase);
-        float cells=max(1.0,floor(period*scale+.5));
-        vec2 p=vec2((q.x-softCoastWrap.x)*(cells/period)+softCoastWrap.x*scale,q.y*scale)+phase;
-        vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
-        float x0=mod(i.x,cells),x1=mod(i.x+1.0,cells);
-        return mix(mix(bhash(vec2(x0,i.y)),bhash(vec2(x1,i.y)),f.x),mix(bhash(vec2(x0,i.y+1.0)),bhash(vec2(x1,i.y+1.0)),f.x),f.y);
+        // Share the four hash samples between flat and wrapping worlds.
+        // ANGLE otherwise inlines the entire unwrapped branch at every use.
+        vec2 p=q*scale+phase;
+        float cells=max(1.,floor(period*scale+.5));
+        if(period>0.)p.x=(q.x-softCoastWrap.x)*(cells/period)+softCoastWrap.x*scale+phase.x;
+        vec2 i=floor(p),f=fract(p);
+        f=f*f*(3.0-2.0*f);
+        vec2 corners=i.xx+vec2(0.,1.);
+        if(period>0.)corners=mod(corners,cells);
+        return mix(mix(bhash(vec2(corners.x,i.y)),bhash(vec2(corners.y,i.y)),f.x),
+                   mix(bhash(vec2(corners.x,i.y+1.)),bhash(vec2(corners.y,i.y+1.)),f.x),f.y);
       }
       float coastJitter(vec2 q){
         return (bnoise(q*.023+3.7)-.5)*12.0+(bnoise(q*.056+29.1)-.5)*4.2+(bnoise(q*.23+6.1)-.5)*1.4;
       }
       float wrappedCoastJitter(vec2 q){
         float period=softCoastWrap.y;
-        if(period<=0.0)return coastJitter(q);
-        float x=mod(q.x-softCoastWrap.x,period);
+        float x=q.x-softCoastWrap.x;
+        if(period>0.)x=mod(x,period);
         vec2 canonical=vec2(softCoastWrap.x+x,q.y);
-        float shift=smoothstep(period-54.0,period,x);
-        if(shift<=0.0)return coastJitter(canonical);
-        return mix(coastJitter(canonical),coastJitter(canonical-vec2(period,0.0)),shift);
+        float offset=coastJitter(canonical);
+        if(period<=0.||x<=period-54.)return offset;
+        return mix(offset,coastJitter(canonical-vec2(period,0.)),smoothstep(period-54.,period,x));
       }
       `+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -314,11 +352,18 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           float t2=dot(a+b,vec3(1.0));sA=a/max(t2,1e-4)*total;sB=b/max(t2,1e-4)*total;}
       }
       vec3 t0=vec3(0.0),t1=vec3(0.0),t2=vec3(0.0),t3=vec3(0.0),t4=vec3(0.0),t5=vec3(0.0);
-      if(sA.x>.001)t0=terrainSample(0.0,coordinates);if(sA.y>.001)t1=terrainSample(1.0,coordinates);
+      // Interior atlas cells use only the biome layer. Keep the underlying
+      // samples on mixed edges for height blending, rocks and forest litter.
+      if(useBiomeAtlas<.5||transition){
+        if(sA.x>.001)t0=terrainSample(0.0,coordinates);
+        if(sA.y>.001)t1=terrainSample(1.0,coordinates);
+        if(sB.x>.001)t3=terrainSample(3.0,coordinates);
+        if(sB.z>.001)t5=terrainSample(5.0,coordinates);
+      }
       // Shear the rock atlas up the face rather than stretching one texel
       // from the valley to the crest. X still repeats around the cylinder.
       if(sA.z>.001)t2=terrainSample(2.0,blendFx>1.5?coordinates+vec2(.008,-.016)*vGround.y:coordinates);
-      if(sB.x>.001)t3=terrainSample(3.0,coordinates);if(sB.y>.001)t4=terrainSample(4.0,waterCoordinates(vGround.xz,2.35/68.,2.));if(sB.z>.001)t5=terrainSample(5.0,coordinates);
+      if(sB.y>.001)t4=terrainSample(4.0,waterCoordinates(vGround.xz,2.35/68.,2.));
       float coverage=dot(sA+sB,vec3(1.0));
       vec3 wA=sA,wB=sB;
       if(blendFx>.5&&transition){
@@ -342,6 +387,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         if(painted){
           coordinates=waterCoordinates(vGround.xz,1./104.,2.);
           coordinates.x+=.28*coordinates.y;
+          coordinates+=vec2(.092,-.064)*(drift-.5)+vec2(-.018,.024)*(tussock-.5);
         }
         float hill=clamp(vSurfaceDetail.x,0.0,1.0),tundra=clamp(vSurfaceDetail.y,0.0,1.0);
         vec3 detail=vec3(0.0);
@@ -402,15 +448,15 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
             // ochre. Let them through the green glaze, not through the straw.
             float earthen=smoothstep(.025,.118,surface.r-surface.g-.21*wA.y+.075*(.5-tussock));
             float sward=smoothstep(.22,.81,.63*m2+.22*tussock+.15*m1);
-            lawn=mix(vec3(.054,.219,.115),vec3(.343,.507,.122),sward);
-            lawn=mix(lawn,vec3(.365,.242,.104),.76*earthen*temperate);
-            prairie=mix(vec3(.211,.264,.104),vec3(.705,.506,.149),sward);
+            lawn=mix(vec3(.032,.254,.099),vec3(.405,.658,.106),sward);
+            lawn=mix(lawn,vec3(.365,.242,.104),.59*earthen*temperate);
+            prairie=mix(vec3(.222,.306,.077),vec3(.797,.547,.127),sward);
             float litter=smoothstep(.32,.76,.46*tussock+.34*m2+.2*m1);
-            undergrowth=mix(vec3(.048,.117,.06),vec3(.235,.273,.087),litter);
+            undergrowth=mix(vec3(.026,.147,.089),vec3(.236,.361,.072),litter);
             undergrowth=mix(undergrowth,vec3(.218,.134,.056),.58*earthen);
           }
-          surface=mix(surface,lawn,(painted?.48:.62)*wA.x);
-          surface=mix(surface,prairie,(painted?.41:.55)*wA.y*temperate);
+          surface=mix(surface,lawn,.62*wA.x);
+          surface=mix(surface,prairie,(painted?.51:.55)*wA.y*temperate);
           surface=mix(surface,undergrowth,.49*wB.y);
           float clumps=smoothstep(.34,.72,tussock*.77+drift*.23);
           surface*=1.+(wA.x+wA.y)*temperate*(.125*(clumps-.5)+.06*vSurfaceDetail.x);
@@ -634,6 +680,58 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         vec3 path=mix(verge,vec3(.52,.369,.168),1.-smoothstep(.24,1.21,lane))*(.97+.72*chaff);
         surface=mix(surface,mix(path,crop,field),inside*.93);
       }
+      // Both scales repeat exactly around the cylindrical map. Sample before
+      // branching so mip selection stays continuous across water and fog.
+      vec2 soilSlope=vec2(0.);
+      float soilRoughness=0.;
+      if(blendFx>.5&&soilStrength>.5){
+        vec2 p=waterCoordinates(vGround.xz,1./113.,1.);
+        vec2 q=waterCoordinates(vGround.xz,1./49.,1.).yx;
+        p.x+=p.y*.31;
+        q.y-=q.x*.47;
+        vec4 clod=texture2D(soilRelief,p)-.5;
+        vec4 grain=texture2D(soilRelief,q)-.5;
+        float detail=1.-smoothstep(.82,3.6,max(length(dFdx(vGround.xz)),length(dFdy(vGround.xz))));
+        float land=smoothstep(.16,.86,coverage)*(1.-step(.5,vWaterData.x));
+        float grass=clamp(wA.x+wA.y+wB.y,0.,1.)*(1.-vSurfaceDetail.y);
+        float sand=wB.x;
+        float field=(vFishData.z<-.5||(vFishData.z>1.5&&vFishData.z<6.)) ? .34 : 1.;
+        float relief=land*detail*field*(painted?1.:.52);
+        float root=clod.z+.54*grain.z;
+        float exposed=smoothstep(.38,.79,.31*drift+.43*tussock+.26*(.5-root)+.32*inclination);
+        float soil=exposed*grass*field;
+        // Dark pockets and dry, exposed shoulders interrupt the broad wash.
+        vec3 earth=mix(vec3(.155,.096,.047),vec3(.445,.302,.153),tussock);
+        surface=mix(surface,earth,soil*(.24+.38*inclination));
+        surface*=1.+grass*field*vec3(-.136,.045,.085);
+        surface*=1.+land*(.25*grass+.21*rocky+.12*sand+.055)*field*root;
+        surface*=1.+relief*(.19+.18*rocky+.11*grass)*(clod.w+grain.w*.52);
+        vec2 a=vec2(clod.x,clod.y+.31*clod.x);
+        vec2 b=vec2(grain.y,grain.x-.47*grain.y);
+        // Soft pockets hold moisture and cool the shadows. Raised soil
+        // catches warmer light; both use the same mip-filtered height field.
+        float pocket=clamp(-root-.46*clod.w,0.,.78);
+        float bankLight=dot(terrainNormal,mapSurfaceSun)-mapSurfaceSun.y;
+        float bed=land*field*clamp(grass+.45*sand+.28*vSurfaceDetail.y,0.,1.);
+        surface*=1.+bed*(vec3(.47,.31,.14)*bankLight+vec3(.15,.08,-.065)*root
+                  -vec3(.33,.25,.14)*pocket*(.55+.45*detail));
+        soilSlope=relief*(a+b*.65)*(.16+.36*grass+.4*rocky+.12*sand+.13*vSurfaceDetail.y);
+        soilRoughness=relief*(.078*grass-.073*rocky+.07*root+.034*sand);
+        // Low sun on wind-bent tips. The blades catch light in patches,
+        // while the soil, rocks, field rows and paths stay registered.
+        if(land*grass>.01){
+          float wind=meadowFx.x*meadowWind(vGround.xz,skyTime,softCoastWrap.y);
+          float pasture=grass*land*field*(1.-.84*exposed)*(.37+.63*detail);
+          float flecks=smoothstep(.28,.79,tussock+.46*root);
+          float flash=smoothstep(.14,.89,wind+.24*(flecks-.5));
+          float daylight=(1.-skyState.y)*(1.-.69*skyState.z);
+          float facing=dot(terrainNormal,mapSurfaceSun)-mapSurfaceSun.y;
+          float sunny=smoothstep(-.17,.23,facing+.44*(drift-.5)+.25*root);
+          surface*=1.+pasture*mix(vec3(-.22,.01,.17),vec3(.24,.13,-.17),sunny);
+          surface*=1.+pasture*daylight*(vec3(.53,.33,.08)*flash*(.46+.86*flecks)+.115*wind);
+          soilSlope+=pasture*detail*wind*(.036+.12*flecks)*vec2(.93,.36);
+        }
+      }
       diffuseColor.rgb=mix(diffuseColor.rgb,surface*vSurfaceLight*(.86+broad*.025)+diffuseColor.rgb*.14,clamp(coverage,0.0,1.0));
       // Compare the smooth slope normal against flat land, before the usual
       // shadow/weather passes. Grass hills get more separation; snow keeps detail.
@@ -856,15 +954,24 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       if(vStorm.z>.5&&vWaterData.x<.5&&wMask<.1){
         diffuseColor.rgb=stormSoil(diffuseColor.rgb,vGround.xz,vStorm,tussock,smoothstep(.54,.98,terrainNormal.y));
       }
-      if(skyState.z>.005){
-        float shade=waterNoise(vGround.xz,.006,vec2(skyTime*.017,-skyTime*.006));
+      if(skyState.z>.005||meadowFx.y>.005){
+        // Broken fair-weather shade travels more slowly than the grass.
+        float shade=waterNoise(vGround.xz,.006,vec2(-skyTime*.052,-skyTime*.019));
+        float cloud=smoothstep(.38,.82,shade+.17*(drift-.5)+.05*(tussock-.5));
+        diffuseColor.rgb*=1.-meadowFx.y*cloud*vec3(.25,.16,.045);
         diffuseColor.rgb*=1.-.33*skyState.z*smoothstep(.24,.74,shade+.17*tussock);
         diffuseColor.rgb*=1.-max(skyState.w,0.)*.098;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.73,.84)*vSurfaceLight,
           max(-skyState.w,0.)*.23*(1.-wMask)*smoothstep(.52,.94,terrainNormal.y)*tussock);
       }
     `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor-.17*max(skyState.w,0.),mix(.84,.72,step(1.5,waterFx)),wMask);').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n if(wMask>0.0){normal=mix(normal,viewMatrix[1].xyz,crag*wMask);normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=mix(min(1.,roughnessFactor+soilRoughness-.17*max(skyState.w,0.)),mix(.84,.72,step(1.5,waterFx)),wMask);
+    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      vec3 soilDelta=mat3(viewMatrix)*vec3(soilSlope.x,0.,soilSlope.y);
+      normal=normalize(normal+(soilDelta-normal*dot(normal,soilDelta))*(1.-wMask));
+      if(wMask>0.0){normal=mix(normal,viewMatrix[1].xyz,crag*wMask);normal=normalize(normal+(viewMatrix*vec4(wRipple.x*.13,0.0,wRipple.y*.13,0.0)).xyz*wMask);}
+    `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float bounce=max(rocky,crag*1.65)*(1.-smoothstep(.3,.91,terrainNormal.y))*(1.-wMask);
       // Reflected skylight keeps the seaward face readable in deep shadow.
@@ -913,6 +1020,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         }
       `);
     }
+    if(material.userData.fxWater===0)shader.fragmentShader=shader.fragmentShader.replace('uniform float waterFx;','const float waterFx=0.;');
   };return material;
 }
 

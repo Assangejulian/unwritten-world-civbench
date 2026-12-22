@@ -56,6 +56,8 @@ export class SkyCycle{
     if(r.groundMaterial){
       const m=r.groundMaterial.userData;
       m.skyState.value=v;m.skyTime.value=sec;
+      const wind=!r.reduced&&fx.detail>0&&fx.blend>0?curve(1.05,1.42,r.zoom):0;
+      m.meadowFx.value.set(wind,fx.weather===1?wind*(1-c)*(1-n):0);
       // The server may replace an unseen centre with the first visible
       // tile. Never set the hot flag unless the visible vent is confirmed.
       m.ventCount.value=0;

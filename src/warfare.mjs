@@ -8,7 +8,7 @@ import {ageRecord} from './ages.mjs';
 import {heritageEffects,heritageAura,heritageWarWearinessReduction} from './heritage.mjs';
 import {affiliationStatus} from './religion.mjs';
 import {deploymentFree,UNITS,TECHS,CIVICS,RESOURCES,dist,isWater,canonicalTileKey,resourceRevealed} from './rules.mjs';
-import {BUILDINGS} from './rules.mjs';
+import {BUILDINGS,PEACE_RULES} from './rules.mjs';
 import {epochHooks} from './epoch-hooks.mjs';
 import {buildingOperational} from './unique-content.mjs';
 import {proposalAcceptance} from './ai.mjs';
@@ -16,7 +16,7 @@ import {neighbors} from './world.mjs';
 import {geopoliticalContext,geopoliticalPressure,technologyEra,strategicBalance} from './geopolitics.mjs';
 import {committedMilitaryUpkeep} from './military-economy.mjs';
 import {availableStock,stockRules,stockPressure} from './strategic-stock.mjs';
-import {PEACE_RULES,normalizeTerms,initializePeaceRecords,campaignFor,startCampaign,envoyBudget,lendableSupply,recommendedTerms,recommendedAidTerms,validateTerms,peaceAssessment,fulfillTerms,expirePacts,negotiationOptions,effectiveSupplies,jointWarPassage} from './peace-terms.mjs';
+import {normalizeTerms,initializePeaceRecords,campaignFor,startCampaign,envoyBudget,lendableSupply,recommendedTerms,recommendedAidTerms,validateTerms,peaceAssessment,fulfillTerms,expirePacts,negotiationOptions,effectiveSupplies,jointWarPassage} from './peace-terms.mjs';
 
 export const WAR_RULES={minimumWarSeconds:160,trucePeriods:20,truceSeconds:400,allianceBreakSeconds:80,envoyCooldown:PEACE_RULES.envoyCooldown,proposalSeconds:80,agendaSeconds:60};
 export const ACTION_LIMITS={active:24,moving:16,perNation:4};
@@ -61,13 +61,15 @@ export function initializeWarfare(g){
   for(const a of d.agendas){
     const c=g.cities.find(c=>c.id===a.city);
     if(c){a.cityName??=c.name;a.tile??=c.tile;}
+    if(a.reason==='stateLiberation'&&(!g.cityStates?.states?.some(s=>s.tile===a.tile)||c&&(!c.cityStateOrigin||c.tile!==a.tile)))throw Error('Invalid liberation objective.');
   }
   if(d.cityIncidents!==undefined&&(!d.cityIncidents||typeof d.cityIncidents!=='object'||Array.isArray(d.cityIncidents)||Object.entries(d.cityIncidents).some(([key,at])=>!/^\d+:\d+$/.test(key)||!Number.isFinite(at)||at<0)))throw Error('Invalid city attack records.');
   for(const p of g.players){
     p.fortsDestroyed??=0;p.warWeariness??=0;
     if(p.defensePreparationUntil!==undefined&&(!Number.isFinite(p.defensePreparationUntil)||p.defensePreparationUntil<0))throw Error('Invalid defensive recovery state.');
+    for(const r of Object.values(p.relations))if(r.betrayalUntil!==undefined&&(!Number.isSafeInteger(r.betrayalUntil)||r.betrayalUntil<0))throw Error('Invalid alliance break record.');
     for(const r of Object.values(p.relations))if(r.lastInvasionAt!==undefined&&(!Number.isFinite(r.lastInvasionAt)||r.lastInvasionAt<0))throw Error('Invalid invasion record.');
-    for(const r of Object.values(p.relations))if(['loyaltyPressure','loyaltyGrievances'].some(k=>r[k]!==undefined&&(!Number.isFinite(r[k])||r[k]<0||r[k]>200))||r.warKind!==undefined&&!['standard','colonial','religious'].includes(r.warKind))throw Error('Invalid loyalty diplomacy or war kind.');
+    for(const r of Object.values(p.relations))if(['loyaltyPressure','loyaltyGrievances'].some(k=>r[k]!==undefined&&(!Number.isFinite(r[k])||r[k]<0||r[k]>200))||r.warKind!==undefined&&!['standard','religious'].includes(r.warKind)&&!Object.hasOwn(causes,r.warKind)||r.convertedByTurn!==undefined&&(!Number.isSafeInteger(r.convertedByTurn)||r.convertedByTurn<1||r.convertedByTurn>g.turn))throw Error('Invalid loyalty diplomacy or war kind.');
     if(!Number.isInteger(p.fortsDestroyed)||p.fortsDestroyed<0||p.fortsDestroyed>40||!Number.isFinite(p.warWeariness)||p.warWeariness<0||p.warWeariness>65||p.envoyReadyAt!==undefined&&(!Number.isFinite(p.envoyReadyAt)||p.envoyReadyAt<0))throw new Error('Invalid national military state.');
     for(const r of Object.values(p.relations)){if(!['peace','war','alliance'].includes(r.status)||!Number.isFinite(r.grievances)||r.grievances<0||['warStartedAt','truceUntil','borderPressure','militaryPressure','condemnedUntil'].some(k=>r[k]!==undefined&&(!Number.isFinite(r[k])||r[k]<0)))throw new Error('Invalid diplomatic relation.');if(r.openBorders!==undefined&&typeof r.openBorders!=='boolean')throw new Error('Invalid border agreement.');if(r.status==='war')r.warStartedAt??=Math.max(0,timeOf(g)-(g.turn-r.since)*20);}
   }
@@ -79,6 +81,9 @@ export function initializeWarfare(g){
   initializePeaceRecords(g);
   retireEliminatedDiplomacy(g);
   // Upgrade recorded old peace agreements in memory without changing saved geography.
+  for(const {protectedStates:ids} of d.wars)if(ids!==undefined&&(!Array.isArray(ids)||!ids.length||
+    ids.length>(g.cityStates?.states?.length||0)||new Set(ids).size!==ids.length||
+    ids.some(id=>!g.cityStates.states.some(s=>s.id===id))))throw Error('Invalid protectorate targets.');
   for(const campaign of d.wars)if(campaign.status==='closed'&&campaign.closedAt!==undefined){
     for(const [a,b]of [[campaign.from,campaign.to],[campaign.to,campaign.from]]){
       const r=g.players[a].relations[b];if(r&&r.status!=='war')r.truceUntil=Math.max(r.truceUntil||0,campaign.closedAt+WAR_RULES.truceSeconds);
@@ -98,16 +103,76 @@ export function retireEliminatedDiplomacy(g){
   g.units=g.units.filter(u=>u.type!=='envoy'||!(dead.has(u.owner)||dead.has(u.envoy?.target)||u.envoy.purpose==='jointWar'&&dead.has(u.envoy.enemy)));
   for(const id of dead)if(g.realtime?.queues)g.realtime.queues[id]=[];
 }
-export function publicDiplomacy(g,view=-1){const d=g.diplomacy||{proposals:[],agendas:[]},known=id=>view<0||id===view||g.players[view]?.met.includes(id),treaties=g.players.flatMap(a=>g.players.filter(b=>b.id>a.id&&known(a.id)&&known(b.id)).flatMap(b=>{const r=a.relations[b.id],reverse=b.relations[a.id],openBorders=!!(r?.openBorders||reverse?.openBorders);return r&&(r.status!=='peace'||openBorders||truceRemaining(g,a.id,b.id)>0)?[{from:a.id,to:b.id,status:r.status,openBorders,...(openBorders&&(!r.openBorders||!reverse?.openBorders)?{visitor:r.openBorders?a.id:b.id}:{}),truceUntil:Math.max(r.truceUntil||0,b.relations[a.id]?.truceUntil||0)}]:[];}));const supplies=effectiveSupplies(g);return {rules:WAR_RULES,limits:ACTION_LIMITS,treaties,wars:(d.wars||[]).filter(w=>view<0||w.from===view||w.to===view),pacts:(d.pacts||[]).filter(w=>view<0||w.from===view||w.to===view),negotiators:g.players.filter(p=>view<0||p.id===view).map(p=>{const requests=aidMissionOptions(g,p),recommended=requests.length?recommendedAidTerms(g,p):null,options=negotiationOptions(g,p,supplies);for(const budget of options.budgets)budget.blocked=envoyDispatch(g,p,budget.other,undefined,budget).reason;return {...options,aidRequests:requests.map(r=>({...r,recommended}))};}),proposals:d.proposals.filter(p=>view<0||p.from===view||p.to===view),agendas:d.agendas.filter(a=>known(a.attacker)&&known(a.defender)).map(a=>({...a,cityName:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.cityName:undefined,tile:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.tile:undefined,emergency:emergencyView(g,a,view,timeOf(g)),votes:view<0?a.votes:Object.fromEntries(Object.entries(a.votes).filter(([id])=>+id===view))}))};}
+export function publicDiplomacy(g,view=-1){const d=g.diplomacy||{proposals:[],agendas:[]},known=id=>view<0||id===view||g.players[view]?.met.includes(id),treaties=g.players.flatMap(a=>g.players.filter(b=>b.id>a.id&&known(a.id)&&known(b.id)).flatMap(b=>{const r=a.relations[b.id],reverse=b.relations[a.id],openBorders=!!(r?.openBorders||reverse?.openBorders);return r&&(r.status!=='peace'||openBorders||truceRemaining(g,a.id,b.id)>0)?[{from:a.id,to:b.id,status:r.status,openBorders,...(openBorders&&(!r.openBorders||!reverse?.openBorders)?{visitor:r.openBorders?a.id:b.id}:{}),truceUntil:Math.max(r.truceUntil||0,b.relations[a.id]?.truceUntil||0)}]:[];}));const supplies=effectiveSupplies(g);return {rules:WAR_RULES,limits:ACTION_LIMITS,treaties,warCauses:view<0?{}:Object.fromEntries(g.players[view].met.filter(id=>g.players[id]?.alive).map(id=>[id,warCauses(g,g.players[view],g.players[id])])),wars:(d.wars||[]).filter(w=>view<0||w.from===view||w.to===view),pacts:(d.pacts||[]).filter(w=>view<0||w.from===view||w.to===view),negotiators:g.players.filter(p=>view<0||p.id===view).map(p=>{const requests=aidMissionOptions(g,p),recommended=requests.length?recommendedAidTerms(g,p):null,options=negotiationOptions(g,p,supplies);for(const budget of options.budgets)budget.blocked=envoyDispatch(g,p,budget.other,undefined,budget).reason;return {...options,aidRequests:requests.map(r=>({...r,recommended}))};}),proposals:d.proposals.filter(p=>view<0||p.from===view||p.to===view),agendas:d.agendas.filter(a=>known(a.attacker)&&known(a.defender)).map(a=>({...a,cityName:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.cityName:undefined,tile:view<0||g.players[view]?.knownCities?.[a.city]||g.players[view]?.visible.includes(a.tile)?a.tile:undefined,emergency:emergencyView(g,a,view,timeOf(g)),votes:view<0?a.votes:Object.fromEntries(Object.entries(a.votes).filter(([id])=>+id===view))}))};}
 export function diplomaticSummary(g,p,other,context){const r=p.relations[other.id]||{},geo=geopoliticalPressure(g,p,other,context);return {grievances:r.grievances||0,loyaltyPressure:r.loyaltyPressure||0,loyaltyGrievances:r.loyaltyGrievances||0,...geo,discontent:clamp((r.grievances||0)+geo.borderPressure+geo.militaryPressure,0,100),warWeariness:p.warWeariness||0,peaceRemaining:peaceRemaining(g,p.id,other.id),truceRemaining:truceRemaining(g,p.id,other.id),envoyBudget:envoyBudget(g,p.id,other.id),openBorders:r.status==='alliance'||!!r.openBorders};}
+// The two directional values already drive AI attitudes. Only the excess can
+// justify a counterattack, and spending it never clears unrelated pressure.
+export function grievanceBalance(g,player,other){
+  return (g.players[player]?.relations[other]?.grievances||0)-(g.players[other]?.relations[player]?.grievances||0);
+}
+const causes={
+  territorial:{name:'领土争端',grievances:28,reason:'已掌握民族主义，至少两座己方城市与对方已知城市相距不超过 6 格'},
+  holy:{name:'宗教圣战',grievances:18,reason:'已掌握神学，对方在近 30 回合主动转化我方城市'},
+  colonial:{name:'殖民战争',grievances:18,reason:'科技领先至少三个时代'},
+  protectorate:{name:'保护城邦',grievances:0,reason:'对方正与我方宗主城邦交战，在受保护城邦 3 格内对其作战 +3'},
+  liberation:{name:'收复与解放',grievances:0,reason:'对方占领我方或盟友的城市，收复本国原有城市免除占领期'}
+};
+function liberationTarget(g,p,c){
+  return c.originalOwner===p.id||p.relations[c.originalOwner]?.status==='alliance';
+}
+function canProtect(g,s,p,enemy){
+  return s.capturedBy===null&&s.met?.includes(p.id)&&s.wars.includes(enemy)&&suzerain(g,s)===p.id;
+}
+export function warCauses(g,p,other){
+  const r=p?.relations?.[other?.id];
+  if(!r||r.status!=='peace'||!p.alive||!other.alive||!p.met.includes(other.id)||
+     isFriend(g,p.id,other.id)||truceRemaining(g,p.id,other.id)>0)return [];
+  const options=[];
+  const add=kind=>options.push({kind,...causes[kind]});
+  if(g.cityStates?.states?.some(s=>canProtect(g,s,p,other.id)))add('protectorate');
+  // Do not disclose lost cities or frontier changes beyond the player's map.
+  if(g.cities.some(c=>c.owner===other.id&&liberationTarget(g,p,c)&&p.visible.includes(c.tile)))add('liberation');
+  if(p.civics.includes('theology')&&Number.isInteger(r.convertedByTurn)&&g.turn>=r.convertedByTurn&&g.turn-r.convertedByTurn<30)add('holy');
+  if(technologyEra(p)-technologyEra(other)>=3)add('colonial');
+  if(p.civics.includes('nationalism')){
+    const known=Object.values(p.knownCities||{}).filter(c=>c.owner===other.id&&g.map.tiles[c.tile]);
+    if(known.length&&g.cities.filter(c=>c.owner===p.id&&known.some(o=>
+      dist(g.map.tiles[c.tile],g.map.tiles[o.tile],g.map)<=6)).length>=2)add('territorial');
+  }
+  return options;
+}
+export function protectionTargets(g,p,enemy){
+  return g.cityStates.states.filter(s=>canProtect(g,s,p,enemy)).map(s=>s.id);
+}
+export function protectorateBonus(g,p,enemy,t,viewer){
+  const r=p?.relations?.[enemy];
+  if(r?.status!=='war'||r.warKind!=='protectorate'||r.aggressor!==p.id)return 0;
+  const targets=campaignFor(g,p.id,enemy)?.protectedStates;
+  return targets?.length&&g.cityStates.states.some(s=>targets.includes(s.id)&&
+    (viewer==null||viewer<0||s.met.includes(viewer))&&dist(t,g.map.tiles[s.tile],g.map)<=3&&canProtect(g,s,p,enemy))?3:0;
+}
 export function changeGrievances(g,victim,against,amount){const r=g.players[victim]?.relations[against];if(r)r.grievances=clamp((r.grievances||0)+amount,0,200);}
-export function cityAttacked(g,attacker,city,emit){
+export function cityAttacked(g,attacker,city,emit,{nuclear=false}={}){
   const defender=city.owner,r=g.players[attacker]?.relations[defender];if(attacker<0||!r)return;
   g.players[defender].relations[attacker].lastInvasionAt=timeOf(g);
-  const time=timeOf(g),d=g.diplomacy,key=attacker+':'+city.id;d.cityIncidents??={};if(time-(d.cityIncidents[key]??-Infinity)<400)return;d.cityIncidents[key]=time;
-  for(const p of g.players)if(p.alive&&p.id!==attacker&&p.met.includes(attacker)){const allied=p.relations[defender]?.status==='alliance';changeGrievances(g,p.id,attacker,p.id===defender?25:allied?45:25);if(p.id!==defender)p.relations[attacker].condemnedUntil=time+800;}
-  const started=!d.agendas.some(a=>a.attacker===attacker&&a.defender===defender&&(a.status==='voting'||a.emergency?.status==='active'));
-  if(started)recordAgenda(d,{city:city.id,cityName:city.name,tile:city.tile,attacker,defender,reason:'cityAttack'},time);for(const [id,at]of Object.entries(d.cityIncidents))if(time-at>2400)delete d.cityIncidents[id];
+  const time=timeOf(g),d=g.diplomacy,key=attacker+':'+city.id;d.cityIncidents??={};
+  // A nuclear escalation can upgrade an existing ballot, even on a second hit.
+  if(nuclear){
+    const current=d.agendas.find(a=>a.attacker===attacker&&a.defender===defender&&a.status==='voting'&&a.reason!=='stateLiberation');
+    if(current)Object.assign(current,{city:city.id,cityName:city.name,tile:city.tile,reason:'nuclear'});
+  }
+  if(time-(d.cityIncidents[key]??-Infinity)<400&&!nuclear)return;
+  d.cityIncidents[key]=time;
+  for(const [id,at]of Object.entries(d.cityIncidents))if(time-at>2400)delete d.cityIncidents[id];
+  if(!nuclear&&r.warKind==='liberation'&&r.aggressor===attacker&&liberationTarget(g,g.players[attacker],city))return;
+  if(!nuclear&&r.aggressor===defender&&!city.isCapital&&grievanceBalance(g,attacker,defender)>=25){
+    changeGrievances(g,attacker,defender,-25);
+    emit(g,'diplomacy',`反击抵扣 25 点不满，${city.name} 未引发联合谴责。`,attacker,null,[defender]);
+    return;
+  }
+  for(const p of g.players)if(p.alive&&p.id!==attacker&&(p.id===defender||p.met.includes(attacker)&&p.met.includes(defender))){const allied=p.relations[defender]?.status==='alliance';changeGrievances(g,p.id,attacker,p.id===defender?25:allied?45:25);if(p.id!==defender)p.relations[attacker].condemnedUntil=time+800;}
+  const started=!diplomaticMission(g,attacker,defender);
+  if(started)recordAgenda(d,{city:city.id,cityName:city.name,tile:city.tile,attacker,defender,reason:nuclear?'nuclear':'cityAttack'},time);
   emit(g,'diplomacy',`${g.players[attacker].short} 攻打 ${city.name}，引发谴责。${started?'联合援助会议已召开。':''}`,attacker,null,[defender,...g.players.filter(p=>p.knownCities?.[city.id]&&p.met.includes(attacker)&&p.met.includes(defender)).map(p=>p.id)]);
 }
 export function beginWar(g,p,other,emit,{defensive=false,kind='standard'}={}){
@@ -115,16 +180,33 @@ export function beginWar(g,p,other,emit,{defensive=false,kind='standard'}={}){
   if(remaining>0)throw new Error(`双方处于停战保护期，还需 ${Math.ceil(remaining/20)} 周期（${Math.ceil(remaining)} 游戏秒）。`);
   if(isFriend(g,p.id,other.id))throw Error('友谊有效期内不能宣战。');
   if(!a||a.status!=='peace'||b?.status!=='peace'||!p.met.includes(other.id))throw new Error('此国当前不能宣战。');
-  if(!['standard','colonial','religious'].includes(kind)||kind==='colonial'&&technologyEra(p)-technologyEra(other)<3)throw Error('殖民战争需要领先对方至少三个科技时代。');
+  if(kind==='colonial'&&technologyEra(p)-technologyEra(other)<3)throw Error('殖民战争需要领先对方至少三个科技时代。');
+  const cause=Object.hasOwn(causes,kind)?causes[kind]:null;
+  if(kind!=='standard'&&kind!=='religious'&&(!cause||!warCauses(g,p,other).some(c=>c.kind===kind)))throw Error('宣战理由不成立。');
   if(kind==='religious'&&(!affiliationStatus(g,p)?.canRevolt||p.religionParent!==other.id))throw Error('宗教战争需要支派信徒超过母宗，且双方都未进入现代。');
-  startCampaign(g,p.id,other.id);for(const r of [a,b]){r.status='war';r.since=g.turn;r.warStartedAt=time;r.openBorders=false;delete r.tradeBorderUntil;r.aggressor=defensive?other.id:p.id;}expirePacts(g);
+  const campaign=startCampaign(g,p.id,other.id);
+  // Capture the actual targets before allied states join the war.
+  if(kind==='protectorate')campaign.protectedStates=protectionTargets(g,p,other.id);
+  for(const r of [a,b]){r.status='war';r.since=g.turn;r.warStartedAt=time;r.openBorders=false;delete r.tradeBorderUntil;r.aggressor=defensive?other.id:p.id;}expirePacts(g);
   for(const r of [a,b])r.warKind=kind;
-  if(!defensive){changeGrievances(g,other.id,p.id,35);for(const o of g.players)if(o.id!==p.id&&o.id!==other.id&&o.alive&&o.met.includes(p.id))changeGrievances(g,o.id,p.id,6);}
+  if(!defensive){
+    const penalty=cause?.grievances??35;
+    changeGrievances(g,other.id,p.id,penalty);
+    if(penalty)for(const o of g.players)if(o.id!==p.id&&o.id!==other.id&&o.alive&&o.met.includes(p.id)&&o.met.includes(other.id))changeGrievances(g,o.id,p.id,Math.ceil(penalty*6/35));
+  }
+  if(!defensive&&a.betrayalUntil>g.turn&&kind==='standard'){
+    const capital=g.cities.find(c=>c.owner===other.id&&c.id===other.capital);
+    if(capital&&!diplomaticMission(g,p.id,other.id)){
+      recordAgenda(g.diplomacy,{attacker:p.id,defender:other.id,city:capital.id,cityName:capital.name,tile:capital.tile,reason:'betrayal'},time);
+      emit(g,'diplomacy',p.short+' 破盟后向旧盟友宣战，国际援助会议已召开。',other.id,null,[p.id]);
+    }
+  }
+  for(const side of [a,b]){delete side.betrayalUntil;side.delegation=0;side.embassy=0;delete side.declaration;}
   removeTradeRoutes(g,r=>{const a=g.cities.find(c=>c.id===r.from),b=g.cities.find(c=>c.id===r.to);return a&&b&&((a.owner===p.id&&b.owner===other.id)||(a.owner===other.id&&b.owner===p.id));});
   for(const s of g.cityStates?.states||[]){if(s.capturedBy!==null)continue;const lord=suzerain(g,s);if(lord===p.id&&!s.wars.includes(other.id))s.wars.push(other.id);else if(lord===other.id&&!s.wars.includes(p.id))s.wars.push(p.id);}
   for(const o of [p,other])o.planRevision=(o.planRevision||0)+1;
   if(!defensive)epochHooks.fire?.(g,p.id,'warDeclared',{player:other.id});epochHooks.fire?.(g,other.id,'warReceived',{player:p.id});
-  emit(g,'diplomacy',`${p.short} ${defensive?'决定援助受侵略国，向':'向'} ${other.short} ${kind==='colonial'?'宣布殖民战争':'宣战'}。`,null,null,null,[p.id,other.id]);return true;
+  emit(g,'diplomacy',`${p.short} ${defensive?'决定援助受侵略国，向':'向'} ${other.short} ${cause?'宣布'+cause.name:'宣战'}。`,null,null,null,[p.id,other.id]);return true;
 }
 function settlePeace(g,a,b,emit){
   if(peaceRemaining(g,a,b)>0||!war(g,a,b))return false;
@@ -229,14 +311,24 @@ function recordAgenda(d,details,time){
  // Never evict a mission that still has a deadline because unrelated wars open ballots.
  while(d.agendas.length>52){const i=d.agendas.findIndex(a=>a.status==='resolved'&&a.emergency?.status!=='active');d.agendas.splice(i>=0?i:d.agendas.length-1,1);}
 }
+function diplomaticMission(g,attacker,defender){
+ return g.diplomacy.agendas.find(a=>a.reason!=='stateLiberation'&&a.attacker===attacker&&a.defender===defender&&(a.status==='voting'||a.emergency?.status==='active'));
+}
+export function stateLiberationAgenda(g,attacker,defender,city,emit){
+ if(defender==null||attacker===defender||!g.players[defender]?.alive||!g.players[defender].met.includes(attacker))return;
+ const time=timeOf(g),d=g.diplomacy;
+ if(d.agendas.some(a=>a.reason==='stateLiberation'&&a.tile===city.tile&&(a.status==='voting'||a.emergency?.status==='active'||time-a.createdAt<600)))return;
+ recordAgenda(d,{city:city.id,cityName:city.name,tile:city.tile,attacker,defender,reason:'stateLiberation'},time);
+ emit(g,'diplomacy',city.name+' 遭到吞并，原宗主国呼吁解放城邦。',defender,city.tile,[attacker]);
+}
 export function capitalAgenda(g,attacker,defender,city,emit){
  const aggressor=g.players[attacker]?.relations[defender]?.aggressor;
  if(!city.isCapital||city.originalOwner!==defender||aggressor!==undefined&&aggressor!==attacker)return;
  initializeWarfare(g);
- const same=g.diplomacy.agendas.find(a=>a.attacker===attacker&&a.defender===defender&&(a.status==='voting'||a.emergency?.status==='active'));
- if(same){if(same.status==='voting')Object.assign(same,{city:city.id,cityName:city.name,tile:city.tile,reason:'capital'});return;}
+ const same=diplomaticMission(g,attacker,defender);
+ if(same){if(same.status==='voting'&&same.reason==='cityAttack')Object.assign(same,{city:city.id,cityName:city.name,tile:city.tile,reason:'capital'});return;}
  recordAgenda(g.diplomacy,{city:city.id,cityName:city.name,tile:city.tile,attacker,defender,reason:'capital'},timeOf(g));
- for(const p of g.players)if(p.id!==attacker&&p.id!==defender&&p.met.includes(attacker))changeGrievances(g,p.id,attacker,10);
+ for(const p of g.players)if(p.id!==attacker&&p.id!==defender&&p.met.includes(attacker)&&p.met.includes(defender))changeGrievances(g,p.id,attacker,10);
  emit(g,'diplomacy',`${g.players[defender].short} 的首都被占领，国际援助议程已启动。`,attacker,null,[defender,...g.players.filter(p=>p.knownCities?.[city.id]&&p.met.includes(attacker)&&p.met.includes(defender)).map(p=>p.id)]);
 }
 export function aidAssessment(g,p,a){
@@ -253,6 +345,7 @@ export function diplomacyTurn(g,emit,{finance}={}){
   for(const p of g.players){if(!p.alive)continue;const context=geopoliticalContext(g,p,{cached:true});
     const fighting=Object.values(p.relations).some(r=>r.status==='war');p.warWeariness=clamp((p.warWeariness||0)+(fighting?1.5*(p.ageEffects?.arms&&Object.values(p.relations).some(r=>r.status==='war'&&r.aggressor===p.id)?.5:1)*(1-heritageWarWearinessReduction(g,p)):-3),0,65);
     for(const id of p.met){const r=p.relations[id];if(!r||!g.players[id]?.alive)continue;const geo=geopoliticalPressure(g,p,g.players[id],context);r.borderPressure=geo.borderPressure;r.militaryPressure=geo.militaryPressure;
+      r.sharedEdges=geo.sharedEdges;r.cityProximity=geo.cityProximity;
       const trade=g.routes.some(route=>route.owner===p.id&&g.cities.some(c=>c.id===route.to&&c.owner===id)),tension=r.borderPressure+r.militaryPressure;
       const growth=r.status==='war'?0:clamp((tension-12)*.07,0,3.5),recovery=(r.status==='alliance'?.4:.25)+(trade?.65:0);
       r.grievances=clamp(r.grievances+growth-recovery,0,200);
@@ -270,7 +363,8 @@ export function diplomacyTurn(g,emit,{finance}={}){
   for(const a of g.diplomacy.agendas){
     if(a.status!=='voting')continue;
     const city=g.cities.find(c=>c.id===a.city),defender=g.players[a.defender],attacker=g.players[a.attacker];
-    if(!city||!attacker.alive||(a.reason==='cityAttack'?city.owner!==attacker.id&&(!defender.alive||attacker.relations[a.defender]?.status!=='war'):city.owner!==attacker.id)){a.status='resolved';a.result='noLongerOccupied';continue;}
+    const defense=['cityAttack','betrayal','nuclear'].includes(a.reason);
+    if(!city||!attacker.alive||(defense?city.owner!==attacker.id&&(!defender.alive||attacker.relations[a.defender]?.status!=='war'):city.owner!==attacker.id)){a.status='resolved';a.result='noLongerOccupied';continue;}
     for(const p of g.players)if(p.alive&&!p.manual&&p.id!==a.attacker&&p.id!==a.defender&&!a.votes[p.id]&&p.met.includes(a.attacker)&&p.met.includes(a.defender)&&time<a.endsAt){
       let choice=aidAssessment(g,p,a).choice;
       if(choice==='join'&&(p.relations[a.attacker].status!=='peace'||truceRemaining(g,p.id,a.attacker)>0||isFriend(g,p.id,a.attacker)))choice=defender.alive&&p.gold>=30?'aid':'observe';

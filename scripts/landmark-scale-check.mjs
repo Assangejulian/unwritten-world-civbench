@@ -57,6 +57,23 @@ city.buildings=[];
 assert.deepEqual(dress(),['quay']);
 console.log('PASS coastal rampart clearance, annex retention and fog');
 
+const bank={id:1,q:1,r:0,terrain:'grass',owner:0,visible:true};
+t.owner=0;t.riverEdges=[0];
+renderer.riverContact=()=>({x:30,z:0,halfWidth:4});
+renderer.tileAtWorld=()=>bank;
+renderer.index.set('1,0',bank);
+for(const key of ['watermill','reservoir']){
+  city.buildings=[key];
+  assert.deepEqual(dress(),[key]);
+  const m=side.sites.get(key)[0].matrix.elements;
+  assert(m[8]<0&&m[12]-Math.abs(m[8])*(key==='watermill'?2.64:7.57)>30.31);
+}
+for(const blocked of [{owner:1},{owner:null},{visible:false},{hidden:true},{hill:true},{road:true},{resource:'iron'},{district:{item:'campus'}}]){
+  renderer.index.set('1,0',{...bank,...blocked});
+  assert.deepEqual(dress(),[]);
+}
+console.log('PASS walled riverbank clearances, territory and visibility');
+
 const site={tile:0,x:30,z:0,width:22,contact:{tx:1,tz:0,halfWidth:4}};
 renderer.zoom=MODEL_ZOOM-.01;
 assert.equal(side.dam(site),false);
@@ -69,3 +86,38 @@ assert.equal(side.dam({...site,contact:null}),false);
 assert.equal(side.dam(site),true);
 assert.equal(side.sites.get('dam').length,1);
 console.log('PASS dam threshold, pending fallback and single placement');
+
+// Test the full projected envelope, including roof ornaments and standards.
+renderer.zoom=1.98;
+const annexes=new Map([
+  ['ancestralhall',125],['warlords_throne',126],['foreignministry',127],
+  ['consulate',129],['chancery',130],['woodland-path',132],['sanctuary',133]
+]);
+for(const name of annexes.keys())models.set(name,models.get('quay'));
+for(const [item,buildings] of [
+  ['govplaza',['ancestralhall','warlords_throne','foreignministry']],
+  ['diplomatic_quarter',['consulate','chancery']],
+  ['preserve',['grove','sanctuary']]
+]){
+  const plot={id:1,q:0,r:0,terrain:'grass',district:{item}};
+  for(let mask=1;mask<1<<buildings.length;mask++){
+    const owned=buildings.filter((_,i)=>mask&(1<<i));
+    side.sites.clear();
+    side.dress(plot,item,{...city,buildings:owned});
+    assert.deepEqual([...attachments.get(plot.id)],owned);
+    let last=-Infinity;
+    for(const [key,sites] of side.sites){
+      assert.equal(sites.length,1);
+      const matrix=sites[0].matrix.elements,box=shape('map-3d/'+annexes.get(key)+'-'+key+'.glb');
+      const left=matrix[12]+box.min[0]*matrix[0],right=matrix[12]+box.max[0]*matrix[0];
+      assert(left>last,key+' overlaps its neighbor');
+      last=right;
+      const front=matrix[14]+box.max[2]*matrix[10];
+      assert(front+Math.max(Math.abs(left),Math.abs(right))/Math.sqrt(3)<35,key+' crosses the front edge');
+    }
+    side.sites.clear();
+    side.dress({...plot,visible:false},item,{...city,buildings:owned});
+    assert.equal(side.sites.size,0);
+  }
+}
+console.log('PASS annex combinations, plot boundaries and fog');

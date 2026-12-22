@@ -16,6 +16,8 @@
 #civ-unit-dock .cud-body header button.cud-supply[data-line="cut"]{--line:#ffa58f}
 #civ-unit-dock .cud-body header button.cud-supply:is(:hover,:focus-visible,[aria-pressed=true]){color:#10202d;background:var(--line);border-color:#f4dfaa}
 #civ-unit-dock header small{opacity:.65;font-size:11px}
+#civ-unit-dock .cud-body header button.cud-rank{flex:none;color:#ffd989;min-width:0;min-height:0;padding:1px 3px;background:transparent;border:0;box-shadow:none;cursor:pointer;font:700 12px/18px system-ui;letter-spacing:0}
+#civ-unit-dock .cud-body header button.cud-rank:is(:hover,:focus-visible){color:#fff1c7;text-shadow:0 0 6px #ffbd46}
 #civ-unit-dock .cud-health{height:5px;margin:5px 0;background:#00000066;border-radius:3px;overflow:hidden}
 #civ-unit-dock .cud-health span{display:block;height:100%;background:var(--hpc)}
 #civ-unit-dock .cud-stats{display:flex;gap:10px;margin:0 0 6px}
@@ -267,6 +269,9 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 #civ-unit-dock .cud-act:hover:not(:disabled){background:radial-gradient(at 30% 16%,#c4d9d4,var(--ac,#426377) 70%,#20394b);box-shadow:0 0 0 2px #0c1d2a,0 0 0 3px #c2cfcc,inset 0 2px 2px #fff6,0 4px 7px #0008;transform:translateY(-2px)}
 #civ-unit-dock .cud-act:active:not(:disabled){transform:translateY(1px);box-shadow:0 0 0 2px #0c1d2a,inset 0 2px 4px #0009}
 #civ-unit-dock .cud-act:disabled{opacity:.5;filter:grayscale(.5)}
+#civ-unit-dock .cud-fortRelief:disabled{position:relative;opacity:1;filter:none;overflow:visible}
+#civ-unit-dock .cud-fortRelief:disabled svg{opacity:.6;transform:translateY(-3px)}
+#civ-unit-dock .cud-relief-wait{position:absolute;bottom:1px;padding:0 4px;border:1px solid #a68a58;border-radius:8px;background:#171920;color:#ffe5a4;font:600 11px/14px system-ui,sans-serif;white-space:nowrap;letter-spacing:0}
 @media(max-width:580px){
  #civ-rankings .cr-head{min-height:68px;padding:12px 18px}#civ-rankings .cr-head h2{font-size:23px}
  #civ-rankings .cr-tabs{padding:8px 6px 4px}#civ-rankings .cr-tabs button{min-height:67px;gap:6px}#civ-rankings .cr-tabs button>svg{width:19px;height:19px;padding:7px}#civ-rankings .cr-tabs button span{font-size:11px}

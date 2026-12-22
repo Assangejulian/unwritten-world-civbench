@@ -29,6 +29,7 @@ for(const [i,type] of ['fighter','jetfighter','stealthfighter','bomber','stealth
 for(let i=0;i<7;i++)unit('bomber',11,11);
 refreshVisibility(g);
 const world=snapshot(g,-1);
+for(const [i,key] of ['airport','hangar','terminal'].entries())world.map.tiles[32*11+13+2*i].district.stage=key;
 const server=spawn(process.execPath,['art-source/map-3d/preview.mjs','0'],{stdio:['ignore','pipe','inherit']});
 let browser;
 try{
@@ -46,7 +47,7 @@ try{
       r.menuOpen=true;r.mapFx.daylight=0;r.mapFx.weather=0;r.setState(world);r.showUnitNames=false;
       for(const u of world.units)r.unitFacings.set(u.id,-.16);
       window.draw=zoom=>{
-        r.cam=r.position(r.game.map.tiles[32*10+15]);r.targetCam=null;r.zoom=zoom;r.time=r.actionTime=3.62;
+        r.cam=r.position(r.game.map.tiles[32*10+15]);r.targetCam=null;r.zoom=zoom;r.time=3.62;
         r.menuOpen=false;r.unitFrame=true;r.dirty=true;
         try{r.render();}finally{r.menuOpen=true;}
       };
@@ -96,6 +97,70 @@ try{
         for(const h of [...onDeck,...landed])assert(h.resting>0,h.type+' sprite');
         assert(landed.find(h=>h.type==='fighter').resting<landed.find(h=>h.type==='bomber').resting);
       }
+    }
+    if(mode==='3d'){
+      // Close-up plate and three consecutive real rendered sockets.
+      await page.setViewportSize({width:1460,height:730});
+      await page.evaluate(()=>{
+        r.cam=r.position(r.game.map.tiles[32*11+15]);r.targetCam=null;
+        r.zoom=4.5;r.time=4;r.menuOpen=false;r.unitFrame=true;r.dirty=true;
+        try{r.render();}finally{r.menuOpen=true;}
+      });
+      await page.waitForTimeout(250);
+      await page.evaluate(()=>{
+        r.menuOpen=false;r.unitFrame=true;r.dirty=true;
+        try{r.render();}finally{r.menuOpen=true;}
+      });
+      await page.waitForTimeout(200);
+      await page.screenshot({path:path.join(out,'military-airports.png')});
+      const result=await page.evaluate(()=>{
+        Object.defineProperty(r,'actionTime',{value:0,writable:true});
+        const layer=r.civilians.companies,from=32*11+13,to=32*11+15;
+        const stages=['airport','hangar','terminal'].map((key,i)=>
+          r.riverlands.sites.get(key)?.some(s=>s.id===from+2*i)??false);
+        const u={...r.game.units.find(v=>v.tile===from&&v.type==='jetfighter')};
+        const src=r.position(r.game.map.tiles[from]),dst=r.position(r.game.map.tiles[to]);
+        const place=(ground,stage)=>{
+          const pose={position:ground,stage,heading:0,phase:0,weight:stage==='move'?1:0};
+          const {mesh}=layer.place(u,pose,r.projectGround(ground.x,ground.y),'idle',0,null,null,false,1,false,null,null,
+            {ground,altitude:stage==='move'?48:0});
+          return {span:mesh.scale.y*mesh.company.width,height:mesh.position.y,x:mesh.position.x,z:mesh.position.z};
+        };
+        const socket=place(src,'idle');
+        const drone=r.game.units.find(v=>v.type==='drone');
+        const {mesh:airframe}=layer.place({...drone,tile:from},{position:src,stage:'idle',heading:0,phase:0,weight:0},
+          r.projectGround(src.x,src.y),'idle',0,null,null,false,1,false,null,null,{ground:src,altitude:64});
+        const patrolHeight=airframe.position.y-socket.height;
+        const droneAtSocket=airframe.position.x===socket.x&&airframe.position.z===socket.z;
+        u.activity={action:{type:'rebase'},from,to,started:0,ends:2};
+        const legs=[0,.05,.12,.25,.5,.75,.88,.95,1].map(f=>{
+          r.actionTime=f*2;
+          return place({x:src.x+(dst.x-src.x)*f,y:src.y+(dst.y-src.y)*f},'move');
+        });
+        delete u.activity;
+        const landing=place(dst,'idle');
+        const city=r.game.map.tiles.find(t=>t.cityId!=null),position=r.position(city);
+        const first=place(position,'idle');
+        r.actionTime+=2;
+        const second=place(position,'idle');
+        r.reduced=true;
+        const still=place(position,'idle');
+        r.actionTime+=2;
+        const frozen=place(position,'idle');
+        return {stages,socket,legs,landing,first,second,still,frozen,cityRoof:r.heightAt(city)+47,patrolHeight,droneAtSocket};
+      });
+      assert(result.stages.every(Boolean),'Three distinct military airfields');
+      assert(result.droneAtSocket&&result.patrolHeight>0,'Drone hovers above its runway station');
+      assert.deepEqual(result.legs[0],result.socket);
+      assert.deepEqual(result.legs.at(-1),result.landing);
+      for(const key of ['height','span']){
+        assert(result.legs[0][key]<result.legs[1][key]&&result.legs[1][key]<result.legs[4][key],key);
+        assert(result.legs[4][key]>result.legs[7][key]&&result.legs[7][key]>result.legs[8][key],key);
+      }
+      assert(result.first.height>result.cityRoof);
+      assert.notEqual(result.first.x,result.second.x);
+      assert.deepEqual(result.still,result.frozen);
+      console.log('PASS airport stages, approach sockets, city clearance and reduced motion');
     }
     await page.close();
   }

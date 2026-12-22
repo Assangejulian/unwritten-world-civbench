@@ -78,6 +78,28 @@
  & .court-name,& .court-steps b,& .court-star{color:#f9e8cc!important;-webkit-text-fill-color:currentColor!important}
  & .court-niche.on .court-name,& .court-party.ours b{color:#ffe2a6!important}
  & .ws-ladder li span{color:inherit!important}
+ & #bookmark-dossier .ws-cs-card{padding:12px!important;gap:9px!important}
+ & #bookmark-dossier .ws-cs-envoys{min-width:0;gap:7px;padding:10px 12px}
+ @media(min-width:950px){
+   & #bookmark-dossier .ws-cs-envoys{max-height:clamp(186px,calc(100dvh - 570px),440px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#b89454 #131517}
+   & .ws-shelf{align-self:center}
+ }
+ & #bookmark-dossier .ws-ladder{gap:4px}
+ & #bookmark-dossier .ws-ladder li{grid-template-columns:22px minmax(0,1fr);font-size:12px;line-height:1.48;gap:7px}
+ & #bookmark-dossier .ws-ladder li b{width:21px;height:21px}
+ & #bookmark-dossier .ws-ladder li:not(.hit){color:#c3bdaf!important}
+ & .cs-charter{border-top:1px solid #dabe774d;padding-top:8px;background:linear-gradient(115deg,#e2b4560d,transparent 75%)}
+ & .cs-charter h4{color:#f1cc86!important;margin-bottom:6px!important}
+ & .cs-charter h4 svg{width:17px;height:17px}
+ & .cs-charter strong{font-weight:600;white-space:nowrap;color:inherit}
+ & .cs-charter .hit strong{color:#ffd380}
+ & #bookmark-dossier .cs-charter .hit b{background:linear-gradient(#ffe5a5,#c69141)!important}
+ & #bookmark-dossier .ws-knots{flex-wrap:wrap;justify-content:end;gap:4px}
+ & #bookmark-dossier .ws-knots i{width:9px;height:9px}
+ & #bookmark-dossier .ws-cs-acts{position:sticky;bottom:0;z-index:2;background:linear-gradient(transparent,#121416 20%);padding-block:8px 2px}
+ @media(max-height:780px) and (min-width:950px){
+   & #bookmark-dossier .ws-cs-envoys{max-height:max(168px,calc(100dvh - 530px));overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+ }
  & .ws-shelf{padding:0!important;display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0}
  & .ws-cs-card{
    background:radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--cst) 16%,transparent),transparent 62%),linear-gradient(155deg,rgba(24,27,32,.96),rgba(13,16,21,.98))!important;

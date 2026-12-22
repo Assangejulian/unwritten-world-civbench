@@ -74,7 +74,8 @@ def church(k,n):
         y=6 if peter else 1
         elevation(k,0,y,.5,20,11,10.5,MARBLE if peter else 'de916a',None,2,7)
         k.drum(0,y,10.94,7.46,4.1 if peter else 2.1,CHALK,n=28)
-        k.dome(0,y,14.9 if peter else 12.9,7.64,JADE if peter else LEAD)
+        with k.local(finish='alloy' if peter else None):
+            k.dome(0,y,14.9 if peter else 12.9,7.64,'888e9c' if peter else LEAD)
         if peter:
             portico(k,-2,.51,21,9.7,5.1,9)
             for i in range(31):
@@ -82,6 +83,9 @@ def church(k,n):
                 k.column(13.73*cos(a),-6-6.77*sin(a),.48,5,.39)
             k.ring(0,-6,5.48,14.68,1.75,.92,STONE,.49,40,4.69,pi-.77)
             k.block(0,-8,.5,1.24,1.24,10,'c09b75',(.48,.48))
+            with k.local(light=.8):
+                for x in (-9,-6,-3,3,6,9):
+                    k.block(x,-3.2,.58,.86,.53,.28,'ffcd86')
         else:
             for s in (-1,1):
                 k.dome(7.86*s,1,7.44,5.61,BLUE)
@@ -157,7 +161,7 @@ def courts(k,n):
     elif n in (197,207):
         red=n==197
         c=CLAY if red else CHALK
-        roof=TILE if red else JADE
+        roof=TILE if red else '827f83'
         parterre(k,0,-1,.41,4.2,17)
         for s in [-1,1]:
             with k.local(9*s,0,angle=-s*pi/2):
@@ -167,26 +171,32 @@ def courts(k,n):
                 elevation(k,11*s,y,.43,5,5,10,c,None,2,2)
                 if red:
                     for j in [-1,0,1]:k.block(11*s+j*2,y-2.1,10.8,1,1,1.18,CLAY)
-                else:lantern(k,11*s,y,10.8,2.35,2.47,JADE)
+                else:
+                    for z in (2.86,7.84,10.35):
+                        k.block(11*s,y,z,5.14,5.14,.32,BRICK)
+                    lantern(k,11*s,y,10.8,2.35,2.47,'9397a1')
         gallery(k,0,7,.5,14,6,5,c,roof)
-        if not red:k.dome(0,8,6.44,4.54,JADE)
+        if not red:
+            with k.local(finish='alloy'):
+                k.dome(0,8,6.44,4.54,'9e9da3')
     elif n==208:
-        elevation(k,0,4,.47,31,10,12,MINT,LEAD,3,13)
+        elevation(k,0,4,.47,31,10,12,'a3c5b9',LEAD,3,13)
         for x in [-12,0,12]:
-            elevation(k,x,-1,.48,7,6,13.5,'69baa5',JADE,3,3)
+            elevation(k,x,-1,.48,7,6,13.5,'a8cfc2','53616e',3,3)
             for i in range(4):
                 k.column(x-3+2*i,-4.59,4.6,9,.38)
-                k.oval(x-3+i*2,-4.56,14.84,.42,.51,.81,BRASS)
+                with k.local(finish='gilt'):
+                    k.oval(x-3+i*2,-4.56,14.84,.42,.51,.81,BRASS)
         forecourt_y=-9
-        k.block(0,forecourt_y,.43,20,6,.18,'8daa50')
-        for x in [-8,-5,5,8]:grove(k,x,forecourt_y,.57,4)
+        k.block(0,forecourt_y,.43,20,6,.18,'ceb997',tex='paving')
+        for x in [-8,8]:grove(k,x,forecourt_y,.57,3.1)
     elif n==227:
         elevation(k,-4,4,.51,19,9,9,BRICK,SLATE,2,7)
         elevation(k,-6,0,.52,6,5,14,BRICK,SLATE,3,2)
         clock(k,-6,-2.59,11.1,1.87)
         for x in [-9,2,10]:
-            with k.local(x,-6,.47,angle=pi*.39):k.house(0,0,9,4,3,JADE,'787954')
-        for y in range(-6,11,4):grove(k,13,y,.45,7)
+            with k.local(x,-6,.47,angle=pi*.39):k.house(0,0,9,4,3,'646573','665646')
+        for y in (-5,4,10):grove(k,13,y,.45,5.3)
     else:raise KeyError(n)
 
 

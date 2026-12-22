@@ -723,6 +723,13 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) {
     & #modal[open]:not([data-workshop]):not([data-page="audience"]) { animation: an-folio-in .34s var(--an-ease) both; }
     & #modal[open]:not([data-workshop]):not([data-page="audience"]) #modal-body > * { animation: an-fade-up .42s var(--an-ease) both .08s; }
     & #modal[open]:not([data-workshop]):not([data-page="audience"])::backdrop { animation: an-veil .3s ease-out both; }
+    /* Keep the archive and its controls stationary. Compositing a single
+       fade avoids filtering two full-size surfaces over a WebGL canvas. */
+    & #modal[open][data-page="worldsystems"]:not([data-workshop]) {
+      animation: an-veil .16s ease-out both;
+      & #modal-body > * { animation: none; }
+      &::backdrop { animation: none; backdrop-filter: none; }
+    }
     & dialog.clp[open] { animation: an-folio-in .36s var(--an-ease) both; }
     & dialog.clp[open] .clp-head { animation: an-banner 1.4s var(--an-ease) both; }
     & #b4-codex:not([hidden]) { animation: an-codex-in .38s var(--an-ease) both; }

@@ -46,7 +46,13 @@ export function bindSoundControls(audio){
     const time=performance.now();
     if(time-lastClick<74)return;
     lastClick=time;
-    const id=button.closest('.ws[data-tab="cyber"]')?'data':
+    const id=button.matches('.lm-country')?'hall':
+      button.matches('.lm-hint')?'switch':
+      button.matches('[data-deal-kind="tradeDeal"]')?'wood':
+      button.matches('[data-deal-kind="demand"],[data-lm-kind="denounce"],[data-lm-kind$="War"]')?'press':
+      button.matches('.lm [data-imperial-action],.lm #leader-activate,.lm #ic-alliance-send,.lm #ic-deal-send,.lm #lm-accept')?'seal':
+      button.matches('[data-lm-back],.lm-chip')?'latch':
+      button.closest('.ws[data-tab="cyber"]')?'data':
       button.closest('.cab-case,.cab-drawer,[data-scroll-case]')?'glass':
       button.closest('[data-trade],.trade-rack')?'wood':
       button.matches('[aria-pressed],[role="switch"],[aria-expanded]')?'switch':

@@ -137,6 +137,26 @@ const frameSecond=()=>{r.lastRiverFrame=r.time;const t=r.time;return capture(()=
 r.reduced=false;
 report.inlandIdle=frameSecond();
 assert.equal(report.inlandIdle.world,base?20:0,JSON.stringify(report));
+if(!base){
+  // Meadow animation must never invalidate the HUD or wake a paused match.
+  Object.assign(r.mapFx,{blend:2,detail:1});
+  assert.equal(frameSecond().world,0);
+  r.setSimulationState({mode:'turns',autonomous:true,running:true,presentationPaused:false,time:0});
+  tick();
+  report.meadowIdle=frameSecond();
+  assert.equal(report.meadowIdle.world,20);
+  assert.equal(report.meadowIdle.static,0);
+  assert.equal(report.meadowIdle.marks,0);
+  assert.equal(r.waterNearCamera(),false,'a meadow is still dry land');
+  r.reduced=true;
+  assert.equal(frameSecond().world,0);
+  r.reduced=false;
+  r.mapFx.detail=0;
+  assert.equal(frameSecond().world,0);
+  r.mapFx.detail=1;
+  r.setSimulationState({mode:'turns',autonomous:true,running:false,presentationPaused:true,time:0});
+  tick();
+}
 r.setState(withTile(wet,{terrain:'coast'}));tick();
 report.coastalIdle=frameSecond();
 assert.equal(report.coastalIdle.world,20);

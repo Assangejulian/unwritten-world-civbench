@@ -252,14 +252,14 @@ def legations(k):
     # The reception salon projects from the main range between the two pavilions.
     with k.local(0,7.01,.28):
         facade(k,21.64,7.99,9.78,9,'ecd4af',(2,))
-        mansard(k,22.25,8.66,9.84,3.4,'356777',(2,))
+        mansard(k,22.25,8.66,9.84,3.4,'444c64',(2,))
         for s in (-1,1):
             with k.local(s*6.41,-4.04,0):
                 bay(k,0,0,1.26,1.53,3.09)
                 bay(k,0,0,5.61,1.76,3.11,True,True)
     with k.local(0,4.17,.28):
         facade(k,9.69,8.37,11.47,4,MARBLE,(1,3))
-        mansard(k,10.45,9.24,11.53,5.45,COPPER,(0,1,3))
+        mansard(k,10.45,9.24,11.53,5.45,'394667',(0,1,3))
         k.turn((0,0,17.47),[(2.03,0,BRASS),(1.91,.44,MARBLE),(1.13,.55,GLASS),
                (1.13,1.49,SLATE),(1.62,1.62,BRASS),(1.38,2.13,COPPER),
                (.52,2.91,COPPER),(.12,3.97,GOLD)],12,'canvas')
@@ -272,10 +272,10 @@ def legations(k):
     for s in (-1,1):
         with k.local(s*11.69,1.6,.28):
             facade(k,7.91,13.35,7.56,3,'dfc29e',(1,2,3))
-            mansard(k,8.63,14.07,7.62,3.16,'365471',(1,2,3))
+            mansard(k,8.63,14.07,7.62,3.16,'525d78',(1,2,3))
         with k.local(s*11.69,-4.31,.28):
             facade(k,8.59,6.24,9.42,3,'f8debb',(0,1,3))
-            mansard(k,9.24,6.98,9.48,4.41,COPPER,(0,1,3))
+            mansard(k,9.24,6.98,9.48,4.41,'364462',(0,1,3))
             k.beam((-1.34,0,14.69),(1.34,0,14.69),.12,BRASS,n=4)
             for x in (-1.28,1.28):
                 k.beam((x,0,14.51),(x,0,15.53),.16,GOLD,.06,6)

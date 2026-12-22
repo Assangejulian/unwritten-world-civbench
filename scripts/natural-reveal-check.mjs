@@ -7,6 +7,7 @@ import * as C from '../src/climate.mjs';
 import * as H from '../src/heritage.mjs';
 import {TECHS,dist} from '../src/rules.mjs';
 import {neighbors} from '../src/world.mjs';
+import {surveyGeography} from '../src/intelligence.mjs';
 import {field} from './imperial-fixture.mjs';
 import {prepareSite} from './natural-wonders-fixture.mjs';
 const checks=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
@@ -37,5 +38,20 @@ function roundtrip(g){const saved=E.serialize(g),again=E.serialize(E.restore(sav
   const f=fixture(11),{g,p,source,plot,home}=f;assert(dist(source,g.map.tiles[home.tile],g.map)>8);assert(dist(plot,g.map.tiles[home.tile],g.map)<=8);const culture=p.cultureBank||0;
   activate(f);assert(!p.explored.includes(source.id));assert(!p.naturalDiscoveries.includes('mount_etna'));assert.equal(p.knownTiles[plot.id].naturalYield,undefined);assert.equal(p.cultureBank||0,culture);roundtrip(g);
   pass('A source beyond survey range stays hidden and grants neither aura nor discovery rewards');
+}
+for(const discovered of [false,true]){
+  const {g,p,source,plot,home,unit}=fixture();
+  unit.recruitmentCity=home.id;
+  if(discovered)p.naturalDiscoveries.push(source.naturalWonder);
+  // An orbital chart sees geography but does not itself discover landmarks.
+  const stage=p.spaceStage;
+  p.spaceStage=1;
+  surveyGeography(g,p);
+  p.spaceStage=stage;
+  assert(p.knownTiles[plot.id].surveyed);
+  assert.deepEqual(p.knownTiles[plot.id].naturalYield,discovered?{food:1,production:1}:undefined);
+  assert.equal(p.knownTiles[source.id].naturalWonder,discovered?source.naturalWonder:undefined);
+  roundtrip(g);
+  pass('Chart projection survives reload with a '+(discovered?'known':'hidden')+' natural wonder');
 }
 const out='output/parallel-quick-20261030';fs.mkdirSync(out,{recursive:true});fs.writeFileSync(out+'/reveal-checks.json',JSON.stringify({passed:true,checks,productionSaveWrites:false,paidModelCalls:0},null,2));

@@ -51,12 +51,18 @@ function titleFx() {
     for (let i = 0; i < count; i++) motes.push({x: Math.random() * width, y: Math.random() * height, r: .6 + Math.random() * 1.9, v: 6 + Math.random() * 16, drift: (Math.random() - .5) * 10, phase: Math.random() * Math.PI * 2, glow: .35 + Math.random() * .65});
   };
   const resize = () => {
-    scale = Math.min(1.5, devicePixelRatio || 1); width = menu.clientWidth; height = menu.clientHeight;
+    if (menu.hidden) return;
+    const w = menu.clientWidth, h = menu.clientHeight;
+    if (!w || !h) return;
+    const next = Math.min(1.5, devicePixelRatio || 1, Math.sqrt(1280000 / (w * h)));
+    if (w === width && h === height && scale === next) return;
+    scale = next; width = w; height = h;
     canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale)); seed();
   };
   const draw = time => {
     raf = 0;
     if (menu.hidden || document.hidden || reduced.matches) return;
+    if (last && time - last < 1000 / 30 - .5) {raf = requestAnimationFrame(draw); return;}
     const dt = Math.min(.05, last ? (time - last) / 1000 : 0); last = time;
     ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.clearRect(0, 0, width, height); ctx.globalCompositeOperation = 'lighter';
     for (const m of motes) {
@@ -70,7 +76,7 @@ function titleFx() {
     raf = requestAnimationFrame(draw);
   };
   const start = () => {if (!raf && !menu.hidden && !document.hidden && !reduced.matches) {last = 0; raf = requestAnimationFrame(draw);}};
-  const stop = () => {if (raf) cancelAnimationFrame(raf); raf = 0; ctx.clearRect(0, 0, canvas.width, canvas.height);};
+  const stop = () => {if (raf) cancelAnimationFrame(raf); raf = 0; if (!menu.hidden) ctx.clearRect(0, 0, canvas.width, canvas.height);};
   new ResizeObserver(() => {resize(); start();}).observe(menu);
   new MutationObserver(() => menu.hidden ? stop() : start()).observe(menu, {attributes: true, attributeFilter: ['hidden']});
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());

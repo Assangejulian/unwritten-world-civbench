@@ -19,7 +19,7 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,400));});
   await page.route(url,r=>r.fulfill({contentType:'text/html',body:'<canvas></canvas>'}));
   await page.goto(url);
-  const {plate,planes,carrier,aboard,coverage}=await page.evaluate(async layout=>{
+  const {plates,planes,carrier,aboard,coverage}=await page.evaluate(async layout=>{
     const T=await import('/vendor/three/three.module.js');
     const {loadRiverland}=await import('/riverlands.js');
     const {loadCompany,castCompany}=await import('/company-models.js');
@@ -37,12 +37,15 @@ try{
       r.setSize(w,h);mesh.castShadow=true;mesh.receiveShadow=true;
       scene.add(mesh);r.render(scene,cam);scene.remove(mesh);
     };
-    const airport=await loadRiverland('airport',{value:0});
+    const plates={};
     // The deep slab is buried under terrain in 3D. Trim only that foundation.
     r.clippingPlanes=[new T.Plane(new T.Vector3(0,1,0),.49)];
-    frame(airport,800,768);
+    for(const key of ['airport','hangar','terminal']){
+      const airport=await loadRiverland(key,{value:0});
+      frame(airport,800,768);
+      plates['airfield-'+(key==='airport'?'plate':key)]=canvas.toDataURL('image/webp',.979);
+    }
     r.clippingPlanes=[];
-    const plate=canvas.toDataURL('image/webp',.979);
     const size=320,atlas=document.createElement('canvas'),coverage={};
     atlas.width=size*layout.types.length;atlas.height=size;
     const c=atlas.getContext('2d',{willReadFrequently:true});
@@ -85,11 +88,11 @@ try{
     ship.getObjectByName('Bow wash').material.uniforms.visiblePart.value=.34;
     frame(ship,640,640);
     const carrier=canvas.toDataURL('image/webp',.979);
-    return {plate,planes,carrier,aboard,coverage};
+    return {plates,planes,carrier,aboard,coverage};
   },airfield);
   assert.deepEqual(errors,[]);
   for(const type of airfield.types)assert(coverage[type]>.06,type);
-  for(const [key,data] of Object.entries({'airfield-plate':plate,'airfield-parked':planes,
+  for(const [key,data] of Object.entries({...plates,'airfield-parked':planes,
     'carrier-hull':carrier,'carrier-parked':aboard})){
     assert(data.startsWith('data:image/webp;base64,'));
     const bytes=Buffer.from(data.split(',')[1],'base64');

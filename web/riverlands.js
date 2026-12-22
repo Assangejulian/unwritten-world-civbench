@@ -6,10 +6,10 @@ import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
 import {militaryDistrict} from './fortification-models.js';
 import {beacon,facade,illuminate} from './miniature-light.js';
 import {INVENTORY} from './riverlands-catalog.js';
-import {Wayside} from './wayside.js';
+import {Wayside,TRAIN_SCALE} from './wayside.js';
 import {MODEL_ZOOM,activeFarm,adjoiningFarm,fieldCrop,structureDensity,airfield,airfieldWidth,aqueductWidth,cityAttachmentSlots,paintedStructureSize,miniatureWidth,miniatureScaleLimit,worksiteWidth} from './structure-layout.js';
 import {cityBodyCondition} from './facility-condition.js';
-import {uniqueCityKeys} from './unique-structures.js';
+import {precinctKey,uniqueCityKeys} from './unique-structures.js';
 import {Streetscape} from './streetscape.js';
 import {distantPlot} from './distant-plots.js';
 import {buildStage} from './building-stages.js';
@@ -51,11 +51,6 @@ const winds=`
     transformed.xz+=axis*delta.x;
     transformed.y+=delta.y;
   }
-  if(tag==16.){
-    transformed.x+=3.6*sin(t*.48);
-    transformed.y+=.63*sin(t*1.32+position.x*.61);
-    transformed.z+=1.51*cos(t*.48);
-  }
   if(tag>=18.&&tag<=20.){
     transformed.x+=.61*sin(t*1.56-tag*1.27);
     transformed.y+=.56*cos(t*1.42-tag*1.15);
@@ -92,6 +87,28 @@ const winds=`
 
 // Estimate local sky exposure once per city mesh. A small roof-height
 // grid shades narrow streets and the bases of towers without another pass.
+const flight=`
+  float body=motionTag.y;
+  float span=position.x-body;
+  float t=miniatureTime;
+  #ifdef USE_INSTANCING
+    t+=fract(instanceMatrix[3].z*.124)*12.6;
+  #endif
+  // Short bursts of asynchronous strokes, then a banked glide. Rotate
+  // around the shoulder, preserving the span of each individual wing.
+  float stroke=smoothstep(-.6,.18,sin(t*1.77+body*.27));
+  float beat=.59*stroke*sin(t*12.4+body*1.75);
+  transformed.x=body+span*cos(beat);
+  transformed.y+=abs(span)*sin(beat)+.68*sin(.93*t+body*.49);
+  #ifdef USE_INSTANCING
+    float heading=t*.54+.18*sin(t*.91);
+    float bank=.23+.14*sin(t*.91);
+    transformed.y+=span*sin(bank)+1.13*sin(t*.76);
+    transformed.xz=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*
+      (transformed.xz+vec2(17.+1.65*sin(t*.67),3.));
+  #endif
+`;
+
 function cityOcclusion(geometry){
   const pos=geometry.attributes.position,col=geometry.attributes.color;
   const {min,max}=geometry.boundingBox;
@@ -133,6 +150,12 @@ export async function loadRiverland(key,clock,studio=false,sky={value:new THREE.
   const entry=catalog.get(key);
   const mesh=await loadMiniature(`/assets/map-3d/${entry.id}-${key}.glb`);
   const {material,geometry}=mesh,tag=geometry.getAttribute('uv1');
+  const birds=key==='birds';
+  if(birds&&tag){
+    // Each wing in wayside.py is a quad starting at the shoulder.
+    const p=geometry.getAttribute('position');
+    for(let i=0;i<tag.count;i++)tag.setY(i,p.getX(i-i%4));
+  }
   if(tag)geometry.setAttribute('motionTag',tag);
   if(!studio&&tag&&['farm','furrows','harvester'].includes(key)&&tag.array.includes(24)){
     // Keep the complete diorama and its bounding box for the turntable
@@ -149,7 +172,7 @@ export async function loadRiverland(key,clock,studio=false,sky={value:new THREE.
   if(lantern&&studio)mesh.add(beacon(clock));
   const foliage=studio&&(key==='forest'||key==='jungle');
   const coated=geometry.hasAttribute('_finish');
-  material.customProgramCacheKey=()=>`riverlands:${city}:${!!tag}:${studio}:${falls}:${lit}:${lantern}:${foliage}:${coated}`;
+  material.customProgramCacheKey=()=>`riverlands:${city}:${!!tag}:${studio}:${falls}:${lit}:${lantern}:${foliage}:${coated}:${birds}`;
   material.onBeforeCompile=shader=>{
     // At tree scale a whole atlas brush mark would read as a dark stain.
     if(foliage)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -157,7 +180,7 @@ export async function loadRiverland(key,clock,studio=false,sky={value:new THREE.
     if(tag){
       shader.uniforms.miniatureTime=clock;
       shader.vertexShader='attribute vec2 motionTag;uniform float miniatureTime;\n'+shader.vertexShader
-        .replace('#include <begin_vertex>','#include <begin_vertex>\n'+winds);
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(birds?flight:winds));
     }
     if(falls){
       // Flow is locked to the curtain; foam moves separately along its foot.
@@ -409,7 +432,7 @@ export class Riverlands{
     if(!model){this.request('train');return false;}
     const key=cycle+':'+id,dx=Math.cos(heading),dz=Math.sin(heading);
     const h=n=>r.surfaceHeight(x+dx*n,z+dz*n);
-    const h0=h(-6),h1=h(6);
+    const h0=h(-8),h1=h(8);
     if(!Number.isFinite(h0+h1))return false;
     let m=this.trains.get(key);
     if(!m){
@@ -420,8 +443,8 @@ export class Riverlands{
     // Share the locomotive geometry, but use the route's own progress. Tag 17
     // only moves decorative instanced trains, never the simulation's merchant.
     m.visible=true;m.rotation.order='YXZ';m.rotation.y=-heading;
-    m.rotation.z=Math.atan2(h1-h0,12);
-    m.scale.setScalar(1.12);
+    m.rotation.z=Math.atan2(h1-h0,16);
+    m.scale.setScalar(TRAIN_SCALE);
     m.position.set(x+cycle*(r.cameraBounds?.period||0),Math.max(h(0),(h0+h1)/2)+.49,z);
     return true;
   }
@@ -429,7 +452,7 @@ export class Riverlands{
     if(this.pending.has(key)||this.failed.has(key)||!catalog.has(key))return;
     this.pending.add(key);
     const r=this.renderer;
-    loadRiverland(key,this.clock,false,this.renderer.sky?.state).then(mesh=>{
+    loadRiverland(key,key==='birds'?this.renderer.treeClock:this.clock,false,this.renderer.sky?.state).then(mesh=>{
       if(key==='forest'||key==='jungle'){
         const g=canopyGeometry(mesh,key);
         this.trees.set(key,g);
@@ -507,6 +530,23 @@ export class Riverlands{
     }
   }
 
+  // A new institution occupies the near corner, leaving the district's own
+  // silhouette visible even after a research or industrial modernization.
+  placeInstitution(t,key){
+    const item=t.district.stage;
+    if(!item||item===key||item===t.district.item||!catalog.has(item))return;
+    const model=this.models.get(item);
+    if(!model){this.request(item);return;}
+    const r=this.renderer,p=r.position(t),b=model.geometry.boundingBox;
+    const a=Math.max(Math.abs(b.min.x),b.max.x),d=Math.max(Math.abs(b.min.z),b.max.z);
+    const size=Math.min(6.5/a,5.6/d,10/b.max.y);
+    const x=p.x+13,z=p.y+17;
+    const matrix=new THREE.Matrix4().makeScale(size,size,size);
+    matrix.setPosition(x+(r.renderOffset||0),isWater(t)?r.heightAt(t):r.surfaceHeight(x,z)+.24,z);
+    if(!this.sites.has(item))this.sites.set(item,[]);
+    this.sites.get(item).push({id:t.id,matrix});
+  }
+
   place(t,unique,city){
     const model=this.detail(t,unique,city);
     return model||this.renderer.streetClearance&&distantPlot(this,t);
@@ -542,7 +582,7 @@ export class Riverlands{
     if(t.camp){key='outpost';width=31;}
     else if(siteWork){
       stage=siteWork.stage==='building'?'building':'started';
-      key=siteWork.item;
+      key=precinctKey(siteWork)||siteWork.item;
       if(far||!catalog.has(key)&&!['barracks','missilesilo'].includes(key)){
         key=stage==='building'?'construction':'survey';
         stage=null;
@@ -571,7 +611,15 @@ export class Riverlands{
     }else if(t.district?.item==='aqueduct'){
       key='aqueduct';width=aqueductWidth(density);
     }else if(t.district?.item==='airport'){
-      key='airport';width=airfieldWidth(density);
+      const frame=t.district.stage||districtStage('airport',city);
+      key=frame==='hangar'||frame==='terminal'?frame:'airport';
+      if(key!=='airport'&&!this.models.has(key)){
+        this.request(key);
+        key='airport';
+      }
+      width=airfieldWidth(density);
+    }else if(t.improvement&&catalog.get(t.improvement)?.group==='城邦改良'){
+      key=t.improvement;width=37;
     }else if(facility){
       if(memory&&t.cityId!=null&&!facility.remembered)return;
       entry=facility;
@@ -610,10 +658,19 @@ export class Riverlands{
     }
     if(!siteWork&&t.district?.item==='theater'&&(t.district.stage==='archaeological_museum'||city?.buildings?.includes('archaeological_museum'))&&
        ['amphitheater','museum','theater'].includes(key))key='archaeological_museum';
+    // The flat atlas only knows the preceding tier. Resolve the actual
+    // district here and leave its atlas visible until the new mesh is ready.
+    if(!far&&!siteWork&&!t.district?.variant&&['campus','theater','barracks'].includes(t.district?.item)){
+      const upgrade=t.district.stage||districtStage(t.district.item,city);
+      if(['datacenter','mediahub','cybercommand'].includes(upgrade)){
+        if(this.models.has(upgrade))key=upgrade;
+        else this.request(upgrade);
+      }
+    }
     const special=key==='barracks'||key==='missilesilo';
     if(special){
-      const id=far?'distant:shape:'+key:key;
-      if(!this.models.has(id))this.models.set(id,militaryDistrict(key,!far));
+      const fallback='distant:shape:'+key;
+      if(!this.models.has(fallback))this.models.set(fallback,militaryDistrict(key,false));
     }
     if(far&&!special)this.loadRelief();
     let id=far?'distant:shape:'+key:key;
@@ -628,7 +685,10 @@ export class Riverlands{
     if(t.district||siteWork||t.cityId!=null)width=miniatureWidth(key,width,density);
     if(key==='furrows')width*=.91+.085*Math.sin(t.id*42.39);
     const site=seat(r,t,key,width,model.geometry,!!entry&&entry===resource);
-    if(t.district?.variant&&!siteWork&&detailed&&!memory&&!stage&&r.zoom>=TREE_ZOOM)this.streets.district(r,t,site);
+    if(t.district?.variant&&!siteWork&&detailed&&!memory&&!stage&&r.zoom>=TREE_ZOOM){
+      if(precinctKey(t.district)===key)this.placeInstitution(t,key);
+      else this.streets.district(r,t,site);
+    }
     if(!siteWork&&detailed&&!memory&&activeFarm(t))this.streets.crops(r,t,key,site);
     if(detailed&&!memory&&!stage&&!siteWork&&r.zoom>=TREE_ZOOM&&isWater(t)&&
       (key==='harbor'||key==='shipyard'||key==='seaport'))this.streets.gangway(r,t,key,site);
@@ -647,7 +707,7 @@ export class Riverlands{
     if(id==='mine'&&r.structureLightingTrial){
       site.tint=({snow:0xdaf0ff,tundra:0xe1efff,desert:0xffdfae,grass:0xefffd7})[t.terrain];
     }
-    if(key==='airport'&&!memory){
+    if(t.district?.item==='airport'&&!memory){
       // Local coordinates in aviation.py. Keep the enlarged wings on the
       // runway side of the hangar doors, including when the LOD changes.
       const e=site.matrix.elements;

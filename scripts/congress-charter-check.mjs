@@ -147,7 +147,7 @@ check('Complete target sets include undeveloped luxuries, specialty districts, e
    assert.deepEqual(lists.protection,Object.keys(R.CITY_STATE_TYPES));assert.equal(lists.scholars.length,9);
    assert.deepEqual(lists.fuel,era===4?['coal']:['coal','oil']);
   }
-  assert.deepEqual(lists.arms||lists.forces,['melee','cavalry','ranged','siege','naval',...(era>=5?['air']:[])]);
+  assert.deepEqual(lists.arms||lists.forces,['melee','cavalry','ranged','siege','naval','recon',...(era>=5?['air']:[])]);
  }
 });
 check('Trade charter increases capacity and pays both ends, embargo cancels routes and returns merchants',()=>{

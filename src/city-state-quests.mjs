@@ -2,9 +2,10 @@
 // The engine alone reports completions; there is no client-selectable reward action.
 import {BUILDINGS,CIVICS,TECHS,UNITS,dist,gamePace,CITY_STATE_ENVOY_CAP} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
+import {cityStateOwner,usesStateTrade} from './trade-destinations.mjs';
 import {seedNumber,tilesInRange} from './world.mjs';
 
-const TYPES=new Set(['train','build','eureka','inspiration','camp']);
+const TYPES=new Set(['train','build','eureka','inspiration','camp','tradeRoute','greatPerson','spread']);
 const STATUS=new Set(['active','completed']);
 const interval=g=>Math.max(8,Math.round(25*gamePace(g).factor));
 const eligible=(s,p)=>p?.alive&&s.capturedBy===null&&s.met.includes(p.id)&&!s.wars.includes(p.id)&&(s.envoys[p.id]||0)<CITY_STATE_ENVOY_CAP;
@@ -36,6 +37,14 @@ function options(g,s,p,canQueue){
   // A commission must not reveal an unseen camp, or encourage a trek across the map.
   const visible=new Set(p.visible),camp=tilesInRange(g.map,center,5).filter(t=>t.camp&&visible.has(t.id)).sort((a,b)=>dist(a,center,g.map)-dist(b,center,g.map)||a.id-b.id)[0];
   if(camp)choices.push({kind:'camp',tile:camp.id});
+  // City-states are not religious target cities. Request an actual successful
+  // missionary action instead. Only offer advanced jobs with a plausible actor.
+  const units=g.units.filter(u=>u.owner===p.id&&u.hp>0);
+  if(usesStateTrade(g)&&p.explored.includes(s.tile)&&units.some(u=>u.type==='trader')&&
+    !g.routes.some(r=>r.owner===p.id&&r.to===cityStateOwner(s.id))&&
+    g.cities.some(c=>c.owner===p.id&&dist(g.map.tiles[c.tile],center,g.map)<=15))choices.push({kind:'tradeRoute'});
+  if(p.greatPeople&&Object.values(p.greatPeople.points).some(n=>n>0))choices.push({kind:'greatPerson'});
+  if(p.religion&&units.some(u=>u.charges>0&&['missionary','apostle'].includes(u.type)&&(u.religionOwner??p.id)===p.id))choices.push({kind:'spread'});
   return choices;
 }
 
@@ -57,7 +66,7 @@ const same=(q,job)=>q.kind===job.kind&&(q.kind==='camp'?q.tile===job.tile:!q.ite
 export function creditCityStateQuest(g,p,job,emit){
   for(const s of g.cityStates?.states||[]){
     const q=s.quests?.[p.id];
-    if(!q||q.status!=='active'||q.expiresTurn<=g.turn||!eligible(s,p)||!same(q,job))continue;
+    if(!q||q.status!=='active'||q.expiresTurn<=g.turn||!eligible(s,p)||!same(q,job)||q.kind==='tradeRoute'&&job.state!==s.id)continue;
     q.status='completed';q.completedTurn=g.turn;
     s.envoys[p.id]=(s.envoys[p.id]||0)+1;
     p.planRevision=(p.planRevision||0)+1;
@@ -70,6 +79,9 @@ export function cityStateQuestLabel(q){
   if(q.kind==='eureka')return '触发一次科技尤里卡';
   if(q.kind==='inspiration')return '触发一次市政灵感';
   if(q.kind==='camp')return '清除指定蛮族营寨';
+  if(q.kind==='tradeRoute')return '建立通往本城邦的商路';
+  if(q.kind==='greatPerson')return '招募或赞助一位伟人';
+  if(q.kind==='spread')return '向一座城市传播本国信仰';
   return q.kind==='train'?'招募'+UNITS[q.item].name:'建成'+BUILDINGS[q.item].name;
 }
 
@@ -80,12 +92,17 @@ export function projectedCityStateQuest(g,s,p){
 }
 
 export function cityStateQuestHints(g,p){
-  const production=new Map(),camps=new Map();
+  const production=new Map(),camps=new Map(),markets=new Map(),actions=new Map();
   for(const s of g.cityStates?.states||[]){
     const q=s.quests?.[p.id];if(!q||q.status!=='active'||q.expiresTurn<=g.turn||!eligible(s,p))continue;
+    if(q.kind==='tradeRoute'){markets.set(cityStateOwner(s.id),30);continue;}
+    if(q.kind==='spread'||q.kind==='greatPerson'){
+      for(const action of q.kind==='spread'?['spread']:['recruitGreatPerson','patronizeGreatPerson'])actions.set(action,Math.min(45,(actions.get(action)||0)+22));
+      continue;
+    }
     const map=q.kind==='camp'?camps:q.item?production:null;if(!map)continue;
     const key=q.kind==='camp'?q.tile:baseItem(q.item);
     map.set(key,Math.min(45,(map.get(key)||0)+22));
   }
-  return {production,camps};
+  return {production,camps,markets,actions};
 }

@@ -1,7 +1,7 @@
 import {DIRECTIONS,isWater} from '/rules.mjs';
 
-const fir=['#c2cfbd','#b8c5a4','#d8d6a8','#98b8c2'];
-const broadleaf=['#d5c694','#e3cf87','#c4c495','#b5c9af'];
+const fir=['#c1e0d3','#b5d6b9','#dce6b2','#91ccdf'];
+const broadleaf=['#d5deae','#ecdb91','#bddfaf','#a3dcc9'];
 const rainforest=['#96c4ca','#b4c4a7','#95c3b2','#a7bdc9'];
 const taiga=['#c1caca','#bcd4c7','#bad3db','#99bdc2'];
 const riverbank=['#b7cca8','#d1d99a','#cddd90','#c2d294'];
@@ -67,7 +67,7 @@ export function plantWoodland(r,tiles,clearance,random){
       const bank=radius>18&&r.riverContact?.(x,z,0,0,9);
       if(bank&&bank.distance<bank.halfWidth+2.2||shore.some(a=>dx*Math.cos(a)+dz*Math.sin(a)>22.5))continue;
       const grove=enhanced?.83+.33*random(Math.floor(x/90)*7.13+Math.floor(z/90)*3.71):1;
-      const broad=wet||mixed&&j%4===1,low=wet&&j%3===2;
+      const broad=wet||mixed&&(j%4===1||j%5===2),low=wet&&j%3===2;
       const size=wet?(low?8+random(n+5)*4:15+random(n+5)*6):7.8+random(n+5)*12;
       const h=enhanced?size*grove*Math.min(1.08,age)*(radius>23?.85:1):9+random(n+5)*10;
       const base=r.surfaceHeight(x,z);

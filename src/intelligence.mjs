@@ -1,14 +1,18 @@
+import {naturalTileProjection} from './natural-wonders.mjs';
 import {FREE_CITY_OWNER} from './free-city-owner.mjs';
 import {DIRECTIONS,canonicalTileKey,civilizationEra,gamePace,cityWallTier,WALL_TIERS,cityWallCapacity} from './rules.mjs';
 import {tilesInRange,neighbors} from './world.mjs';
 
 // Charts record geography once. Later changes require an actual sighting.
 // Use an allowlist so new world fields cannot turn into intelligence leaks.
-function chartTile(p,t){
+function chartTile(g,p,t){
   const {id,q,r,row,col,terrain,hill,river,variant}=t;
   const feature=!t.plantedForest&&['forest','jungle','marsh','reef','oasis','geothermal'].includes(t.feature)?t.feature:null;
   p.knownTiles[id]={id,q,r,row,col,terrain,hill,river,variant,riverEdges:t.riverEdges?.slice(),
     surveyed:true,feature,owner:null,cityId:null,resource:null,improvement:null,district:null};
+  // Only known sources may affect a new chart. Restore uses the same projection.
+  if(t.naturalAuras?.length||t.naturalWonder)
+    Object.assign(p.knownTiles[id],naturalTileProjection(g,p,p.knownTiles[id]));
   p.explored.push(id);
 }
 
@@ -20,7 +24,7 @@ export function surveyGeography(g,p){
   const known=new Set(p.explored);
   p.knownTiles??={};
   if(orbital){
-    for(const t of g.map.tiles)if(!known.has(t.id))chartTile(p,t);
+    for(const t of g.map.tiles)if(!known.has(t.id))chartTile(g,p,t);
   }else{
     // One wave per period, bounded by actual settlements. A previous wave
     // cannot become a new origin and eventually uncover a remote continent.
@@ -37,7 +41,7 @@ export function surveyGeography(g,p){
     // Prefer bays and gaps in the existing contour. Stable ties consume no game RNG.
     const tie=id=>Math.imul(id^(g.turn*31+p.id),0x9e3779b1)>>>0;
     const ids=[...edges.keys()].sort((a,b)=>edges.get(b)-edges.get(a)||tie(a)-tie(b));
-    for(const id of ids.slice(0,quota))chartTile(p,g.map.tiles[id]);
+    for(const id of ids.slice(0,quota))chartTile(g,p,g.map.tiles[id]);
   }
   return p.explored.length-known.size;
 }
@@ -71,6 +75,8 @@ function rememberPublicTile(g,p,t){
   if(p.knownTiles[t.id]?.surveyed){const {surveyed,...chart}=p.knownTiles[t.id];p.knownTiles[t.id]={...chart,owner:t.owner,cityId:t.cityId,intelligence:true};}
   else if(p.knownTiles[t.id]&&!p.knownTiles[t.id].intelligence)p.knownTiles[t.id]={...p.knownTiles[t.id],owner:t.owner,cityId:t.cityId};
   else {const {campNextTurn,...clean}=t;p.knownTiles[t.id]={...clean,resource:null,improvement:null,district:null,fort:null,fortRuin:null,camp:false,village:false,ruin:false,pillaged:false,intelligence:true};}
+  if(t.naturalAuras?.length||t.naturalWonder)
+    Object.assign(p.knownTiles[t.id],naturalTileProjection(g,p,p.knownTiles[t.id]));
   if(!p.explored.includes(t.id))p.explored.push(t.id);
   const c=g.cities.find(c=>c.tile===t.id);if(c)p.knownCities[c.id]={id:c.id,name:c.name,owner:c.owner,tile:c.tile,isCapital:!!c.isCapital};
 }

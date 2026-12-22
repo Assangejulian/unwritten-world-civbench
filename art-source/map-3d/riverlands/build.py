@@ -23,6 +23,8 @@ from woodland import crown
 from wayside import PARTS, make_part
 from bourgs import city, precinct, industry_trim
 from world_fair import world_fair
+from precincts import PRECINCTS, precinct
+from patron_sites import PATRONS, patron_site
 
 REVIEW = os.environ.get('RIVERLANDS_REVIEW')
 TARGET = Path(REVIEW) if REVIEW else ROOT/'web/assets/map-3d'
@@ -31,12 +33,16 @@ BASE = (10,11,17,19,20,21,*range(23,29),*range(36,50),*range(51,64),*range(78,86
        163,164,165,166,169,171,172,174,180,184,186,190,191,203,209,213,214,221,224,226,
        *range(232,267))
 NEW_WONDERS = set(range(163,232)).difference(BASE)
-IDS = sorted([*BASE,*NEW_WONDERS,*PARTS,*PARKS])
-assert len(set(IDS)) == len(IDS) == 208+len(PARTS)+len(PARKS)
+IDS = sorted([*BASE,*NEW_WONDERS,*PARTS,*PARKS,*PRECINCTS,*PATRONS])
+assert len(set(IDS)) == len(IDS) == 208+len(PARTS)+len(PARKS)+len(PRECINCTS)+len(PATRONS)
 
 
 def sculpt(k, number, key):
-    if number in PARKS:
+    if number in PRECINCTS:
+        precinct(k,number)
+    elif number in PATRONS:
+        patron_site(k,number)
+    elif number in PARKS:
         waterfront(k,number)
     elif number in PARTS:
         make_part(k,number)
@@ -92,7 +98,13 @@ def build():
     for i,number in enumerate(IDS):
         if subset and number not in subset:
             continue
-        if number in PARKS:
+        if number in PRECINCTS:
+            code,group=f'{number:03d}','特色区域'
+            key,label=PRECINCTS[number]
+        elif number in PATRONS:
+            code,group=f'{number:03d}','城邦改良'
+            key,label=PATRONS[number]
+        elif number in PARKS:
             code,group=f'{number:03d}','普通区域' if number==285 else '通用建筑'
             key,label=PARKS[number]
         elif number in PARTS:

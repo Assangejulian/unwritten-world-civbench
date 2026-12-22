@@ -2,14 +2,15 @@ import {reconcileIdleTraders} from './traders.mjs';
 import {villageSupplies} from './encounters.mjs';
 import {routeGold} from './trade-yields.mjs';
 export {routeGold};
-import {BUILDINGS} from './rules.mjs';
+import {BUILDINGS,PEACE_RULES} from './rules.mjs';
 import {operationalBuilding} from './leader-events.mjs';
 import {initializeTerritories,transferCityTerritory} from './territory.mjs';
 import {geopoliticalPressure,strategicBalance} from './geopolitics.mjs';
-import {UNITS,RESOURCES,dist} from './rules.mjs';
+import {UNITS,RESOURCES,developedResource,developedLuxury,dist} from './rules.mjs';
+import {suzerain} from './city-states.mjs';
 import {committedMilitaryUpkeep} from './military-economy.mjs';
 
-export const PEACE_RULES={envoyCooldown:200,proposalSeconds:200,maxGold:5000,maxCities:3,maxTradeShare:40,maxTotalShare:60,minDuration:10,maxDuration:30};
+export {PEACE_RULES};
 const time=g=>g.realtime?.time??g.turn*20;
 const pair=(a,b)=>[Math.min(a,b),Math.max(a,b)];
 const active=(g,pact)=>pact.status==='active'&&time(g)>=pact.startsAt&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war'&&(pact.kind!=='jointWar'||g.players[pact.from].relations[pact.enemy]?.status==='war'&&g.players[pact.to].relations[pact.enemy]?.status==='war');
@@ -63,15 +64,16 @@ function depositSupply(g,t,citiesById,cityBonus){
  if(cityBonus){let bonus=cityBonus.get(cid);if(bonus===undefined){bonus=0;for(const k of city.buildings)if(operationalBuilding(g,city,k)){const s=BUILDINGS[k]?.strategicSupply||0;if(s>bonus)bonus=s;}cityBonus.set(cid,bonus);}return 1+bonus;}
  let bonus=0;for(const k of city.buildings)if(operationalBuilding(g,city,k)){const s=BUILDINGS[k]?.strategicSupply||0;if(s>bonus)bonus=s;}return 1+bonus;
 }
-// trace {player,rows} or {byPlayer} records every copy that reaches or leaves a player (presentation ledger only).
+// trace {player,rows} or {byPlayer} records every copy that reaches or leaves a player.
+// Optional luxuryDeals tracks fulfilled court contracts without building the ledger.
 export function effectiveSupplies(g,excludeTiles=new Set(),trace=null){
  const raw=g.players.map(()=>({})),citiesById=new Map(g.cities.map(c=>[c.id,c])),cityBonus=new Map();
  const techSets=g.players.map(p=>p.techs?.length?new Set(p.techs):null),civicSets=g.players.map(p=>p.civics?.length?new Set(p.civics):null);
  const excludeSize=excludeTiles?.size||0;
- const traceRows=trace?.byPlayer?(id=>trace.byPlayer[id]):trace?(id=>id===trace.player?trace.rows:null):null;
+ const traceRows=trace?.byPlayer?(id=>trace.byPlayer[id]):trace?.rows?(id=>id===trace.player?trace.rows:null):null;
  for(const t of g.map.tiles){
-  if(!t.resource||t.pillaged||!t.improvement)continue;
-  const r=RESOURCES[t.resource];if(!r||t.improvement!==r.improvement)continue;
+  if(!t.resource||t.owner==null||!developedResource(t))continue;
+  const r=RESOURCES[t.resource];
   const p=g.players[t.owner];if(!p||(excludeSize&&excludeTiles.has(t.id)))continue;
   if(r.tech&&!(techSets[p.id]?.has(r.tech)||civicSets[p.id]?.has(r.tech)))continue;
   const n=depositSupply(g,t,citiesById,cityBonus);raw[p.id][t.resource]=(raw[p.id][t.resource]||0)+n;
@@ -80,14 +82,34 @@ export function effectiveSupplies(g,excludeTiles=new Set(),trace=null){
  const traced=(pid,kind,key,other,n)=>{if(!traceRows||!(n>0))return;const rows=traceRows(pid);if(rows)rows.push({kind,key,other,n:kind==='export'?-n:n});};
  const remaining=raw.map(r=>({...r})),result=raw.map(r=>({...r}));
  for(const pact of g.diplomacy?.pacts||[])if(active(g,pact)&&pact.resource){const n=Math.min(pact.resourceAmount,remaining[pact.from][pact.resource]||0);remaining[pact.from][pact.resource]=(remaining[pact.from][pact.resource]||0)-n;result[pact.from][pact.resource]=(result[pact.from][pact.resource]||0)-n;result[pact.to][pact.resource]=(result[pact.to][pact.resource]||0)+n;traced(pact.from,'export',pact.resource,pact.to,n);traced(pact.to,'import',pact.resource,pact.from,n);}
- for(const pact of g.court?.deals||[])if(pact.status==='active'&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war')for(const r of pact.resources){const n=Math.min(r.amount,remaining[pact.from][r.key]||0);remaining[pact.from][r.key]=(remaining[pact.from][r.key]||0)-n;result[pact.from][r.key]=(result[pact.from][r.key]||0)-n;result[pact.to][r.key]=(result[pact.to][r.key]||0)+n;traced(pact.from,'export',r.key,pact.to,n);traced(pact.to,'import',r.key,pact.from,n);}
+ for(const pact of g.court?.deals||[])if(pact.status==='active'&&time(g)<pact.endsAt&&g.players[pact.from]?.alive&&g.players[pact.to]?.alive&&g.players[pact.from].relations[pact.to]?.status!=='war')for(const r of pact.resources){
+  const n=Math.min(r.amount,remaining[pact.from][r.key]||0);
+  if(!n)continue;
+  if(trace?.luxuryDeals&&RESOURCES[r.key]?.category==='luxury')trace.luxuryDeals.add(pact);
+  remaining[pact.from][r.key]=(remaining[pact.from][r.key]||0)-n;
+  result[pact.from][r.key]=(result[pact.from][r.key]||0)-n;
+  result[pact.to][r.key]=(result[pact.to][r.key]||0)+n;
+  traced(pact.from,'export',r.key,pact.to,n);traced(pact.to,'import',r.key,pact.from,n);
+ }
+ // A city-state shares its developed luxuries only with its current suzerain.
+ // Like imports, these copies never enter the exportable domestic pool.
+ for(const state of g.cityStates?.states||[]){
+  const player=suzerain(g,state);
+  if(player==null)continue;
+  for(const id of state.territory||[]){
+   const t=g.map.tiles[id];
+   if(t?.owner!==null||!developedLuxury(t)||(excludeSize&&excludeTiles.has(id)))continue;
+   result[player][t.resource]=(result[player][t.resource]||0)+1;
+   traced(player,'cityState',t.resource,state.id,1);
+  }
+ }
  for(const p of g.players)for(const [key,n]of Object.entries(villageSupplies(p))){result[p.id][key]=(result[p.id][key]||0)+n;traced(p.id,'village',key,null,n);}
  return result.map(r=>Object.fromEntries(Object.entries(r).filter(([,n])=>n>0)));
 }
 function lendableFromTiles(g,payer,resource,tiles,excluded){
  const p=g.players[payer],r=RESOURCES[resource];if(r.tech&&!p.techs.includes(r.tech)&&!p.civics.includes(r.tech))return 0;
  let owned=0;
- for(const t of tiles)if(t.owner===payer&&t.resource===resource&&!t.pillaged&&t.improvement===r.improvement&&!excluded?.has(t.id))owned+=depositSupply(g,t);
+ for(const t of tiles)if(t.owner===payer&&t.resource===resource&&developedResource(t)&&!excluded?.has(t.id))owned+=depositSupply(g,t);
  const committed=(g.diplomacy?.pacts||[]).filter(v=>active(g,v)&&v.from===payer&&v.resource===resource).reduce((n,v)=>n+v.resourceAmount,0);const courtCommitted=(g.court?.deals||[]).filter(v=>v.status==='active'&&time(g)<v.endsAt&&v.from===payer&&g.players[v.to]?.alive&&g.players[payer].relations[v.to]?.status!=='war').reduce((n,v)=>n+v.resources.filter(r=>r.key===resource).reduce((v,r)=>v+r.amount,0),0);return Math.max(0,owned-committed-courtCommitted);
 }
 export function lendableSupply(g,payer,resource,excluded=new Set()){
@@ -151,8 +173,13 @@ export function recommendedAidTerms(g,p){
  const reserve=Math.max(40,committedMilitaryUpkeep(g,p)*6+(p.militaryArrears||0)),available=Math.max(0,p.gold-reserve-10);
 
 
- const resources=Object.entries(RESOURCES).map(([key,spec])=>({key,spec,spare:lendableSupply(g,p.id,key)})).filter(r=>r.spare>=2).sort((a,b)=>(a.spec.category==='luxury'?3:a.spec.category==='bonus'?2:1)-(b.spec.category==='luxury'?3:b.spec.category==='bonus'?2:1)).reverse();
- const resource=resources[0]?.key||null;
+ // Scan the map only once, regardless of how many goods the ruleset has.
+ // A tied priority keeps the previous last-in-catalogue preference.
+ const priority={luxury:3,bonus:2,strategic:1};
+ let resource=null;
+ for(const {key,amount}of lendableResourceCatalogues(g,[p]).get(p.id)){
+  if(amount>=2&&(!resource||priority[RESOURCES[key].category]>=priority[RESOURCES[resource].category]))resource=key;
+ }
  return normalizeTerms({mode:'concession',gold:Math.min(400,Math.floor(Math.min(available,p.gold*.2))),resource,resourceAmount:resource?1:0,tradeShare:0,durationTurns:20,message:'愿奉军资以为前驱，请贵邦发兵夹击强敌。'});
 }
 export function peaceAssessment(g,p,offer){

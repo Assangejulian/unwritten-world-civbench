@@ -5,14 +5,15 @@ import {isWater} from '/rules.mjs';
 
 const pitch=35*Math.sqrt(3);
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+const tallResources=new Set(['horses','ivory','bananas','olives','citrus','cocoa','incense','honey','sheep','furs','truffles','sugar']);
 const developed=t=>t&&!t.hidden&&t.visible!==false&&!isWater(t)&&(
-  t.cityId!=null||t.district||t.improvement||t.construction||t.village||t.camp||t.fort||t.depot||t.cityState||t.ruin||t.archaeology||t.resource==='horses');
+  t.cityId!=null||t.district||t.improvement||t.construction||t.village||t.camp||t.fort||t.depot||t.cityState||t.ruin||t.archaeology||tallResources.has(t.resource));
 function lane(r,t){
   if(!developed(t))return 0;
   if(t.cityId!=null||t.cityState||t.district?.kind==='wonder')return 26;
   if(t.village||t.fort||t.depot||t.district)return 23;
   if(t.archaeology)return 18;
-  if(t.improvement==='farm'||t.resource==='horses')return 19;
+  if(t.improvement==='farm'||tallResources.has(t.resource))return 19;
   return Math.min(23,Math.max(17,(r.riverlands?.structures.get(t.id)?.width??34)*.5+3));
 }
 function localX(r,x,origin){

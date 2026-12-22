@@ -1,5 +1,5 @@
 // Deterministic village rewards and slow, guarded barbarian encampments.
-import {TECHS,CIVICS,UNITS,RESOURCES,dist,isWater,developmentFactor,civilizationEra} from './rules.mjs';
+import {TECHS,CIVICS,UNITS,RESOURCES,dist,isWater,developmentFactor,civilizationEra,VETERAN_RANK_XP} from './rules.mjs';
 import {neighbors,tilesInRange,random,gameRandom,seedNumber} from './world.mjs';
 import {baseItem} from './unique-content.mjs';
 import {ageExploration} from './ages.mjs';
@@ -14,7 +14,15 @@ const campDelay=g=>roll(g,ENCOUNTER_RULES.newCampMin,ENCOUNTER_RULES.newCampMax)
 const reinforceDelay=g=>roll(g,ENCOUNTER_RULES.reinforceMin,ENCOUNTER_RULES.reinforceMax);
 const vacant=(g,t)=>land(t)&&!t.naturalWonder&&t.owner==null&&t.cityId==null&&!t.district&&!t.construction&&!t.fort&&!t.improvement&&!t.resource&&!t.village&&!t.ruin&&!g.units.some(u=>u.hp>0&&(u.tile===t.id||u.activity?.to===t.id));
 
-export function publicEncounterTile(tile){const record={...tile};if(Object.hasOwn(record,'campNextTurn'))delete record.campNextTurn;return record;}
+export function publicEncounterTile(tile,viewer){
+ const record={...tile};
+ if(Object.hasOwn(record,'campNextTurn'))delete record.campNextTurn;
+ if(tile.fortRelief){
+   delete record.fortRelief;
+   if(tile.fort&&tile.fort.owner===viewer&&tile.owner===viewer)record.fort={...tile.fort,...tile.fortRelief};
+ }
+ return record;
+}
 export function validateEncounters(g){
  if(g.encounters!==undefined&&(!object(g.encounters)||g.encounters.version!==1||!integer(g.encounters.rngState,0,0xffffffff)||!integer(g.encounters.nextCampTurn)))throw Error('Invalid world encounter schedule.');
  for(const t of g.map.tiles){if(t.village!==undefined&&typeof t.village!=='boolean'||t.campNextTurn!==undefined&&!integer(t.campNextTurn))throw Error('Invalid village or camp schedule.');}
@@ -119,7 +127,7 @@ export function visitVillage(g,p,u,ctx,tile=u.tile){
   case 'faith':{const n=Math.round((25+era*10)*pace(g));p.faith+=n;detail=`获得 ${n} 信仰`;break;}
   case 'eureka':{const key=choose(c.technologies);ctx.boost(g,p,key);detail=`触发「${TECHS[key].name}」尤里卡`;break;}
   case 'inspiration':{const key=choose(c.civics);ctx.inspire(g,p,key);detail=`获得「${CIVICS[key].name}」市政灵感`;break;}
-  case 'experience':ctx.gainExperience(g,u,25-(u.xp||0)%25);detail='探索单位获得经验并晋升一级';break;
+  case 'experience':ctx.gainExperience(g,u,VETERAN_RANK_XP-(u.xp||0)%VETERAN_RANK_XP,{fixed:true});detail='探索单位获得经验并晋升一级';break;
   case 'healing':u.hp=ctx.maxUnitHp(u.type);detail='探索单位恢复全部生命';break;
   case 'upgrade':{const item=choose(c.upgrades);u.type=item;u.hp=Math.min(u.hp,ctx.maxUnitHp(item));ctx.ageRecord?.(g,p,['upgrade'],`upgrade:${u.id}:${item}`);detail=`探索单位免费升级为${UNITS[item].name}`;break;}
   case 'population':c.city.population++;ctx.updateFollowers(g,c.city);detail=`${c.city.name} 增加 1 人口`;break;
@@ -127,7 +135,7 @@ export function visitVillage(g,p,u,ctx,tile=u.tile){
   case 'resources':{const key=choose(c.strategic);p.villageResources??={};p.villageResources[key]=(p.villageResources[key]||0)+20;detail=`获得 20 单位${RESOURCES[key].name}储备，每周期提供 1 份供应`;break;}
  }
  t.village=false;
- if(baseItem(u.type)==='scout'&&reward.key!=='experience')ctx.gainExperience(g,u,5);
+ if(baseItem(u.type)==='scout'&&reward.key!=='experience')ctx.gainExperience(g,u,5,{fixed:true});
  ctx.event(g,'explore',`${p.short} 访问部落村庄：${detail}。`,p.id,t.id);
  return {kind:reward.key,detail,points:ageExploration(g,p,'village')};
 }

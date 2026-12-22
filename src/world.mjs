@@ -1,4 +1,4 @@
-import {DIRECTIONS,dist,tileKey,isWater,waterDepths,SHALLOW_WATER_LIMIT,tileYield,canonicalTileKey,WORLD_RAINFALL,RESOURCE_ABUNDANCE} from './rules.mjs';
+import {DIRECTIONS,dist,tileKey,isWater,waterDepths,SHALLOW_WATER_LIMIT,tileYield,canonicalTileKey,WORLD_RAINFALL,RESOURCE_ABUNDANCE,RESOURCES} from './rules.mjs';
 import {generateRivers} from './river-network.mjs';
 export {tileYield} from './rules.mjs';
 
@@ -27,8 +27,15 @@ function geoFor(map) {
   }
   return geo;
 }
+// Planning and fog-of-war projections often copy a tile. Cache only geometry
+// from the supplied map, and never trust an id after a position has changed.
+function samePosition(map, t) {
+  if (!map.index || !Number.isInteger(t?.id)) return false;
+  const source = map.tiles[t.id];
+  return source === t || !!source && source.q === t.q && source.r === t.r;
+}
 export function neighbors(map, t) {
-  if (t && Number.isInteger(t.id) && map.tiles[t.id] === t && map.index) {
+  if (samePosition(map, t)) {
     const geo = geoFor(map);
     let list = geo.neighbors[t.id];
     if (!list) {
@@ -38,11 +45,13 @@ export function neighbors(map, t) {
     }
     return list.slice();
   }
-  return DIRECTIONS.map(([dq, dr]) => map.index[canonicalTileKey(t.q + dq, t.r + dr, map)]).filter(Boolean);
+  const list = [];
+  for (const [dq, dr] of DIRECTIONS) { const n = map.index[canonicalTileKey(t.q + dq, t.r + dr, map)]; if (n) list.push(n); }
+  return list;
 }
 export function indexMap(map) { map.index = Object.fromEntries(map.tiles.map(t => [tileKey(t.q, t.r), t])); mapGeoCache.delete(map); return map; }
 export function tilesInRange(map, center, radius) {
-  if (radius >= 1 && radius <= 3 && center && Number.isInteger(center.id) && map.tiles[center.id] === center && map.index) {
+  if (Number.isInteger(radius) && radius >= 1 && radius <= 3 && samePosition(map, center)) {
     const geo = geoFor(map);
     let cached = geo.rings[radius][center.id];
     if (!cached) {
@@ -389,14 +398,59 @@ export function generateMap(seed,width=106,height=66,count=8,type='random',wrapX
   // Thin the combined deposits independently after all geography/start RNG is consumed.
   const retention=RESOURCE_ABUNDANCE[abundance].retention;
   for(const t of tiles)if(t.resource&&!guaranteedResources.has(t.id)&&seedNumber(seed+':resource-abundance:v1:'+t.id)/4294967296>=retention)t.resource=null;
-  // Diversify existing coastal deposits without moving land resources or
-  // advancing the shared generation stream. Saved worlds keep their contents.
-  for(const t of tiles)if(t.resource==='fish'&&t.terrain==='coast'){
-    const roll=random(seed+':marine:'+t.id)();
-    if(roll<.23)t.resource='crabs';
-    else if(roll<.4&&Math.abs(2*t.row/(height-1)-1)<.72)t.resource='turtles';
-  }
+  diversifyDeposits(map,guaranteedResources);
   return map;
+}
+
+// Reuse the original deposit slots so the terrain, start guarantees, strategic
+// budget and subset relationship between abundance settings stay unchanged.
+function diversifyDeposits(map,protectedIds){
+  // Only open seas support whaling. An isolated shallow lake keeps its fish.
+  const sea=new Set(map.tiles.filter(t=>t.terrain==='ocean').map(t=>t.id));
+  for(const id of sea)for(const n of neighbors(map,map.tiles[id]))if(n.terrain==='coast')sea.add(n.id);
+  for(const t of map.tiles){
+    if(!t.resource||protectedIds.has(t.id)||RESOURCES[t.resource].category==='strategic')continue;
+    const lat=Math.abs(2*t.row/(map.height-1)-1);
+    if(isWater(t)){
+      if(!sea.has(t.id))continue;
+      const roll=random(map.seed+':marine:'+t.id)();
+      if(roll<.21)t.resource='crabs';
+      else if(roll<.33)t.resource=lat<.66?'turtles':'whales';
+      else if(roll<.44)t.resource=lat<.52?'pearls':'whales';
+      else if(roll<.49)t.resource='amber';
+      continue;
+    }
+    const rng=random(map.seed+':goods:v1:'+t.id),roll=rng();
+    // Nearby plots sometimes draw the same regional speciality, creating
+    // spare copies for trade without forcing identical crops on every plot.
+    const pick=pool=>{
+      const choice=rng()<.35?random(map.seed+':region:'+Math.floor(t.col/12)+':'+Math.floor(t.row/10))():rng();
+      return pool[Math.floor(choice*pool.length)];
+    };
+    if(t.terrain==='snow')continue;
+    if(t.terrain==='tundra'){
+      if(roll<.27)t.resource='furs';
+      else if(t.hill&&!t.feature&&roll<.55)t.resource=pick(['sheep','silver']);
+    }else if(t.terrain==='desert'){
+      if(roll<.7)t.resource=pick(['salt','gypsum','incense','silver','gold']);
+    }else if(t.feature==='jungle'){
+      if(roll<.3)t.resource='bananas';
+      else if(roll<.9)t.resource=pick(['cocoa','coffee','dyes','spices','ivory','citrus','sugar']);
+    }else if(t.feature==='forest'){
+      if(roll<.65)t.resource=pick(lat<.45?
+        ['tea','cocoa','coffee','dyes','silk','sugar','honey','truffles','citrus','bananas']:
+        ['furs','truffles','amber','honey','silk','deer']);
+    }else if(t.hill){
+      if(roll<.22)t.resource='sheep';
+      else if(roll<.49)t.resource=pick(['jade','marble','mercury','silver','gems']);
+      else if(roll<.64)t.resource=pick(['tea','olives','wine',lat<.5?'coffee':'marble']);
+    }else if(t.terrain==='grass'||t.terrain==='plains'){
+      if(roll<.32)t.resource=t.river?'rice':pick(t.terrain==='grass'?['rice','maize']:['maize','cattle']);
+      else if(roll<.62)t.resource=pick(t.river?
+        ['cotton','sugar','citrus','tobacco']:
+        ['wine','olives',lat<.55?'sugar':'honey','cotton','tobacco',lat<.55?'ivory':'salt']);
+    }
+  }
 }
 
 // One keyed roll per plot, independent of the order in which the world was generated.

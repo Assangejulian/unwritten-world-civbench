@@ -1,4 +1,4 @@
-import {leaderMood} from '../leader-meeting.js';
+import {leaderMood,moodBadge as face} from '../leader-meeting.js';
 import {eraClock} from './era-clock.js';
 import {dedicationPainting} from './era-art.js';
 import {language,matchesText} from '../i18n.js';
@@ -20,6 +20,7 @@ import {PLATE_SYMBOLS,TECH_PLATES} from '/ui-b/ui-b-plates.js';
 import {ERA_RELIEFS,RELIEF_VIEWBOX,AGE_ART,AGE_ART_VIEWBOX} from '/ui-b/ui-b-ages2-art.js';
 import {ageChoiceModel,tagLabel,selectionError,ageObjective} from '/age-cards.js';
 import {gpHtml,gpAct,GP_SYMBOLS} from '/ui-b/ui-b-gp.js';
+import {AGENDAS,agendaKey,agendaEffect,agendaIcon} from '/national-agendas.js';
 import {researchArt,unlockArt,effectArtKey} from './research-art.js';
 import {RESEARCH_NODE,researchNodeControls,researchTipHtml,researchNodeTooltip} from '/ui-b/research-node.js';
 const $=id=>document.getElementById(id);
@@ -192,7 +193,7 @@ function yieldsHtml(p){const g=S.game,y=p.yields||{},routes=(g.routes||[]).filte
   const routeCell=`<div class="b-y b4-yx" data-k="route" style="--c:#c9b27e" title="贸易路线 已用 / 容量">${yart('route')}<div><b>${routes}${p.tradeCapacity!==undefined?'<small class="cap">/'+p.tradeCapacity+'</small>':''}</b><small class="b4-ylabel">商路</small></div></div>`;
   const shown=known?STRAT.filter(k=>stratShown(p,k)):[];
   const strat=shown.length&&p.strategicStock?.items?stockCell(p,shown):shown.length?`<div class="b-y b4-yx b4-ystrat" data-k="strategic" style="--c:#c9b48a" aria-label="战略资源"><div class="b4-strat-items">${shown.map(k=>`<span class="${(res[k]||0)>0?'':'zero'}" title="${esc(RESOURCES[k].name)}：${res[k]??0}">${yart(k)}<b>${res[k]??0}</b></span>`).join('')}</div></div>`:'';
-  const luxCell=`<div class="b-y b4-yx b4-ylux ${lux.length?'':'zero'}" data-k="lux" style="--c:#c48aa8" tabindex="0" aria-label="奢侈品明细" aria-describedby="b4-lux-pop">${yart('lux')}<div><b class="b4-lux-total">${known?lux.reduce((n,[,v])=>n+v,0):'—'}</b><small class="b4-ylabel">奢侈品</small></div><div class="b4-lux-pop" id="b4-lux-pop" role="tooltip"><strong>奢侈品</strong>${known?(lux.length?`<ul>${lux.map(([k,n])=>`<li><span>${esc(RESOURCES[k].icon)} ${esc(RESOURCES[k].name)}</span><b>${num(n)}</b></li>`).join('')}</ul>`:'<p>暂无可用奢侈品</p>'):'<p>情报未知</p>'}</div></div>`;
+  const luxCell=`<div class="b-y b4-yx b4-ylux ${lux.length?'':'zero'}" data-k="lux" style="--c:#c48aa8" tabindex="0" aria-label="奢侈品明细" aria-describedby="b4-lux-pop">${yart('lux')}<div><b class="b4-lux-total">${known?lux.reduce((n,[,v])=>n+v,0):'—'}</b><small class="b4-ylabel">奢侈品</small></div><div class="b4-lux-pop" id="b4-lux-pop" role="tooltip"><strong>奢侈品</strong>${known?(lux.length?`<ul>${lux.map(([k,n])=>`<li><span>${esc(RESOURCES[k].icon)} ${esc(RESOURCES[k].name)}</span><b>${num(n)}</b></li>`).join('')}</ul><p>进口及宗主城邦共享的份额可用，不可转卖。</p>`:'<p>暂无可用奢侈品</p>'):'<p>情报未知</p>'}</div></div>`;
   return main+routeCell+strat+luxCell;}
 function ageMeter(p){const g=S.game,A=g.ages,a=p.age;if(!A||!a)return '';const th=A.thresholds,full=a.score!==undefined,score=full?a.score:null,max=Math.max(th.golden+4,score||0),pct=score===null?0:Math.min(1,score/max),dPct=th.dark/max,gPct=th.golden/max;
   const arc=(f)=>{const ang=Math.PI*(1-f),x=20+16*Math.cos(ang),y=20-16*Math.sin(ang);return `${x.toFixed(2)} ${y.toFixed(2)}`;};
@@ -214,18 +215,8 @@ function tracker(p){const g=S.game,row=(civic)=>{const key=civic?p.civic:p.resea
 }
 
 /* ---------------- diplomacy ribbon ---------------- */
-const moodMark={
- home:'M4 8l4 3 4-6 4 6 4-3-2 9H6ZM6 20h12',
- neutral:'M12 4v16m-5 0h10M5 8l7-2 7 2M5 8l-3 7h6L5 8m14 0-3 7h6Z',
- green:'M6 19C5 10 10 8 19 5c1 9-3 14-13 14Zm-2 2 11-11',
- yellow:'M9 4l-4 3v11l5 2 3-6-3-3 3-7m3 1 3 2v11l-5 2',
- red:'M12 4l9 16H3L12 4Zm0 6v4m0 3v.3',
- ally:'M5 7l7-3 7 3v6q0 4-7 8-7-4-7-8ZM8 12l3 3 5-6',
- war:'M4 4l15 15m1-15L5 19M3 16l5 5m8 0 5-5'
-};
-const face=k=>`<svg viewBox="0 0 24 24" aria-hidden="true" class="b4-mood ${k}"><path stroke="${['war','ally','home'].includes(k)?'#ffeaca':'#241912'}" stroke-linejoin="round" d="${moodMark[k]||moodMark.neutral}"/></svg>`;
 function ribbon(me){const g=S.game,runs=S.session?.managedRuns||[],list=g.players.filter(o=>o.alive&&(S.view<0||o.id===me?.id||me?.met?.includes(o.id)));
-  return list.map(o=>{const m=me?.id===o.id?{k:'home',t:'本国 · 领袖与议题'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}">${portrait(o)}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('');}
+  return list.map(o=>{const m=me?.id===o.id?{k:'home',t:'本国 · 领袖技能'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}">${portrait(o)}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('');}
 
 /* ---------------- notification feed ---------------- */
 const EV={science:'flask',culture:'lyre',battle:'swords',military:'sword',conquest:'swords',wonder:'pyramid',greatperson:'star',age:'hourglass',religion:'temple',congress:'scales',diplomacy:'seal',city:'house',growth:'wheat',eliminated:'skull',trade:'route',space:'rocket',victory:'laurel',explore:'compass',build:'hammer',production:'hammer',world:'compass',leader:'crown'};
@@ -237,7 +228,7 @@ function chronicle(me,props){const g=S.game,evs=(g.events||[]).filter(e=>e.type!
   return `<div class="b4-chron2"><span class="b4-ch-t" title="世界纪事" aria-label="世界纪事">${ic('book')}</span><div class="b4-ch-row">${CHRON.map(([k,name,,icon])=>{const list=by[k],env=k==='envoy'?props:[],n=list.filter(e=>e.turn>=recent).length+env.length,last=list.find(e=>e.tile!==null&&e.tile!==undefined);
     const rows=env.map(o=>{const f=g.players[o.from];return `<button class="b4-chr hot" data-b4-offer="${o.id}"><small>待复</small>${esc(f?.short||f?.name||'')} · ${o.kind==='jointWar'?'联合战争会谈':'议和文书'}</button>`;}).join('')+list.slice(0,8).map(e=>`<button class="b4-chr" ${e.tile!==null&&e.tile!==undefined?`data-b4-tile="${e.tile}"`:'disabled'}><small>${e.turn}</small>${esc(e.text)}</button>`).join('');
     return `<div class="b4-chc c-${k} ${n?'':'zero'}"><button class="b4-chb" ${env.length?`data-b4-offer="${env[0].id}"`:last?`data-b4-tile="${last.tile}"`:''} aria-label="${name}：最近 ${n} 条">${ic(icon)}${n?`<b>${n>99?'99+':n}</b>`:''}</button><div class="b4-chpop" role="tooltip"><header>${ic(icon)}<strong>${name}</strong><small>近 5 周期 ${n} 条 · 共 ${list.length+env.length} 条</small></header>${rows||'<p>暂无记录</p>'}</div></div>`;}).join('')}</div></div>`;}
-function feed(me){const g=S.game,items=[];for(const o of g.court?.offers||[])if(o.status==='pending'&&o.to===me?.id&&S.view>=0){const from=g.players[o.from];items.push(`<button class="b4-n hot" data-b4-leader="${o.from}">${ic('seal')}<span><strong>${esc(from?.short)} · 文书待复</strong><small>${esc({friendship:'友谊',typedAlliance:'同盟',delegation:'使团',embassy:'大使馆',tradeDeal:'交易',demand:'索取'}[o.kind]||'外交')}</small></span></button>`);}
+function feed(me){const g=S.game,items=[];for(const o of g.court?.offers||[])if(o.status==='pending'&&o.to===me?.id&&S.view>=0){const from=g.players[o.from];items.push(`<button class="b4-n hot" data-b4-leader="${o.from}">${ic('seal')}<span><strong>${esc(from?.short)} · 文书待复</strong><small>${esc({friendship:'友谊',typedAlliance:'同盟',requestPromise:g.court?.promiseTypes?.[o.item]?.name||'外交承诺',delegation:'使团',embassy:'大使馆',tradeDeal:'交易',demand:'索取'}[o.kind]||'外交')}</small></span></button>`);}
   if(me?.age?.pending&&control(me))items.push(`<button class="b4-n hot age" data-b4-ageopen>${ic('hourglass')}<span><strong>${esc(AGE_TIERS[me.age.pending.tier]?.name)}来临</strong><small>选择 ${me.age.pending.count} 项时代加成</small></span></button>`);
   const props=(g.diplomacy?.proposals||[]).filter(o=>o.envoy&&o.status==='pending'&&(S.view<0?true:o.to===me?.id||o.from===me?.id));
   for(const o of props.slice(0,3)){const from=g.players[o.from],to=g.players[o.to];items.push(`<button class="b4-n hot envoy" data-b4-offer="${o.id}" style="--civ:${esc(from?.color)}">${ic('envoy')}<span><strong>来使 · ${esc(from?.short||from?.name)}${o.to!==me?.id?' → '+esc(to?.short):''}</strong><small>${o.kind==='jointWar'?'联合战争会谈':'议和文书'} · 点击查看</small></span></button>`);}
@@ -311,6 +302,76 @@ function treeTooltip(key){
 function treeToken(){return [S?.game?.id,S?.view,viewer()?.id,codexTab].join(':');}
 
 /* ---------------- codex: government ---------------- */
+const supplyNames={auto:'自动',front:'前线优先',veterans:'精锐优先',oldest:'按服役顺序'};
+let agendaDraft=null,strategyPending=false,agendaTick=0;
+function agendaHtml(p){
+  if(!Object.hasOwn(AGENDAS,p.doctrine))return '';
+  const order=p.strategicStock?.order;
+  return `<section class="b4-national" aria-label="国家议题">
+    <div class="b4-national-line"><h3>国家议题</h3><span id="national-cooldown"></span>
+      ${Object.hasOwn(supplyNames,order)?`<label>军需补给<select id="supply-order" title="先预留生产所需的资源，再为部队补给。自动模式优先供应出征部队。">${Object.entries(supplyNames).map(([key,name])=>`<option value="${key}" ${key===order?'selected':''}>${name}</option>`).join('')}</select></label>`:''}
+    </div>
+    <div class="b4-agendas" role="group" aria-label="议题选择">${Object.entries(AGENDAS).map(([key,a])=>`<button type="button" data-agenda-pick="${key}" aria-label="${esc(a.name+' · '+agendaEffect(key))}">${agendaIcon(a.icon,'b4-agenda-icon')}</button>`).join('')}</div>
+    <div class="b4-national-line"><p id="national-description" aria-live="polite"></p><button type="button" id="national-apply" class="b4-btn gold" disabled>颁布议题</button></div></section>`;
+}
+function strategyAllowed(p){return p?.alive&&control(p)&&!S.game.winner&&!strategyPending&&Object.hasOwn(AGENDAS,p.doctrine);}
+function agendaTime(p){
+  const session=window.__civ?.session||S.session;
+  const seconds=Math.max(0,Math.ceil((p.doctrineReadyAt||0)-(session.time||0)));
+  return seconds?(session.mode==='turns'?Math.ceil(seconds/(session.period||20))+' 回合':seconds+' 秒'):'';
+}
+// Keep the policy deck, open select and keyboard focus intact as the session clock advances.
+function syncAgenda(){
+  clearTimeout(agendaTick);
+  const p=viewer(),apply=$('national-apply');
+  if(!p||!apply||codexTab!=='gov'||$('b4-codex').hidden)return;
+  const current=agendaKey(p),wait=agendaTime(p),enabled=strategyAllowed(p);
+  if(agendaDraft?.game!==S.game.id||agendaDraft?.player!==p.id||agendaDraft.current!==current)
+    agendaDraft={game:S.game.id,player:p.id,current,key:current};
+  const key=agendaDraft.key;
+  const group=$('b4-codex').querySelector('.b4-agendas');
+  const preview=()=>{
+    const pick=group.querySelector(':hover[data-agenda-pick]')||group.querySelector(':focus-visible[data-agenda-pick]');
+    const id=pick?.dataset.agendaPick||((key!==current||apply.matches(':hover,:focus-visible'))?key:null);
+    set($('national-description'),id?`<strong>${id===current?'现行 · ':''}${AGENDAS[id].name}</strong>${esc(agendaEffect(id))}`:'');
+  };
+  for(const b of group.querySelectorAll('[data-agenda-pick]')){
+    b.onpointerenter=b.onpointerleave=b.onfocus=preview;
+    b.onblur=()=>queueMicrotask(preview);
+    b.setAttribute('aria-current',String(b.dataset.agendaPick===current));
+    b.disabled=!enabled;
+    b.setAttribute('aria-pressed',String(b.dataset.agendaPick===key));
+  }
+  apply.onpointerenter=apply.onpointerleave=apply.onfocus=preview;
+  apply.onblur=()=>queueMicrotask(preview);
+  preview();
+  set($('national-cooldown'),wait?'冷却 '+wait:'');
+  apply.disabled=!enabled||key===current||!!wait;
+  set(apply,key===current?'议题已生效':'颁布议题');
+  const select=$('supply-order');
+  if(select){
+    select.disabled=!enabled;
+    if(!strategyPending&&select.value!==p.strategicStock.order)select.value=p.strategicStock.order;
+  }
+  if(wait&&S.session.mode!=='turns')agendaTick=setTimeout(syncAgenda,500);
+}
+async function submitStrategy(order){
+  const p=viewer(),key=agendaDraft?.key,change=order===undefined;
+  if(!strategyAllowed(p)||codexTab!=='gov'||$('b4-codex').hidden)return syncAgenda();
+  if(change?(!Object.hasOwn(AGENDAS,key)||key===p.doctrine||agendaTime(p)):
+    (!p.strategicStock?.order||!Object.hasOwn(supplyNames,order)||order===p.strategicStock.order))return syncAgenda();
+  // A supply change uses the live doctrine, never an uncommitted agenda preview.
+  const payload=change?{doctrine:key,strategy:AGENDAS[key].strategy}:{doctrine:p.doctrine,strategy:p.strategy,supplyOrder:order};
+  strategyPending=true;
+  syncAgenda();
+  try{
+    const result=await UI().mutate('strategy',{player:p.id,...payload});
+    if(result&&change)UI().toast?.('国家议题已改为「'+AGENDAS[key].name+'」。');
+  }finally{
+    strategyPending=false;
+    syncAgenda();
+  }
+}
 function govHtml(p){const g=S.game,ctl=control(p);if(!p.government||!Array.isArray(p.policies))return '<p class="b4-note">他国政体与政策卡属于私人情报。请切换至全知观战或本国视野。</p>';
   if(!govDraft||govDraft.pid!==p.id||govDraft.base!==p.government+'|'+p.policies.join(','))govDraft={pid:p.id,base:p.government+'|'+p.policies.join(','),gov:p.government,cards:[...p.policies]};
   const gov=govDraft.gov,asg=assignPolicyCards(g,p,govDraft.cards,gov),status=p.politics||{cost:0,governmentCost:0,free:false,governmentReadyTurn:g.turn},changed=gov!==p.government||asg.slots.map(s=>s.card).filter(Boolean).sort().join()!==[...p.policies].sort().join(),cost=gov===p.government?status.cost:status.governmentCost;
@@ -320,6 +381,7 @@ function govHtml(p){const g=S.game,ctl=control(p);if(!p.government||!Array.isArr
   const govs=Object.entries(GOVERNMENTS).filter(([,s])=>!s.civic||p.civics.includes(s.civic));
   return `<div class="b4-gov-head"><div class="b4-govs">${govs.map(([k,s])=>`<button class="b4-govc ${k===gov?'sel':''} ${k===p.government?'cur':''}" data-b4-gov="${k}" ${k!==p.government&&g.turn<status.governmentReadyTurn?'aria-disabled="true"':''} title="${esc(s.description)}">${ic(pictoId('gov',k)||'flag')}<strong>${esc(s.name)}</strong><small>${types.map(t=>s.slotTypes?.[t]?`<i class="d ${t}">${s.slotTypes[t]}</i>`:'').join('')}</small></button>`).join('')}</div>
    <div class="b4-gov-sum"><p>${esc(GOVERNMENTS[gov]?.description||'')}${g.turn<status.governmentReadyTurn?` · 第 ${status.governmentReadyTurn} 周期可更换政体`:''}</p>${(()=>{const e=p.epoch;if(!e)return '';const lg=e.government?.legacy,parts=[];if(lg)parts.push(lg.earned?`传承「${esc(lg.name)}」已获得`:`传承「${esc(lg.name)}」${Math.min(e.government.periods,lg.periods)} / ${lg.periods} 周期`);if(e.combos?.length)parts.push('生效组合：'+e.combos.map(c=>'「'+esc(c.name)+'」').join(''));if(e.legacies?.length)parts.push('永久传承 '+e.legacies.length+' 项：'+e.legacies.map(x=>esc(x.name)).join('、'));if(e.buffs?.length)parts.push('状态：'+e.buffs.map(b=>esc(b.name)+' '+b.remaining+' 周期').join('、'));return parts.length?`<small class="an-epoch">${parts.join(' · ')}</small>`:'';})()}<span>${ctl?'国库 '+num(p.gold)+' 金币':'观战只读 · 接管后可调整'}</span><button class="b4-btn gold" data-b4-govapply ${!ctl||!changed||(!status.free&&p.gold<cost)?'disabled':''}>${status.free?'提交 · 本次免费':'提交 · '+cost+' 金币'}</button></div></div>
+   ${agendaHtml(p)}
    <div class="b4-gov-body"><div class="b4-slots">${types.map(t=>{const ss=slotsBy(t);if(!ss.length)return '';return `<div class="b4-slotrow ${t}"><h4>${POLICY_TYPES[t]}</h4><div>${ss.map(s=>s.card?card(s.card,`data-b4-unslot="${s.card}" role="button" tabindex="0" title="点击取下"`):`<span class="b4-pc empty ${t}"><small>空槽</small></span>`).join('')}</div></div>`;}).join('')}</div>
    <div class="b4-library"><nav class="an-libf" aria-label="按类别筛选政策卡">${[['all','全部'],...types.map(t=>[t,POLICY_TYPES[t]])].map(([t,n])=>{const c=Object.values(POLICIES).filter(s=>(t==='all'||s.type===t)&&p.civics.includes(s.civic)).length;return `<button type="button" class="an-lf ${t}${govFilter===t?' on':''}" data-b4-libf="${t}" aria-pressed="${govFilter===t}" ${c?'':'disabled'}>${esc(n)}<small>${c}</small></button>`;}).join('')}</nav>${types.filter(t=>govFilter==='all'||govFilter===t).map(t=>{const ks=Object.entries(POLICIES).filter(([,s])=>s.type===t&&p.civics.includes(s.civic)).map(([k])=>k);if(!ks.length)return '';return `<h4 class="${t}">${POLICY_TYPES[t]}</h4><div class="b4-lib">${ks.map(k=>card(k,`data-b4-slot="${k}" role="button" tabindex="0" title="${govDraft.cards.includes(k)?'已装备 · 点击取下':'点击装备'}"`,govDraft.cards.includes(k)?'in':'')).join('')}</div>`;}).join('')}</div></div>`;}
 
@@ -361,6 +423,7 @@ function codexPaint(p){const el=$('b4-codex');if(!el||el.hidden||!p)return;const
   if(tree){set(cs.querySelector('.b4-cs-clip'),lastStrip);set(el.querySelector('.b5-rail-clip'),lastRail);set(el.querySelector('.b5-emb'),lastEras.map(b=>`<i class="b5-emb-i an-sketchbg" data-e="${b.e}" aria-hidden="true" style="opacity:0;--sk:url(/assets/ui/annals/sketch-${codexTab==='civic'?'civic':'tech'}-${b.e+1}.webp)"></i>`).join(''));syncScroll(el,b,true);
   }
   treeTip?.sync(treeToken(),focus);
+  if(codexTab==='gov')syncAgenda();
 }
 let codexOpener=null;
 export function openCodex(tab){
@@ -382,6 +445,7 @@ export function openCodex(tab){
   });
 }
 function closeCodex(){
+  clearTimeout(agendaTick);agendaDraft=null;
   const el=$('b4-codex');if(!el||el.hidden)return;treeTip?.dismiss();el.hidden=true;void window.__civ?.audio?.accent?.('desk-latch');
   document.documentElement.classList.remove('b4-codex-open');window.__civ?.renderer?.markCameraDirty?.();
   const opener=codexOpener;codexOpener=null;opener?.focus({preventScroll:true});
@@ -528,6 +592,9 @@ async function onClick(e){const t=e.target;
   if(t.closest('[data-open-cabinet]')){closeCodex();UI().openModal('greatpeople',{archive:true,cabinet:true});return;}
   const tab=t.closest('[data-b4-tab]');if(tab){if(codexTab!==tab.dataset.b4Tab)void window.__civ?.audio?.accent?.('desk-scroll');codexTab=tab.dataset.b4Tab;$('b4-codex').dataset.tab=codexTab;govDraft=null;codexPaint(viewer());return;}
   const node=t.closest(RESEARCH_NODE);if(node&&node.closest('#b4-codex')){await pickTreeNode(node);return;}
+  const pick=t.closest('#b4-codex [data-agenda-pick]');
+  if(pick){if(agendaDraft&&strategyAllowed(viewer())){agendaDraft.key=pick.dataset.agendaPick;syncAgenda();}return;}
+  if(t.closest('#b4-codex #national-apply')){await submitStrategy();return;}
   const lf=t.closest('[data-b4-libf]');if(lf){govFilter=lf.dataset.b4Libf;codexPaint(viewer());return;}
   const gv=t.closest('[data-b4-gov]');if(gv){if(gv.getAttribute('aria-disabled')==='true')return;govDraft.gov=gv.dataset.b4Gov;codexPaint(viewer());return;}
   const sl=t.closest('[data-b4-slot]');if(sl){const k=sl.dataset.b4Slot,p=viewer();if(!control(p))return;if(govDraft.cards.includes(k))govDraft.cards=govDraft.cards.filter(x=>x!==k);else{const next=[...govDraft.cards,k],asg=assignPolicyCards(S.game,p,next,govDraft.gov);if(!asg.remaining.length)govDraft.cards=next;else UI().toast?.('没有可容纳此卡的空槽。',true);}codexPaint(p);return;}
@@ -575,6 +642,7 @@ let hovKey=null;function onOver(e){chipTip(e);const c=e.target.closest?.('#b4-co
 
 /* ---------------- public ---------------- */
 export function mount(){if(on)return;on=true;try{trackerOpen=localStorage.getItem('hex.uiB.tracker')!=='0';feedOpen=localStorage.getItem('hex.uiB.feed')!=='0';}catch{}document.documentElement.classList.toggle('b4-feed-collapsed',!feedOpen);document.addEventListener('hex:open-panel',onOpenPanel);document.addEventListener('hex:close-panel',()=>{closeCodex();$('b4-age')?.close();});document.addEventListener('click',onClick,true);document.addEventListener('input',onInput);document.addEventListener('keydown',onKey,true);document.addEventListener('mouseover',onOver);
+  document.addEventListener('change',e=>{if(e.target.matches?.('#b4-codex #supply-order'))void submitStrategy(e.target.value);});
 }
 export function paint(state,force){if(!on||!state?.game)return;S=state;build();const me=viewer();if(!me)return;
   const roster=$('b-roster'),rp=$('b4-rpanel');if(roster&&rp&&roster.parentNode!==rp)rp.append(roster);

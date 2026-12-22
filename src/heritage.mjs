@@ -8,7 +8,7 @@ import {cityHasNaturalWonder,naturalTileProjection,naturalNationalBonuses} from 
 import {awardDiplomaticPoints} from './victory-rules.mjs';
 import {affiliationError,affiliateReligion,worshipOperational,religionTileYield,independentReligions,religionCapacity} from './religion.mjs';
 import {retreatDestination,movementBlocked} from './movement-rules.mjs';
-import {deploymentFree,improvementTourism} from './rules.mjs';
+import {deploymentFree,improvementTourism,districtVariant} from './rules.mjs';
 import {HERITAGE_DESIGN,HERITAGE_WONDERS,GREAT_PEOPLE,GREAT_PERSON_CLASSES} from './heritage-data.mjs';
 import {accord,nationalEffects,UNITS,BUILDINGS,IMPROVEMENTS,TECHS,CIVICS,POLICIES,RELIGIONS,POWER_PLANTS,VETERAN_TRAITS,assignPolicyCards,productionCost,canonicalTileKey,dist,isWater,developmentFactor,civilizationEra,cityWallCapacity} from './rules.mjs';
 import {baseItem,hasBuilding,buildingOperational} from './unique-content.mjs';
@@ -83,6 +83,7 @@ export function greatPersonRate(g,p,classKey){
  for(const wonder of HERITAGE_WONDERS)if(!cls.pointSources.some(source=>source.type==='wonder'&&source.key===wonder.key)&&operationalWonder(g,wonder.key,p.id))n+=wonder.passiveEffects?.[pointField]||0;
  const national=nationalEffects(p,time(g));n+=(national['gp'+classKey[0].toUpperCase()+classKey.slice(1)]||0)+(naturalNationalBonuses(g,p).gp[classKey]||0);
  if(classKey==='prophet'&&!p.religion&&p.ageEffects?.lantern)n+=4;
+ if(classKey==='writer'&&g.settings.districtRules===1&&districtVariant(p,'holy',g)?.id==='lavra')n+=ownCities(g,p).filter(c=>operational(g,c,'holy')).length;
  return n*(law>0?1.5:1)*(p.ageEffects?.iron?.5:1)*(1+(national.gpRate||0)+(suzerainNationalEffects(g,p).gpRate||0));
 }
 export function greatPersonCandidate(g,classKey){
@@ -432,6 +433,7 @@ export function activateGreatPerson(g,p,action,ctx){
  if(v.freeNavalUnit)if(!grantUnit(g,p,c,v.freeNavalUnit,ctx)){g.heritage.pendingGrants??=[];g.heritage.pendingGrants.push({owner:p.id,city:c.id,type:v.freeNavalUnit});}
  u.activations++;u.charges--;u.acted=true;u.moves=0;u.cooldownUntil=time(g)+1.25;
  if(u.charges===0){g.units=g.units.filter(t=>t.id!==u.id);p.greatPeople.owned=p.greatPeople.owned.filter(t=>t.unit!==u.id);p.greatPeople.retired.push({key,turn:g.turn});}
+ if(u.charges===0&&dist(g.map.tiles[c.tile],g.map.tiles[u.tile],g.map)<=1)ctx.expandLavra?.(g,p,c);
  ctx.event(g,'greatperson',`${person.name} 在 ${c.name} ${v.workType?'创作了巨作':'发挥了才能'}。`,p.id,c.tile);ctx.refreshVisibility?.(g);
 }
 

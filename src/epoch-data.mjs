@@ -118,7 +118,7 @@ export const NEW_TECHS={
 export const TECH_REQUIRES={telecommunications:['satellites','internet'],futuretech:['nanotech','fusion','telecommunications','agi']};
 export const TECH_DESIGN={
  pottery:{d:'陶瓮封谷，安度初年冬春',e:{city:[{when:'small',flat:{food:1}}]},b:{c:'cities',n:1}},
- animal:{d:'牲畜归栏，草原化作牧场',e:{tiles:[{imp:'pasture',flat:{food:1}},{imp:'camp',flat:{production:1}}]},b:{c:'seeResource',k:['cattle','horses']}},
+ animal:{d:'牲畜归栏，草原化作牧场',e:{tiles:[{imp:'pasture',flat:{food:1}},{imp:'camp',flat:{production:1}}]},b:{c:'seeResource',k:['cattle','horses','sheep']}},
  mining:{d:'寻脉问石，林木皆成资财',e:{national:{chopMultiplier:.2},tiles:[{imp:'quarry',flat:{gold:1}}]},b:{c:'tiles',k:'hill',n:3}},
  sailing:{d:'木筏近岸试水，工匠可随船踏浪',e:{city:[{when:'coast',flat:{food:1}}]},b:{c:'coastalCities',n:1}},
  writing:{d:'以字传信，异邦闻见入史册',e:{city:[{when:'capital',per:'met',cap:4,flat:{science:1}}]},b:{c:'met',n:1}},

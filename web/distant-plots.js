@@ -1,7 +1,7 @@
 // Low-detail meshes for distant plots and for the short interval before
 // a detailed building arrives. All parts share one instanced draw per kind.
 import * as T from './vendor/three/three.module.js';
-import {DEFAULT_LEADER_KEYS} from '/rules.mjs';
+import {DEFAULT_LEADER_KEYS,resourceImprovement} from '/rules.mjs';
 import {fortStyle,fortificationModel,depotModel} from './fortification-models.js';
 
 function blocks(kind){
@@ -100,7 +100,7 @@ export function distantPlot(land,t){
   else if(t.construction)kind='construction';
   else if(t.naturalWonder)kind='peak';
   else if(entry||t.district||t.improvement)kind=t.improvement==='farm'?'farm':t.improvement==='mine'?'ore':'district';
-  else if(r.showResources&&land.resources.has(t.id))kind=['iron','uranium','niter','coal','copper','stone'].includes(t.resource)?'ore':'grove';
+  else if(r.showResources&&land.resources.has(t.id))kind=['mine','quarry'].includes(resourceImprovement(t))?'ore':'grove';
   if(!kind)return;
   const p=r.position(t),h=r.heightAt(t);
   return simpleSite(land,kind,t.id,p.x,p.y,h,t.visible===false?.76:1);

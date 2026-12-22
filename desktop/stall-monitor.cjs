@@ -6,13 +6,14 @@ const path=require('node:path');
 // healthy. Keep at most one outstanding sample and probe /health only on a
 // sustained delay. Never record URLs, player names, actions or save contents.
 const sample='(()=>{const c=window.__civ;if(!c||document.hidden)return null;return {turn:c.game?.turn,menu:!!c.menuShown,busy:!!c.session?.busy,frames:c.renderer.gpuFrames,delays:c.slowOperations.filter(d=>d.ms>=1500).slice(-8)}})()';
-const metrics=['main-thread','animation-frame','map-update','end-turn','state','observation','unit-plan','action','save','new','load'];
+const metrics=['main-thread','animation-frame','frame-gap','map-render','menu-music','game-music','map-update','end-turn','state','observation','unit-plan','action','save','new','load'];
 function watchGameWindow(win,{app,origin,health,root}){
   const page=win.webContents,log=path.join(root,'logs','desktop-stalls.jsonl');
   let pending=0,busySince=0,blocked=false,busyReported=false,context={},lastDelay=-1,lastTick=0;
   let writes=Promise.resolve();
   function record(event,data={}){
-    const line=JSON.stringify({time:new Date().toISOString(),event,...context,...data})+'\n';
+    const freeMiB=Math.round(require('node:os').freemem()/1048576);
+    const line=JSON.stringify({time:new Date().toISOString(),event,freeMiB,...context,...data})+'\n';
     writes=writes.then(async()=>{
       await fs.mkdir(path.dirname(log),{recursive:true});
       const stat=await fs.stat(log).catch(()=>null);
@@ -48,7 +49,9 @@ function watchGameWindow(win,{app,origin,health,root}){
         latest=Math.max(latest,end);
         // Long turns can be normal. Distinguish them from actual frame stalls.
         if(end>lastDelay&&metrics.includes(d.kind)&&(d.kind!=='end-turn'||d.ms>=3000)){
-          record(d.kind,{ms:Number(d.ms),turn:Number(d.turn),menu:d.scene==='menu',busy:!!d.busy});
+          const timings={};
+          for(const key of ['scriptMs','renderMs','blockingMs'])if(Number.isFinite(d[key]))timings[key]=d[key];
+          record(d.kind,{ms:Number(d.ms),turn:Number(d.turn),menu:d.scene==='menu',busy:!!d.busy,...timings});
         }
       }
       lastDelay=latest;

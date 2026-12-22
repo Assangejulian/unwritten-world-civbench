@@ -54,7 +54,7 @@ for(let n=0;n<120;n++){
 }
 // An occupied rural plot keeps the yard and occupants in different lanes.
 city.cityId=null;
-for(const [resource,improvement] of [[null,'farm'],['horses',null],['horses','pasture']]){
+for(const [resource,improvement] of [[null,'farm'],['horses',null],['horses','pasture'],['ivory',null],['citrus',null],['sheep','pasture']]){
   Object.assign(city,{resource,improvement});
   const lane=streetOffset(r,0,0);
   assert.equal(lane.z,19);

@@ -1,3 +1,4 @@
+import {drawPatronSite} from './patron-art.js';
 import {drawStrikeInset} from './strike-lens.js';
 import {t as localizedText} from './i18n.js';
 import {scenePixelRatio} from './display-settings.js';
@@ -25,6 +26,7 @@ import {cityLabelSize,drawCityLabel,drawRememberedCityMarker,drawCityPressure} f
 import {rememberedCityModels} from './city-memory.js';
 import {tileYieldPerspective} from './tile-yields.js';
 import {TERRAINS,RESOURCES,UNITS,CIVS,dist,isWater,DIRECTIONS,waterDepths,SHALLOW_WATER_LIMIT,tileYield,YIELD_KEYS,districtStage} from '/rules.mjs';
+import {drawResource as drawResourceBadge} from './resource-badges.js';
 export const R=35,SQ=Math.sqrt(3),SY=.6,DEFAULT_ZOOM=1.98;
 // Ground ink keeps the terrain readable. Shape/pattern also separates the tiers.
 const PLANNING_INK={
@@ -250,10 +252,19 @@ export class MapRenderer{
         this.lastFrame=timestamp;this.renderTime=null;this.lastMapTick=0;
       }else{
         // A compositor stall can leave a gap without a JavaScript long task.
-        if(this.lastFrame&&this.lastMapTick&&timestamp-this.lastMapTick>=250)this.onFrameDelay?.('frame-gap',this.lastMapTick,timestamp-this.lastMapTick);
+        if(this.lastFrame&&this.lastMapTick&&timestamp-this.lastMapTick>=250){
+          this.onFrameDelay?.('frame-gap',this.lastMapTick,timestamp-this.lastMapTick);
+          this.ambientRecoveryUntil=timestamp+3000;
+        }
         this.lastMapTick=timestamp;
         const next=frameDeadline(this.lastFrame,timestamp,this.frameInterval?.());
-        if(next!==null){this.time=timestamp/1000;this.lastFrame=next;this.render();this.presentMapTacks?.(this);}
+        if(next!==null){
+          this.time=timestamp/1000;this.lastFrame=next;
+          const start=performance.now();
+          this.render();this.presentMapTacks?.(this);
+          const elapsed=performance.now()-start;
+          if(elapsed>=250)this.onFrameDelay?.('map-render',start,elapsed);
+        }
       }
       this.tickId=requestAnimationFrame(this.tick);
     };
@@ -451,7 +462,10 @@ export class MapRenderer{
       worldPaint.push({depth:y,id:t.id,paint:()=>{
       if(t.improvement){c.save();if(t.pillaged)c.filter=conditionFilter(2);this.drawImprovement(c,t,x,y);c.restore();}
       if(t.district){c.save();if(tileBodyCondition(t)&&!uniqueDistrictKey(t,this.citiesById?.get(t.district.city)))c.filter=conditionFilter(2);this.drawDistrict(c,t,x,y);c.restore();}else if(t.construction){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawWorldWonder(this,c,t);c.restore();}
-      if(this.showResources!==false&&t.resource&&!t.cityId&&!t.district)this.drawResource(c,t,x,y);
+      if(this.showResources!==false&&t.resource&&this.zoom>.55){
+        c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);
+        this.drawResource(c,t);c.restore();
+      }
       if(t.village||t.cityState){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawEncounterArt(this,c,t);drawCityStateLabel(this,c,t);c.restore();}
       if(t.archaeology){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawArchaeologyMark(c,t,this.screen(t),this.zoom);c.restore();}
       if(t.ruin){c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);drawRuin(this,c,t,this.screen(t));c.restore();}
@@ -483,12 +497,23 @@ export class MapRenderer{
     this.drawPlanning(c,visible);this.drawMarchPath(c,true);this.drawMovementReplay?.(c);this.drawRememberedCities(c);this.drawUnitLabels(c);this.drawCompass(c);this.drawMinimap();
   }
   drawImprovement(c,t,x,y){
+    if(drawPatronSite(c,t.improvement,x,y))return;
     if(t.improvement==='farm'||t.improvement==='plantation'){c.save();c.translate(x,y+4);c.rotate(-.15);c.fillStyle=t.improvement==='farm'?'#bda567':'#92a26b';c.fillRect(-17,-12,34,22);for(let i=0;i<6;i++)line(c,[[-16,-10+i*4],[16,-10+i*4]],'#756c4160',1);c.restore();house(c,x+13,y+9,.65);}
     else if(t.improvement==='mine'||t.improvement==='quarry'||t.improvement==='well'){c.fillStyle='#536b61';c.beginPath();c.ellipse(x,y,13,7,0,0,Math.PI*2);c.fill();line(c,[[x-10,y+1],[x-4,y-13],[x+8,y-11],[x+12,y+1]],'#b7b294',2);if(t.improvement==='well')line(c,[[x-7,y],[x,y-23],[x+7,y],[x-7,y-14],[x+7,y-14]],'#435b55',2);else house(c,x+13,y+9,.6,'#c1b38f','#526859');}
     else if(t.improvement==='fishery'){line(c,[[x-12,y+7],[x+13,y+7],[x+16,y+1]],'#d5c299',2);line(c,[[x,y+5],[x,y-14],[x+8,y-2],[x,y-2]],'#e3d6b1',1.8);}
     else{house(c,x-3,y+5,.8);line(c,[[x-16,y-8],[x+14,y-8],[x+14,y+12],[x-16,y+12],[x-16,y-8]],'#6d7554',1);}
   }
-  drawResource(c,t,x,y){const r=RESOURCES[t.resource];if(!r)return;const xx=x+19,yy=y-17;c.fillStyle='#183a337a';c.beginPath();c.arc(xx,yy,6,0,Math.PI*2);c.fill();c.fillStyle=r.category==='luxury'?'#efd69d':r.category==='strategic'?'#dae2d3':'#d1deac';c.font='9px Georgia';c.textAlign='center';c.fillText(r.icon,xx,yy+3);}
+  resourceAnchor(tile,p=this.screen(tile)){
+    // Work in screen space so rotating the camera never swings the mark
+    // to one side. Reserve the bottom row for yields.
+    const rise=this.viewAngle?.rise??SY;
+    const lower=Math.min(this.showYields?13:17,Math.max(11,20*rise+1));
+    return {x:p.x,y:p.y+lower*this.zoom,above:this.showYields};
+  }
+  drawResource(c,t,p){
+    const name=this.selected?.tile===t.id?RESOURCES[t.resource]?.name:'';
+    drawResourceBadge(c,t,this.resourceAnchor(t,p),this.zoom,name);
+  }
   drawDistrict(c,t,x,y){
     if(t.district.item==='dam')return; // river-edge art is painted in depth order
     c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);const uniqueDrawn=drawWorldWonder(this,c,t)||drawUniqueDistrictStructure(this,c,t);c.restore();if(uniqueDrawn)return;

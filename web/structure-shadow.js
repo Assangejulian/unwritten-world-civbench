@@ -1,8 +1,18 @@
 import {cityWallTier,isWater} from '/rules.mjs';
 
+const precinctProfiles={
+  lavra:[[0,-3,13,11,31,.64],[6,6,15,11,16,.32]],
+  seowon:[[0,-5,16,10,17,.52],[0,5,18,10,11,.35]],
+  acropolis:[[0,-4,18,12,24,.64],[2,7,16,10,10,.31]],
+  jokamachi:[[-2,-3,14,13,22,.56],[4,4,19,13,10,.36]],
+  chidao:[[0,-4,18,13,19,.59],[10,4,7,7,20,.44]],
+  westmarket:[[0,-2,16,13,22,.6],[0,4,20,14,11,.32]]
+};
+
 export function structureShadowCasterKind(tile,city=null){
   if(!tile||tile.hidden||tile.visible===false||isWater(tile)||city?.remembered)return null;
   if(city)return cityWallTier(city)?'wall':null;
+  if(tile.district?.kind==='district'&&Object.hasOwn(precinctProfiles,tile.district.variant))return tile.district.variant;
   if(tile.district?.kind==='wonder'&&tile.district.item==='colosseum')return 'colosseum';
   if(tile.district?.kind==='district'&&['govplaza','diplomatic_quarter','preserve','canal'].includes(tile.district.item))return tile.district.item;
   return tile.improvement==='mine'?'mine':null;
@@ -21,6 +31,7 @@ const diplomatic_quarter=[[0,-2,18,14,26,.62],[0,5,15,10,12,.28]];
 const preserve=[[-3,-2,14,12,20,.50],[6,2,11,9,16,.38]];
 const canal=[[0,0,17,8,10,.36]];
 function profiles(kind,city){
+  if(Object.hasOwn(precinctProfiles,kind))return precinctProfiles[kind];
   if(kind==='mine')return mine;
   if(kind==='colosseum')return colosseum;
   if(kind==='govplaza')return govplaza;

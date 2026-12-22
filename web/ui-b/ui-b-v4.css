@@ -235,6 +235,53 @@ html[data-ui="b"] .b4-gov-sum{display:flex;align-items:center;gap:18px;margin-to
 html[data-ui="b"] .b4-gov-sum p{flex:1;margin:0;font-size:13px;color:#4a3c26}
 html[data-ui="b"] .b4-gov-sum span{font-size:12px;color:#7a5a26}
 html[data-ui="b"] .b4-gov-sum .b4-btn{min-width:200px}
+/* Domestic affairs follow the government overview, above the policy library. */
+html[data-ui="b"] #b4-codex .b4-national{
+  padding:10px 28px 12px;
+  color:#e2d3b9;
+  background:linear-gradient(100deg,rgba(135,91,48,.11),rgba(20,16,28,.32));
+  border-bottom:1px solid rgba(212,174,98,.35);
+}
+.b4-national-line{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:14px}
+.b4-national-line h3{margin:0;color:#ffe3a0;letter-spacing:.12em;font:600 18px/1.4 var(--serif)}
+.b4-national-line label{display:flex;align-items:center;gap:10px;margin-left:auto}
+.b4-national-line #supply-order{min-width:134px;min-height:31px;padding:3px 8px;border:1px solid #806a41;background:#161827;color:#ffe4a6;font:inherit;cursor:pointer}
+.b4-national-line #supply-order:disabled{cursor:default;opacity:.75}
+.b4-national-line #national-cooldown{color:#edb595;font-variant-numeric:tabular-nums}
+.b4-national-line p{flex:1;margin:0;line-height:1.6}
+.b4-national-line strong{color:#ffdfa1;margin-right:14px}
+.b4-national-line #national-apply{min-width:134px}
+/* Disabled decisions must remain legible even under the brass button skin. */
+@layer government-controls{
+  #b4-codex[data-tab="gov"] :is(#national-apply,[data-b4-govapply]):disabled{
+    color:#c9bdac!important;-webkit-text-fill-color:currentColor!important;
+    background:#302639!important;box-shadow:inset 0 0 0 1px #6c5747!important;
+    opacity:1!important;text-shadow:none!important;filter:none!important;
+  }
+}
+.b4-agendas{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin:8px 0;gap:5px}
+.b4-agendas button{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-width:0;min-height:40px;padding:4px;
+  color:#f0e4ce;background:rgba(5,4,15,.32);
+  border:0;border-block:1px solid rgba(203,175,119,.3);border-radius:0;
+  font:600 14px/1.4 var(--serif);letter-spacing:.045em;
+}
+.b4-agendas .b4-agenda-icon{flex:none;width:26px;height:26px;color:#e5c27c}
+.b4-agendas button[aria-current=true] .b4-agenda-icon{color:#ffe9a9;filter:drop-shadow(0 0 4px #eeb55075)}
+.b4-agendas button:hover:not(:disabled){background:rgba(188,138,71,.2);color:#fff4d0}
+.b4-national .b4-agendas button[aria-pressed="true"]{color:#ffe5a6;background:linear-gradient(180deg,#61432d,#352132);border-color:#dfbd76;box-shadow:inset 0 -2px #dfbd76}
+.b4-agendas button:disabled{cursor:default;opacity:.8}
+.b4-national :focus-visible{outline:2px solid #ffefac;outline-offset:2px}
+@media(max-width:940px){
+  .b4-agendas{grid-template-columns:repeat(4,minmax(0,1fr))}
+  html[data-ui="b"] #b4-codex .b4-national{padding-inline:16px}
+}
+@media(max-width:570px){
+  .b4-agendas button{flex-direction:column;gap:2px;font-size:13px}
+  .b4-national-line label{margin-left:0}
+  .b4-national-line #national-apply{min-width:unset}
+}
 html[data-ui="b"] .b4-gov-body{display:grid;grid-template-columns:minmax(420px,44%) 1fr;gap:0;min-height:calc(100% - 120px)}
 html[data-ui="b"] .b4-slots{padding:18px 26px;border-right:1px solid rgba(90,64,28,.22);background:linear-gradient(90deg,rgba(60,40,10,.06),transparent)}
 html[data-ui="b"] .b4-slotrow{margin-bottom:16px}
@@ -1253,7 +1300,7 @@ html[data-ui="b"] .b4-ylux:is(:hover,:focus-within) .b4-lux-pop{display:block}
 html[data-ui="b"] .b4-lux-pop>strong{display:block;padding-bottom:9px;border-bottom:1px solid #9a7d4644;font-family:var(--serif);font-size:14px;color:var(--gold-hi)}
 html[data-ui="b"] .b4-lux-pop ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px;max-height:260px;overflow:auto}
 html[data-ui="b"] .b4-lux-pop li{display:flex;align-items:center;justify-content:space-between;font-size:12px}
-html[data-ui="b"] .b4-lux-pop p{font-size:12px;margin:10px 0 0}
+html[data-ui="b"] .b4-lux-pop p{font-size:12px;margin:10px 0 0;white-space:normal;line-height:1.5}
 @media(max-width:1100px){html[data-ui="b"] #b-yields>.b-y{padding:0 7px!important}html[data-ui="b"] #b-yields .b4-strat-items{gap:12px}html[data-ui="b"] #b-yields .b-spark{display:none}}
 @media(max-width:760px){
  html[data-ui="b"] #b-yields>.b-y{padding:0 5px!important;column-gap:4px}

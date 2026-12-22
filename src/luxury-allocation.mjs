@@ -1,6 +1,7 @@
 import {RESOURCES,accord} from './rules.mjs';
 
 export const CITIES_PER_LUXURY=4;
+const luxuryKeys=Object.keys(RESOURCES).filter(key=>RESOURCES[key].category==='luxury');
 
 // Only an active luxury subsidy allows one additional copy.
 // Use the current round's non-luxury balance and update the running need between
@@ -8,8 +9,8 @@ export const CITIES_PER_LUXURY=4;
 export function allocateLuxuries(cities,supplies,baseBalance,g){
  const balances=new Map(),deliveries=new Map(),count=new Map();
  for(const c of cities){balances.set(c.id,baseBalance(c));count.set(c.id,0);deliveries.set(c.id,[]);}
- for(const key of Object.keys(RESOURCES)){
-  if(RESOURCES[key].category!=='luxury'||!(supplies[key]>0))continue;
+ for(const key of luxuryKeys){
+  if(!(supplies[key]>0))continue;
   const law=accord(g,'luxuries',key);
   if(law<0)continue;
   const recipients=[...cities].sort((a,b)=>balances.get(a.id)-balances.get(b.id)||b.population-a.population||a.id-b.id).slice(0,CITIES_PER_LUXURY);

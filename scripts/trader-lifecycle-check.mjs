@@ -155,5 +155,25 @@ for(const [method,mode] of [
  assert.equal(traderSlotsUsed(loaded,owner),1);
  assert(!owner.tradingPosts?.includes(c.id));sim.dispose();
 }
+{
+ const {g,p,a,b,c,sim}=fixture();
+ const first=addUnit(g,p.id,'trader',a.tile),second=addUnit(g,p.id,'trader',c.tile);
+ first.tradeHome=a.id;second.tradeHome=c.id;
+ for(const t of g.map.tiles)if(t.territoryCity===b.id&&t.id!==b.tile)t.owner=null;
+ const orders=[first,second].map(u=>({type:'relocateTrader',unit:u.id,city:b.id}));
+ const retry=new Set();
+ sim.applyNativeBatch(p,orders,retry);
+ assert.equal(first.tradeHome,b.id);
+ assert.equal(second.tradeHome,c.id);
+ assert.equal(second.acted,false);
+ assert(retry.has('u'+second.id));
+ assert.equal(sim.stats.stale,1);
+ assert.equal(sim.stats.rejected,0);
+ // A fresh, already blocked command is still invalid.
+ sim.applyNativeBatch(p,[orders[1]],retry);
+ assert.equal(sim.stats.rejected,1);
+ sim.dispose();
+ console.log('PASS overlapping relocation orders replan only the displaced trader');
+}
 assert(actionSpec('trade').fields.includes('unit'));assert(actionSpec('relocateTrader').fields.includes('city'));
 console.log('PASS simulation command, reservation, relocation, full roundtrip, post range, readback, fog, cessions, and physical plunder');

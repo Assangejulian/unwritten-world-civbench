@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {BUILDINGS,NATURAL_WONDERS,PRODUCTION} from '../src/rules.mjs';
+import {BUILDINGS,DISTRICT_VARIANTS,NATURAL_WONDERS,PRODUCTION} from '../src/rules.mjs';
 import {sampleWorld} from '../art-source/map-3d/riverlands/sample.mjs';
 import {RIVERLANDS} from '../web/riverlands-catalog.js';
 import runtime from './browser-runtime.cjs';
@@ -24,7 +24,7 @@ function exhibition(){
   world.units=[];world.cities=[];
   Object.assign(tiles[city.tile],empty);
   for(const t of tiles)if(t.col>=27&&t.col<=46&&t.row>=14&&t.row<=31)Object.assign(t,empty);
-  for(const [i,{key,id}] of RIVERLANDS.entries()){
+  for(const [i,{key,id,group}] of RIVERLANDS.entries()){
     const t=tiles[(17+Math.floor(i/14))*width+30+i%14];
     slots[key]=t.id;
     if(['shipwreck','fishery','harbor','lighthouse','shipyard','seaport','royal_dockyard','sydney_opera'].includes(key))t.terrain='coast';
@@ -47,6 +47,11 @@ function exhibition(){
       const wallLevel=BUILDINGS[key].wallLevel??0;
       world.cities.push({...city,tile:t.id,id:t.cityId,buildings:[key],districts:[],visualEra:2,
         wallLevel,walls:wallLevel?100:0,wallMax:100});
+    }else if(group==='城邦改良'){
+      t.owner=0;t.improvement=key;
+    }else if(group==='特色区域'){
+      const item=DISTRICT_VARIANTS[key].base;
+      t.owner=0;t.district={kind:'district',item,variant:key,stage:item,city:world.cities[0].id};
     }else if(id>='163'){
       t.owner=0;t.district={kind:'wonder',item:key,city:world.cities[0].id};
     }else{
@@ -301,22 +306,28 @@ try{
   console.log('Exhibition',atlas);
   await shot('exhibition');
   assert.deepEqual(atlas.missing,[]);assert.deepEqual(atlas.overlap,[]);assert.deepEqual(atlas.failed,[]);
-  const districts=await page.evaluate(id=>{
-    const original=r.game,report={};
-    for(const item of ['barracks','missilesilo']){
-      const district={item,kind:'district',city:r.game.cities[0].id};
+  const districts={};
+  for(const [item,name] of [['barracks','barracks'],['missilesilo','missilesilo'],
+    ['campus','datacenter'],['theater','mediahub'],['barracks','cybercommand']]){
+    await page.evaluate(({id,item,name})=>{
+      window.originalDistrictWorld=r.game;
+      const district={item,kind:'district',city:r.game.cities[0].id,stage:name};
       change(id,{district,visible:true,pillaged:false});
-      const intact=onPlot(id).join(),height=l.models.get(item).geometry.boundingBox.max.y;
+    },{id:slots.campus,item,name});
+    await settle();
+    districts[name]=await page.evaluate(({id,name})=>{
+      const intact=onPlot(id).join(),height=l.models.get(name).geometry.boundingBox.max.y;
       change(id,{pillaged:true});
-      const broken=onPlot(id).join(),low=l.models.get('ruin:'+item).geometry.boundingBox.max.y;
+      const broken=onPlot(id).join(),low=l.models.get('ruin:'+name).geometry.boundingBox.max.y;
       change(id,{pillaged:false,visible:false});
       const remembered=onPlot(id).join();
       change(id,{hidden:true});
-      report[item]={intact,broken,remembered,hidden:!onPlot(id).length,shorter:low<height};
-      r.setState(original);draw();
-    }
-    return report;
-  },slots.campus);
+      const hidden=!onPlot(id).length;
+      r.setState(window.originalDistrictWorld);draw();
+      delete window.originalDistrictWorld;
+      return {intact,broken,remembered,hidden,shorter:low<height};
+    },{id:slots.campus,name});
+  }
   for(const [name,state] of Object.entries(districts))assert.deepEqual(state,{
     intact:name,broken:'ruin:'+name,remembered:'memory:'+name,hidden:true,shorter:true
   });
@@ -579,14 +590,13 @@ try{
     const result=await page.evaluate(({works,stage})=>{
       const sizes=[];
       for(const {id,item} of works){
-        const untextured=['barracks','missilesilo'].includes(item);
         const expected=stage+':'+item;
         const keys=onPlot(id),batch=l.batches.get(expected);
         if(keys.join()!==expected||!batch?.visible||r.worldSprites.entries.get(`static:0:tile:${id}`)?.mesh.visible)
           throw Error(`${expected} not displayed alone: ${keys}`);
         const {geometry:g}=batch;
         if(!g.index.count||!g.boundingBox.max.toArray().every(Number.isFinite))throw Error('Invalid '+expected);
-        if(!untextured){
+        {
           // Measure the silhouette, not the pigment: a tower jib sits well
           // above the working floor. No old site should have that overhang.
           const {position,uv}=g.attributes;
@@ -609,6 +619,49 @@ try{
     }
   }
   console.log('PASS both construction stages for',works.length,'wonders and districts, without rebuilding terrain');
+  // Render a second board with the six projected districts and six patron sites.
+  const sites=RIVERLANDS.filter(e=>['特色区域','城邦改良'].includes(e.group));
+  await page.setViewportSize({width:1192,height:814});
+  const cells=await page.evaluate(({world,empty,sites,slots})=>{
+    const {tiles,width}=world.map;
+    const source=sites.map(({key})=>({...tiles[slots[key]]}));
+    for(const tile of tiles)if(tile.row>=13&&tile.row<=32&&tile.col>=28&&tile.col<=46){
+      Object.assign(tile,empty,{owner:null,road:false,rail:false});
+      if((tile.col===34||tile.col===39)&&tile.row%2)tile.feature='forest';
+    }
+    world.cities=[];
+    const cells=source.map((s,i)=>{
+      const id=(20+2*Math.floor(i/4))*width+35+i%4;
+      Object.assign(tiles[id],{owner:0,district:s.district,improvement:s.improvement});
+      return id;
+    });
+    r.setState(world);focusPlot(cells[5],4.3);
+    r.cam.x=(r.position(tiles[cells[5]]).x+r.position(tiles[cells[6]]).x)/2;
+    r.dirty=true;draw();
+    return cells;
+  },{world,empty,sites,slots});
+  await settle();
+  assert.deepEqual(await page.evaluate(ids=>ids.map(id=>onPlot(id)),cells),sites.map(e=>[e.key]));
+  await shot('precincts');
+  const school=cells[1];
+  await page.evaluate(id=>change(id,{district:{...r.game.map.tiles[id].district,stage:'library'}}),school);
+  await settle();
+  assert.deepEqual(await page.evaluate(id=>onPlot(id).sort(),school),['library','seowon']);
+  await page.evaluate(id=>change(id,{visible:false}),school);
+  await settle();
+  assert.deepEqual(await page.evaluate(id=>onPlot(id),school),['memory:seowon']);
+  await page.evaluate(id=>change(id,{visible:true,pillaged:true}),school);
+  await settle();
+  assert.deepEqual(await page.evaluate(id=>onPlot(id),school),['ruin:seowon']);
+  await page.evaluate(id=>change(id,{pillaged:false,district:null,
+    construction:{kind:'district',item:'campus',variant:'seowon',stage:'building'}}),school);
+  await settle();
+  assert.deepEqual(await page.evaluate(id=>onPlot(id),school),['building:seowon']);
+  await page.evaluate(id=>focusPlot(id,.95),cells[5]);
+  await settle();
+  assert.deepEqual(await page.evaluate(ids=>ids.map(id=>onPlot(id)),cells.filter(id=>id!==school)),
+    sites.filter(e=>e.key!=='seowon').map(e=>['distant:shape:'+e.key]));
+  console.log('PASS leader district and city-state relief, institution, memory, pillage and construction');
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(({world,id})=>{r.setState(world);focusPlot(id,2);},{world:valley,id:base.id});
   await settle();

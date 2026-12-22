@@ -8,7 +8,10 @@ import {field} from './imperial-fixture.mjs';
 
 const checks=[],pass=name=>{checks.push(name);console.log('PASS '+name);};
 {
- const {g,p}=field();assert.equal(p.research,null);assert.equal(p.civic,'code');const before={...p.researchProgress};E.finishTurn(g);assert.deepEqual(p.researchProgress,before);assert(p.scienceBank>0);
+ // The fixture unlocks every civic. Check the actual opening before using its cities.
+ const opening=E.createGame({seed:'COURT-OPENING',players:2,size:'small'}).players[0];
+ assert.deepEqual(opening.civics,['code']);assert.equal(opening.civic,null);assert.equal(opening.research,null);
+ const {g,p}=field();assert.equal(p.research,null);assert.equal(p.civic,null);const before={...p.researchProgress};E.finishTurn(g);assert.deepEqual(p.researchProgress,before);assert(p.scienceBank>0);
  E.applyAction(g,p,{type:'research',item:'mining'});E.finishTurn(g);assert((p.researchProgress.mining||0)>0);assert.equal(p.researchProgress.pottery,undefined);
  const save=JSON.parse(E.serialize(g));save.players[0].research='pottery';const restored=E.restore(JSON.stringify(save));assert.equal(restored.players[0].research,'pottery');
  pass('New worlds await a science choice, keep Code of Laws, bank unassigned science and preserve existing saved research');

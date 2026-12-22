@@ -85,15 +85,15 @@ def modern(k):
     office(k,-2,3,23.66,6.17,6.18,4.21,2,'376383',BRASS,True)
     with k.local(-2,3,27.87,angle=pi/4):
         k.turn((0,0,0),[(4.22,0,BRONZE),(3.82,.58,BRASS),(3.49,.7,STEEL),
-               (2.47,2.24,JADE),(1.93,2.41,BRASS),(.96,3.7,BRONZE),(.77,3.99,IVORY)],4,'canvas')
+               (2.47,2.24,'a66136'),(1.93,2.41,BRASS),(.96,3.7,BRONZE),(.77,3.99,IVORY)],4,'canvas')
         for i in range(4):
             a=i*pi/2
             k.beam((4.1*cos(a),4.1*sin(a),.12),(cos(a),sin(a),3.9),.14,BRASS,n=4)
         k.beam((0,0,3.4),(0,0,6.48),.34,BRASS,.1,6)
     office(k,-11,4,.46,6.6,8.9,14.1,6,'6aa4ae',STONE,True)
     office(k,-11,4,14.56,5.1,7.2,4.6,2,'396285',BRONZE)
-    office(k,7,6,.46,7.15,6.74,21.6,9,'407697','94cacf')
-    office(k,11,-1.1,.46,5.27,6.84,12.71,6,'518791',STONE,True)
+    office(k,7,6,.46,7.15,6.74,21.6,9,'466382','d8bb93')
+    office(k,11,-1.1,.46,5.27,6.84,12.71,6,'495774',STONE,True)
     office(k,-11,-3.52,.46,5.27,5.15,8.26,4,'44718c','e88f56',True)
     k.roof(-11,-3.52,8.75,6.41,5.91,2.68,'ae462b',.53)
     for x,y,h in [(-11,4,19.16),(7,6,22.06),(11,-1.1,13.17)]:
@@ -118,7 +118,7 @@ def modern(k):
         def roof(a,x):
             return (x,-5.3+2.47*cos(a),5.35+2.21*sin(a))
         a,b=pi*i/12,pi*(i+1)/12
-        k.face([roof(a,-6.6),roof(b,-6.6),roof(b,6.6),roof(a,6.6)],JADE,'slate')
+        k.face([roof(a,-6.6),roof(b,-6.6),roof(b,6.6),roof(a,6.6)],'81503b','slate')
         for u in [-6.6,-3.3,0,3.3,6.6]:
             k.beam(roof(a,u),roof(b,u),.1,BRASS,n=4)
         for u in [-6.6,6.6]:
@@ -152,10 +152,13 @@ def petal(k,x,y,w,d,h,lean,glass):
             t,u=j/floors,(j+1)/floors
             f=u-.082/floors
             colour=tint(glass,1+.28*sin(i*1.82)+.25*t)
-            pane(k,[p(i,t),p(i+1,t),p(i+1,f),p(i,f)],colour)
-            with k.local(light=1.29 if j%3==0 else .16):
+            with k.local(finish='glass'):
+                pane(k,[p(i,t),p(i+1,t),p(i+1,f),p(i,f)],colour)
+            # Stagger occupied floors across the facade, including the seam.
+            occupied=(i*13+j*5+floors)%17
+            with k.local(light=1.42 if occupied<6 else .1):
                 k.face([p(i,f),p(i+1,f),p(i+1,u),p(i,u)],
-                       ICE if j%3==0 else '5da7aa','canvas')
+                       'ffd898' if occupied<3 else 'c4ddff' if occupied<6 else '6682a2','canvas')
             if bright or i in (2,10):
                 k.face([p(i-.36,t,1.027),p(i+.36,t,1.027),p(i+.36,u,1.027),p(i-.36,u,1.027)],
                        IVORY if bright else BRASS,'canvas')
@@ -173,10 +176,10 @@ def petal(k,x,y,w,d,h,lean,glass):
 def future(k):
     k.bank(19,16,'7b994d',False)
     k.drum(0,0,.03,16.42,.53,IVORY,n=32,squash=.79)
-    k.drum(0,0,.56,15.88,.16,'4db1ae',n=32,squash=.78)
-    petal(k,-6.41,3.27,4.14,4.37,35.53,1.51,LAGOON)
-    petal(k,6.48,4.57,3.98,3.99,28.71,-.77,'237499')
-    petal(k,-12.24,-.68,2.97,3.44,16.8,-.91,'437f9d')
+    k.drum(0,0,.56,15.88,.16,'aabbd0',n=32,squash=.78)
+    petal(k,-6.41,3.27,4.14,4.37,35.53,1.51,'7396ba')
+    petal(k,6.48,4.57,3.98,3.99,28.71,-.77,'486ca3')
+    petal(k,-12.24,-.68,2.97,3.44,16.8,-.91,'95a5bf')
     for z in (12.5,20):
         k.block(0,3.6,z,10.83,2.26,1.28,GLASS,tex='canvas')
         for rise in (0,1.34):
@@ -187,15 +190,15 @@ def future(k):
             k.bush(x,3.17,z+1.52,.92)
     for j in range(5):
         x,y,z=11.64-.28*j,-.17,.72+j*2.67
-        k.turn((x,y,z),[(3.33,0,STEEL),(3.49,2.28,'2798ab'),(4.11,2.39,IVORY),
-               (4.11,2.88,IVORY),(3.88,2.91,'7da840')],16,'canvas',stretch=(1,.93))
-        for a in (0,1,3,4):
+        k.turn((x,y,z),[(3.33,0,STEEL),(3.49,2.28,'5278a0'),(4.11,2.39,IVORY),
+               (4.11,2.88,IVORY),(3.88,2.91,'97a957' if j==4 else 'c9c8bd')],16,'canvas',stretch=(1,.93))
+        for a in (1,4):
             k.bush(x+3.49*cos(a),y+3.13*sin(a),z+2.86,.79)
     grove(k,10.52,0,14.29,3.25)
     # Cantilevered garden terraces and the waterfront auditorium.
     for x,y,r,h in [(-7,-4.6,4.36,6.67),(6.8,-5.2,4.6,5.28),(0,-7.8,4.3,3.66)]:
         k.turn((x,y,.5),[(r,0,STEEL),(r*.88,h*.63,GLASS),(r,h*.67,IVORY),
-               (r,h*.74,IVORY),(r*.85,h*.75,STEEL),(r*.92,h,JADE),
+               (r,h*.74,IVORY),(r*.85,h*.75,STEEL),(r*.92,h,'526079'),
                (r,h+.16,IVORY),(r,h+.58,IVORY),(r*.87,h+.59,'7da840')],18,'canvas',stretch=(1,.76))
         for s in [-1,1]:
             grove(k,x+s*1.8,y,h+1.04,2.5+s*.42)

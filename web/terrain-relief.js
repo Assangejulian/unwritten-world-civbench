@@ -79,7 +79,16 @@ export function terrainProfile(tile,neighbors=[],wrapWidth=0){
     const dune=tile.terrain==='desert'&&!tile.naturalWonder&&!hasFoundation(tile)&&!tile.riverEdges?.length;
     const flow=wrapWidth?Math.max(1,Math.round(wrapWidth*.54))/wrapWidth:.54;
     const phase=dune?((tile.q??0)+(tile.r??0)*.5)*flow*2*Math.PI+(tile.r??0)*5.88:0;
-    return {height,shoulder:height,bank,cliff,bias:variation,amplitude:dune?2.6:0,sloped:sloped||dune,dune,phase,footing:sloped&&hasFoundation(tile),monument};
+    // Low folds use a single inner ring. Their height vanishes at shared
+    // edges and at the centre where units and resources are anchored.
+    const lowland=!dune&&!tile.hill&&!tile.naturalWonder&&!tile.riverEdges?.length&&
+      tile.feature!=='marsh'&&['plains','grass','tundra'].includes(tile.terrain)&&
+      neighbors.length===6&&neighbors.every(t=>t&&!t.hidden&&!water(t))&&variation>.17;
+    const built=(sloped||lowland)&&hasFoundation(tile),footing=sloped&&built;
+    const fold=lowland&&!built;
+    const angle=fold?(.55*Math.sin((tile.r??0)*.79)+variation*1.28):0;
+    return {height,shoulder:height,bank,cliff,bias:variation,amplitude:dune?2.6:fold?.85+variation*.95:0,
+      sloped:sloped||dune||fold,dune,phase,footing,monument,fold,axisX:fold?Math.cos(angle):1,axisZ:fold?Math.sin(angle):0};
   }
   const rock=tile.terrain==='mountain',near=neighbors.filter(Boolean),linked=near.filter(high);
   const mountains=linked.filter(t=>t.terrain==='mountain').length;
@@ -102,6 +111,7 @@ export function reliefSteps(profile){
   // shares its coordinates with calderas, terraces and CPU hit tests.
   if(profile?.volcano||profile?.terrace||profile?.rock||profile?.cliff)return 12;
   if(profile?.monument&&profile.footing)return 8;
+  if(profile?.fold)return 2;
   return profile?.dune?3:profile?.amplitude||profile?.footing?RELIEF_SUBDIVISIONS:profile?.sloped?2:1;
 }
 const ease=t=>t*t*(3-2*t);
@@ -197,6 +207,10 @@ export function interiorRelief(profile,u,v,x,z,radius){
   }
   const cross=(-x*profile.axisZ+z*profile.axisX)/radius;
   const along=(x*profile.axisX+z*profile.axisZ)/radius;
+  if(profile.fold){
+    const shoulder=Math.sin(4.6*cross+1.8*along*along+profile.bias*3.2);
+    return 4*d*(1-d)*profile.amplitude*(.24+.64*shoulder+.18*Math.cos(along*7.));
+  }
   const cut=profile.cut??.5;
   if(!profile.rock){
     const ridge=Math.exp(-(((cross-(profile.bias-.5)*.25)*3.1)**2));

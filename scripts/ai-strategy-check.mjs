@@ -98,6 +98,11 @@ await check('A quiet reserve approaches the inner ring, holds a blocked post and
  assert(approach&&dist(center,g.map.tiles[approach.tile],g.map)<3);
  const ring=g.map.tiles.filter(t=>dist(t,center,g.map)<=1);
  const blockers=ring.map(t=>E.addUnit(g,p.id,'builder',t.id));
+ // A civilian does not occupy the military slot. Only a second military
+ // unit makes the inner ring unavailable to the reserve.
+ assert(guardObservation().legalActions.some(a=>a.type==='move'&&a.hint.homeDefenseProgress>0));
+ // Scouts occupy a military slot without replacing the assigned defender.
+ for(const blocker of blockers)blocker.type='scout';
  observation=guardObservation();
  assert(!observation.legalActions.some(a=>a.type==='move'&&a.hint.homeDefenseProgress>0));
  result=await executeDriver(p,observation);

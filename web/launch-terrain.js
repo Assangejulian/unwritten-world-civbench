@@ -87,7 +87,7 @@ export function launchTerrain(scene,site,field,next){
   function request(cell,key,x,z,size,unit=false){
     const figure=Object.hasOwn(figures,key);
     const path=unit?'/assets/'+(figure?'figures':'companies')+'/field/'+key+'.glb':models.get(key);
-    const special=!unit&&['fort','depot','barracks','missilesilo'].includes(key);
+    const special=!unit&&['fort','depot','barracks','missilesilo'].includes(key)&&!path;
     if(!path&&!special)return;
     if(unit&&!figure&&![companies,visitors,passages].some(group=>Object.hasOwn(group,key)))return;
     const place=mesh=>{

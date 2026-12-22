@@ -1,6 +1,6 @@
 // Bounded event hooks. They never reset movement, actions, cooldowns or identities.
 import {countsForTrade} from './trade-destinations.mjs';
-import {UNITS,BUILDINGS,PRODUCTION,RESOURCES,dist,leaderFor,civilizationEra,nationalEffects,resourceRevealed} from './rules.mjs';
+import {UNITS,BUILDINGS,PRODUCTION,RESOURCES,dist,leaderFor,civilizationEra,nationalEffects,resourceRevealed,developedLuxury,addUnitExperience} from './rules.mjs';
 import {baseItem,hasBuilding,uniqueEnabled,buildingOperational} from './unique-content.mjs';
 import {neighbors} from './world.mjs';
 const time=g=>g.realtime?.time??g.turn*20;
@@ -28,10 +28,10 @@ export function uniqueCityBonuses(g,p,c,adjacency){
   if(spec.foreignRouteCulture)add('culture',routes.length*spec.foreignRouteCulture);
   if(spec.hillCulture&&c.districts.some(d=>baseItem(d.item)==='theater'&&!g.map.tiles[d.tile].pillaged&&(g.map.tiles[d.tile].hill||distance(g,d.tile,c.tile)===1))){add('culture',spec.hillCulture);add('gold',spec.hillGold||0);}
   if(spec.holyOrRiverScience&&(t.river||neighbors(g.map,t).some(n=>n.owner===p.id&&!n.pillaged&&baseItem(n.district?.item)==='holy')))add('science',spec.holyOrRiverScience);
-  if(spec.luxuryWonderYields&&(Object.values(g.wonders).some(w=>w.city===c.id)||plots.some(n=>n.improvement&&RESOURCES[n.resource]?.category==='luxury'))){add('production',spec.luxuryWonderYields);add('tourism',spec.luxuryWonderYields);}
+  if(spec.luxuryWonderYields&&(Object.values(g.wonders).some(w=>w.city===c.id)||plots.some(developedLuxury))){add('production',spec.luxuryWonderYields);add('tourism',spec.luxuryWonderYields);}
   if(spec.riverYields&&t.river)for(const [k,n]of Object.entries(spec.riverYields))add(k,n);
   if(spec.mountainOrHillYields&&(t.hill||neighbors(g.map,t).some(n=>n.terrain==='mountain')))for(const [k,n]of Object.entries(spec.mountainOrHillYields))add(k,n);
-  if(spec.luxuryGold)add('gold',plots.filter(n=>n.improvement&&RESOURCES[n.resource]?.category==='luxury').length*spec.luxuryGold);
+  if(spec.luxuryGold)add('gold',plots.filter(developedLuxury).length*spec.luxuryGold);
   amenities+=(spec.amenities||0)+(spec.populationAmenities&&c.population>=spec.populationAmenities?1:0);
  }
  const garrison=g.units.filter(u=>u.owner===p.id&&u.hp>0&&u.tile===c.tile);
@@ -50,7 +50,10 @@ export function leaderInstant(g,p,instant,yields,orderCost){
  if(!instant)return;
  if(instant.heal)for(const u of g.units)if(healEligible(g,p,u,instant))u.hp=Math.min(UNITS[u.type].maxHp||100,u.hp+instant.heal);
  for(const c of g.cities.filter(c=>c.owner===p.id)){
-  if(instant.loyalty&&(!instant.occupationRelief||c.occupation>0))c.loyalty=Math.min(100,c.loyalty+instant.loyalty);
+  if(instant.loyalty&&(!instant.occupationRelief||c.occupation>0)){
+   c.loyalty=Math.min(100,c.loyalty+instant.loyalty);
+   delete c.loyaltyStatus;
+  }
   if(instant.occupationRelief&&c.occupation>0)c.occupation=Math.max(0,c.occupation-instant.occupationRelief);
   if(instant.wonderAndWallProgressCycles&&c.production&&(PRODUCTION[c.production.item]?.kind==='wonder'||['walls','medievalwalls','renaissancewalls','steelwalls'].includes(baseItem(c.production.item))))c.production.progress=Math.min(orderCost(g,c),c.production.progress+yields(g,c).production*instant.wonderAndWallProgressCycles);
  }
@@ -67,7 +70,7 @@ export function productionCompleted(g,p,c,item){
 export function unitProduced(g,p,c,u){
  const spec=UNITS[u.type],buildings=activeUniqueBuildings(g,c);
  const experience=buildings.reduce((n,b)=>n+(spec.class==='cavalry'?b.cavalryExperience||0:spec.domain==='sea'?b.navalExperience||0:0),0);
- u.xp+=experience;u.level=Math.max(u.level||0,Math.floor(u.xp/25));
+ addUnitExperience(u,experience);
  if(spec.class==='cavalry'&&buildings.some(b=>b.cavalryMove))u.movementBonus=1;
  if(spec.domain==='sea'&&buildings.some(b=>b.navalMove))u.movementBonus=1;
  if((spec.domain||'land')==='land'&&!spec.civilian)for(const b of buildings)if(b.trainedTrait){u.trainedTrait=b.trainedTrait;u.veteranTraits??=[];if(!u.veteranTraits.includes(b.trainedTrait))u.veteranTraits.push(b.trainedTrait);}

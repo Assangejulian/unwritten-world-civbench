@@ -8,7 +8,7 @@ import {readFile,writeFile,mkdir,readdir,rename,stat,unlink} from 'node:fs/promi
 import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import {createGame,observation,snapshot,serialize,restore,applyAction} from './src/engine.mjs';
-import {migrateRealtime} from './src/realtime.mjs';
+import {migrateRealtime,PlaybackClock} from './src/realtime.mjs';
 import {GameSimulation} from './src/turns.mjs';
 import {NativeDriverPool} from './src/driver-pool.mjs';
 import {ObservationPool} from './src/observation-pool.mjs';
@@ -81,10 +81,11 @@ function makeSimulation(world){return new GameSimulation(world,{execute:(p,obs)=
   lastRound={turn:world.turn-1,finishedAt:Date.now(),players:before.map(b=>{const p=world.players[b.id];return {id:p.id,gold:p.gold-b.gold,faith:p.faith-b.faith,science:p.scienceTotal-b.science,culture:p.cultureTotal-b.culture,cities:world.cities.filter(c=>c.owner===p.id).length-b.cities,population:world.cities.filter(c=>c.owner===p.id).reduce((n,c)=>n+c.population,0)-b.population,units:world.units.filter(u=>u.owner===p.id).length-b.units,techs:p.techs.filter(k=>!b.techs.includes(k)),civics:p.civics.filter(k=>!b.civics.includes(k))};})};
   if(world.settings.autosaveEnabled!==false&&(world.turn%(world.settings.autosaveEvery||3)===0||world.winner)){const contents=serialize(world);void writeSave('autosave.json',contents).catch(error=>{lastError=error.message;changed();});}
 }});}
-let simulation=makeSimulation(game),lastTick=performance.now();
+let simulation=makeSimulation(game);
+const playback=new PlaybackClock(performance.now());
 if(simulation.stalled){busy=true;simulation.resume().catch(error=>{lastError=error.message;}).finally(()=>{simulation.leaveTurns();busy=false;changed();});}
 function sessionState(view=-1){return {...simulation.state(view),busy,speed,revision,world:worldToken,lastError,lastSaved,nextTurnAt:null,controllers:publicControllers(game,view),lastRound:lastRound?{...lastRound,players:lastRound.players.filter(p=>view<0||p.id===view)}:null};}
-function replaceGame(world){const next=makeSimulation(world);simulation.dispose();pool.invalidate();observations.cancelFor(game.id);simulation=next;simulation.rate=speed;game=world;resetStateCaches();lastRound=null;lastError='';changed();}
+function replaceGame(world){const next=makeSimulation(world);simulation.dispose();pool.invalidate();observations.cancelFor(game.id);simulation=next;simulation.rate=speed;playback.reset(performance.now());game=world;resetStateCaches();lastRound=null;lastError='';changed();}
 function pause(){simulation.pause();changed();}
 async function lobbyPost(route,data){
   if(route==='/api/lobby/prepare')return setupLobby.prepare(data);
@@ -109,13 +110,13 @@ async function lobbyPost(route,data){
   if(route==='/api/lobby/agent/stop')return setupLobby.launcher.stop(Number(data?.seat),setupLobby);
   const error=new Error('Unknown API route');error.status=404;throw error;
 }
-function schedule(){lastTick=performance.now();simulation.rate=speed;simulation.play();}
-const timer=setInterval(()=>{const now=performance.now(),elapsed=Math.max(0,Math.min(.25,(now-lastTick)/1000));lastTick=now;if(!simulation.running||busy)return;
+function schedule(){playback.reset(performance.now());simulation.rate=speed;simulation.play();}
+const timer=setInterval(()=>{const now=performance.now();if(!simulation.running||busy){playback.reset(now);return;}
   if(simulation.autonomousTurns){
     const active=simulation;busy=true;changed();
     void active.stepNativeRound({continuous:true}).catch(error=>{if(active===simulation){pause();lastError=error.message;}}).finally(()=>{busy=false;changed();});return;
   }
-  try{simulation.tick(elapsed*speed);const active=simulation;void active.plan().catch(error=>{if(active!==simulation)return;pause();lastError=error.message;changed();});if(game.winner)pause();}catch(error){pause();lastError=error.message;changed();}},50);
+  try{simulation.tick(playback.take(now)*speed);const active=simulation;void active.plan().catch(error=>{if(active!==simulation)return;pause();lastError=error.message;changed();});if(game.winner)pause();}catch(error){pause();lastError=error.message;changed();}},50);
 const json=(res,code,value)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 function bearerToken(req){return (/^Bearer ([A-Fa-f0-9]{16,128})$/.exec(req.headers.authorization||'')||[])[1]||'';}
 async function body(req,limit=1024*1024){const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>limit)throw new Error(`请求超过 ${Math.round(limit/(1024*1024))} MB 上限。`);chunks.push(chunk);}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('请求体必须是 JSON 对象。');return parsed;}
@@ -198,7 +199,7 @@ const server=http.createServer(async(req,res)=>{
         return;
       }
       if(route==='/api/pause'){pause();json(res,200,{ok:true});return;}
-      if(route==='/api/speed'){const rate=Number(data.rate);if(![.5,1,2,4].includes(rate))throw new Error('无效的模拟速度。');speed=rate;simulation.rate=rate;changed();json(res,200,{ok:true});return;}
+      if(route==='/api/speed'){const rate=Number(data.rate);if(![.5,1,2,4].includes(rate))throw new Error('无效的模拟速度。');if(rate!==speed)playback.reset(performance.now());speed=rate;simulation.rate=rate;changed();json(res,200,{ok:true});return;}
       if(busy){json(res,409,{error:'正在准备世界或驱动，请稍后重试。'});return;}
       if(route==='/api/end-turn'){if(!simulation.turnBased)throw Error('当前为实时观战。');if(data.view!==data.player||!Number.isInteger(data.view)||data.view<0)throw Error('观察者不能结束回合。');busy=true;changed();try{await simulation.endTurn(data.player,{force:data.force===true});simulation.leaveTurns();}finally{busy=false;changed();}json(res,200,{ok:true,turn:game.turn});return;}
       if(route==='/api/play'){if(game.winner)throw new Error('本局已结束。');changed();schedule();json(res,200,{ok:true});return;}
@@ -235,7 +236,7 @@ const server=http.createServer(async(req,res)=>{
         if(!p.manual)game.realtime.queues[p.id]=[];changed();json(res,200,{ok:true});return;
       }
       if(route==='/api/action'){
-        const p=game.players[Number(data.player)];if(!p?.manual)throw new Error('请先接管此玩家。');if(data.view!==undefined&&(!Number.isInteger(data.view)||data.view<0||data.view!==p.id))throw Error('观察者不能下达国家命令。');if(simulation.turnBased){simulation.command(p,data.action);changed();json(res,200,{ok:true,queued:0,immediate:true});return;}if(['acceptCourt','rejectCourt','friendship','delegation','embassy','typedAlliance','tradeDeal','demand','denounce','formalWar','surpriseWar','appointGovernor','promoteGovernor','assignGovernor','unassignGovernor','sendCityEnvoy','levyCityState','warCityState','peaceCityState','recruitSpy','spyMission','recallSpy','setSpecialists','liberateCityState','acceptDiplomacy','rejectDiplomacy','government','policies','voteCongress','ageBonus'].includes(data.action?.type)){applyAction(game,p,data.action);changed();json(res,200,{ok:true,queued:0,immediate:true});return;}const queued=simulation.enqueue(p,[data.action],{manual:true});json(res,200,{ok:true,queued});return;
+        const p=game.players[Number(data.player)];if(!p?.manual)throw new Error('请先接管此玩家。');if(data.view!==undefined&&(!Number.isInteger(data.view)||data.view<0||data.view!==p.id))throw Error('观察者不能下达国家命令。');if(simulation.turnBased){simulation.command(p,data.action);changed();json(res,200,{ok:true,queued:0,immediate:true});return;}if(['acceptCourt','rejectCourt','requestPromise','friendship','delegation','embassy','typedAlliance','tradeDeal','demand','denounce','formalWar','surpriseWar','appointGovernor','promoteGovernor','assignGovernor','unassignGovernor','sendCityEnvoy','levyCityState','warCityState','peaceCityState','recruitSpy','spyMission','recallSpy','setSpecialists','liberateCityState','acceptDiplomacy','rejectDiplomacy','government','policies','voteCongress','ageBonus'].includes(data.action?.type)){applyAction(game,p,data.action);changed();json(res,200,{ok:true,queued:0,immediate:true});return;}const queued=simulation.enqueue(p,[data.action],{manual:true});json(res,200,{ok:true,queued});return;
       }
       if(route==='/api/batch'){let checked;try{checked=validateBatchEnvelope(data,{game,worldToken});}catch(error){json(res,error.status||400,{error:error.message,world:worldToken});return;}
         const outcome=executeBatch(simulation,game,checked.p,checked.intent);json(res,200,{ok:true,world:worldToken,...outcome});return;}

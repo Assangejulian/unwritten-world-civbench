@@ -5,7 +5,7 @@
 import {stateEmblem} from './field-panels.js';
 import {yieldArt,yieldText} from './yield-art.js';
 import {objet,offerings} from './court-art.js';
-import {TECHS,cityStateEnvoyBlock,cityStateTruceActive} from '/rules.mjs';
+import {TECHS,PATRON_SITES,cityStateEnvoyBlock,cityStateTruceActive} from '/rules.mjs';
 import {uiIcon} from './national-agendas.js';
 import {ruleHelp} from './rule-help.js';
 
@@ -14,7 +14,7 @@ const time = g => g.realtime?.time ?? g.turn * 20;
 const periods = (g, at) => Math.max(0, Math.ceil((at - time(g)) / 20));
 const safeAct = async (fn, a, p) => {try {return await fn(a, p, {rethrow: true});} catch {return null;}};
 const action = (a, label, disabled = false, extra = '', cls = '') => `<button type="button" class="ic-action${cls ? ' ' + cls : ''}" data-imperial-action="${esc(JSON.stringify(a))}" ${disabled ? 'disabled' : ''} ${extra}>${label}</button>`;
-const face = p => p ? `<img src="/assets/leaders/${esc(p.leaderKey)}-small.webp" alt="" loading="lazy">` : '';
+const face = p => p?.leaderKey ? `<img src="/assets/leaders/${esc(p.leaderKey)}-small.webp" alt="" loading="lazy">` : '';
 const tint = c => /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : '#8a97a8';
 
 const TABS = [['states', '城邦', 'citystate'], ['spies', '密使', 'spy'], ['cyber', '网络', 'network'], ['opinion', '舆论', 'horn'], ['tourism', '游观', 'compass'], ['citizens', '市民', 'people']];
@@ -32,13 +32,18 @@ function bind(root, p, {control, act, redraw}) {
   root.querySelectorAll('[data-imperial-action]').forEach(button => button.onclick = async () => {
     if (!control || button.disabled) return;
     button.disabled = true;
-    try {await safeAct(act, JSON.parse(button.dataset.imperialAction), p.id);} finally {redraw?.();}
+    try {await safeAct(act, JSON.parse(button.dataset.imperialAction), p.id);}
+    finally {
+      // The state refresh normally replaced this button already. Only
+      // recover an unchanged pane (for example after a rejected order).
+      if (button.isConnected && root.contains(button)) redraw?.();
+    }
   });
 }
 
 /* ------------------------------------------------ city-states ------------------------------------------------ */
 function knots(n) {
-  return [1, 2, 3, 4, 5, 6].map(i => `<i class="${i <= n ? 'on' : ''}${i === 1 || i === 3 || i === 6 ? ' tier' : ''}"></i>`).join('') + (n > 6 ? `<small>+${n - 6}</small>` : '');
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<i class="${i <= n ? 'on' : ''}${i === 1 || i % 3 === 0 ? ' tier' : ''}"></i>`).join('') + (n > 9 ? `<small>+${n - 9}</small>` : '');
 }
 function bookmark(g, p, s) {
   const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = s.suzerain === p.id, lost = s.razed || s.capturedBy !== null;
@@ -49,8 +54,8 @@ function bookmark(g, p, s) {
     return `<span class="court-party${me?' ours':''}${isLord?' lord':''}" title="${esc(title)}" style="--silk:${tint(o?.color)}">${o?.leaderKey?face(o):'<i aria-hidden="true"></i>'}<b>${count}</b></span>`;
   }).join('');
   const maxOther = groups.filter(([id])=>+id!==p.id).reduce((m,[,c])=>Math.max(m,c),0);
-  const need = Math.max(3, maxOther + 1) - n;
-  const statusText = lost?'已失陷':war?'交战中':lord?'✦ 宗主':'差 '+need+' 印';
+  const need = s.envoysNeeded ?? (Math.max(3, maxOther + 1) - n);
+  const statusText = lost?'已失陷':war?'交战中':lord?'♛ '+(['','宗主','深盟','护国'][s.suzerainTier]||'宗主'):need>0?'差 '+need+' 印':'尚未领先';
   const gift=lord&&!lost&&!war, quest=!lost&&s.quest;
   return `<button type="button" class="ws-mark court-niche${s.id===picked?' on':''}${lost?' lost':''}${gift?' mine':''}" data-cs-pick="${s.id}" style="--cst:${tint(type.color)}" aria-pressed="${s.id===picked}" aria-controls="bookmark-commission bookmark-dossier" aria-label="${esc(s.name)} · ${esc(type.name)}城邦 · 我方使节 ${n}${gift?' · 宗主贡品 '+offerings[s.type]:''}">
     <span class="court-vault"><i class="court-sun" aria-hidden="true"></i><i class="court-star">${gift?'♛':'✦'}</i><i class="court-drape">${stateEmblem(s.type)}</i>
@@ -72,7 +77,14 @@ function stateCard(g, p, s, {control, res}) {
   const type = g.cityStates.types[s.type] || {}, war = s.wars.includes(p.id), n = s.envoys[p.id] || 0, lord = g.players[s.suzerain], mine = s.capturedBy === p.id, t = time(g);
   const y = yieldArt(type.yield) || YIELD[type.yield] || '产出', d = DISTRICT[type.district] || '区域';
   const isLord = s.suzerain === p.id;
-  const ladder = [[1, `首都 +2 ${y}`], [3, `${d}城 +2 ${y}`], [6, `${d}再 +2 ${y}`]].map(([k, text]) => `<li class="${n >= k ? 'hit' : ''}"><b>${k}</b><span>${text}</span></li>`).join('') + `<li class="suzerain-tier${isLord ? ' hit' : ''}"><b>${uiIcon('crown')}</b><span><strong>宗主特权</strong> · 首都 +3 ${y}${s.suzerainBonus ? `<small class="suz-detail"><strong>${esc(s.suzerainBonus.title)}</strong>：${yieldText(esc(s.suzerainBonus.description))}</small>` : ''}</span></li>`;
+  const charter=s.suzerainBonus, site=Object.values(PATRON_SITES).find(site=>site.state===s.name);
+  const ladder = s.envoyTiers?.length ? s.envoyTiers.map(({count,description,active})=>
+    `<li class="${active?'hit':''}" data-envoy-tier="${count}"><b>${count}</b><span>${yieldText(esc(description))}</span></li>`).join('') : [[1, `首都 +2 ${y}`], [3, `${d}城 +2 ${y}`], [6, `${d}再 +2 ${y}`]].map(([k, text]) => `<li class="${n >= k ? 'hit' : ''}"><b>${k}</b><span>${text}</span></li>`).join('') + `<li class="suzerain-tier${isLord ? ' hit' : ''}"><b>${uiIcon('crown')}</b><span><strong>宗主特权</strong> · 首都 +3 ${y}${s.suzerainBonus ? `<small class="suz-detail"><strong>${esc(s.suzerainBonus.title)}</strong>：${yieldText(esc(s.suzerainBonus.description))}</small>` : ''}</span></li>`;
+  const privileges=charter?.tiers?.length?`<div class="cs-charter">
+    <h4>${uiIcon('crown')}${esc(charter.title)}${ruleHelp('宗主特权',CHARTER_HELP+(site?' '+site.name+' · '+site.description:''))}</h4>
+    <ol class="ws-ladder">${charter.tiers.map(({count,description,active},i)=>
+      `<li class="${active?'hit':''}" data-charter-tier="${count}"><b>${['Ⅰ','Ⅱ','Ⅲ'][i]}</b><span><strong>${['宗主','深盟','护国'][i]} · ${count}</strong> ${yieldText(esc(description))}</span></li>`).join('')}</ol>
+  </div>`:'';
   const rivals = Object.entries(s.envoys || {}).map(([id, k]) => [g.players[id], k]).filter(([o, k]) => o && k > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const maxEnv = Math.max(1, ...rivals.map(([, k]) => k));
   const canSend = control && !war && res?.envoys > 0 && n < 100;
@@ -80,16 +92,17 @@ function stateCard(g, p, s, {control, res}) {
   const envoyBlock = cityStateEnvoyBlock(s, p.id, res?.envoys), truce = !war && cityStateTruceActive(s, p.id, t);
   const acts = s.razed ? '<p class="ws-note">已被摧毁</p>' : s.capturedBy !== null ? mine ? btn({type: 'liberateCityState', state: s.id}, 'liberate', '解放', !control) : '<p class="ws-note">已被占领</p>'
     : btn({type: 'sendCityEnvoy', state: s.id}, 'envoy', '派遣使节', !control || !!envoyBlock, envoyBlock || '派遣 1 名使节')
-    + btn({type: 'levyCityState', state: s.id}, 'levy', '征用军队', !control || !isLord || s.levyUntil > t, !isLord ? '成为宗主后才能征用军队' : s.levyUntil > t ? '征用冷却中' : '征用该城邦的军队')
+    + btn({type: 'levyCityState', state: s.id}, 'levy', '征用军队', !control || !isLord || s.levyUntil > t, !isLord ? '成为宗主后才能征用军队' : s.levyUntil > t ? '征用冷却中' : s.levyCost!=null?'征用军队 · '+s.levyCost+' 金币':'征用该城邦的军队')
     + btn({type: war ? 'peaceCityState' : 'warCityState', state: s.id}, war ? 'peace' : 'war', war ? '议和' : '宣战', !control || truce, truce ? '停战保护中' : '');
   return `<article class="ws-cs-card${war ? ' war' : ''}${isLord ? ' is-lord' : ''}" style="--cst:${tint(type.color)}" data-cs-card="${s.id}">
 <header><i class="ws-cs-emb">${stateEmblem(s.type)}</i><div><h3><button type="button" data-world-focus="${s.tile}" title="在地图上定位">${esc(s.name)}${uiIcon('pin')}</button></h3><small>${esc(type.name || '')}城邦${war ? ' · <em class="ws-war">交战中</em>' : isLord ? ' · <em class="ws-suz">我方宗主</em>' : ''}</small></div></header>
 <div class="ws-cs-stats"><span title="人口">${uiIcon('people')}<b>${s.population || 1}</b></span><span title="领土">${uiIcon('hex')}<b>${s.territory?.length || 1}</b></span><span title="城防">${uiIcon('shield')}<b>${Math.ceil(s.hp)}</b><small>/200</small></span><span class="ws-lord" title="宗主">${uiIcon('crown')}<b>${esc(lord?.short || '无宗主')}</b></span></div>
-<section class="ws-cs-envoys"><h4>我方使节 <b>${n}</b><span class="ws-knots">${knots(n)}</span></h4><ol class="ws-ladder">${ladder}</ol>
+<section class="ws-cs-envoys"><h4>我方使节 <b>${n}</b><span class="ws-knots">${knots(n)}</span></h4><ol class="ws-ladder">${ladder}</ol>${privileges}
 ${rivals.length ? `<div class="ws-rivals" title="3 名以上且使节最多者成为宗主">${rivals.map(([o, k]) => `<span class="${o.id === s.suzerain ? 'lead' : ''}${o.id === p.id ? ' me' : ''}" style="--civ:${tint(o.color)};--share:${Math.round(k / maxEnv * 100)}%">${face(o)}<b>${k}</b><small>${esc(o.short || o.name)}</small><i class="rival-bar" aria-hidden="true"></i></span>`).join('')}</div>` : '<p class="ws-note">尚无使节</p>'}</section>
 <footer class="ws-cs-acts">${acts}</footer></article>`;
 }
-const CITY_STATE_HELP = '影响力满 30 点获得 1 名使节。派驻 1 / 3 / 6 名解锁加成。使节至少 3 名且最多的文明成为宗主，可付费征用城邦军队。';
+const CHARTER_HELP = '宗主在首都额外获得 2 点对应产出，可征用军队。实派 6 人共享城邦领土视野，实派 9 人征用半价、征召部队战斗力 +3、每回合外交支持 +1。失去宗主权后专属特权暂停，已建改良保留。';
+const CITY_STATE_HELP = '每 30 影响力获得 1 名使节。派驻 1、3、6、9 名分别解锁产出。有效票数至少 3 且独自领先者成为宗主。并列时无人享有特权。'+CHARTER_HELP;
 function statesPage(g, p, ctx) {
   const states = g.cityStates?.states || [], res = g.cityStates?.reserves.find(v => v.player === p.id), inf = Math.floor(res?.influence || 0);
   if (!states.some(s => s.id === picked)) picked = (states.find(s => s.suzerain === p.id) || states[0])?.id ?? null;

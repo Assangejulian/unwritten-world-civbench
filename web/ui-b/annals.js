@@ -213,7 +213,9 @@ function reel() {
     if (document.hidden || reduced.matches) {veil?.remove(); veil = null;}
     if (!menu.hidden && !shown) {
       veil?.remove(); veil = null;
-      if (!document.hidden) cancelIntro = intro(menu);
+      // Returning to the title resumes its music. The bass hit, drum and
+      // chimes belong only to the first opening, before play begins.
+      titleLettering(menu);
     }
     shown = !menu.hidden;
     menu.classList.toggle('an-still', reduced.matches);

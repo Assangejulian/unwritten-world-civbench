@@ -1,4 +1,5 @@
-import {nuclearTotal,accord} from './rules.mjs';
+import {nuclearTotal,accord,addUnitExperience,developedLuxury} from './rules.mjs';
+import {effectiveSupplies} from './peace-terms.mjs';
 import {ageHeritage} from './ages.mjs';
 import {WONDERS} from './rules.mjs';
 // 纪元律典 runtime: collects effect sources (technologies, civics, policy cards and combos, government and
@@ -73,10 +74,9 @@ function nation(g,p){
  const wars=rel.filter(([,r])=>r.status==='war').length,now=time(g);
  const friendly=rel.filter(([id,r])=>r.status==='alliance'||Math.min(r.friendUntil||0,g.players[id]?.relations?.[p.id]?.friendUntil||0)>now).length;
  const foreignRoutes=g.routes.filter(r=>r.owner===p.id&&countsForTrade(g,r,'foreignRoute')).length;
- const lux=new Set();for(const t of g.map.tiles)if(t.owner===p.id&&t.improvement&&!t.pillaged&&RESOURCES[t.resource]?.category==='luxury')lux.add(t.resource);
  const capital=own.find(c=>c.id===p.capital)||own[0];
  n={war:wars>0,wars,friends:friendly,allies:rel.filter(([,r])=>r.status==='alliance').length,met:(p.met||[]).length,foreignRoutes,cities:own.length,
-  luxuries:lux.size,era:civilizationEra(p),allLoyal:own.length>0&&own.every(c=>c.loyalty>=75),noAlliance:!rel.some(([,r])=>r.status==='alliance'),
+  era:civilizationEra(p),allLoyal:own.length>0&&own.every(c=>c.loyalty>=75),noAlliance:!rel.some(([,r])=>r.status==='alliance'),
   greatPeople:(p.greatPeople?.retired||[]).length,
   naval:g.units.filter(u=>u.owner===p.id&&u.hp>0&&UNITS[u.type]?.domain==='sea'&&!UNITS[u.type].civilian).length,
   aheadCivs:(p.met||[]).filter(id=>g.players[id]?.alive&&g.players[id].techs.length>p.techs.length).length,nukes:nuclearTotal(p),
@@ -110,13 +110,22 @@ function cityCondition(x,w){
 }
 const WORKED={mine:t=>t.improvement==='mine',farm:t=>t.improvement==='farm',pasture:t=>t.improvement==='pasture',plantation:t=>t.improvement==='plantation',camp:t=>t.improvement==='camp',
  fishery:t=>t.improvement==='fishery',quarry:t=>t.improvement==='quarry',lumbermill:t=>t.improvement==='lumbermill',hill:t=>!!t.hill,forest:t=>t.feature==='forest',jungle:t=>t.feature==='jungle',
- luxury:t=>RESOURCES[t.resource]?.category==='luxury'&&!!t.improvement,strategic:t=>RESOURCES[t.resource]?.category==='strategic'&&!!t.improvement,oil:t=>t.resource==='oil'&&!!t.improvement,coast:water};
+ luxury:developedLuxury,strategic:t=>RESOURCES[t.resource]?.category==='strategic'&&!!t.improvement,oil:t=>t.resource==='oil'&&!!t.improvement,coast:water};
 function scalar(x,per){
  const {g,p,c,t,n}=x;
  if(per.startsWith('worked:')){const f=WORKED[per.slice(7)];return f?(c.worked||[]).filter(id=>{const v=g.map.tiles[id];return v&&!v.pillaged&&f(v);}).length:0;}
  if(per.startsWith('counter:'))return readEpochState(p).counters[per.slice(8)]||0;
  if(per.startsWith('cards:'))return n.cards[per.slice(6)]||0;
  switch(per){
+  case 'luxuries':{
+   // National bonuses count distinct available goods, including imported and
+   // shared supplies. A local building still requires a local development.
+   if(n.luxuries===undefined){
+    const goods=x.supplies??(scope?.g===g&&scope.resources?scope.resources(g,p):effectiveSupplies(g)[p.id]);
+    n.luxuries=Object.keys(goods).filter(k=>goods[k]>0&&RESOURCES[k]?.category==='luxury').length;
+   }
+   return n.luxuries;
+  }
   case 'population':return c.population;case 'districts':return c.districts.filter(d=>!g.map.tiles[d.tile].pillaged).length;case 'buildings':return c.buildings.length;
   case 'wonders':return Object.values(g.wonders||{}).filter(v=>v.city===c.id).length;case 'greatWorks':return (g.heritage?.works||[]).filter(v=>v.city===c.id&&v.slot!=null&&!v.transfer).length;
   case 'routes':case 'domesticRoutes':case 'foreignRoutes':return g.routes.filter(r=>r.owner===p.id&&r.from===c.id&&countsForTrade(g,r,per)).length;
@@ -128,9 +137,9 @@ function scalar(x,per){
  }
 }
 // Returns {flat, multipliers, housing, amenities, loyalty, opinion} for one city.
-export function epochCityBonuses(g,c){
+export function epochCityBonuses(g,c,supplies){
  const p=g.players[c.owner];const out={flat:{},multipliers:{},housing:0,amenities:0,loyalty:0,opinion:0};if(!p)return out;
- const x=cityContext(g,p,c);
+ const x=cityContext(g,p,c);x.supplies=supplies;
  for(const src of epochSources(g,p))for(const rule of src.spec.city||[]){
   const when=Array.isArray(rule.when)?rule.when:rule.when?[rule.when]:[];if(!when.every(w=>cityCondition(x,w)))continue;
   let k=1;if(rule.per){k=Math.floor(scalar(x,rule.per)/(rule.every||1));if(rule.cap)k=Math.min(rule.cap,k);}if(k<=0)continue;
@@ -186,7 +195,7 @@ export function refreshEpoch(g,p,{restored=false}={}){
 }
 export function refreshAllEpoch(g,{restored=false}={}){for(const p of g.players){if(!restored)epochState(p);refreshEpoch(g,p,{restored});}if(!restored)updateOpinion(g);}
 // Evaluation scope cache (mirrors engine.evaluate): national summaries are reused only while no state changes.
-let scope=null;export function epochScope(g,on){scope=on?{g,map:new Map()}:scope?.g===g?null:scope;}
+let scope=null;export function epochScope(g,on,resources){scope=on?{g,resources,map:new Map()}:scope?.g===g?null:scope;}
 // ------------------------------------------------------------------ triggers
 function matchEvent(g,p,e,event,payload){
  if(e.event!==event)return false;
@@ -212,7 +221,10 @@ export function applyReward(g,p,r,payload={},ctx={},label=''){
   if(law>=0)p.greatPeople.points[k]=(p.greatPeople.points[k]||0)+v*scale*(law>0?1.5:1);
  }
  if(r.heal){const list=r.healScope==='self'?[payload.unit].filter(Boolean):g.units.filter(u=>u.owner===p.id&&u.hp>0&&!UNITS[u.type]?.civilian&&(r.healScope!=='home'||g.map.tiles[u.tile].owner===p.id));for(const u of list)if(u.hp>0)u.hp=Math.min(UNITS[u.type]?.maxHp||100,u.hp+r.heal);}
- if(r.xp&&payload.unit&&payload.unit.hp>0&&!UNITS[payload.unit.type]?.civilian){const u=payload.unit;u.xp=(u.xp||0)+r.xp;u.level=Math.max(u.level||0,Math.floor(u.xp/25));}
+ if(r.xp&&payload.unit&&payload.unit.hp>0&&!UNITS[payload.unit.type]?.civilian){
+  if(ctx.gainExperience&&payload.enemy)ctx.gainExperience(g,payload.unit,r.xp,{fixed:true});
+  else addUnitExperience(payload.unit,r.xp);
+ }
  if(r.loyalty)for(const c of r.scope==='all'?g.cities.filter(c=>c.owner===p.id):city&&city.owner===p.id?[city]:[]){c.loyalty=Math.min(100,c.loyalty+r.loyalty);delete c.loyaltyStatus;}
  for(let i=0;i<(r.eureka||0);i++){const k=pickBoost(p,TECHS,p.techs,p.boosts);if(k)ctx.boost?ctx.boost(g,p,k):p.boosts.push(k);}
  for(let i=0;i<(r.inspiration||0);i++){const k=pickBoost(p,CIVICS,p.civics,p.inspirations);if(k)ctx.inspire?ctx.inspire(g,p,k):p.inspirations.push(k);}
