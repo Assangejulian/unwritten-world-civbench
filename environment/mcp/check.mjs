@@ -101,6 +101,24 @@ try {
 
   const observed = payload(await first.client.callTool({name: 'game_observe', arguments: {section: 'summary'}}));
   assert.equal(typeof observed.observation_token, 'string');
+  const combined = payload(await first.client.callTool({name:'game_options',arguments:{limit:3,summary_limit:4}}));
+  assert.equal(runtime.connectionState(0).client.toolUsed, true);
+  const map = payload(await first.client.callTool({name:'game_observe',arguments:{section:'map',known_only:true,limit:3}}));
+  assert.equal(map.known_only,true);
+  assert(map.total > 3 && map.total < runtime.game.map.tiles.length);
+  assert.equal(map.next,3);
+  const more = payload(await first.client.callTool({name:'game_observe',arguments:{section:'map',known_only:true,cursor:map.next,limit:3}}));
+  const known = [...map.items,...more.items];
+  assert.equal(new Set(known.map(tile=>tile.id)).size,known.length);
+  for (const tile of known) {
+    assert(!tile.hidden);
+    const at = payload(await first.client.callTool({name:'game_inspect',arguments:{tile:tile.id}}));
+    assert.deepEqual(tile,at.entity);
+  }
+  assert.equal(combined.observation_ref, observed.observation_ref);
+  assert.equal(combined.summary.self.id, observed.value.self.id);
+  assert.deepEqual(combined.summary.tasks, observed.value.tasks.slice(0,4));
+  assert(combined.actions.length <= 3);
   assert.match(observed.observation_ref, /^oref_[a-f0-9]{8}_[1-9][0-9]*$/);
   const sameReference = payload(await first.client.callTool({name: 'game_observe', arguments: {section: 'units'}}));
   assert.equal(sameReference.observation_ref, observed.observation_ref);
@@ -257,6 +275,13 @@ try {
   assert.equal(staleReference.code, 'stale_observation');
   assert.equal(founded.status, 'applied');
   const city = runtime.game.cities.find(city => city.owner === 0);
+  assert.equal(founded.result.city.id,city.id);
+  const batch = payload(await reconnected.client.callTool({name:'game_batch',arguments:{
+    observation_token:founded.next_observation_ref,commands:[{action:{type:'move',unit:-98765,tile:0}},{action:{type:'research',item:'mining'}}]
+  }}));
+  assert.equal(batch.results.length,1);
+  assert.equal(batch.results[0].status,'rejected');
+  assert.equal(batch.next_observation_ref,founded.next_observation_ref);
   runtime.game.players[0].techs.push('mining', 'pottery', 'writing', 'masonry', 'bronze');
   city.population = 4;
   runtime.actionRevision++;

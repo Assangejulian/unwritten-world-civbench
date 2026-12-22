@@ -261,7 +261,7 @@ async function lobbyRoute(lobby, req, res, route) {
   else if (route === '/api/lobby/harness/scan') send(res, 200, await lobby.harnesses.scan(lobby));
   else if (route === '/api/lobby/harness/bind') send(res, 200, await lobby.harnesses.bind(lobby, body));
   else if (route === '/api/lobby/harness/unbind') send(res, 200, await lobby.harnesses.unbind(lobby, body));
-  else if (route === '/api/lobby/harness/open') send(res, 200, await lobby.harnesses.open(body));
+  else if (route === '/api/lobby/harness/open') send(res, 200, await lobby.harnesses.open(body, lobby));
   else if (route === '/api/lobby/disconnect') send(res, 200, lobby.disconnect(Number(body.seat)));
   else if (route === '/api/lobby/agent/start') send(res, 200, await lobby.launcher.start(lobby, body));
   else if (route === '/api/lobby/agent/check') send(res, 200, await lobby.launcher.checkApi(body.api, {lobby, seat: Number(body.seat), keepExistingKey: body.keepExistingKey === true}));
@@ -274,6 +274,10 @@ async function lobbyRoute(lobby, req, res, route) {
 }
 
 async function environmentRoute(runtime, req, res, route, token) {
+  const toolClient = req.headers['x-civbench-tool-client'];
+  if (toolClient && route !== '/v1/client') res.once('finish', () => {
+    if (res.statusCode === 200) runtime.noteToolResponse(token, toolClient);
+  });
   if (req.method === 'GET' && route === '/v1/session') {
     send(res, 200, await runtime.session(token, {touch: req.headers['x-civbench-probe'] !== '1'}));
     return;

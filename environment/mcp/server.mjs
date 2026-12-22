@@ -107,6 +107,7 @@ async function call(method, route, body) {
           method,
           headers: {
             Authorization: `Bearer ${destination.token}`,
+            ...(route !== '/v1/client' && clientInfo ? {'X-CivBench-Tool-Client':clientId} : {}),
             ...(method === 'POST' ? {'Content-Type': 'application/json'} : {})
           },
           body: method === 'POST' ? JSON.stringify(polling && attempt ? {...payload, wait_ms: 0} : payload ?? {}) : undefined,
@@ -148,7 +149,6 @@ server.registerTool('game_session', {
     const reported = await call('POST', '/v1/client', {id: clientId, ...clientInfo, model: args.model});
     if (reported.isError) {let err; try {err = JSON.parse(reported.content?.[0]?.text || '{}');} catch {} if (err?.code !== 'forbidden') return reported;}
     else selectedModel = args.model;
-    selectedModel = args.model;
   }
   return call('GET', '/v1/session');
 });
@@ -160,6 +160,7 @@ server.registerTool('game_observe', {
     section: z.enum(['summary', 'tasks', 'empire', 'map', 'units', 'cities', 'research', 'religion', 'diplomacy', 'world', 'heritage', 'congress', 'climate', 'natural_wonders', 'city_states', 'events', 'full']).optional(),
     cursor: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(200).optional(),
+    known_only: z.boolean().optional().describe('Map only. Skip hidden tiles before paging, keeping original tile IDs.'),
     view: z.number().int().min(-1).optional().describe('Observer only.'),
     observation_token: observationToken
   },
@@ -188,6 +189,7 @@ server.registerTool('game_options', {
     item: z.string().min(1).max(80).optional(),
     compact: z.boolean().optional(),
     include_catalogue: z.boolean().optional(),
+    summary_limit: z.number().int().min(1).max(12).optional().describe('Also return the summary and up to this many tasks from the same snapshot.'),
     cursor: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(100).optional(),
     observation_token: observationToken

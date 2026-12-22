@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {EnvironmentError} from './match.mjs';
-import {normalizeModelApi, checkModelApi} from './model-api.mjs';
+import {normalizeModelApi, checkModelApi, apiRoutes} from './model-api.mjs';
 import {ModelContextStore, contextPath} from './model-context-store.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -48,7 +48,7 @@ export class AgentLauncher {
     const existing = this.runs.get(seat);
     if (existing && ['starting', 'running'].includes(existing.state)) {
       if (existing.runtime === runtime && existing.token === runtime.seatTokens.get(seat)) {
-        const changedApi = modelApi && ['model', 'endpoint', 'protocol', 'apiKey', 'maxOutputTokens', 'timeoutSeconds', 'tokenParameter'].some(key => this.#apiSettings.get(existing)?.[key] !== modelApi[key]);
+        const changedApi = modelApi && JSON.stringify(this.#apiSettings.get(existing)) !== JSON.stringify({...modelApi, baseUrl:modelApi.endpoint});
         if (existing.provider !== provider || changedApi) throw new EnvironmentError('client_running', '该席位已有运行中的客户端，请先停止再更换接入配置。', 409);
         if (existing.target !== rounds) throw new EnvironmentError('client_running', '该席位正在试玩，请先停止，再更改目标回合。', 409);
         return this.status(seat);
@@ -125,10 +125,21 @@ export class AgentLauncher {
   }
 
   apiInput(lobby, seat, api, keepExistingKey) {
-    if (!keepExistingKey || api?.apiKey) return api;
+    if (!keepExistingKey) return api;
     const run = this.runs.get(seat);
     if (!run || run.provider !== 'api' || run.runtime !== lobby?.runtime || run.token !== lobby?.runtime?.seatTokens.get(seat)) throw new EnvironmentError('not_started', '原 API 席位已失效，请重新填写密钥。');
-    return {...api, apiKey: this.#apiSettings.get(run)?.apiKey || ''};
+    const next = normalizeModelApi(api, {pendingKeys:true}), old = apiRoutes(this.#apiSettings.get(run));
+    const routes = apiRoutes(next).map((route, index) => {
+      const input = index ? api.alternates[index-1] : api;
+      const slot = input.sourceIndex === undefined ? index : input.sourceIndex;
+      const previous = Number.isInteger(slot) && slot >= 0 ? old[slot] : null;
+      if (!route.apiKey && !input.clearKey && previous?.apiKey) {
+        if (previous.endpoint !== route.endpoint) throw new EnvironmentError('api_key_scope', `线路 ${index + 1} 的地址已变化，请重新填写密钥或选择清除。`);
+        route.apiKey = previous.apiKey;
+      }
+      return {...route, baseUrl:route.endpoint};
+    });
+    return {...routes[0], routing:next.routing, alternates:routes.slice(1)};
   }
 
   apiProfile(lobby, seat) {
@@ -136,7 +147,10 @@ export class AgentLauncher {
     if (!run || run.provider !== 'api' || run.runtime !== lobby.runtime || run.token !== lobby.runtime?.seatTokens.get(seat)) throw new EnvironmentError('not_started', '找不到当前 API 席位。');
     const config = this.#apiSettings.get(run);
     if (!config) throw new EnvironmentError('not_started', '连接配置已释放，请重新准备席位。');
-    return {seat, rounds: run.target, hasKey: !!config.apiKey, api: {baseUrl: config.endpoint.replace(/\/(?:chat\/completions|responses)$/, ''), model: config.model, protocol: config.protocol, maxOutputTokens: config.maxOutputTokens, timeoutSeconds: config.timeoutSeconds, tokenParameter: config.tokenParameter, contextTokens: config.contextTokens}};
+    const routes = apiRoutes(config).map(({endpoint, model, protocol, maxOutputTokens, timeoutSeconds, tokenParameter, contextTokens, compressionTokens}) => ({
+      baseUrl:endpoint.replace(/\/(?:chat\/completions|responses|messages)$/, ''), model, protocol, maxOutputTokens, timeoutSeconds, tokenParameter, contextTokens, compressionTokens
+    }));
+    return {seat, rounds:run.target, hasKey:apiRoutes(config).some(row => !!row.apiKey), api:{...routes[0], routing:config.routing, alternates:routes.slice(1)}};
   }
 
   async updateApi(lobby, {seat, api, keepExistingKey = true}) {
@@ -163,8 +177,15 @@ export class AgentLauncher {
       // A private pipe carries credentials; neither argv nor a generated configuration contains them.
       run.child = this.spawnClient(process.execPath, [path.join(ROOT, 'environment/mcp/api-player.mjs')], {cwd: ROOT, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']});
       run.child.stdin.on('error', () => {});
-      if (existing?.runtime === runtime && existing.token === run.token) run.memory = existing.memory;
-      run.child.stdin.end(JSON.stringify({api: {...modelApi, baseUrl: modelApi.endpoint}, url: card.env.CIV_MATCH_URL, token: run.token, target: rounds, memory:run.memory}));
+      const prior = existing?.runtime === runtime && existing.token === run.token && this.#apiSettings.get(existing);
+      const previousRoutes = prior ? apiRoutes(prior) : [];
+      run.scopes = apiRoutes(modelApi).map((route, index) => {
+        const old = previousRoutes[index];
+        return old && ['endpoint','model','protocol','apiKey'].every(key => route[key] === old[key])
+          ? existing.scopes[index] : randomUUID();
+      });
+      run.memory = run.scopes.map((scope, index) => scope === existing?.scopes?.[index] ? existing.memory?.[index] : null);
+      run.child.stdin.end(JSON.stringify({api: {...modelApi, baseUrl: modelApi.endpoint}, url: card.env.CIV_MATCH_URL, token: run.token, target: rounds, seat, scopes:run.scopes, memory:run.memory}));
       let pending = '';
       run.child.stdout.setEncoding('utf8');
       run.child.stdout.on('data', chunk => {
@@ -181,7 +202,13 @@ export class AgentLauncher {
             this.finish(run, 'failed', typeof value.error === 'string' ? value.error.slice(0, 200) : 'API 玩家运行失败。');
           }
           if (value.type === 'connected') run.state = 'running';
-          if (value.type === 'checkpoint' && value.memory && typeof value.memory === 'object') run.memory = value.memory;
+          if (value.type === 'checkpoint' && value.memory && typeof value.memory === 'object' && run.scopes[value.route]) run.memory[value.route] = value.memory;
+          if (value.type === 'usage' && run.scopes[value.route]) {
+            const active = apiRoutes(modelApi)[value.route];
+            run.route = value.route;
+            run.model = active.model;
+            run.protocol = active.protocol;
+          }
           if (value.type === 'recovering') {run.error = String(value.error || '模型连接异常，正在重试。').slice(0, 200); run.recovering = true;}
           if (value.type === 'recovered') {run.error = null; run.recovering = false; run.lastProgress = Date.now();}
           if (['dialogue', 'reasoning', 'tool', 'context', 'recovering'].includes(value.type)) this.recordTrace(run, value);
@@ -256,19 +283,19 @@ export class AgentLauncher {
     const run = this.runs.get(seat);
     if (!run || (expectedRuntime && run.runtime !== expectedRuntime)) return null;
     const completed = run.runtime.managedPlayProgress(seat)?.completed ?? run.completed;
-    return {id: run.id, seat, provider: run.provider, ...(run.provider === 'api' ? {match_id: run.runtime.id, model: run.model, protocol: run.protocol, requests: run.requests, inputTokens: run.inputTokens, outputTokens: run.outputTokens, usageReported: !!run.usageReported} : {}), state: run.state, completed, target: run.target, error: run.error, startedAt: run.startedAt, endedAt: run.endedAt || null};
+    return {id: run.id, seat, provider: run.provider, ...(run.provider === 'api' ? {match_id: run.runtime.id, model: run.model, protocol: run.protocol, route: run.route ?? 0, routeCount:run.scopes?.length ?? 1, requests: run.requests, inputTokens: run.inputTokens, outputTokens: run.outputTokens, usageReported: !!run.usageReported} : {}), state: run.state, completed, target: run.target, error: run.error, startedAt: run.startedAt, endedAt: run.endedAt || null};
   }
 
   persist(run) {
     const managed = run.runtime.managedPlay.get(run.seat);
-    if (managed && run.provider === 'api') managed.client = {provider: 'api', model: run.model, state: run.state, error: run.error, requests: run.requests, inputTokens: run.inputTokens, outputTokens: run.outputTokens, usageReported: !!run.usageReported};
+    if (managed && run.provider === 'api') managed.client = {provider: 'api', model: run.model, route:run.route ?? 0, routeCount:run.scopes.length, state: run.state, error: run.error, requests: run.requests, inputTokens: run.inputTokens, outputTokens: run.outputTokens, usageReported: !!run.usageReported};
     writeFileSync(path.join(run.directory, 'status.json'), JSON.stringify(this.status(run.seat), null, 2));
   }
 
   recordTrace(run, value) {
     // This host-only ring is never part of saves, seat observations or game UI tools.
     let text = String(value.text || value.error || (value.type === 'context' ? '已整理较早的对话与工具记录，保留当前局面及近期操作。' : ''));
-    for (const secret of [run.token, this.#apiSettings.get(run)?.apiKey]) if (secret) text = text.split(secret).join('[redacted]');
+    for (const secret of [run.token, ...apiRoutes(this.#apiSettings.get(run) || {}).map(route => route.apiKey)]) if (secret) text = text.split(secret).join('[redacted]');
     text = text.replace(/("(?:observation_token|next_observation_token|access_token|apiKey|token)"\s*:\s*")[^"]*"/g, '$1[redacted]"');
     run.traceSequence = (run.traceSequence || 0) + 1;
     (run.trace ||= []).push({id: run.traceSequence, type: value.type, turn: value.turn, name: value.name, ok: value.ok, fidelity: value.fidelity || null, text, time: new Date().toISOString()});

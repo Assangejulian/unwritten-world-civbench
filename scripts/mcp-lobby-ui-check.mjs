@@ -7,6 +7,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {Lobby} from '../src/environment/lobby.mjs';
+import {HarnessConnections} from '../src/environment/harnesses.mjs';
 import {listen} from '../src/environment/http.mjs';
 import {LEADERS} from '../src/rules.mjs';
 const require=createRequire(import.meta.url),sdk=createRequire(path.resolve('environment/mcp/package.json'));
@@ -17,7 +18,7 @@ const checks=[],errors=[],lobbies=[],clients=[],transports=[];
 const pass=name=>{checks.push(name);console.log('PASS '+name);};
 const wait=async(fn,label)=>{const end=Date.now()+90000;while(Date.now()<end){if(await fn())return;await new Promise(resolve=>setTimeout(resolve,100));}throw Error('Timeout: '+label);};
 const browser=await chromium.launch({headless:true,executablePath:auditBrowserRuntime.chromiumExecutable(),args:['--use-angle=swiftshader']});
-async function front(width=1440,height=1000){const lobby=new Lobby({stub:true});lobbies.push(lobby);const host=await listen(null,{port:0,lobby});lobby.server=host.server;lobby.url=host.url;const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});const page=await ctx.newPage();page.setDefaultTimeout(45000);page.on('pageerror',error=>errors.push(error.message));await page.goto(host.url+'/#setup='+lobby.hostCapability);await page.locator('#menu-new').click();await page.locator('#setup-count').selectOption('2');await page.locator('#setup-size').selectOption('small');await page.locator('#setup-count').selectOption('2');if(width<=900)await page.locator('[data-setup-tab="leaders"]').click();return {lobby,host,ctx,page};}
+async function front(width=1440,height=1000){const lobby=new Lobby({stub:true,harnesses:new HarnessConnections({home:path.join(out,'empty-home'),env:{},discoverExecutables:async()=>({})})});lobbies.push(lobby);const host=await listen(null,{port:0,lobby});lobby.server=host.server;lobby.url=host.url;const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});const page=await ctx.newPage();page.setDefaultTimeout(45000);page.on('pageerror',error=>errors.push(error.message));await page.goto(host.url+'/#setup='+lobby.hostCapability);await page.locator('#menu-new').click();await page.locator('#setup-count').selectOption('2');await page.locator('#setup-size').selectOption('small');await page.locator('#setup-count').selectOption('2');if(width<=900)await page.locator('[data-setup-tab="leaders"]').click();return {lobby,host,ctx,page};}
 async function call(client,name,args={}){const result=await client.callTool({name,arguments:args});return {...result,value:JSON.parse(result.content.find(c=>c.type==='text').text)};}
 async function attach(lobby,seat,name){const card=lobby.copy(seat),client=new Client({name,version:'test-1'});clients.push(client);const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('environment/mcp/server.mjs')],env:card.env,stderr:'pipe'});transports.push(transport);await client.connect(transport);await call(client,'game_session');return client;}
 async function shot(page,name){await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&r.top<innerHeight&&r.bottom>0;}).map(e=>e.decode().catch(()=>{})));});await page.screenshot({path:path.join(out,name+'.png')});}
@@ -41,6 +42,7 @@ try{
       assert.equal(await page.locator('#setup-turns').inputValue(),String(turns));
     }
     await page.locator('#setup-game-speed').selectOption('blitz');
+    await page.locator('.world-advanced summary').click();
     await page.locator('#setup-turns').selectOption('200');
     assert.equal(await page.locator('#setup-turns').inputValue(),'200');
     await page.locator('#setup-game-speed').selectOption('standard');
@@ -67,6 +69,8 @@ try{
     await page.locator('#model-observer-menu>summary').click();await page.locator('[data-managed-resume="0"]').click();await wait(()=>!lobby.runtime.managedPlayProgress(0).paused,'manual MCP resume');
     const observation=await call(a,'game_observe');const resumed=await call(a,'game_end_turn',{force:true,request_id:randomUUID(),observation_token:observation.value.observation_token});assert.equal(resumed.isError,false,resumed.value.code+': '+resumed.value.error);
     pass('In-game stop/resume gates an external harness without killing it or replacing the world');
+    // Keep the live DOM while checking portraits, without rendering the map behind a modal in software.
+    await page.evaluate(()=>{window.__civ.renderer.menuOpen=true;});
     for(const [width,height] of [[1440,1000],[1280,720],[390,844]]){
       await page.setViewportSize({width,height});await page.evaluate(()=>window.__civ.openModal('leaders'));await page.locator('.lm-gallery').waitFor();
       const main=page.locator('.lm-gallery>.ic-portrait');
@@ -85,6 +89,7 @@ try{
     for(const seat of [0,1]){await api.page.locator('[data-controller="'+seat+'"]').selectOption('api');await api.page.locator('[data-ai-name="'+seat+'"]').fill('API Model '+seat);await api.page.locator('[data-setup-client="'+seat+'"]').click();await api.page.locator('#setup-api-url').fill('http://127.0.0.1:'+provider.address().port+'/v1');await api.page.locator('#setup-api-model').fill('Test Model '+seat);}
     for(const seat of [0,1]){await api.page.locator('[data-setup-client="'+seat+'"]').click();await api.page.locator('#setup-api-launch').click();await wait(()=>api.lobby.status().seats[seat]?.managed?.state==='starting'||api.lobby.status().seats[seat]?.managed?.state==='running','API launched');}
     await wait(()=>api.lobby.status().externalConnected===2,'API connected');for(const seat of [0,1])assert.equal(api.lobby.launcher.status(seat).target,null);
+    await api.page.locator('.world-advanced summary').click();
     await api.page.locator('#setup-observer').check();await api.page.locator('#create-world').click();await api.page.waitForFunction(()=>window.__civ?.session?.role==='observer'&&!window.__civ.menuShown&&window.__civ.renderer.renderedFrames>0,null,{timeout:120000});
     await wait(()=>[0,1].every(seat=>api.lobby.runtime.managedPlayProgress(seat).completed>=52),'past the former fifty-turn target');
     assert([0,1].every(seat=>!api.lobby.runtime.managedPlayProgress(seat).complete));

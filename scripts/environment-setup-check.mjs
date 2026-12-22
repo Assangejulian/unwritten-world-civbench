@@ -88,14 +88,15 @@ async function configure(page, {seed, names}) {
   if (narrow) await page.locator('button[data-setup-tab="world"]').click();
   await page.locator('#setup-size').selectOption('small');
   await page.locator('#setup-count').selectOption('2');
+  await page.locator('.world-advanced summary').click();
   await page.locator('#setup-seed').fill(seed);
   await page.locator('#setup-barbarians').uncheck();
+  await page.locator('#setup-observer').check();
   if (narrow) await page.locator('button[data-setup-tab="leaders"]').click();
   await page.locator('[data-controller="0"]').selectOption(names[0] ? 'agent' : 'native');
   if (names[0]) assert.equal(await page.locator('[data-ai-name="0"]').getAttribute('readonly'),'');
   await page.locator('[data-controller="1"]').selectOption(names[1] ? 'agent' : 'native');
   if (names[1]) assert.equal(await page.locator('[data-ai-name="1"]').getAttribute('readonly'),'');
-  await page.locator('#setup-observer').check();
 }
 
 async function prepare(page) {

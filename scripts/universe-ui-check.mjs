@@ -38,6 +38,7 @@ try {
       if (observer) assert.equal(await page.locator('[data-ai-name="0"]').getAttribute('readonly'),'');
       await page.locator('[data-controller="1"]').selectOption(observer ? 'native' : 'agent');
       if (!observer) assert.equal(await page.locator('[data-ai-name="1"]').getAttribute('readonly'),'');
+      await page.locator('.world-advanced summary').click();
       await page.locator('#setup-observer').setChecked(observer);
       await page.locator('#setup-prepare').click();
       await page.waitForFunction(() => document.getElementById('setup-mcp-readiness')?.textContent.includes('就绪'));

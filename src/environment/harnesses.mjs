@@ -1,12 +1,12 @@
 // Host-only client setup. Persistent MCP entries contain a binding path, never a match credential.
-import {readFile, writeFile, mkdir, rename, unlink, stat, readdir} from 'node:fs/promises';
+import {readFile, writeFile, mkdir, rename, unlink, stat, readdir, realpath} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFile, spawn} from 'node:child_process';
-import {promisify} from 'node:util';
+import {isDeepStrictEqual, promisify} from 'node:util';
 import {randomUUID, createHash} from 'node:crypto';
 import {EnvironmentError} from './match.mjs';
 import {HARNESS_CLIENTS as CLIENTS} from './harness-catalog.mjs';
@@ -14,6 +14,21 @@ import {HARNESS_CLIENTS as CLIENTS} from './harness-catalog.mjs';
 const exec = promisify(execFile);
 const ADAPTER = fileURLToPath(new URL('../../environment/mcp/server.mjs', import.meta.url));
 const SERVER_KEY = 'civbench_game';
+const FOLDER_CLIENTS = new Set(['workbuddy', 'vscode', 'cursor', 'kiro']);
+const windows = process.platform === 'win32';
+
+// Only catalog commands and host-generated paths go to the clipboard. Never run this on the host.
+function terminalCommand(client, workspace) {
+  if (!client.cli || !client.workspace || /[\r\n]/.test(workspace + process.execPath)) return null;
+  const quote = value => "'" + (windows ? value.replace(/['\u2018-\u201b]/g, '$&$&') : value.replaceAll("'", "'\\''")) + "'";
+  let command = client.cli;
+  if (client.id === 'claude-code') command += ' --strict-mcp-config --mcp-config .mcp.json';
+  if (client.patch) command += ' tui --patch ./' + client.workspace;
+  if (client.id === 'codex') command = (windows ? '& ' : '') + quote(process.execPath) + ' ./Start-Codex.mjs';
+  return windows
+    ? '& { Push-Location -LiteralPath ' + quote(workspace) + ' -ErrorAction Stop; try { ' + command + ' } finally { Pop-Location } }'
+    : '(cd ' + quote(workspace) + ' && ' + command + ')';
+}
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const digest = text => createHash('sha256').update(text).digest('hex');
 const instanceId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
@@ -84,8 +99,8 @@ export class HarnessConnections {
     this.env = env;
     this.dataRoot = dataRoot || path.join(home, '.civbench', 'connections');
     this.discoverExecutables = discoverExecutables || (() => this.#windowsExecutables());
-    this.openClient = openClient || (executable => new Promise((resolve, reject) => {
-      const child = spawn(executable, [], {detached: true, stdio: 'ignore', windowsHide: false});
+    this.openClient = openClient || ((executable, args) => new Promise((resolve, reject) => {
+      const child = spawn(executable, args, {detached: true, stdio: 'ignore', windowsHide: false});
       child.once('error', reject); child.once('spawn', () => {child.unref(); resolve();});
     }));
     this.executables = {};
@@ -159,6 +174,10 @@ export class HarnessConnections {
     if (!Number.isInteger(seat)) throw new EnvironmentError('invalid_action', '请选择要交给客户端的文明。');
     if (instance !== undefined && !instanceId(instance)) throw new EnvironmentError('invalid_instance', '独立会话标识无效。');
     const card = lobby.copy(seat), matchId = lobby.runtime.id, epoch = lobby.runtime.epoch;
+    const shared = await json(this.#binding(client.id), null);
+    if (shared?.match_id === matchId && shared.seat === seat) {
+      throw new EnvironmentError('harness_in_use','该文明已使用此客户端的默认配置，请切回默认配置解除后再切换。',409);
+    }
     const rows = await this.#instances();
     const record = instance ? rows.find(row=>row.id === instance) : rows.find(row=>row.harness === client.id && row.binding?.match_id === matchId && row.binding.seat === seat);
     if (instance && (!record || record.harness !== client.id)) throw new EnvironmentError('invalid_instance', '找不到该客户端的独立会话。');
@@ -176,6 +195,25 @@ export class HarnessConnections {
       await mkdir(files.workspace,{recursive:true,mode:0o700});
       await atomicText(configFile,content);
       await atomic(files.metadata,{version:1,id,harness:client.id,label:client.name+' · '+id.slice(0,6),configHash:digest(content)});
+    }
+    if (client.id === 'workbuddy') {
+      // WorkBuddy desktop reads .workbuddy/mcp.json. Its bundled CLI looks for .mcp.json.
+      // The Chinese bundled CLI reads project env from .codebuddy, even in WorkBuddy.
+      // Load tools before the first model request. Never change user-level settings.
+      const project = path.join(files.workspace, '.codebuddy');
+      await mkdir(project, {recursive:true, mode:0o700});
+      const env = {CODEBUDDY_DEFER_TOOL_LOADING:'false', CODEBUDDY_WAIT_FOR_MCP_SERVERS_ENABLED:'true'};
+      await writeFile(path.join(project, 'settings.json'), JSON.stringify({env}, null, 2) + '\n', {flag:'wx', mode:0o600})
+        .catch(error => {if (error.code !== 'EEXIST') throw error;});
+      const cliFile = path.join(files.workspace, '.mcp.json');
+      try {await writeFile(cliFile, content, {flag:'wx', mode:0o600});}
+      catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        // The bundled CLI may add an explicit stdio type and disabledMcpServers on first use.
+        const entry = (await json(cliFile, null).catch(() => null))?.mcpServers?.[SERVER_KEY];
+        const expected = JSON.parse(content).mcpServers[SERVER_KEY];
+        if (!entry || !isDeepStrictEqual({type:'stdio', ...entry}, {type:'stdio', ...expected})) throw new EnvironmentError('client_config_conflict', '工作区内已有不同的命令行配置，已保留原文件。', 409);
+      }
     }
     if (client.id === 'codex') {
         const overrides = [
@@ -197,14 +235,16 @@ export class HarnessConnections {
     }
     await atomic(files.binding,{version:1,url:card.url,token:card.env.CIV_MATCH_TOKEN,match_id:matchId,world_epoch:epoch,seat,name:card.displayName});
     if (!current()) {await unlink(files.binding).catch(()=>{});throw new EnvironmentError('stale_lobby','对局设置已改变，请重新配置连接。',409);}
-    const message = client.patch
+    const message = client.id === 'workbuddy'
+      ? '独立会话已配置。复制目录，在 WorkBuddy 中打开该项目并新建对话，启用 civbench_game。'
+      : client.patch
       ? '独立补丁已生成。用原启动命令追加 --patch 和此目录中的 deepseek-harness.patch.json。'
       : client.id === 'codex'
         ? '独立会话已配置。请打开此目录并信任项目，或在终端运行 Start-Codex.ps1。'
       : client.id === 'claude-code'
         ? '独立会话已配置。请在此目录启动 claude --strict-mcp-config --mcp-config .mcp.json。'
         : '独立会话已配置。请在客户端打开此工作目录并新建对话，按提示信任目录、启用 MCP 后调用 game_session。';
-    return {harness:client.id,name:client.name,seat,instance:id,isolated:true,workspace:files.workspace,configured:true,connected:lobby.runtime.connectionState(seat).state === 'connected',message};
+    return {harness:client.id,name:client.name,seat,instance:id,isolated:true,workspace:files.workspace,launchCommand:terminalCommand(client,files.workspace),configured:true,connected:lobby.runtime.connectionState(seat).state === 'connected',message};
   }
 
   async #unbindInstance(lobby, {harness, instance, seat}) {
@@ -221,6 +261,7 @@ export class HarnessConnections {
     const names = [...new Set(CLIENTS.map(client => client.executable).filter(Boolean))].map(name => "'" + name + "'").join(',');
     const clis = [...new Set(CLIENTS.map(client => client.cli).filter(Boolean))].map(name => "'" + name + "'").join(',');
     const script = [
+      '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false);',
       '$names = @(' + names + ');',
       '$clis = @(' + clis + ');',
       '$procs = Get-CimInstance Win32_Process | Select-Object Name,ExecutablePath,CommandLine;',
@@ -237,12 +278,33 @@ export class HarnessConnections {
       '  $cmd = $p.CommandLine;',
       '  foreach ($c in $clis) {',
       '    $ck = "cli:" + $c.ToLowerInvariant();',
-      '    if (-not $seen.Contains($ck) -and $cmd -match ("(?:^|[\\\\/\\s\\"`\'])" + [regex]::Escape($c) + "(?:\\.exe|\\.cmd|\\.js|\\.mjs|\\.py)?(?:$|[\\s\\"`\'])")) {',
+      '    if (-not $seen.Contains($ck) -and $cmd -match ("(?:^|[\\\\/\\s\\x22\\x27])" + [regex]::Escape($c) + "(?:\\.exe|\\.cmd|\\.js|\\.mjs|\\.py)?(?:$|[\\s\\x22\\x27])")) {',
       '      [void]$seen.Add($ck);',
       '      $rows.Add([pscustomobject]@{Name=$ck;ExecutablePath=$(if ($p.ExecutablePath) { $p.ExecutablePath } else { $c })});',
       '    }',
       '  }',
       '}',
+      // Use the registered executable only. Never run the associated command template.
+      String.raw`
+      foreach ($app in @('workbuddy','vscode','cursor','kiro')) {
+        $exe = if ($app -eq 'vscode') { 'Code.exe' } else { "$app.exe" }
+        if ($seen.Contains($exe.ToLowerInvariant())) { continue }
+        $paths = foreach ($hive in @('HKCU:', 'HKLM:')) {
+          $key = Get-Item -LiteralPath "$hive\Software\Classes\$app\shell\open\command" -ErrorAction SilentlyContinue
+          if ($key -and $key.GetValue('') -match '^"([A-Za-z]:\\[^"]+\\[^"\\]+\.exe)"(?:\s|$)') { $Matches[1] }
+        }
+        if ($app -ne 'workbuddy') {
+          $dir = if ($app -eq 'vscode') { 'Microsoft VS Code' } else { $app }
+          $paths = @($paths) + @("$env:LOCALAPPDATA\Programs\$dir\$exe","$env:ProgramFiles\$dir\$exe")
+        }
+        foreach ($file in $paths) {
+          if ([IO.Path]::GetFileName($file) -eq $exe -and (Test-Path -LiteralPath $file -PathType Leaf)) {
+            $rows.Add([pscustomobject]@{Name="installed:$exe";ExecutablePath=$file})
+            break
+          }
+        }
+      }
+      `,
       '$rows | ConvertTo-Json -Compress'
     ].join(' ');
     try {
@@ -252,10 +314,16 @@ export class HarnessConnections {
       for (const row of (Array.isArray(parsed) ? parsed : [parsed])) {
         if (!row?.Name || !row.ExecutablePath) continue;
         const key = row.Name.toLowerCase();
-        if (key.startsWith('cli:') || path.basename(row.ExecutablePath).toLowerCase() === key) entries.push([key, row.ExecutablePath]);
+        const expected = key.replace(/^installed:/, '');
+        if (key.startsWith('cli:') || path.basename(row.ExecutablePath).toLowerCase() === expected) entries.push([key, row.ExecutablePath]);
       }
       return Object.fromEntries(entries);
     } catch {return {};}
+  }
+
+  #executable(client) {
+    const name = client.executable?.toLowerCase();
+    return this.executables[name] || this.executables['installed:' + name];
   }
 
   async scan(lobby) {
@@ -264,7 +332,7 @@ export class HarnessConnections {
     const clients = [];
     for (const client of CLIENTS) {
       const configFile = this.#configFile(client);
-      const executable = this.executables[client.executable?.toLowerCase()];
+      const executable = this.#executable(client);
       const cliRunning = !!(client.cli && this.executables['cli:' + client.cli.toLowerCase()]);
       const installed = !!executable || !!configFile && existsSync(configFile) || !client.fileOnly && existsSync(this.#directory(client)) || (client.traces || []).some(parts => existsSync(path.join(this.home, ...parts))) || this.#cliInstalled(client);
       const ownInstances = instances.filter(row => row.harness === client.id);
@@ -280,7 +348,10 @@ export class HarnessConnections {
       const hasBinding = existsSync(bindingFile);
       const binding = hasBinding ? await json(bindingFile, null).catch(() => null) : null;
       const current = !!binding?.url && !!lobby.runtime && binding.match_id === lobby.runtime.id;
-      clients.push({id: client.id, name: client.name, installed: !!(installed || cliRunning), running: !!executable || cliRunning, canOpen: !!executable && !client.cli, configured, configError, setup: client.patch ? 'patch' : client.workspaceOnly ? 'workspace' : client.manual ? 'manual' : 'config', hasBinding, canIsolate: !!client.workspace, instances: ownInstances.map(row => ({id: row.id, label: row.label, configured: row.configured, seat: row.binding?.match_id === lobby.runtime?.id ? row.binding?.seat ?? null : null})), seat: current ? binding.seat : null});
+      clients.push({id: client.id, name: client.name, installed: !!(installed || cliRunning), running: !!this.executables[client.executable?.toLowerCase()] || cliRunning,
+        canOpen: !!executable && !client.cli, canOpenWorkspace: !!executable && FOLDER_CLIENTS.has(client.id),
+        terminal: client.cli && client.workspace ? (windows ? 'PowerShell' : '终端') : null,
+        configured, configError, setup: client.patch ? 'patch' : client.workspaceOnly ? 'workspace' : client.manual ? 'manual' : 'config', hasBinding, canIsolate: !!client.workspace, instances: ownInstances.map(row => ({id: row.id, label: row.label, configured: row.configured, ...(row.binding && row.binding.match_id === lobby.runtime?.id ? {workspace:this.#instanceFiles(row.id).workspace} : {}), seat: row.binding?.match_id === lobby.runtime?.id ? row.binding?.seat ?? null : null})), seat: current ? binding.seat : null});
     }
     return {clients, modelSelection: 'client'};
   }
@@ -296,6 +367,9 @@ export class HarnessConnections {
     if (typeof isolated !== 'boolean') throw new EnvironmentError('invalid_action', '独立会话选项无效。');
     if (typeof bindingOnly !== 'boolean') throw new EnvironmentError('invalid_action', '绑定模式参数无效。');
     if (isolated || instance !== undefined) return this.#bindInstance(lobby, client, {seat, instance});
+    if (client.workspace && lobby.runtime && (await this.#instances()).some(row => row.harness === client.id && row.binding?.match_id === lobby.runtime.id && row.binding.seat === seat)) {
+      throw new EnvironmentError('harness_in_use','该文明已使用独立会话，请切回独立会话解除后再切换。',409);
+    }
     if (client.manual && (bindingOnly || existsSync(this.#binding(client.id)))) {
       if (!Number.isInteger(seat)) throw new EnvironmentError('invalid_action', '请选择要交给客户端的文明。');
       const card = lobby.copy(seat), matchId = lobby.runtime.id, bindingFile = this.#binding(client.id);
@@ -416,17 +490,36 @@ export class HarnessConnections {
     for (const row of await this.#instances()) if (row.binding?.match_id === matchId) await unlink(this.#instanceFiles(row.id).binding).catch(() => {});
   }
 
-  async open({harness} = {}) {
+  async open({harness, instance, seat} = {}, lobby) {
     const client = this.#client(harness);
     if (client.cli) throw new EnvironmentError('client_terminal_required', '请在终端启动 ' + client.cli + '，游戏不会代你创建终端会话。', 409);
-    let executable = this.executables[client.executable?.toLowerCase()];
+    let executable = this.#executable(client);
     if (!executable || !existsSync(executable)) {
       this.executables = await this.discoverExecutables();
-      executable = this.executables[client.executable?.toLowerCase()];
+      executable = this.#executable(client);
     }
     if (!executable || !existsSync(executable)) throw new EnvironmentError('client_not_running', '暂未找到客户端启动位置，请从桌面打开它。', 409);
-    try {await this.openClient(executable);}
+    const args = [];
+    if (instance !== undefined) {
+      if (!FOLDER_CLIENTS.has(client.id) || !instanceId(instance) || !Number.isInteger(seat)) {
+        throw new EnvironmentError('invalid_instance','请选择有效的独立会话。');
+      }
+      // The host constructs the directory. No user-supplied path, URI or launch flags.
+      const files = this.#instanceFiles(instance);
+      const row = (await this.#instances()).find(item => item.id === instance && item.harness === client.id);
+      const binding = row?.binding;
+      const expected = this.#instanceConfig(client, files.binding);
+      if (!row?.configured || row.configHash !== digest(expected) || !binding || binding.seat !== seat ||
+          await realpath(files.workspace).catch(() => null) !== path.join(await realpath(this.dataRoot),'instances',instance,'workspace') ||
+          !lobby?.runtime || binding.match_id !== lobby.runtime.id || binding.world_epoch !== lobby.runtime.epoch ||
+          !binding.token || binding.token !== lobby.runtime.seatTokens.get(seat)) {
+        throw new EnvironmentError('invalid_instance', '这个工作目录与当前席位不匹配，请重新配置。', 409);
+      }
+      if (client.id === 'vscode' || client.id === 'cursor') args.push('--new-window');
+      args.push(files.workspace);
+    }
+    try {await this.openClient(executable, args);}
     catch {throw new EnvironmentError('client_open_failed', '客户端未能启动，请从桌面打开它。', 409);}
-    return {opened: true, harness: client.id};
+    return {opened: true, harness: client.id, ...(instance ? {instance} : {})};
   }
 }

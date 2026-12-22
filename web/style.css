@@ -386,6 +386,10 @@ html[data-ui="b"] #modal[data-page="leaders"] .replacement-info{border:1px solid
 /* API seat configuration follows the shared historical workshop palette. */
 #modal:is([data-page="setup"],[data-page="modelApi"]) .setup-model-api{border-top:1px solid #a88b554a;border-bottom:1px solid #a88b554a;padding:16px 0;margin:12px 0}
 #modal:is([data-page="setup"],[data-page="modelApi"]) .setup-model-api[hidden]{display:none!important}
+#modal:is([data-page="setup"],[data-page="modelApi"]) .api-routes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#modal:is([data-page="setup"],[data-page="modelApi"]) .api-routes select{min-width:0;max-width:100%;flex:1 1 124px;text-overflow:ellipsis}
+#modal:is([data-page="setup"],[data-page="modelApi"]) .api-routes button{min-height:32px}
+#modal:is([data-page="setup"],[data-page="modelApi"]) .setup-model-api [hidden]{display:none!important}
 #modal:is([data-page="setup"],[data-page="modelApi"]) .setup-model-api h4{margin:0 0 8px;font-weight:500;letter-spacing:.06em}
 #modal:is([data-page="setup"],[data-page="modelApi"]) .setup-api-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 #modal:is([data-page="setup"],[data-page="modelApi"]) .setup-api-grid .field{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
@@ -409,9 +413,20 @@ button.current-production{filter:saturate(.3);opacity:.65;box-shadow:inset 3px 0
 #modal[data-page="setup"] .setup-harness-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #modal[data-page="setup"] .setup-harness-actions select{flex:1 1 170px;min-width:0;min-height:36px}
 #modal[data-page="setup"] .setup-harness-actions button{min-height:36px}
-#modal[data-page="setup"] .setup-harness-workspace{display:flex;gap:8px;margin-top:8px}
+#modal[data-page="setup"] .setup-harness [hidden]{display:none!important}
+#modal[data-page="setup"] .setup-harness>.setup-harness-actions{display:grid;grid-template-columns:minmax(100px,1fr) auto auto;gap:6px}
+#modal[data-page="setup"] .setup-harness>.setup-harness-actions select{width:100%;text-overflow:ellipsis}
+#modal[data-page="setup"] .setup-harness>.setup-harness-actions button{padding-inline:10px;white-space:nowrap}
+#modal[data-page="setup"] #setup-harness-bind{color:#ffe6b0;background:linear-gradient(165deg,#23545c,#0b313e);border:1px solid #dcba78}
+#modal[data-page="setup"] #setup-harness-bind:hover{filter:brightness(1.2)}
+#modal[data-page="setup"] #setup-harness-more{border-color:transparent;color:#e1c692;background:transparent}
+#modal[data-page="setup"] #setup-harness-more[aria-expanded="true"]{background:#edca7a15}
+#modal[data-page="setup"] #setup-harness-options{margin:7px 0}
+#modal[data-page="setup"] #setup-harness-fallback{display:block;width:100%;box-sizing:border-box;resize:vertical;font-size:14px;line-height:1.55;background:#0d1d23;color:#fff0cd;border:1px solid #a48957}
+#modal[data-page="setup"] #setup-harness-prompt{font-size:13px;padding:5px 8px}
+#modal[data-page="setup"] .setup-harness-workspace{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 #modal[data-page="setup"] .setup-harness-workspace[hidden]{display:none}
-#modal[data-page="setup"] #setup-harness-workspace{flex:1;min-width:0}
+#modal[data-page="setup"] #setup-harness-workspace{flex:1 1 155px;min-width:0}
 .natural-wonder-notice{margin:8px 0;padding:8px 0;border-block:1px solid rgba(150,116,54,.35)}
 #modal[data-page="setup"] #setup-harness-status:empty{display:none}
 #modal[data-page="setup"] #setup-harness-status{font-size:12px;line-height:1.6;margin:6px 0;color:var(--muted)}
@@ -420,6 +435,7 @@ button.current-production{filter:saturate(.3);opacity:.65;box-shadow:inset 3px 0
 #modal[data-page="setup"] .setup-live-actions{display:flex;flex-wrap:wrap;gap:8px}
 .env-save-panel .inspector-note{margin:6px 0 10px;opacity:.85}
 @media(max-width:600px){#modal[data-page="setup"] .setup-harness-actions select{flex-basis:100%}}
+@media(max-width:350px){#modal[data-page="setup"] .setup-harness>.setup-harness-actions{grid-template-columns:minmax(0,1fr) auto}#modal[data-page="setup"] .setup-harness>.setup-harness-actions select{grid-column:1/-1}}
 
 /* The launch mode sits in the existing world form rather than adding a tab. */
 #modal[data-page="setup"] .setup-mode-field{min-width:0;margin:0;padding:0;border:0;display:block}

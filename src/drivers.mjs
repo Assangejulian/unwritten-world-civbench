@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {CIVS} from './rules.mjs';
+import {challenges, sourcePath} from './opponents.mjs';
 export const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const playerDir=path.join(ROOT,'players'),binDir=path.join(ROOT,'bin'),EXE_EXT=process.platform==='win32'?'.exe':'';
 export function driverEnv(extra={}){
@@ -39,7 +40,7 @@ export async function runProcess(executable,args,{input='',timeout=1500,maxOutpu
     child.stdin.on('error',()=>{});child.stdin.end(input);
   });
 }
-async function fingerprint(file){return createHash('sha256').update(await readFile(path.join(playerDir,file))).update(await readFile(path.join(ROOT,'sdk','civ.hpp'))).update((await compiler()).name).digest('hex');}
+async function fingerprint(file){return createHash('sha256').update(await readFile(path.join(ROOT,sourcePath(file)))).update(await readFile(path.join(ROOT,'sdk','civ.hpp'))).update((await compiler()).name).digest('hex');}
 export async function driverInfo(file){
   if(!validFile(file))throw new Error('Invalid player filename');
   const stem=file.replace(/\.cpp$/,''),legacyBinary=path.join(binDir,stem+EXE_EXT);
@@ -63,7 +64,7 @@ export async function compileDriver(file,force=false){
     const info=await driverInfo(file);if(!force&&info.status==='ready')return info;
     const tool=await compiler();await mkdir(binDir,{recursive:true});
     const binary=path.join(binDir,file.replace(/\.cpp$/,EXE_EXT)),tempBase=(EXE_EXT?binary.slice(0,-EXE_EXT.length):binary)+'.building',temporary=tempBase+EXE_EXT;
-    const args=[...tool.prefix,'-std=c++17','-O2','-g0','-DNDEBUG','-I',path.join(ROOT,'sdk'),path.join(playerDir,file),'-o',temporary];
+    const args=[...tool.prefix,'-std=c++17','-O2','-g0','-DNDEBUG','-I',path.join(ROOT,'sdk'),path.join(ROOT,sourcePath(file)),'-o',temporary];
     const metadata=binary+'.json',pending=metadata+'.pending';
     try{
       const result=await runProcess(tool.executable,args,{timeout:300000,maxOutput:256*1024,env:{ZIG_LOCAL_CACHE_DIR:path.join(ROOT,'tools','cache'),ZIG_GLOBAL_CACHE_DIR:path.join(ROOT,'tools','global-cache')}});
@@ -94,8 +95,17 @@ export async function buildPlayers(){
   await Promise.all(Array.from({length:Math.min(4,CIVS.length)},worker));
   return results;
 }
-export async function listDrivers(){const files=(await readdir(playerDir)).filter(validFile).sort();return Promise.all(files.map(async file=>{const info=await driverInfo(file);const {binary,hash,...publicInfo}=info;return publicInfo;}));}
-export async function readSource(file){if(!validFile(file))throw new Error('Invalid player filename');return readFile(path.join(playerDir,file),'utf8');}
+export async function listDrivers(){
+  const files=new Set((await readdir(playerDir)).filter(validFile).sort());
+  for(const entry of challenges)files.add(entry.file);
+  return Promise.all([...files].map(async file=>{
+    const {binary,hash,...info}=await driverInfo(file);
+    const entry=challenges.find(c=>c.file===file);
+    if(entry){const {name,author,style,portrait}=entry;info.challenge={name,author,style,portrait};}
+    return info;
+  }));
+}
+export async function readSource(file){if(!validFile(file))throw new Error('Invalid player filename');return readFile(path.join(ROOT,sourcePath(file)),'utf8');}
 export async function importSource(name,source){
   if(typeof source!=='string'||Buffer.byteLength(source)>512*1024)throw new Error('C++ 源码不得超过 512 KB。');
   const safe=path.basename(String(name||'player.cpp')).replace(/\.cpp$/i,'').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,45)||'player';

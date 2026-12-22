@@ -44,8 +44,8 @@ export class ModelContextStore {
     this.file = file;
     this.db = new DatabaseSync(file);
     this.db.exec(`
+      PRAGMA busy_timeout=5000;
       PRAGMA journal_mode=WAL;
-      PRAGMA busy_timeout=3000;
       PRAGMA synchronous=NORMAL;
       CREATE TABLE IF NOT EXISTS messages (
         id INTEGER PRIMARY KEY,
@@ -78,13 +78,19 @@ export class ModelContextStore {
         time TEXT NOT NULL
       );
     `);
-    try {this.db.exec('ALTER TABLE messages ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0');} catch {}
+    for (const [table, column, definition] of [['messages','tokens','INTEGER NOT NULL DEFAULT 0'], ['messages','scope',"TEXT NOT NULL DEFAULT ''"], ['summaries','scope',"TEXT NOT NULL DEFAULT ''"]]) {
+      const missing = () => !this.db.prepare(`PRAGMA table_info(${table})`).all().some(row => row.name === column);
+      if (missing()) try {this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);} catch (error) {if (missing()) throw error;}
+    }
+    this.db.exec(`CREATE INDEX IF NOT EXISTS active_messages ON messages(seat, scope, hot, id);
+      CREATE INDEX IF NOT EXISTS recent_summaries ON summaries(seat, scope, id);
+      CREATE INDEX IF NOT EXISTS seat_events ON events(seat, id);`);
   }
 
-  appendMessage({seat, turn, role, kind, text, body}) {
+  appendMessage({seat, turn, role, kind, text, body, scope = ''}) {
     const json = Buffer.from(JSON.stringify(body ?? text));
     const tokens = estimateTokens(body ?? text);
-    const info = this.db.prepare('INSERT INTO messages (seat, turn, role, kind, text, body, tokens, hot) VALUES (?, ?, ?, ?, ?, ?, ?, 1)').run(seat, turn ?? null, role, kind || role, String(text || '').slice(0, 4000), gzipSync(json), tokens);
+    const info = this.db.prepare('INSERT INTO messages (seat, turn, role, kind, text, body, tokens, hot, scope) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)').run(seat, turn ?? null, role, kind || role, String(text || '').slice(0, 4000), gzipSync(json, {level: 1}), tokens, scope);
     return {id: Number(info.lastInsertRowid), bytes: json.length};
   }
 
@@ -95,8 +101,11 @@ export class ModelContextStore {
     return Number(info.lastInsertRowid);
   }
 
-  compress(seat, {minTokens = COMPRESSION_TOKENS, reserveTokens = 50_000} = {}) {
-    const rows = this.db.prepare('SELECT id, role, kind, text, body, tokens FROM messages WHERE seat=? AND hot=1 ORDER BY id').all(seat);
+  compress(seat, {minTokens = COMPRESSION_TOKENS, reserveTokens = 50_000, scope = ''} = {}) {
+    // The common path only reads counters, never every archived blob on each turn.
+    const counts = this.db.prepare('SELECT SUM(tokens) AS total, MIN(tokens) AS smallest FROM messages WHERE seat=? AND scope=? AND hot=1').get(seat, scope);
+    if (counts.total == null || (counts.smallest > 0 && counts.total < minTokens)) return null;
+    const rows = this.db.prepare('SELECT id, role, kind, text, body, tokens FROM messages WHERE seat=? AND scope=? AND hot=1 ORDER BY id').all(seat, scope);
     const weights = rows.map(row => row.tokens || estimateTokens(row.text));
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     if (total < minTokens) return null;
@@ -110,7 +119,7 @@ export class ModelContextStore {
     if (keepFrom <= 0) return null;
     const old = rows.slice(0, keepFrom);
     let before = 0;
-    const previous = this.db.prepare('SELECT text FROM summaries WHERE seat=? ORDER BY id DESC LIMIT 1').get(seat);
+    const previous = this.db.prepare('SELECT text FROM summaries WHERE seat=? AND scope=? ORDER BY id DESC LIMIT 1').get(seat, scope);
     before += Buffer.byteLength(previous?.text || '');
     const lines = previous?.text ? previous.text.split('\n') : [];
     for (const row of old) {
@@ -125,21 +134,27 @@ export class ModelContextStore {
       // Raw provider reasoning remains archived for the observer, not replayed as memory.
       if (row.role !== 'reasoning') lines.push(digestLine(row.kind, full));
     }
-    const recentLines = [...new Set(lines.filter(Boolean))];
-    while (recentLines.length > 1 && recentLines.join('\n').length > 8000) recentLines.shift();
-    const text = recentLines.join('\n').slice(-8000);
+    const recentLines = new Set();
+    let chars = 0;
+    for (let index = lines.length - 1; index >= 0 && chars < 8000; index--) {
+      const line = lines[index];
+      if (!line || recentLines.has(line)) continue;
+      recentLines.add(line);
+      chars += line.length + 1;
+    }
+    const text = [...recentLines].reverse().join('\n').slice(-8000);
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      this.db.prepare('INSERT INTO summaries (seat, through_id, text, before_bytes, after_bytes) VALUES (?, ?, ?, ?, ?)').run(seat, old.at(-1).id, text, before, Buffer.byteLength(text));
-      this.db.prepare('UPDATE messages SET hot=0 WHERE seat=? AND id<=? AND hot=1').run(seat,old.at(-1).id);
+      this.db.prepare('INSERT INTO summaries (seat, through_id, text, before_bytes, after_bytes, scope) VALUES (?, ?, ?, ?, ?, ?)').run(seat, old.at(-1).id, text, before, Buffer.byteLength(text), scope);
+      this.db.prepare('UPDATE messages SET hot=0 WHERE seat=? AND scope=? AND id<=? AND hot=1').run(seat,scope,old.at(-1).id);
       this.db.exec('COMMIT');
     } catch (error) {this.db.exec('ROLLBACK');throw error;}
     return {messages: old.length, beforeBytes: before, afterBytes: Buffer.byteLength(text), tokens: total};
   }
 
-  workingSet(seat) {
-    const summary = this.db.prepare('SELECT text, before_bytes AS beforeBytes, after_bytes AS afterBytes FROM summaries WHERE seat=? ORDER BY id DESC LIMIT 1').get(seat);
-    const recent = this.db.prepare("SELECT turn, kind, text, body FROM messages WHERE seat=? AND hot=1 AND role!='reasoning' ORDER BY id DESC LIMIT 8").all(seat).reverse().map(row => {
+  workingSet(seat, scope = '') {
+    const summary = this.db.prepare('SELECT text, before_bytes AS beforeBytes, after_bytes AS afterBytes FROM summaries WHERE seat=? AND scope=? ORDER BY id DESC LIMIT 1').get(seat, scope);
+    const recent = this.db.prepare("SELECT turn, kind, text, body FROM messages WHERE seat=? AND scope=? AND hot=1 AND role!='reasoning' ORDER BY id DESC LIMIT 8").all(seat, scope).reverse().map(row => {
       let body = row.text;
       try {body = JSON.parse(gunzipSync(row.body).toString('utf8'));} catch {}
       return {turn: row.turn, kind: row.kind, text: digestLine(row.kind, body)};

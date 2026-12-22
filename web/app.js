@@ -1,3 +1,4 @@
+import {setupOpponents} from './opponent-picker.js';
 import {PATRON_SITES,patronSiteAllowed,canShareUnitTile,DISTRICT_VARIANTS,districtVariant,FORT_RELIEF} from '/rules.mjs';
 import {t as localizedText} from './i18n.js';
 import {mountVictoryNotice,victoryIcon} from './victory-notice.js';
@@ -1529,16 +1530,17 @@ async function openModal(name,opts){
   if(!document.dispatchEvent(new CustomEvent('hex:open-panel',{cancelable:true,detail:{name,archive:!!opts?.archive}})))return;
   disposeEndgameModal();
   activeUpdateDispose?.();activeUpdateDispose=null;
+  if(activeModal==='setup'&&name!=='setup')cancelPendingLobby();
   if(isEndgameModal(name))endgameViewKey=resultViewKey(game,session);
   if(name==='tradeCenter')return tradeDialog(null,null,null,true);
   delete $('modal').dataset.workshop;
   activeModal=name;$('modal').dataset.page=name;$('modal').scrollTop=0;$('modal').classList.toggle('research-modal',['tech','civic'].includes(name));if(name==='diplomacy')modalTab='relations';
   if(['setup','drivers','saves','round'].includes(name)&&session?.running)await api('pause');
-  $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'新的文明纪元',leaders:'历代领袖',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',help:'文明的第一步',victory:'历史铭记此刻',update:'检查更新'}[name]||'';
+  $('modal-title').textContent={modelApi:'API 玩家设置',audience:'外交会晤',governors:'行省总督',worldsystems:'诸国档案',setup:'创建游戏',leaders:'历代领袖',wonders:'世界奇观',greatpeople:'伟人名录',religion:'信仰议会',tech:'科技树',civic:'市政与政策',age:'时代加成',congress:'国际大会',diplomacy:'世界议会',drivers:'C++ 玩家驱动',saves:'保存世界',help:'文明的第一步',victory:'历史铭记此刻',update:'检查更新'}[name]||'';
   if(name==='round')$('modal-title').textContent='经济结算报告';
   if(name==='matchHistory')$('modal-title').textContent='赛后复盘';
   if(name==='settings')$('modal-title').textContent='设置';
-  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'创世星图',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账',update:'星历校订'}[name]||'帝国枢机';
+  $('modal-kicker').textContent={modelApi:'外部智囊',audience:'使节庭对',governors:'封疆治政',worldsystems:'万国实录',setup:'',leaders:'御前议政',wonders:'千秋奇观',greatpeople:'群星列传',religion:'圣坛教典',tech:'格物致知',civic:'礼法社稷',age:'纪元铭文',congress:'万国公议',diplomacy:'邦交万国',drivers:'演武机枢',saves:'编年书库',help:'制图手记',victory:'青史留名',audio:'王家乐坊',round:'岁计总账',update:'星历校订'}[name]||'帝国枢机';
   if(name==='matchHistory')$('modal-kicker').textContent='终局复盘';
   if(name==='settings')$('modal-kicker').textContent='诸文明';
   $('modal-body').innerHTML=`<div class="modal-busy">${{saves:'正在开启编年书库…',religion:'正在展阅宗教典籍…',drivers:'正在检视演武机枢…',audio:'正在调音试弦…',setup:'正在铺展创世星图…',update:'正在探测更新源…'}[name]||'正在展卷…'}</div>`;if(!$('modal').open)$('modal').showModal();
@@ -1583,9 +1585,48 @@ async function renderModelApi(){
 function renderSetup(){
   activeSetupDispose?.();activeSetupDispose=null;
   $('modal-body').dataset.setupTab='world';
-  $('modal-body').innerHTML=`<div class="setup-mobile-tabs" role="tablist" aria-label="新游戏设置"><button data-setup-tab="world" role="tab" aria-selected="true">世界设置</button><button data-setup-tab="leaders" role="tab" aria-selected="false">文明与领袖</button></div><div class="setup-layout"><section class="setup-world"><h3 class="setup-section-title">世界设置</h3><div class="setup-fields"><fieldset class="field wide setup-mode-field"><legend>对局方式</legend><div id="setup-mode-switch" class="setup-mode-switch" data-mode="turns" role="radiogroup" aria-label="对局方式" aria-describedby="setup-mode-detail"><input type="radio" id="setup-mode-realtime" name="setup-turn-mode" value="realtime"><label for="setup-mode-realtime">实时并行</label><input type="radio" id="setup-mode-turns" name="setup-turn-mode" value="turns" checked><label for="setup-mode-turns">串行回合</label></div><div class="setup-mode-caption"><span id="setup-mode-detail" role="status"></span><button id="setup-all-native" type="button" class="setup-mode-link">全设内置 AI</button></div><select id="setup-play-mode" hidden aria-hidden="true" tabindex="-1"><option value="turns" selected>串行回合</option><option value="realtime">实时并行</option></select></fieldset><label class="field wide"><span>世界种子</span><input id="setup-seed" placeholder="留空则随机生成地图" maxlength="70"></label><label class="field"><span>文明数量</span><select id="setup-count">${Array.from({length:MAX_CIVILIZATIONS},(_,i)=>`<option value="${i+1}" ${i===11?'selected':''}>${i+1} 个文明${i===0?' · 沙盒':''}</option>`).join('')}</select></label><label class="field"><span>地图形态</span><select id="setup-map"><option value="random">随机世界 · 自由生成</option><option value="continents">大陆与海洋</option><option value="pangaea">盘古大陆</option><option value="islands">群岛</option></select></label><label class="field"><span>地图大小</span><select id="setup-size">${Object.entries(MAP_SIZES).map(([key,v])=>`<option value="${key}" ${key==='huge'?'selected':''}>${v.name} · ${v.width} × ${v.height}</option>`).join('')}</select></label><label class="field"><span>游戏节奏</span><select id="setup-game-speed" title="调整研发、建造和城市成长等费用及默认回合上限。单位每回合移动力不变。">${Object.entries(GAME_SPEEDS).map(([key,s])=>`<option value="${key}" ${key==='standard'?'selected':''}>${s.name} · ${s.opening?Number((AGE_BASE_PERIODS/s.opening[0]).toFixed(2))+'× → ':''}${Number((1/s.factor).toFixed(2))}× 节奏</option>`).join('')}</select></label><label class="field"><span>降水量</span><select id="setup-rainfall">${Object.entries(WORLD_RAINFALL).map(([key,value])=>`<option value="${key}" ${key==='standard'?'selected':''}>${value.name}</option>`).join('')}</select></label><label class="field"><span>资源丰富度</span><select id="setup-resources">${Object.entries(RESOURCE_ABUNDANCE).map(([key,value])=>`<option value="${key}" ${key==='standard'?'selected':''}>${value.name}</option>`).join('')}</select></label><label class="field"><span>自然奇观</span><select id="setup-natural-wonders"><option value="on" selected>开启</option><option value="off">关闭</option></select></label><label class="field"><span>灾害强度</span><select id="setup-disasters"><option value="off">关闭气候</option><option value="0">无自然灾害</option><option value="1">低</option><option value="2" selected>常规</option><option value="3">高</option><option value="4">极端</option></select></label><label class="field wide"><span>分数结算周期</span><select id="setup-turns">${[...new Set([200,...Object.values(GAME_SPEEDS).map(speed=>speed.maxTurns),160,240,400,500,650,975,1950,640,750,1500])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${n===650?'selected':''}>${n} 周期</option>`).join('')}</select></label><div class="setup-save-options field wide"><label><input id="setup-autosave" type="checkbox" checked> 自动保存</label><select id="setup-autosave-every" aria-label="新游戏自动保存频率">${[3,5,10].map(n=>`<option value="${n}">每 ${n} 个经济周期</option>`).join('')}</select></div><fieldset class="setup-victories field wide"><legend>胜利条件</legend>${Object.entries(VICTORY_NAMES).map(([key,name])=>`<label><input type="checkbox" data-setup-victory="${key}" checked>${name}</label>`).join('')}</fieldset><label class="field checkbox wide"><input id="setup-barbarians" type="checkbox" checked><span>蛮族</span></label><label class="field checkbox wide"><input id="setup-strategic-stock" type="checkbox" checked><span>战略资源累积制</span></label><label class="field checkbox wide"><input id="setup-civ6-rules" type="checkbox" checked><span>文明 6 规则</span></label></div><p class="setup-note">至少启用一种胜利。关闭分数胜利后，不设分数结算截止。设置随本局存档保存。</p></section><section class="setup-roster-panel"><div class="setup-roster-heading"><h3 class="setup-section-title">文明与领袖</h3><button id="setup-random-all" class="button-secondary">全部随机</button></div><p class="setup-note">默认随机。可自选任意领袖，其余随机补齐，同局不重复。</p><div id="setup-roster" class="setup-roster"></div><div class="setup-pages"><button id="setup-prev" aria-label="上一页文明">${controlGlyph('prev')}</button><span id="setup-page" role="status"></span><button id="setup-next" aria-label="下一页文明">${controlGlyph('next')}</button></div><section class="setup-mcp" aria-label="AI 接入"><header class="setup-connect-header"><h4>MCP 客户端</h4><label class="setup-observer-field"><input id="setup-observer" type="checkbox">只读观战</label><button type="button" id="setup-prepare" class="button-secondary">连接方式</button></header><div id="setup-client-list" class="setup-client-list" role="list"></div><div id="setup-connection-details" hidden><div class="setup-connect-heading"><strong id="setup-client-title"></strong><button type="button" id="setup-details-close" aria-label="收起连接设置">×</button></div><div id="setup-model-api"></div><div id="setup-mcp-manual"><p class="setup-connect-steps">复制配置，在支持本地 MCP 的客户端中添加，然后启用连接。</p><div class="setup-config-actions"><select id="setup-mcp-format" aria-label="MCP 配置格式"><option value="json">JSON · mcpServers</option><option value="toml">TOML · mcp_servers</option></select><button type="button" id="setup-copy" class="button-primary">复制 MCP 配置</button><button type="button" id="setup-bind-file" class="button-secondary" hidden>生成持久绑定（配一次复用）</button></div><pre id="setup-mcp-export" hidden></pre></div><p id="setup-mcp-readiness" role="status" aria-live="polite"></p></div></section></section><div class="setup-bottom"><button type="button" id="setup-back" class="button-secondary">返回</button><small id="setup-roster-status"></small><button id="create-world" class="button-primary">开启纪元 ${icon('arrow')}</button></div></div>`;
+  $('modal-body').innerHTML=`
+    <div class="setup-mobile-tabs" role="tablist" aria-label="新游戏设置"><button data-setup-tab="world" role="tab" aria-selected="true">世界设置</button><button data-setup-tab="leaders" role="tab" aria-selected="false">玩家席位</button></div>
+    <div class="setup-layout seat-studio">
+      <section class="setup-roster-panel">
+        <div class="setup-roster-heading"><h3 class="setup-section-title">玩家席位</h3><button id="setup-random-all" class="button-secondary">随机领袖</button></div>
+        <div id="setup-roster" class="setup-roster"></div>
+        <div class="setup-pages"><button id="setup-prev" aria-label="上一页文明">${controlGlyph('prev')}</button><span id="setup-page" role="status"></span><button id="setup-next" aria-label="下一页文明">${controlGlyph('next')}</button></div>
+        <section class="setup-mcp" aria-label="AI 接入"><header class="setup-connect-header"><h4>外部接入</h4><button type="button" id="setup-prepare" class="button-secondary">连接方式</button></header><div id="setup-client-list" class="setup-client-list" role="list"></div><div id="setup-connection-details" hidden><div class="setup-connect-heading"><strong id="setup-client-title"></strong><button type="button" id="setup-details-close" aria-label="收起连接设置">×</button></div><div id="setup-model-api"></div><div id="setup-mcp-manual"><p class="setup-connect-steps">复制配置，在支持本地 MCP 的客户端中添加，然后启用连接。</p><div class="setup-config-actions"><select id="setup-mcp-format" aria-label="MCP 配置格式"><option value="json">JSON · mcpServers</option><option value="toml">TOML · mcp_servers</option></select><button type="button" id="setup-copy" class="button-primary">复制 MCP 配置</button><button type="button" id="setup-bind-file" class="button-secondary" hidden>生成持久绑定（配一次复用）</button></div><pre id="setup-mcp-export" hidden></pre></div><p id="setup-mcp-readiness" role="status" aria-live="polite"></p></div></section>
+      </section>
+      <section class="setup-world">
+        <h3 class="setup-section-title">世界设置</h3>
+        <div class="setup-fields">
+          <label class="field"><span>文明数量</span><select id="setup-count">${Array.from({length:MAX_CIVILIZATIONS},(_,i)=>`<option value="${i+1}" ${i===11?'selected':''}>${i+1} 个文明${i===0?' · 沙盒':''}</option>`).join('')}</select></label>
+          <label class="field"><span>地图形态</span><select id="setup-map"><option value="random">随机世界</option><option value="continents">大陆与海洋</option><option value="pangaea">盘古大陆</option><option value="islands">群岛</option></select></label>
+          <label class="field"><span>地图大小</span><select id="setup-size">${Object.entries(MAP_SIZES).map(([key,v])=>`<option value="${key}" ${key==='huge'?'selected':''}>${v.name.split(' · ')[0]} · ${v.width} × ${v.height}</option>`).join('')}</select></label>
+          <label class="field"><span>游戏节奏</span><select id="setup-game-speed" title="调整研发、建造和城市成长等费用及默认回合上限。单位每回合移动力不变。">${Object.entries(GAME_SPEEDS).map(([key,s])=>`<option value="${key}" ${key==='standard'?'selected':''}>${s.name} · ${s.opening?Number((AGE_BASE_PERIODS/s.opening[0]).toFixed(2))+'× → ':''}${Number((1/s.factor).toFixed(2))}×</option>`).join('')}</select></label>
+          <fieldset class="field wide setup-mode-field"><legend>对局方式</legend><div id="setup-mode-switch" class="setup-mode-switch" data-mode="turns" role="radiogroup" aria-label="对局方式" aria-describedby="setup-mode-detail"><input type="radio" id="setup-mode-realtime" name="setup-turn-mode" value="realtime"><label for="setup-mode-realtime">实时并行</label><input type="radio" id="setup-mode-turns" name="setup-turn-mode" value="turns" checked><label for="setup-mode-turns">串行回合</label></div><div class="setup-mode-caption"><span id="setup-mode-detail" role="status"></span><button id="setup-all-native" type="button" class="setup-mode-link">全部设为人机</button></div><select id="setup-play-mode" hidden aria-hidden="true" tabindex="-1"><option value="turns" selected>串行回合</option><option value="realtime">实时并行</option></select></fieldset>
+          <details class="world-advanced">
+            <summary>高级设置</summary>
+            <div class="advanced-list">
+              <label class="field wide"><span>世界种子</span><input id="setup-seed" placeholder="留空则随机生成地图" maxlength="70"></label>
+              <label class="field"><span>降水量</span><select id="setup-rainfall">${Object.entries(WORLD_RAINFALL).map(([key,value])=>`<option value="${key}" ${key==='standard'?'selected':''}>${value.name}</option>`).join('')}</select></label>
+          <label class="field"><span>资源丰富度</span><select id="setup-resources">${Object.entries(RESOURCE_ABUNDANCE).map(([key,value])=>`<option value="${key}" ${key==='standard'?'selected':''}>${value.name}</option>`).join('')}</select></label>
+          <label class="field"><span>自然奇观</span><select id="setup-natural-wonders"><option value="on" selected>开启</option><option value="off">关闭</option></select></label>
+          <label class="field"><span>灾害强度</span><select id="setup-disasters"><option value="off">关闭气候</option><option value="0">无自然灾害</option><option value="1">低</option><option value="2" selected>常规</option><option value="3">高</option><option value="4">极端</option></select></label>
+          <label class="field wide"><span>分数结算周期</span><select id="setup-turns">${[...new Set([200,...Object.values(GAME_SPEEDS).map(speed=>speed.maxTurns),160,240,400,500,650,975,1950,640,750,1500])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${n===650?'selected':''}>${n} 周期</option>`).join('')}</select></label><div class="setup-save-options field wide"><label><input id="setup-autosave" type="checkbox" checked> 自动保存</label><select id="setup-autosave-every" aria-label="新游戏自动保存频率">${[3,5,10].map(n=>`<option value="${n}">每 ${n} 个经济周期</option>`).join('')}</select></div><fieldset class="setup-victories field wide"><legend>胜利条件</legend>${Object.entries(VICTORY_NAMES).map(([key,name])=>`<label><input type="checkbox" data-setup-victory="${key}" checked>${name}</label>`).join('')}</fieldset><label class="field checkbox wide"><input id="setup-barbarians" type="checkbox" checked><span>蛮族</span></label>
+          <label class="field checkbox wide"><input id="setup-strategic-stock" type="checkbox" checked><span>战略资源累积制</span></label>
+          <label class="field checkbox wide"><input id="setup-civ6-rules" type="checkbox" checked><span>文明 6 规则</span></label>
+              <label class="setup-observer-field"><input id="setup-observer" type="checkbox">只读观战</label>
+            </div>
+          </details>
+        </div>
+      </section>
+      <div class="setup-bottom"><button type="button" id="setup-back" class="button-secondary">返回</button><small id="setup-roster-status"></small><button id="create-world" class="button-primary">开启纪元 ${icon('arrow')}</button></div></div>`;
   const draft=Array.from({length:MAX_CIVILIZATIONS},(_,i)=>({leader:'random',driver:civilizationTemplate(i).file,doctrine:'balanced',strategy:'adaptive',controller:i===0?'human':'native',aiName:''}));
   let page=0,selectedClient=null,lobbyStatus=null,preparedDraft=null;
+  const opponents=setupOpponents($('modal-body'),drivers,i=>civilizationTemplate(i).file,esc);
+  const advanced=$('modal-body').querySelector('.world-advanced');
+  advanced.ontoggle=()=>{
+    if(advanced.open)advanced.scrollIntoView({block:'nearest'});
+    else advanced.closest('.setup-world').scrollTop=0;
+  };
   let wasAllNative=false;
   const matchHost=window.__matchHost===true,createWorld=$('create-world');
   const localNativeRequired='请从本地游戏的新游戏入口创建全内置 AI 对局。';
@@ -1601,6 +1642,7 @@ function renderSetup(){
     $('setup-mode-detail').textContent=canChooseMode
       ?choice==='realtime'?'内置 AI 同时规划，世界持续推进。':'内置 AI 依次行动，整轮结束后结算。'
       :allNative?'':'有人类、MCP 或 API 席位时，只能串行回合。';
+    $('setup-mode-switch').title=$('setup-mode-detail').textContent;
     $('setup-all-native').hidden=matchHost||allNative;
     $('setup-observer').closest('label').hidden=canChooseMode;
   }
@@ -1625,21 +1667,56 @@ function renderSetup(){
     connection:()=>{const cur=preparedDraft===draftFingerprint();const row=cur?lobbyStatus?.seats?.find(item=>item.seat===selectedClient):null;return row?{row,state:row.connection?.state,client:row.connection?.client}:null;},
     name:()=>{}
   });
-  activeSetupDispose=()=>harnessSetup.dispose();
+  // Give the full-screen setup its own skin, including native popovers.
+  const theme=document.documentElement.dataset,previousUi=theme.ui;
+  theme.ui='founding';
+  activeSetupDispose=()=>{
+    if(previousUi===undefined)delete theme.ui;
+    else theme.ui=previousUi;
+    opponents.dispose();harnessSetup.dispose();
+  };
   const liveBanner=document.createElement('div');liveBanner.id='setup-live-banner';liveBanner.className='setup-live-banner';liveBanner.hidden=true;liveBanner.setAttribute('data-operator-only','');
   $('setup-client-list').before(liveBanner);
   const remember=()=>{for(const select of $('setup-roster').querySelectorAll('[data-setup-leader]')){const id=Number(select.dataset.setupLeader);draft[id]={leader:select.value,driver:$('setup-roster').querySelector(`[data-roster="${id}"]`).value,doctrine:$('setup-roster').querySelector(`[data-doctrine="${id}"]`).value,strategy:$('setup-roster').querySelector(`[data-strategy="${id}"]`).value,controller:$('setup-roster').querySelector(`[data-controller="${id}"]`).value,aiName:$('setup-roster').querySelector(`[data-controller="${id}"]`).value==='agent'?'待识别':$('setup-roster').querySelector(`[data-ai-name="${id}"]`).value};}};
   const roster=()=>{
     const count=Number($('setup-count').value),used=new Set();for(let i=0;i<count;i++){if(draft[i].leader!=='random'){if(used.has(draft[i].leader))draft[i].leader='random';else used.add(draft[i].leader);}}
     page=Math.min(page,Math.ceil(count/8)-1);
-    $('setup-roster').innerHTML=Array.from({length:count},(_,i)=>{const p=civilizationTemplate(i),d=draft[i],leader=d.leader==='random'?null:leaderFor({id:i,leaderKey:d.leader,leaderRulesVersion:2});return `<div class="setup-roster-row" ${Math.floor(i/8)!==page?'hidden':''} style="--civ:${p.color}"><span class="symbol">${leader?portrait(leader,true):'<span class="random-leader" aria-hidden="true">?</span>'}</span><label class="setup-leader-field"><span>文明 ${i+1}</span><select data-setup-leader="${i}" aria-label="文明 ${i+1}的历史领袖"><option value="random" ${!leader?'selected':''}>随机领袖</option>${LEADERS.map(l=>`<option value="${l.key}" ${l.key===d.leader?'selected':''} ${used.has(l.key)&&l.key!==d.leader?'disabled':''}>${esc(l.name)} · ${esc(l.origin)}</option>`).join('')}</select></label><label class="setup-control-field"><span>控制者</span><select data-controller="${i}" aria-label="文明 ${i+1}的控制者"><option value="native" ${d.controller==='native'?'selected':''}>内置 AI</option><option value="agent" ${d.controller==='agent'?'selected':''}>外部 AI（MCP）</option><option value="api" ${d.controller==='api'?'selected':''}>模型 API</option><option value="human" ${d.controller==='human'?'selected':''}>人类</option></select></label><label class="setup-ai-field"><span>AI 名称</span><input data-ai-name="${i}" maxlength="24" value="${esc(d.aiName)}" placeholder="${d.controller==='agent'?'自动识别模型':d.controller==='api'?'填写 AI 名称':'--'}" aria-label="文明 ${i+1}的外部 AI 名称" autocomplete="off" ${d.controller==='agent'?'readonly':d.controller==='api'?'':'disabled'}></label><details class="setup-extra"><summary aria-label="文明 ${i+1}的进阶设置">进阶</summary><div class="setup-extra-fields"><div class="setup-editor-heading"><strong>文明 ${i+1} · ${leader?esc(leader.name):'随机领袖'}</strong><button type="button" data-close-extra aria-label="关闭文明进阶设置">×</button></div><label>C++ 驱动<select data-roster="${i}">${driverOptions(d.driver)}</select></label><label>开局议题<select data-doctrine="${i}">${Object.entries(NATIONAL_POLICIES).map(([key,v])=>`<option value="${key}" ${key===d.doctrine?'selected':''}>${AGENDAS[key]?.name||v.name}</option>`).join('')}</select></label><label>战略<select data-strategy="${i}">${Object.entries(NATIONAL_STRATEGIES).map(([key,v])=>`<option value="${key}" ${key===d.strategy?'selected':''}>${v.name}</option>`).join('')}</select></label><p class="setup-note">${leader?esc(leader.passiveName)+' · '+esc(leader.passiveDescription):'开局时从未被选择的领袖中随机抽取。'}</p></div></details></div>`;}).join('');
+    $('setup-roster').innerHTML=Array.from({length:count},(_,i)=>{const p=civilizationTemplate(i),d=draft[i],leader=d.leader==='random'?null:leaderFor({id:i,leaderKey:d.leader,leaderRulesVersion:2});return `<div class="setup-roster-row" data-kind="${d.controller}" ${Math.floor(i/8)!==page?'hidden':''} style="--civ:${p.color}">
+      <span class="seat-no">${i+1}</span><span class="symbol">${leader?portrait(leader,true):'<span class="random-leader" aria-hidden="true">?</span>'}</span>
+      <label class="setup-leader-field"><select data-setup-leader="${i}" aria-label="文明 ${i+1}的历史领袖"><option value="random" ${!leader?'selected':''}>随机领袖</option>${LEADERS.map(l=>`<option value="${l.key}" ${l.key===d.leader?'selected':''} ${used.has(l.key)&&l.key!==d.leader?'disabled':''}>${esc(l.name)} · ${esc(l.origin)}</option>`).join('')}</select></label>
+      <label class="setup-control-field"><select data-controller="${i}" aria-label="文明 ${i+1}的控制者"><option value="native" ${d.controller==='native'?'selected':''}>人机</option><option value="agent" ${d.controller==='agent'?'selected':''}>MCP</option><option value="api" ${d.controller==='api'?'selected':''}>API</option><option value="human" ${d.controller==='human'?'selected':''}>人类</option></select></label>
+      ${d.controller==='native'?`<button type="button" class="seat-bot" aria-haspopup="menu" aria-expanded="false" aria-controls="seat-opponents" data-bot-seat="${i}" aria-label="文明 ${i+1}的人机对手">${opponents.label(i,d.driver)}</button>`:''}
+      <label class="setup-ai-field" ${['agent','api'].includes(d.controller)?'':'hidden'}><input data-ai-name="${i}" maxlength="24" value="${esc(d.aiName)}" placeholder="${d.controller==='agent'?'自动识别模型':d.controller==='api'?'AI 名称':'--'}" aria-label="文明 ${i+1}的外部 AI 名称" autocomplete="off" ${d.controller==='agent'?'readonly':d.controller==='api'?'':'disabled'}></label>
+      <details class="setup-extra"><summary aria-label="文明 ${i+1}的进阶设置" title="进阶设置">•••</summary><div class="setup-extra-fields">
+        <div class="setup-editor-heading"><strong>文明 ${i+1} · ${leader?esc(leader.name):'随机领袖'}</strong><button type="button" data-close-extra aria-label="关闭文明进阶设置">×</button></div><label>C++ 驱动<select data-roster="${i}">${driverOptions(d.driver)}</select></label><label>开局议题<select data-doctrine="${i}">${Object.entries(NATIONAL_POLICIES).map(([key,v])=>`<option value="${key}" ${key===d.doctrine?'selected':''}>${AGENDAS[key]?.name||v.name}</option>`).join('')}</select></label><label>战略<select data-strategy="${i}">${Object.entries(NATIONAL_STRATEGIES).map(([key,v])=>`<option value="${key}" ${key===d.strategy?'selected':''}>${v.name}</option>`).join('')}</select></label><p class="setup-note">${leader?esc(leader.passiveName)+' · '+esc(leader.passiveDescription):'开局时从未被选择的领袖中随机抽取。'}</p></div></details></div>`;}).join('');
+    opponents.bind();
+    for(const select of $('setup-roster').querySelectorAll('[data-roster]'))select.onchange=()=>{
+      remember();
+      const i=select.dataset.roster,button=$('setup-roster').querySelector(`[data-bot-seat="${i}"]`);
+      if(button)button.innerHTML=opponents.label(i,select.value);
+      syncMcpSeat();
+    };
     $('setup-page').textContent=`${page+1} / ${Math.ceil(count/8)}`;$('setup-prev').disabled=page===0;$('setup-next').disabled=page===Math.ceil(count/8)-1;
     const requiresLocalGame=matchHost&&allNativeSeats();
     $('setup-roster-status').textContent=requiresLocalGame?localNativeRequired:`${count} 个文明 · ${used.size} 位自选 · ${count-used.size} 位随机`;
     createWorld.disabled=requiresLocalGame||createWorld.getAttribute('aria-busy')==='true';
     for(const select of $('setup-roster').querySelectorAll('[data-setup-leader]'))select.onchange=()=>{remember();roster();$('setup-roster').querySelector(`[data-setup-leader="${select.dataset.setupLeader}"]`).focus({preventScroll:true});};
     for(const details of $('setup-roster').querySelectorAll('.setup-extra')){details.querySelector('summary').onclick=()=>{for(const other of $('setup-roster').querySelectorAll('.setup-extra'))if(other!==details)other.open=false;};details.querySelector('[data-close-extra]').onclick=()=>details.open=false;}
-    for(const select of $('setup-roster').querySelectorAll('[data-controller]'))select.onchange=()=>{remember();const row=draft[Number(select.dataset.controller)];if(row.controller==='agent')row.aiName='待识别';else if(row.controller==='api'&&row.aiName==='待识别')row.aiName='';roster();};
+    for(const select of $('setup-roster').querySelectorAll('[data-controller]'))select.onchange=()=>{
+      remember();
+      const id=Number(select.dataset.controller),row=draft[id];
+      if(row.controller==='agent')row.aiName='待识别';
+      else if(row.controller==='api'&&(!row.aiName.trim()||row.aiName==='待识别'))row.aiName='API '+(id+1);
+      if(['agent','api'].includes(row.controller))selectedClient=id;
+      roster();
+      if(row.controller==='native')opponents.show(id);
+      else if(['agent','api'].includes(row.controller)){
+        $('setup-roster').querySelector(`[data-controller="${id}"]`)?.focus({preventScroll:true});
+        $('setup-client-list').querySelector(`[data-setup-client="${id}"]`)?.click();
+        $('setup-connection-details').scrollIntoView({block:'nearest'});
+      }
+      else $('setup-roster').querySelector(`[data-controller="${id}"]`)?.focus({preventScroll:true});
+    };
     for(const input of $('setup-roster').querySelectorAll('[data-ai-name]'))input.oninput=()=>{remember();syncMcpSeat();};
     syncPlayMode();syncMcpSeat();
   };
@@ -1666,6 +1743,7 @@ function renderSetup(){
     }
     const html=ids.map(id=>{const row=current?lobbyStatus?.seats?.find(item=>item.seat===id):null,entry=draft[id],connected=row?.connection?.state==='connected',apiPlayer=entry.controller==='api',name=apiPlayer?'模型 API':row?.connection?.client?.name||'MCP',label=row?.managed?.state==='failed'?'接入失败':connected?'已连接':row?.connection?.state==='disconnected'?'已断开':'等待连接',title=apiPlayer?row?.managed?.model||entry.aiName:row?.connection?.client?.version||entry.aiName;return '<button type="button" role="listitem" class="setup-client" data-setup-client="'+id+'" aria-pressed="'+(id===selectedClient)+'"><i class="setup-client-dot '+(connected?'online':'')+'" aria-hidden="true"></i><span><strong>'+esc(name)+'</strong><small>文明 '+(id+1)+' · '+esc(apiPlayer?entry.aiName||'未命名':row?.displayName||'待识别')+'</small></span><span class="setup-client-state" title="'+esc(row?.managed?.error||title)+'">'+label+'</span></button>';}).join('')||'<p class="setup-connect-empty">将文明的控制者设为 MCP 或模型 API 后连接。</p>';
     const list=$('setup-client-list');
+    list.closest('.setup-mcp').hidden=!ids.length&&!lobbyStatus?.started;
     if(list.dataset.content!==html){
       // Preserve row elements during input blur and heartbeat updates so a click is not lost.
       const order=ids.join(',');
@@ -1736,7 +1814,8 @@ function renderSetup(){
     const observer=$('setup-observer').checked;
     const allNative=settings.seats.every(seat=>seat.kind==='native');
     if(allNative&&lobbyStatus?.started)throw new Error('请先保存并结束当前独立对局，再创建内置 AI 观战。');
-    const useLobby=matchHost||!allNative&&(agents.length>0||observer);
+    const people=settings.seats.filter(seat=>seat.kind==='human');
+    const useLobby=matchHost||!allNative&&(agents.length>0||observer||people.length!==1||people[0].seat!==0);
     if(!useLobby){
       const {seats,...classic}=settings;
       const humanTurns=settings.playMode==='turns'&&!settings.nativeTurns;

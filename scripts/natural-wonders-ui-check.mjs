@@ -66,6 +66,7 @@ try{
   const setupLobby=new Lobby({stub:true});setupHost=await listen(null,{port:0,lobby:setupLobby});setupLobby.url=setupHost.url;setupLobby.server=setupHost.server;
   await page.goto(setupHost.url+'/#setup='+setupLobby.hostCapability,{waitUntil:'domcontentloaded'});
   await page.locator('#menu-new').click();
+  await page.locator('.world-advanced summary').click();
   await page.locator('#setup-natural-wonders').waitFor();assert.equal(await page.locator('#setup-natural-wonders').inputValue(),'on');await page.locator('#setup-natural-wonders').selectOption('off');
   for(const [width,height]of [[1440,900],[390,844]]){await page.setViewportSize({width,height});const el=page.locator('#setup-natural-wonders');await el.scrollIntoViewIfNeeded();const box=await el.boundingBox();assert(box.x>=0&&box.x+box.width<=width+1);await shot('setup-'+width);}
   pass('New-world natural-wonder switch defaults on, accepts off and fits 1440/390px');

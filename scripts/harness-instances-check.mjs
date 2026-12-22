@@ -55,6 +55,10 @@ try{
   assert.equal(new Set(replies.map(r=>r.instance)).size,4);assert.equal(new Set(replies.map(r=>r.workspace)).size,4);
   for(const reply of replies){assert.equal(reply.connected,false);assert.ok(path.isAbsolute(reply.workspace));}
   assert.equal((await readdir(home)).includes('.workbuddy'),false,'Isolated setup cannot create a global WorkBuddy configuration');
+  assert.equal((await readdir(home)).includes('.codebuddy'),false);
+  const projectFile=path.join(replies[0].workspace,'.codebuddy','settings.json');
+  assert.deepEqual((await load(projectFile)).env,{CODEBUDDY_DEFER_TOOL_LOADING:'false',CODEBUDDY_WAIT_FOR_MCP_SERVERS_ENABLED:'true'});
+  await writeFile(projectFile,JSON.stringify({custom:true}));
   const workspaces=await Promise.all(replies.map(async reply=>({reply,text:await readFile(path.join(reply.workspace,HARNESS_CLIENTS.find(c=>c.id===reply.harness).workspace),'utf8')})));
   for(const row of workspaces)for(const other of workspaces)if(other!==row)assert.equal(row.text.includes(other.reply.instance),false);
   const bindings=await Promise.all(replies.map(r=>load(path.join(path.dirname(r.workspace),'binding.json'))));
@@ -84,7 +88,13 @@ try{
   pass('Same-brand sessions cannot exchange short/full observation tokens, mutate the other seat or bypass fog');
 
   const configFile=path.join(replies[0].workspace,'.workbuddy','mcp.json'),mtime=(await stat(configFile)).mtimeMs;
+  const cliConfig=path.join(replies[0].workspace,'.mcp.json'),cli=await load(cliConfig);
+  assert.deepEqual(cli,await load(configFile));
+  cli.mcpServers.civbench_game.type='stdio';
+  cli.disabledMcpServers=[];
+  await writeFile(cliConfig,JSON.stringify(cli));
   const again=await manager.bind(lobby,{harness:'workbuddy',seat:0,isolated:true});assert.equal(again.instance,replies[0].instance);assert.equal((await stat(configFile)).mtimeMs,mtime);
+  assert.deepEqual(await load(projectFile),{custom:true});
   await assert.rejects(manager.bind(lobby,{harness:'workbuddy',seat:1,instance:replies[0].instance}),e=>e.code==='harness_in_use');
   for(const bad of ['../outside','',42])await assert.rejects(manager.bind(lobby,{harness:'workbuddy',seat:0,instance:bad}),e=>e.code==='invalid_instance');
   await assert.rejects(manager.bind(lobby,{harness:'codex',seat:2,instance:replies[0].instance}),e=>e.code==='invalid_instance');
@@ -106,10 +116,34 @@ try{
   assert.equal((await ok(ownClients[0],'game_session')).match_id,other.runtime.id);
   pass('A single instance can change worlds without moving sibling sessions; selective unbind/world cleanup revoke only matching bindings and reject stale orders');
 
+  const opened=[];
+  const desk=new HarnessConnections({home:path.join(home,"Player's [test] & friends"),env:{},
+    discoverExecutables:async()=>Object.fromEntries(['workbuddy','code','cursor','kiro'].map(name=>['installed:'+name+'.exe',process.execPath])),
+    openClient:async(file,args)=>opened.push({file,args})});
+  const desktop=(await desk.scan(other)).clients;
+  assert.deepEqual(desktop.filter(c=>c.canOpenWorkspace&&!c.running).map(c=>c.id),['workbuddy','cursor','vscode','kiro']);
+  assert.equal(scan.clients.filter(c=>c.terminal).length,8);
   for(const definition of HARNESS_CLIENTS.filter(c=>c.workspace)){
-    const reply=await manager.bind(other,{harness:definition.id,seat:1,isolated:true});
+    const reply=await desk.bind(other,{harness:definition.id,seat:1,isolated:true});
+    const request={harness:definition.id,instance:reply.instance,seat:1};
+    if(definition.cli){
+      await assert.rejects(desk.open(request,other),e=>e.code==='client_terminal_required');
+      assert.ok(reply.launchCommand.includes(process.platform==='win32'?"Player''s":"Player'\\''s"));
+      assert.ok(!reply.launchCommand.includes(other.runtime.seatTokens.get(1)));
+      assert.ok(!/[\r\n]/.test(reply.launchCommand));
+      const expected={'claude-code':'claude --strict-mcp-config --mcp-config .mcp.json','deepseek-harness':'dsh tui --patch ./deepseek-harness.patch.json',codex:'./Start-Codex.mjs'};
+      assert.ok(reply.launchCommand.includes(expected[definition.id]||definition.cli));
+    }else{
+      assert.equal(reply.launchCommand,null);
+      await assert.rejects(desk.open({...request,seat:0},other),e=>e.code==='invalid_instance');
+      await desk.open(request,other);
+      const args=['cursor','vscode'].includes(definition.id)?['--new-window',reply.workspace]:[reply.workspace];
+      assert.deepEqual(opened.at(-1),{file:process.execPath,args});
+    }
     const client=await attach(reply,definition.id+' format check');assert.equal((await ok(client,'game_session')).seat,1);
   }
+  assert.equal(opened.length,4);
+  pass('Four registered editors request only the bound folder and eight CLIs return quoted credential-free launch commands without opening a shell');
   pass('All twelve generated workspace formats launch the real game MCP transport, including Codex TOML, VS Code servers, OpenCode local and DSH patches');
   await writeFile(path.join(output,'checks.json'),JSON.stringify({passed:true,checks,catalogFamilies:40,workspaceFamilies:12,realSDKClients:clients.length,installedHarnessModelSessions:false,paidModelCalls:false,actualClientProfileWrites:false,productionSaveWrites:false},null,2)+'\n');
 }finally{await Promise.all(clients.map(c=>c.close().catch(()=>{})));for(const lobby of lobbies)lobby.dispose();}

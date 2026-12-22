@@ -47,6 +47,10 @@ const provider=http.createServer(async(req,res)=>{
   }
   if(latest.name==='game_act'){
     assert.equal(results.at(-1).isError,false,JSON.stringify(result));
+    if(latest.args.action?.type==='found' && result.status==='applied'){
+      assert(result.follow_up.actions.length>0);
+      assert(result.follow_up.actions.every(row=>row.type==='produce'&&row.city===result.result.city.id));
+    }
     if(latest.args.action.unit===-98765){assert.equal(result.status,'rejected');options('found');return;}
     const type=next(latest.args.action.type);if(type)options(type);else end();return;
   }

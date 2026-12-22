@@ -12,6 +12,7 @@ Apache-2.0 permits use, modification, redistribution and commercial reuse subjec
 | Walk cycle in `web/field-stride.js` | [CMU motion capture credit and usage terms](#walk-cycle) |
 | Music and sound | `web/assets/audio/CREDITS.md` and referenced notices |
 | Victory montages | [Image credits and permissions](../web/assets/chronicles/CREDITS.md), including archival photographs, documents, museum images and NASA/JPL-Caltech illustrations |
+| Local challenge portraits | [AI character artwork credits and terms](#local-challenge-portraits) |
 | Water texture | `web/assets/WATER-LICENSE.txt` |
 | Model kits | License files within `web/assets/castle-kit-source/` and `web/assets/fantasy-town-source/` |
 | Node.js | `tools/NODE-LICENSE.txt` |
@@ -20,6 +21,16 @@ Apache-2.0 permits use, modification, redistribution and commercial reuse subjec
 | MCP SDK and transitive dependencies | License files in each installed package under `environment/mcp/node_modules/` |
 
 Downloaded runtimes and dependency installations are included in the portable distribution and excluded from the source repository. Keep their original license and notice files when distributing them. Additional asset provenance is retained with the assets.
+
+## Local challenge portraits
+
+[The eight portraits](../web/assets/ui/opponent-portraits.webp) use the expression panels in [lmy414/ai-chan-sheets](https://github.com/lmy414/ai-chan-sheets/tree/d3deef0e49c92baa20d59ef937f6f2d09b413e66). The atlas contains square, resized selections from those panels, packed as WebP. No models or model providers are affiliated with these illustrations.
+
+- [ZipZipPipe](https://space.bilibili.com/4168597) provided the reference designs for Claude (11, serious and smiling), Gemini (10), Grok (09), GPT (02), DeepSeek (03) and Kimi (06).
+- DeepSeek also credits 上善无形 for the original character 溟月 and ZipZipPipe for the whale interpretation. See the [artist’s credit](https://www.bilibili.com/video/BV1bARXBYEZz/).
+- Muse (19, original outfit) credits 识知不失智 on the [source page](https://xn--pssy23gqgbz2d718b.com/works/other202611130007.html). This noncommercial preview retains the existing portrait. The source page lists no explicit license for the underlying character design. No additional rights to the design are granted here.
+
+Expression sheets © 2026 lmy414. The completed expression artwork and this atlas adaptation use [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Retain attribution, use noncommercially and share adaptations under the same terms. The atlas is excluded from the project's Apache-2.0 grant. Each underlying design retains its own terms. See the collection's [license](https://github.com/lmy414/ai-chan-sheets/blob/d3deef0e49c92baa20d59ef937f6f2d09b413e66/LICENSE) and [per-design notes](https://github.com/lmy414/ai-chan-sheets/blob/d3deef0e49c92baa20d59ef937f6f2d09b413e66/版权与授权.md).
 
 ## Walk cycle
 

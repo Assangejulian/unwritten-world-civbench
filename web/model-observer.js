@@ -38,7 +38,8 @@ export function createModelObserver({api, configure, refresh, toast, onOpen}) {
     const controls = run && operator ? `${run.provider === 'api' && !run.complete && run.state !== 'ended' ? `<button data-managed-config="${seat}">API 设置</button>` : ''}${!run.complete && run.state !== 'ended' ? run.paused ? `<button data-managed-resume="${seat}">继续 AI</button>` : `<button data-managed-stop="${seat}">停止 AI</button>` : ''}` : '';
     if ($('model-observer-controls').innerHTML !== controls) $('model-observer-controls').innerHTML = controls;
     $('model-observer-menu').hidden=!controls;
-    $('model-observer-health').textContent = run?.error || (run?.paused ? '已停止，可继续当前对局。' : '');
+    const route = run?.routeCount > 1 && operator ? `线路 ${run.route + 1}/${run.routeCount} · ${run.model}` : '';
+    $('model-observer-health').textContent = run?.error || (run?.paused ? '已停止，可继续当前对局。' : route);
     $('model-observer-health').classList.toggle('model-error',!!run?.error);
     const data = cache.get(seat), entries = (data?.entries || []).filter(item => item.type === tab || tab === 'tool' && ['context','recovering'].includes(item.type));
     const box = $('model-observer-entries'), opened = new Set([...box.querySelectorAll('details[open]')].map(item=>item.dataset.entry));

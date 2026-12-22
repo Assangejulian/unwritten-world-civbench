@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {CIVS} from '../src/rules.mjs';
+import {challenges,extraDrivers,sourcePath} from '../src/opponents.mjs';
 import {driverInfo} from '../src/drivers.mjs';
 import {publicationExclusion} from './publication-policy.mjs';
 import {RELEASE_INPUTS,releaseCopyPath,readReleaseAssetInventory,verifyReleaseAssets,hashReleaseAsset} from './release-assets.mjs';
@@ -26,8 +27,12 @@ if(existsSync(zip)||existsSync(dest)&&!resume)throw Error('Candidate already exi
 const toolchain=(await fs.readdir(path.join(root,'tools'))).find(v=>v.startsWith('zig-windows-x86_64-')||v.startsWith('zig-x86_64-windows-'));
 if(!toolchain)throw Error('Bundled compiler is missing.');
 for(const file of ['tools/node.exe','tools/electron/electron.exe','HexCivilizations.exe','environment/mcp/package-lock.json','environment/mcp/node_modules/@modelcontextprotocol/sdk/package.json'])if(!existsSync(path.join(root,file)))throw Error('Required distribution input missing: '+file);
-const originalDrivers=await Promise.all(CIVS.map(c=>driverInfo(c.file)));if(originalDrivers.some(d=>d.status!=='ready'))throw Error('Source checkout drivers must be ready before packaging.');
-const inputs=[...RELEASE_INPUTS,'tools/'+toolchain];
+const roster=[...CIVS,...extraDrivers.map(file=>({file}))];
+const originalDrivers=await Promise.all(roster.map(c=>driverInfo(c.file)));
+if(originalDrivers.some(d=>!d.hash||(!extraDrivers.includes(d.file)&&d.status!=='ready')))throw Error('Missing source or unbuilt core driver.');
+const challengeFiles=['AI_BOT_CPP/README.md','AI_BOT_CPP/ByBot/README.md',
+  ...challenges.flatMap(c=>[c.source,path.posix.dirname(c.source)+'/README.md'])];
+const inputs=[...RELEASE_INPUTS,'tools/'+toolchain,...challengeFiles];
 const runtimeAssets=await readReleaseAssetInventory(root,inputs);
 await verifyReleaseAssets(root,runtimeAssets);
 console.log('PACK verified hydrated runtime assets: '+runtimeAssets.size);
@@ -36,13 +41,12 @@ const copyFilter=source=>releaseCopyPath(path.relative(root,source).replaceAll('
 if(!finalize){
 for(const file of inputs){await fs.cp(path.join(root,file),path.join(dest,file),{recursive:true,errorOnExist:!resume,force:resume,filter:copyFilter});}
 await fs.writeFile(path.join(dest,'package.json'),JSON.stringify({name:pkg.name,version:pkg.version,license:pkg.license,private:true,type:'module',description:pkg.description,scripts:{start:'node server.mjs','build:players':'node scripts/build.mjs'}},null,2)+'\n');
-await fs.writeFile(path.join(dest,'READ_THIS_FIRST.md'),(await fs.readFile(path.join(root,'docs/PLAYABLE_PREVIEW.md'),'utf8')).replace('](MCP_QUICKSTART.md)','](docs/MCP_QUICKSTART.md)'));
 await fs.mkdir(path.join(dest,'bin'),{recursive:true});
 const compiler=path.join(dest,'tools',toolchain,'zig.exe'),env={...process.env,ZIG_LOCAL_CACHE_DIR:path.join(parent,'packaging-cache'),ZIG_GLOBAL_CACHE_DIR:path.join(root,'tools/global-cache')};
 // Strip native debug records and remap source paths without touching checkout binaries.
-for(let i=0;i<CIVS.length;i+=2)await Promise.all(CIVS.slice(i,i+2).map(async civ=>{
+for(let i=0;i<roster.length;i+=2)await Promise.all(roster.slice(i,i+2).map(async civ=>{
   const binary=path.join(dest,'bin',civ.file.replace(/\.cpp$/,'.exe')),before=originalDrivers.find(d=>d.file===civ.file);
-  await exec(compiler,['c++','-std=c++17','-O2','-DNDEBUG','-s','-ffile-prefix-map='+dest+'=.','-I','sdk',path.join('players',civ.file),'-o',binary],{cwd:dest,env,windowsHide:true,timeout:240000,maxBuffer:1024*1024});
+  await exec(compiler,['c++','-std=c++17','-O2','-DNDEBUG','-s','-ffile-prefix-map='+dest+'=.','-I','sdk',sourcePath(civ.file),'-o',binary],{cwd:dest,env,windowsHide:true,timeout:240000,maxBuffer:1024*1024});
   // The Windows linker also emits an import library; it is not a runtime dependency.
   await fs.unlink(binary.replace(/\.exe$/,'.lib')).catch(error=>{if(error.code!=='ENOENT')throw error;});
   await fs.writeFile(binary+'.json',JSON.stringify({hash:before.hash,builtAt:new Date().toISOString(),compiler:toolchain,release:true,flags:['-O2','-DNDEBUG','-s','-ffile-prefix-map']},null,2));
@@ -50,10 +54,11 @@ for(let i=0;i<CIVS.length;i+=2)await Promise.all(CIVS.slice(i,i+2).map(async civ
 }));
 }else{
   for(const info of originalDrivers){const stem=info.file.replace(/\.cpp$/,'.exe'),meta=JSON.parse(await fs.readFile(path.join(dest,'bin',stem+'.json'),'utf8'));if(meta.hash!==info.hash||!meta.release)throw Error('Staged native build is stale: '+info.file);}
-  for(const file of ['web','src','sdk','players','desktop','server.mjs','launch.ps1','stop.ps1','scripts/build.mjs','README.md','docs','LICENSE','NOTICE','environment/mcp/package.json','environment/mcp/package-lock.json'])await fs.cp(path.join(root,file),path.join(dest,file),{recursive:true,force:true,filter:copyFilter});
+  for(const file of [...challengeFiles,'web','src','sdk','players','desktop','server.mjs','launch.ps1','stop.ps1','scripts/build.mjs','README.md','docs','LICENSE','NOTICE','environment/mcp/package.json','environment/mcp/package-lock.json','environment/mcp/server.mjs','environment/mcp/api-player.mjs'])await fs.cp(path.join(root,file),path.join(dest,file),{recursive:true,force:true,filter:copyFilter});
   const stagedPackage=JSON.parse(await fs.readFile(path.join(dest,'package.json'),'utf8'));stagedPackage.license=pkg.license;await fs.writeFile(path.join(dest,'package.json'),JSON.stringify(stagedPackage,null,2)+'\n');
-  await fs.writeFile(path.join(dest,'READ_THIS_FIRST.md'),(await fs.readFile(path.join(root,'docs/PLAYABLE_PREVIEW.md'),'utf8')).replace('](MCP_QUICKSTART.md)','](docs/MCP_QUICKSTART.md)'));
 }
+const guide=await fs.readFile(path.join(root,'docs/PLAYABLE_PREVIEW.md'),'utf8');
+await fs.writeFile(path.join(dest,'READ_THIS_FIRST.md'),guide.replace(/\]\((MCP_QUICKSTART|LICENSING)\.md\)/g,'](docs/$1.md)'));
 // Bake against the packaged Chromium version. Non-equivalent or larger
 // conversions retain their original art in the generated distribution.
 const generatedAtlases=await fs.mkdtemp(path.join(os.tmpdir(),'civbench-unit-release-'));

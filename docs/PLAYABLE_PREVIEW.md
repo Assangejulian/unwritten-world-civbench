@@ -1,8 +1,14 @@
-# 未书之境 · Windows x64 试玩版 v2.50.1-preview.6
+# 未书之境 · Windows x64 试玩版 v2.50.1-preview.7
 
 这是可玩预览版，包含人类回合制、内置 C++ AI、MCP / 模型 API 接入、气候灾害和自然奇观。交互反馈、AI 指令队列和游戏平衡仍在迭代。
 
 ## 本次更新
+
+- 在创建游戏的「玩家席位」中选择人机，悬停或点击档位，选择弱、中、强三档或八个挑战对手。所有人机均可离线运行。
+- MCP 接入可按客户端生成独立目录，部分桌面客户端可以直接打开项目。命令行玩家先粘贴启动命令，再把开局指令发到新对话。
+- API 席位支持最多四条线路，按需切换故障备用或按回合轮换。不同席位和线路分别保留各自的上下文。连接测试会实际请求服务商，可能产生费用。
+
+## 上一版更新
 
 - 30 座城邦各有宗主特权。打开城邦档案，查看派驻 1、3、6、9 名使者的累积收益和宗主权要求。
 - 新增城邦专属改良，调整 8 种特色区域。右上角头像可查看领袖、议程和邦交。发生外交摩擦后可提出承诺要求。
@@ -28,6 +34,8 @@ Node.js、Electron、内置 AI 和 C++ 编译器均已随包提供；玩内置 A
 - AI 对战环境是项目重点；本次预览不宣称最终平衡性或稳定版质量。
 
 ## 署名与发布状态
+
+挑战对手的头像采用 lmy414 的非商业表情图集，原设定作者包括 ZipZipPipe、上善无形和识知不失智。各自的署名、来源和使用条件见[素材说明](LICENSING.md)。
 
 音乐、纹理、Three.js、Node.js、Electron、Zig 和 MCP 依赖的署名及许可随各自目录保留。参见 `web/assets/audio/CREDITS.md`、`web/assets/WATER-LICENSE.txt`、`web/vendor/three/LICENSE`、`tools/NODE-LICENSE.txt`、`tools/electron/LICENSE`、`tools/electron/LICENSES.chromium.html`、`tools/zig-windows-x86_64-0.13.0/LICENSE` 以及 MCP 依赖内的许可证。
 

@@ -10,6 +10,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {AgentLauncher, readClientCompletion} from '../src/environment/agent-launcher.mjs';
 import {Lobby} from '../src/environment/lobby.mjs';
+import {HarnessConnections} from '../src/environment/harnesses.mjs';
 import {listen} from '../src/environment/http.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +25,7 @@ const launcher = new AgentLauncher({executable: process.execPath, outputRoot: pa
   child.kill = () => {child.killed = true; child.emit('exit', 0);}; child.args = args; child.options = options;
   children.push(child); return child;
 }});
-const lobby = new Lobby({stub: true, launcher});
+const lobby = new Lobby({stub: true, launcher, harnesses: new HarnessConnections({home:path.join(output,'empty-home'),env:{},discoverExecutables:async()=>({})})});
 const host = await listen(null, {port: 0, lobby}); lobby.server = host.server; lobby.url = host.url;
 const request = async (route, token, body = {}) => {
   const response = await fetch(host.url + route, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}`}, body: JSON.stringify(body)});
@@ -137,6 +138,7 @@ try {
   assert(await page.locator('#setup-mode-turns').isChecked());
   assert(await page.locator('#create-world').isDisabled());
   assert.match(await page.locator('#setup-roster-status').innerText(), /本地游戏/);
+  await page.locator('.world-advanced summary').click();
   await page.locator('#setup-observer').check();
   await page.locator('[data-controller="1"]').selectOption('agent');
   assert(await page.locator('#create-world').isEnabled());
@@ -167,6 +169,7 @@ try {
   assert.equal(await page.locator('#play').isDisabled(), true);
   assert.equal(await page.locator('#takeover').isDisabled(), true);
   assert.equal(await page.locator('#player-task-dock').isVisible(), false);
+  if (await page.locator('[data-close-nations]').isVisible()) await page.locator('[data-close-nations]').click();
   const beforeStop = lobby.runtime.gameplayHash();
   await page.locator('#model-observer-toggle').click();await page.locator('#model-observer-civ').selectOption('1');await page.locator('#model-observer-menu>summary').click();await page.locator('[data-managed-stop="1"]').click();
   await page.waitForFunction(() => window.__civ?.session?.managedRuns?.some(run=>run.paused));

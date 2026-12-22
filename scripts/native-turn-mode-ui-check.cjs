@@ -32,7 +32,9 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   assert(await page.locator('#setup-observer').isHidden(),'Local native matches start from the spectator view');
   await left.press('ArrowRight');
   assert(await right.isChecked(),'Arrow keys change the radio selection');
+  await page.locator('.world-advanced summary').click();
   await page.locator('#setup-seed').fill('NATIVE-TURN-UI-MOVEMENT');
+  await page.locator('.world-advanced summary').click();
   await page.locator('#setup-game-speed').selectOption('quick');
   const screenshots=process.env.CIV_UI_SKIP_SCREENSHOTS!=='1';
   if(screenshots)await page.screenshot({path:path.join(out,'selector-desktop.png')});

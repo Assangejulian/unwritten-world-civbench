@@ -38,16 +38,33 @@ try{
       await page.locator('[data-controller="0"]').selectOption('api');await page.locator('[data-ai-name="0"]').fill('API Model 0');await page.locator('[data-setup-client="0"]').click();
       await page.locator('#setup-api-url').fill(base);await page.locator('#setup-api-model').fill('UI Model 0');await page.locator('#setup-api-key').fill('UI_SYNTHETIC_KEY_A');
       await page.locator('#setup-api-check').click();await page.waitForFunction(()=>document.getElementById('setup-api-status')?.textContent.includes('连接成功'));
-      assert.equal(await page.locator('html').getAttribute('data-ui'),'b');
+      assert.equal(await page.locator('html').getAttribute('data-ui'),'founding');
       assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('UI_SYNTHETIC_KEY')),false);
       assert.equal(await page.evaluate(()=>document.documentElement.innerHTML.includes('UI_SYNTHETIC_KEY')),false);
+      await page.locator('#setup-api-add').click();
+      assert.equal(await page.locator('#setup-api-key').inputValue(),'');
+      await page.locator('#setup-api-routing').selectOption('round-robin');
+      await page.locator('#setup-api-url').fill(base+'/responses');
+      await page.locator('#setup-api-model').fill('Fallback');
+      await page.locator('#setup-api-key').fill('UI_SYNTHETIC_KEY_ALT');
+      await page.locator('#setup-api-check').click();
+      await page.waitForFunction(()=>document.querySelector('#setup-api-status').textContent.includes('2 条线路'));
+      assert.equal(await page.locator('#setup-api-protocol').inputValue(),'responses');
+      assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('UI_SYNTHETIC_KEY')),false);
+      await page.locator('#setup-connection-details').scrollIntoViewIfNeeded();
+      await page.screenshot({path:path.join(output,'routing-'+width+'.png')});
+      await page.locator('#setup-api-remove').click();
+      assert.equal(await page.locator('#setup-api-key').inputValue(),'UI_SYNTHETIC_KEY_A');
       if(width===1440){
         await page.locator('[data-controller="1"]').selectOption('api');await page.locator('[data-ai-name="1"]').fill('API Model 1');await page.locator('[data-setup-client="1"]').click();
         assert.equal(await page.locator('#setup-api-key').inputValue(),'');
         await page.locator('#setup-api-protocol').selectOption('responses');await page.locator('#setup-api-url').fill(base);await page.locator('#setup-api-model').fill('UI Model 1');await page.locator('#setup-api-key').fill('UI_SYNTHETIC_KEY_B');
         await page.locator('#setup-api-check').click();await page.waitForFunction(()=>document.getElementById('setup-api-status')?.textContent.includes('连接成功'));
         await page.locator('[data-setup-client="0"]').click();assert.equal(await page.locator('#setup-api-key').inputValue(),'UI_SYNTHETIC_KEY_A');assert.equal(await page.locator('#setup-api-model').inputValue(),'UI Model 0');
+        if(width<900)await page.locator('[data-setup-tab="world"]').click();
+        await page.locator('.world-advanced summary').click();
         await page.locator('#setup-observer').check();
+        if(width<900)await page.locator('[data-setup-tab="leaders"]').click();
         await page.locator('#setup-api-launch').click();await page.waitForFunction(()=>document.querySelectorAll('.setup-client-dot.online').length===1);
         const beforeRequests=providerRequests.length;
         for(const token of ['',lobby.runtime.seatTokens.get(0),lobby.runtime.observerToken])for(const route of ['check','resume','start','stop','profile','update']){
@@ -66,7 +83,9 @@ try{
         assert.equal(lobby.runtime.managedPlayProgress(0).completed,0);
         await page.screenshot({path:path.join(output,'api-failed-resume.png')});
         failModel=false;
-        await page.locator('#model-observer-toggle').click();await page.locator('#model-observer-civ').selectOption('0');assert.equal(await page.locator('[data-managed-stop="0"]').count(),1);
+        await page.locator('#model-observer-toggle').click();await page.locator('#model-observer-civ').selectOption('0');assert.equal(await page.locator('[data-managed-resume="0"]').count(),1);
+        assert.equal(launcher.status(0).state,'failed');
+        assert.equal(launcher.status(0).requests,1,'Invalid credentials must stop after one attempt');
         await page.locator('#model-observer-menu>summary').click();await page.locator('[data-managed-config="0"]').click();await page.locator('#live-model-api').waitFor();
         assert.equal(await page.locator('#setup-api-key').inputValue(),'');assert.equal(await page.locator('#setup-api-model').inputValue(),'UI Model 0');
         await page.locator('#setup-api-key').fill('UI_SYNTHETIC_KEY_A_UPDATED');await page.locator('#live-model-api summary').click();await page.locator('#setup-api-tokens').fill('1024');

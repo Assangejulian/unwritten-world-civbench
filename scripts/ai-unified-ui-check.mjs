@@ -53,7 +53,7 @@ try{
     const bounds=await page.locator('.autosave-settings').boundingBox();assert(bounds.x>=-1&&bounds.x+bounds.width<=width+1);
     await page.screenshot({path:path.join(out,'saves-'+width+'.png')});await page.locator('#close-modal').click();
     await page.locator('#menu-new').click();assert.equal(await page.locator('#setup-ai-algorithm').count(),0);
-    await page.locator('#setup-count').selectOption('2');await page.locator('#setup-size').selectOption('small');await page.locator('#setup-count').selectOption('2');await page.locator('#setup-seed').fill('UNIFIED-UI-'+width);
+    await page.locator('#setup-count').selectOption('2');await page.locator('#setup-size').selectOption('small');await page.locator('#setup-count').selectOption('2');await page.locator('.world-advanced summary').click();await page.locator('#setup-seed').fill('UNIFIED-UI-'+width);
     await page.screenshot({path:path.join(out,'setup-'+width+'.png')});
     if(width===1440){await page.locator('#close-modal').click();continue;}
     await page.locator('#create-world').click();await page.waitForFunction(()=>!window.__civ.menuShown&&window.__civ.game.seed==='UNIFIED-UI-390',null,{timeout:60000});

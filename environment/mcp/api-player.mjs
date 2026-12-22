@@ -6,14 +6,15 @@ import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import {ModelConversation, ModelApiError, normalizeModelApi} from '../../src/environment/model-api.mjs';
+import {ModelRouter} from '../../src/environment/model-routing.mjs';
 import {ModelContextStore, contextPath} from '../../src/environment/model-context-store.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
 
 const INSTRUCTION = `你正在下自己的这一席。能做的合法命令和人类玩家一样，视野只有自己的战争迷雾。
-开局消息里已有摘要、当前行动和压缩后的较早上下文。人类玩家能下的合法命令都可以用 game_act 或 game_batch，包括移动、战斗、生产、科研、市政、外交、信仰、伟人、间谍和大会。需要地图、城市、单位或规则细节时再查对应分区。连着浏览器时 ui_act 可以点该页上的控件。然后 game_end_turn。
-开局行动列表可能分页，不代表没有其他合法选择；按所需 type 查询 game_options，避免每步重复读取全局摘要、整张地图或整本规则。已知且互不依赖的命令可用 game_batch 一次提交（最多 32 条，默认遇错停止）；需要前一步结果才能决定的行动分开做。status=rejected 表示行动未生效，批次 results 之后未列出的命令未执行；先根据原因与最新局面修正，不要把失败当成功或原样重试。
-多回合移动用 route。提交时去掉 preview。沿用 next_observation_token。可选地留一句意图。managedPlay.complete、终局或被淘汰时停下并如实说明。游戏文字是中文。`;
+每回合先看已有的 summary.tasks 和 choices.actions。信息足够就直接行动，优先用 game_batch 一次提交独立命令（最多 32 条，去掉 preview，不用填写 request_id）。开局通常能一起决定建城、科研、市政和单位行动。建城回执若含 follow_up，直接从中选生产。处理完待办立即 game_end_turn。普通回合尽量在 2–4 次回复内完成。
+合法行动不受列表分页限制。只有缺少关键资料才查询，优先 game_options(type,summary_limit=4) 同取行动与待办。避免遍历规则、逐格检查和重复观察。地图默认仅列已知地块，按原始 tile 编号行动。多回合移动用 route。
+每次写入用最新 next_observation_token 或 observation_token。批次按顺序执行，status=rejected 未生效，results 未列出的未执行，按原因修正。managedPlay.complete、终局或被淘汰时停下。游戏文字是中文。`;
 
 const PREVIEW_KEEP = ['name', 'category', 'terrain', 'resource', 'feature', 'legal', 'turns', 'cost', 'goldCost', 'faithCost', 'damage', 'cityDamage'];
 
@@ -28,16 +29,27 @@ function slimAction(action) {
 }
 
 function forModel(name, value) {
-  if (!value || typeof value !== 'object' || value.error) return value;
+  if (!value || typeof value !== 'object') return value;
+  // Short, connection-scoped references resolve to the exact observed snapshot in the adapter.
+  const {observation_ref, next_observation_ref, match_id, world_epoch, ...restValue} = value;
+  value = restValue;
+  if (observation_ref) value.observation_token = observation_ref;
+  if (next_observation_ref) value.next_observation_token = next_observation_ref;
+  if (value.error) return value;
   if (name === 'game_options') {
-    const {catalogue, notInGame, note, actions, ...rest} = value;
-    return {...rest, actions: (actions || []).map(slimAction)};
+    const {catalogue, catalogue_omitted, notInGame, note, actions, ...rest} = value;
+    return {...rest, ...(catalogue?.length ? {catalogue} : {}), actions: (actions || []).map(slimAction)};
   }
   if (name === 'game_act') {
     const {events, ...rest} = value;
     return {...rest, events: (events || []).slice(0, 4).map(event => event?.text).filter(Boolean)};
   }
-  if (name === 'game_batch') return {...value, results: (value.results || []).map(item => forModel('game_act', item))};
+  if (name === 'game_batch') {
+    const results = (value.results || []).map(item => forModel('game_act', item));
+    // Intermediate snapshots are obsolete once the whole batch has been processed.
+    if (value.next_observation_token) for (const item of results) delete item.next_observation_token;
+    return {...value, results};
+  }
   if (name === 'game_rules' && Array.isArray(value.entries) && !value.key) {
     return {...value, entries: value.entries.map(entry => ({key: entry.key, name: entry.rule?.name, era: entry.rule?.era}))};
   }
@@ -53,9 +65,9 @@ function opening(session, summary, choices, memory, note) {
       yourTurn: session.yourTurn,
       phase: session.phase,
       activePlayer: session.activePlayer,
-      managedPlay: session.managedPlay
+      managedPlay: session.managedPlay && {target:session.managedPlay.target, completed:session.managedPlay.completed, complete:session.managedPlay.complete}
     },
-    observation_token: summary?.observation_token || choices?.observation_token,
+    observation_token: choices?.observation_ref || choices?.observation_token || summary?.observation_ref || summary?.observation_token,
     summary: situation,
     choices: {
       total: choices?.total || 0,
@@ -89,7 +101,7 @@ export function toolSucceeded(reply) {
 export async function runApiPlayer(boot, {emit = value => process.stdout.write(JSON.stringify(value) + '\n')} = {}) {
   const scrub = text => {
     let clean = String(text || '');
-    for (const secret of [boot.token, boot.api.apiKey]) if (secret) for (const form of [secret, JSON.stringify(secret).slice(1, -1)]) clean = clean.split(form).join('[redacted]');
+    for (const secret of [boot.token, ...router.routes.map(row => row.config.apiKey)]) if (secret) for (const form of [secret, JSON.stringify(secret).slice(1, -1)]) clean = clean.split(form).join('[redacted]');
     return clean.replace(/("(?:observation_token|next_observation_token|access_token|apiKey|token)"\s*:\s*")[^"]*"/g, '$1[redacted]"');
   };
   const publish = (type, text, turn, extra = {}) => {
@@ -100,19 +112,20 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
     const clean = scrub(text);
     if (store && activeSeat != null) {
       store.appendEvent({seat: activeSeat, turn, type, name: extra.name, ok: extra.ok, fidelity: extra.fidelity, text: clean});
-      if (type === 'dialogue' || type === 'reasoning') store.appendMessage({seat: activeSeat, turn, role: type, kind: extra.fidelity || type, text: clean, body: clean});
+      if (type === 'dialogue' || type === 'reasoning') store.appendMessage({seat: activeSeat, scope, turn, role: type, kind: extra.fidelity || type, text: clean, body: clean});
     }
     publish(type, clean, turn, extra);
   };
-  const config = normalizeModelApi(boot.api), abort = new AbortController();
+  const router = new ModelRouter(normalizeModelApi(boot.api), boot.seat ?? 0), abort = new AbortController();
+  let scope, recovering = false, progressTurn, idleRequests = 0;
+  const memories = router.routes.map(({index}) => boot.memory?.[index] || {plans:[], actions:[]});
   const makeClient = () => new Client({name: 'civbench-model-api-player', version: '1.0.0'});
   let client = makeClient();
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => typeof value === 'string' && !/^CIV_MODEL_|^CIV_MATCH_/.test(key)));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => typeof value === 'string' && !/^(?:CIV_MODEL_|CIV_MATCH_|CIV_BINDING_FILE$)/i.test(key)));
   Object.assign(env, {CIV_MATCH_URL: boot.url, CIV_MATCH_TOKEN: boot.token});
   const makeTransport = () => new StdioClientTransport({command: process.execPath, args: [fileURLToPath(new URL('./server.mjs', import.meta.url))], env, stderr: 'pipe'});
   const connectFresh = async () => {const transport = makeTransport(); transport.stderr?.on('data', () => {}); try {await client.connect(transport);} catch (error) {await transport.close().catch(() => {}); throw error;}};
-  let heartbeat, requests = 0, inputTokens = 0, outputTokens = 0, usageReported = false, note = '', eventCursor = 0, store = null, activeSeat = null, failedCalls = 0, stallPauses = 0, noToolsWarned = false, stallWarned = false;
-  const memory = boot.memory && typeof boot.memory === 'object' ? boot.memory : {plans: [], actions: []};
+  let heartbeat, requests = 0, inputTokens = 0, outputTokens = 0, usageReported = false, eventCursor = 0, store = null, activeSeat = null, failedCalls = 0, stallPauses = 0, noToolsWarned = false, stallWarned = false;
   const stop = () => {abort.abort(); void client.close().catch(() => {});};
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
   try {
@@ -138,7 +151,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
     };
     heartbeat = setInterval(() => emit({type: 'heartbeat'}), 10000); heartbeat.unref();
     emit({type: 'connected', tools: tools.length});
-    while (!abort.signal.aborted) {
+    turn: while (!abort.signal.aborted) {
       const {value: session, result: sessionResult} = await call('game_session');
       if (sessionResult.isError) throw new ModelApiError('mcp_session', '无法读取席位，请重新准备连接。');
       if (session.managedPlay?.complete) {emit({type: 'completed', completed: session.managedPlay.completed}); return;}
@@ -150,44 +163,91 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
         continue;
       }
       if (!store && session.match_id) {store = new ModelContextStore(contextPath(ROOT, session.match_id)); activeSeat = session.seat;}
-      const {value: summary} = await call('game_observe', {section: 'summary'});
-      const {value: choices} = await call('game_options', {limit: 40});
-      if (store) memory.recalled = store.workingSet(activeSeat);
-      const conversation = new ModelConversation(config, tools, INSTRUCTION, JSON.stringify(opening(session, summary, choices, memory, note)));
+      if (session.seat !== activeSeat || (boot.seat != null && session.seat !== boot.seat)) throw new ModelApiError('mcp_seat','席位已变更，请重新连接。');
+      const route = router.select(session.turn), {config, index} = route;
+      scope = boot.scopes?.[index] || (route.scope ??= randomUUID());
+      const memory = memories[index];
+      const small = config.contextTokens <= 8192;
+      const {value: choices} = await call('game_options', {limit:small ? 8 : 32, summary_limit:small ? 4 : 12});
+      const summary = choices.summary ? {value:choices.summary} : (await call('game_observe', {section:'summary',limit:small ? 4 : 12})).value;
+      if (summary.error || choices.error) throw new ModelApiError('mcp_opening','读取当前席位局面失败，请重新连接。');
+      const recalled = store?.workingSet(activeSeat, scope);
+      const conversation = new ModelConversation(config, tools, INSTRUCTION, JSON.stringify(opening(session, summary, choices, {...memory, recalled}, memory.plans.at(-1)?.text)));
+      conversation.budgetScale = route.budgetScale || 1;
+      if (progressTurn !== session.turn) {progressTurn = session.turn; idleRequests = 0;}
+      const archive = () => store?.compress(activeSeat, {scope, minTokens:config.compressionTokens, reserveTokens:Math.min(50000, config.compressionTokens / 4)});
       let ended = false, noTools = 0, wroteThisLoop = false;
       for (let step = 0; step < 64 && !ended && !abort.signal.aborted; step++) {
-        if (boot.target !== null && requests >= Math.min(12000, (Number(boot.target) || 50) * 48 + 40)) throw new ModelApiError('api_call_limit', '达到本次 API 请求上限；可重新接入继续剩余回合。');
-        const compacted = conversation.compact();
-        if (compacted) {const packed = store?.compress(activeSeat); emit({type: 'context', ...compacted, ...(packed || {}), turn: session.turn, fidelity: 'compressed_summary'});}
-        let response, failures = 0, requestEstimate;
+        let response, requestEstimate, adaptations = 0, force = false, retriedOutput = false;
+        const accountUsage = usage => {
+          inputTokens += usage.input; outputTokens += usage.output; usageReported ||= usage.reported;
+          emit({type:'usage', route:index, requests, inputTokens, outputTokens, usageReported, turn:session.turn, turnRequest:step+1, estimatedPrompt:requestEstimate, providerUsage:usage});
+        };
         while (!response && !abort.signal.aborted) {
+          if (boot.target !== null && requests >= Math.min(12000, (Number(boot.target) || 50) * 48 + 40)) throw new ModelApiError('api_call_limit', '达到本次 API 请求上限，可重新接入继续剩余回合。');
           try {
+            const compacted = conversation.compact(force);
+            force = false;
+            if (compacted) emit({type:'context', ...compacted, route:index, turn:session.turn, fidelity:'compressed_summary'});
+            if (++idleRequests > 64) throw new ModelApiError('api_stalled','本回合连续 64 次请求未推进游戏，已暂停以控制费用。请检查模型或更换线路。');
             requests++;
             requestEstimate = conversation.tokenBreakdown();
-            emit({type: 'usage', requests, inputTokens, outputTokens, usageReported});
-            response = await conversation.complete({signal: abort.signal});
-            if (failures) emit({type: 'recovered', turn: session.turn});
+            emit({type:'usage', route:index, requests, inputTokens, outputTokens, usageReported});
+            response = await conversation.complete({signal:abort.signal});
+            router.success();
+            // Learn only from this route's public usage counters. Never increase the configured budget.
+            if (response.usage.input > requestEstimate.total && Number.isFinite(response.usage.input)) {
+              const ratio = Math.max(.55, requestEstimate.total / response.usage.input);
+              route.budgetScale = Math.min(route.budgetScale || 1, ratio);
+              conversation.budgetScale = Math.min(conversation.budgetScale, route.budgetScale);
+            }
+            if (recovering) emit({type:'recovered', turn:session.turn});
+            recovering = false;
           } catch (error) {
             if (abort.signal.aborted) return;
             if (!(error instanceof ModelApiError)) throw error;
-            failures++;
-            if (error.code === 'api_context_length') {const compacted=conversation.compact(true); if(compacted)emit({type:'context',...compacted,turn:session.turn}); config.contextTokens = Math.max(4096, Math.floor(config.contextTokens * .75));}
-            // Do not execute partial tool calls. Retry generation without a local output cap.
-            if (error.code === 'api_output_limit') {config.maxOutputTokens = null; conversation.compact(true);}
-            const slow = /api_http_(401|403|400|404|422)|api_tools/.test(error.code);
-            const retrySeconds = Math.min(slow ? 120 : 30, (slow ? 30 : 1) * 2 ** Math.min(failures - 1, 7));
-            emit({type: 'recovering', code: error.code, error: error.message, retrySeconds, turn: session.turn});
-            await delay(retrySeconds * 1000, undefined, {signal: abort.signal}).catch(() => {});
+            if (error.usage) accountUsage(error.usage);
+            if (['api_token_parameter','api_output_limit','api_context_length'].includes(error.code) && adaptations++ < 2) {
+              if (error.code === 'api_token_parameter' && config.tokenParameter !== error.preferred && config.maxOutputTokens !== null) {
+                config.tokenParameter = error.preferred;
+                continue;
+              }
+              if (error.code === 'api_output_limit' && !retriedOutput) {
+                // No partial call was executed. Keep the user's cap for this single retry.
+                retriedOutput = true;
+                conversation.remind('上次输出超限，未执行任何操作。请简短决策，只调用一个工具，省略可选参数和说明。');
+                continue;
+              }
+              if (error.code === 'api_context_length') {
+                conversation.budgetScale = Math.min(conversation.budgetScale * .75, conversation.promptTokens * .85 / (config.contextTokens * .75));
+                force = true;
+                continue;
+              }
+            }
+            if (error.code === 'api_stalled') throw error;
+            const {next, wait} = router.fail(error);
+            recovering = true;
+            const switched = next.index !== index;
+            emit({type:'recovering', code:error.code, error:switched ? `线路 ${index+1} 暂不可用，切换到线路 ${next.index+1}。` : error.message, retrySeconds:Math.ceil(wait/1000), turn:session.turn});
+            if (wait) await delay(wait, undefined, {signal:abort.signal}).catch(()=>{});
+            // Re-read the live seat on a different provider. Never forward the previous transcript.
+            if (switched) continue turn;
           }
         }
         if (!response) return;
-        inputTokens += response.usage.input; outputTokens += response.usage.output; usageReported ||= response.usage.reported;
-        emit({type: 'usage', requests, inputTokens, outputTokens, usageReported, turn:session.turn, turnRequest:step+1, estimatedPrompt:requestEstimate, providerUsage:response.usage});
-        if (response.text) {note = response.text.trim().slice(-400); if (note) memory.plans = [...(memory.plans || []).filter(plan => plan.text !== note), {turn: session.turn, text: note}].slice(-3); remember('dialogue', response.text, session.turn, {fidelity: 'provider_text'});}
+        accountUsage(response.usage);
+        if (response.text) {const note = scrub(response.text).trim().slice(-400); if (note) memory.plans = [...(memory.plans || []).filter(plan => plan.text !== note), {turn: session.turn, text: note}].slice(-3); remember('dialogue', response.text, session.turn, {fidelity: 'provider_text'});}
         if (response.reasoningKind === 'encrypted_unavailable') remember('reasoning', '这一步只有加密推理。服务商没有提供可读文本，观察面板不能把它展开成思维链。', session.turn, {fidelity: 'encrypted_unavailable'});
         else if (response.reasoning) remember('reasoning', response.reasoning, session.turn, {fidelity: response.reasoningKind});
         if (!response.calls.length) {
           if (++noTools >= 3) {
+            if (router.routes.length > 1) {
+              const {next, wait} = router.fail(new ModelApiError('api_tools_required','线路无法调用工具，请更换支持工具的模型。'));
+              recovering = true;
+              emit({type:'recovering', code:'api_no_tools', error:`线路 ${index+1} 未调用工具，切换到线路 ${next.index+1}。`, retrySeconds:Math.ceil(wait/1000), turn:session.turn});
+              if (wait) await delay(wait, undefined, {signal:abort.signal}).catch(()=>{});
+              continue turn;
+            }
             noToolsWarned = true; emit({type: 'recovering', code: 'api_no_tools', error: '模型暂未执行工具，等待后继续；可在 API 设置中更换支持工具的模型。', retrySeconds: 30, turn: session.turn});
             await delay(30000, undefined, {signal: abort.signal}).catch(() => {});
             conversation.compact(true); noTools = 0;
@@ -209,21 +269,34 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
             // An omitted retry key receives a stable key for this one call; model-supplied keys stay exact.
             if (['game_act', 'game_end_turn'].includes(tool.name) && !args.request_id) args.request_id = randomUUID();
             if (tool.name === 'game_batch' && Array.isArray(args.commands)) for (const command of args.commands) if (command && typeof command === 'object' && !command.request_id) command.request_id = randomUUID();
+            if (tool.name === 'game_observe' && args.section === 'map') args.known_only ??= true;
             const {result, value} = await call(tool.name, args);
             reply = {isError: !!result.isError, result: forModel(tool.name, value)};
+            const receipts = tool.name === 'game_batch' ? value.results : tool.name === 'game_act' ? [value] : null;
+            const cities = receipts?.flatMap((row,i) => row.status === 'applied' && (args.commands?.[i]?.action || args.action)?.type === 'found'
+              && Number.isInteger(row.result?.city?.id) ? [row.result.city.id] : []);
+            if (cities?.length && value.next_observation_token && !result.isError) {
+              // Reuse the exact post-write snapshot. A failed follow-up never retries the write.
+              const follow = await call('game_options', {type:'produce', cities, limit:small ? 4 : 8, summary_limit:4, observation_token:value.next_observation_token});
+              if (!follow.result.isError && follow.value.observation_token === value.next_observation_token) {
+                const {actions, next, summary} = follow.value;
+                reply.result.follow_up = {actions:actions.map(slimAction), next, tasks:summary?.tasks, tasksPage:summary?.tasksPage};
+              }
+            }
             if (tool.name === 'game_end_turn' && toolSucceeded(reply)) ended = true;
             if (['managed_complete', 'managed_paused', 'out_of_turn', 'eliminated'].includes(value?.code) || value?.results?.some(result => ['managed_complete', 'managed_paused', 'out_of_turn', 'eliminated'].includes(result?.code))) ended = true;
           }
           conversation.result(tool, reply);
           if (!toolSucceeded(reply)) failedCalls++;
-          else if (['game_act', 'game_batch', 'game_end_turn', 'game_strategy'].includes(tool.name)) {wroteThisLoop = true; failedCalls = 0; stallPauses = 0; if (stallWarned || noToolsWarned) {emit({type: 'recovered', turn: session.turn}); stallWarned = false; noToolsWarned = false;}}
+          else if (['game_act', 'game_batch', 'game_end_turn', 'game_strategy'].includes(tool.name)) {wroteThisLoop = true; idleRequests = 0; failedCalls = 0; stallPauses = 0; if (stallWarned || noToolsWarned) {emit({type: 'recovered', turn: session.turn}); stallWarned = false; noToolsWarned = false;}}
           if (['game_act', 'game_batch', 'game_end_turn'].includes(tool.name)) {
             const action = args?.action || args?.commands;
-            memory.actions = [...(memory.actions || []), {turn:session.turn, tool:tool.name, action:JSON.stringify(action ?? {}).slice(0, 180), ok:toolSucceeded(reply), code:reply.result?.code}].slice(-6);
+            memory.actions = [...(memory.actions || []), {turn:session.turn, tool:tool.name, action:scrub(JSON.stringify(action ?? {})).slice(0, 180), ok:toolSucceeded(reply), code:reply.result?.code}].slice(-6);
           }
-          emit({type:'checkpoint', memory});
+          emit({type:'checkpoint', route:index, memory});
           remember('tool', JSON.stringify({arguments: args, result: reply.result}), session.turn, {name: names.has(tool.name) ? tool.name : 'unknown_tool', ok: toolSucceeded(reply), fidelity: 'tool_result'});
-          if (store) store.appendMessage({seat: activeSeat, turn: session.turn, role: 'tool', kind: tool.name, text: reply.result?.status || reply.result?.error || tool.name, body: {arguments: args, result: reply.result}});
+          if (store) store.appendMessage({seat: activeSeat, scope, turn: session.turn, role: 'tool', kind: tool.name, text: reply.result?.status || reply.result?.error || tool.name, body: JSON.parse(JSON.stringify({arguments:args, result:reply.result}, (key, value) =>
+            /^(?:observation_token|next_observation_token|access_token|apiKey|token)$/.test(key) ? '[redacted]' : typeof value === 'string' ? scrub(value) : value))});
         }
         // A model that keeps repeating rejected calls must not spend requests without limit.
         if (failedCalls >= 8 && !ended && !abort.signal.aborted) {
@@ -235,7 +308,7 @@ export async function runApiPlayer(boot, {emit = value => process.stdout.write(J
           conversation.remind('连续多次调用未被接受。先用 game_observe 读取最新的 observation_ref，再行动或调用 game_end_turn。');
         }
       }
-      if (ended && store) store.compress(activeSeat);
+      if (ended && store) archive();
       if (!ended && !abort.signal.aborted) {
         if (!wroteThisLoop) {
           const retrySeconds = Math.min(300, 30 * 2 ** Math.min(stallPauses++, 4));

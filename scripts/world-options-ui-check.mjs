@@ -22,7 +22,7 @@ const shot=async name=>page.screenshot({path:path.join(out,name+'.jpg'),type:'jp
 try{
   await page.goto(setupHost.url+'/#setup='+lobby.hostCapability,{waitUntil:'domcontentloaded'});await page.locator('#menu-new').click();
   assert.equal(await page.locator('#setup-rainfall').inputValue(),'standard');assert.equal(await page.locator('#setup-resources').inputValue(),'standard');assert(await page.locator('#setup-barbarians').isChecked());
-  await page.locator('#setup-size').selectOption('small');await page.locator('#setup-count').selectOption('3');await page.locator('#setup-rainfall').selectOption('dry');await page.locator('#setup-resources').selectOption('sparse');await page.locator('#setup-barbarians').uncheck();await page.locator('#setup-autosave').uncheck();
+  await page.locator('#setup-size').selectOption('small');await page.locator('#setup-count').selectOption('3');await page.locator('.world-advanced summary').click();await page.locator('#setup-rainfall').selectOption('dry');await page.locator('#setup-resources').selectOption('sparse');await page.locator('#setup-barbarians').uncheck();await page.locator('#setup-autosave').uncheck();
   for(const [width,height]of [[1440,900],[390,844]]){
     await page.setViewportSize({width,height});
     for(const id of ['setup-rainfall','setup-resources','setup-barbarians']){const el=page.locator('#'+id);await el.scrollIntoViewIfNeeded();const box=await el.boundingBox();assert(box.width>0&&box.x>=0&&box.x+box.width<=width+1);}

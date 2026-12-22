@@ -1,10 +1,11 @@
+import {challenges} from './opponents.mjs';
 import {spawn} from 'node:child_process';
 import {mkdir,appendFile,stat,rename} from 'node:fs/promises';
 import path from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
 import {driverInfo,readSource,executeDriver,driverEnv,ROOT} from './drivers.mjs';
 
-// Only SDK run() opts into the newline streaming protocol. Custom programs
+// Bundled challenge sources and SDK run() opt into the newline protocol. Custom programs
 // that consume stdin to EOF retain the bounded one-shot protocol.
 export class NativeDriverPool{
   constructor({traceDir=process.env.CIV_AI_TRACE_DIR||null}={}){this.entries=new Map();this.info=new Map();this.disposed=false;this.spawnCount=0;this.traceDir=traceDir?path.resolve(traceDir):null;this.traceWrites=Promise.resolve();this.traceFailures=0;this.tracePending=0;this.traceDropped=0;}
@@ -16,7 +17,7 @@ export class NativeDriverPool{
       const info=await driverInfo(file),source=await readSource(file),stripped=source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'');
       if(this.disposed||generation!==this.generation||file!==p.driver.file)throw new Error('Driver session invalidated.');
       if(info.status!=='ready'){this.closeFile(file);throw new Error('源码已变更，请重新编译驱动。');}
-      cache={...info,stream:/\bciv::run\s*\(/.test(stripped),checked:Date.now()};this.info.set(file,cache);
+      cache={...info,stream:challenges.some(c=>c.file===file)||/\bciv::run\s*\(/.test(stripped),checked:Date.now()};this.info.set(file,cache);
     }
     if(!cache.stream)return null;
     const key=p.id+':'+file;let entry=this.entries.get(key);

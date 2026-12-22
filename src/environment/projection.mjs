@@ -200,12 +200,11 @@ export function readSummaryPage(summary, cursor, limit) {
   return {section: 'summary', cursor: 0, limit, total: 1, truncated: false, next: null, value: pageSummary(summary, cursor, limit)};
 }
 
-export function readSection(projected, section, cursor = 0, limit = 40) {
+export function readSection(projected, section, cursor = 0, limit = 40, knownOnly = false) {
   if (!SECTIONS.includes(section)) throw new Error('未知的观察分区。');
   if (section === 'summary') return readSummaryPage(summarize(projected), cursor, limit);
   const source = {
-    summary: summarize(projected),
-    tasks: summarize(projected).tasks,
+    get tasks() {return summarize(projected).tasks;},
     empire: projected.players,
     map: projected.map?.tiles,
     units: projected.units,
@@ -223,11 +222,14 @@ export function readSection(projected, section, cursor = 0, limit = 40) {
     full: projected
   }[section];
   if (!Array.isArray(source)) return {section, cursor: 0, limit, total: source == null ? 0 : 1, truncated: false, next: null, value: source};
+  // Filter after fog projection, before pagination. IDs remain absolute map positions.
+  const known = section === 'map' && knownOnly;
+  const rows = known ? source.filter(tile => tile && !tile.hidden) : source;
   const start = Math.max(0, cursor);
   const size = Math.max(1, Math.min(200, limit));
-  const items = source.slice(start, start + size);
-  const next = start + items.length < source.length ? start + items.length : null;
-  return {section, cursor: start, limit: size, total: source.length, truncated: next != null, next, items};
+  const items = rows.slice(start, start + size);
+  const next = start + items.length < rows.length ? start + items.length : null;
+  return {section, ...(known ? {known_only:true} : {}), cursor: start, limit: size, total: rows.length, truncated: next != null, next, items};
 }
 
 function researchStatus(game,player,civic) {

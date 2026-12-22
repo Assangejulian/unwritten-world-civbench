@@ -1,6 +1,14 @@
 # MCP query and command guide
 
+## First decision of a turn
+
+After `game_session` confirms the seat is active, `game_options({limit: 8, summary_limit: 4})` returns the first eight legal choices and a summary with up to four priority tasks in one response. Both use the same observation reference. Omit `summary_limit` for the regular options-only response. The allowed range is 1–12. Use `game_observe` to page through further tasks.
+
 ## Inspecting entities
+
+Use `game_observe({section:"map",known_only:true,limit:20})` to page through discovered tiles without rows of fog placeholders. Cursors index the filtered list. Use the original tile IDs in commands. Direct API players default to this view for map queries and can pass `known_only:false` for the complete grid. External MCP clients keep the unfiltered default.
+
+After `game_batch`, use the top-level `next_observation_ref` for the next order and check individual statuses. Commands past the last returned result did not run. The API player also requests a small page of production options for newly founded cities using the updated observation. This follow-up is a read and never resubmits a founding action.
 
 Use `game_inspect({id: 65})` for a city or unit, or `game_inspect({tile: 269})` for a tile. Pass exactly one selector. Unsupported fields such as `city` are rejected by the MCP schema instead of silently disappearing. A valid selector for an unseen object still returns `not_visible`; this preserves fog boundaries.
 

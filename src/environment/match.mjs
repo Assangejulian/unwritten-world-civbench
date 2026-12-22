@@ -393,7 +393,7 @@ export class MatchRuntime {
       let page;
       try {
         const cursor = query.cursor || 0, limit = query.limit || (section === 'summary' ? 12 : 40);
-        page = reuse ? structuredClone(readSummaryPage(summary, cursor, limit)) : readSection(projected, section, cursor, limit);
+        page = reuse ? structuredClone(readSummaryPage(summary, cursor, limit)) : readSection(projected, section, cursor, limit, query.known_only === true);
       } catch (error) {
         throw new EnvironmentError('invalid_action', error.message || '未知的观察分区。');
       }
@@ -439,12 +439,15 @@ export class MatchRuntime {
       const rows = query.compact === true ? compactPlacements(actions) : actions;
       const start = Math.max(0, query.cursor || 0);
       const limit = Math.max(1, Math.min(100, query.limit || 40));
-      const {token: observation} = this.#projected(grant.seat);
+      const {projected, token: observation} = this.#projected(grant.seat);
       if (query.observation_token && query.observation_token !== observation) throw new EnvironmentError('stale_observation', '观察已经过期，请重新获取。', 409);
       return {
         match_id: this.id,
         world_epoch: this.epoch,
         observation_token: observation,
+        // Opening facts and available actions share a single, seat-filtered snapshot.
+        ...(Number.isInteger(query.summary_limit) && query.summary_limit > 0
+          ? {summary:readSection(projected, 'summary', 0, Math.min(query.summary_limit, 12)).value} : {}),
         types: [...actions.reduce((counts, action) => counts.set(action.type, (counts.get(action.type) || 0) + 1), new Map())].map(([type, count]) => ({type, count})),
         catalogue: query.include_catalogue === true ? PLAYER_ACTIONS.map(({type, fields, group}) => ({type, fields, group})) : [],
         catalogue_omitted: query.include_catalogue !== true,
@@ -520,7 +523,8 @@ export class MatchRuntime {
     }
     if (status === 'applied') this.actionRevision++;
     const {token: next,projected} = this.#projected(grant.seat),current=actor&&this.game.units.find(u=>u.id===actor.id);
-    const city = projected.cities?.find(city => city.id === action.city && city.owner === grant.seat);
+    const founded = status === 'applied' && action.type === 'found' && actor;
+    const city = projected.cities?.find(city => city.owner === grant.seat && (founded ? city.tile === actor.tile : city.id === action.city));
     const alternatives = status === 'rejected' && (actor || city) ? cleanActions(this.game, player).filter(option => actor ? option.unit === actor.id : option.city === city.id) : [];
     const result = {status, request_id: body.request_id || null, turn: this.game.turn, next_observation_token: next, result: {activePlayer: this.simulation.activePlayer,...(actor?{unit:current?{id:current.id,tile:current.tile,moves:current.moves,acted:current.acted,hp:current.hp,charges:current.charges}:{id:actor.id,retired:true}}:{}),...(city?{city:{id:city.id,production:city.production,productionStatus:city.productionStatus},balance:{gold:player.gold,faith:player.faith}}:{})},...(alternatives.length?{alternatives:alternatives.slice(0,6),alternatives_truncated:alternatives.length>6}:{}), events: (projected.events||[]).filter(e=>e.id>eventCursor), error};
     if (body.request_id) this.#recordLedger(key, {hash, result});
@@ -551,7 +555,8 @@ export class MatchRuntime {
           break;
         }
       }
-      return {match_id: this.id, world_epoch: this.epoch, stop_on_error: body.stop_on_error !== false, results};
+      return {match_id: this.id, world_epoch: this.epoch, stop_on_error: body.stop_on_error !== false, results,
+        next_observation_token:observation};
     });
   }
 
@@ -730,13 +735,22 @@ export class MatchRuntime {
       const presence = this.presence.get(grant.seat);
       if (body.connected === false && presence.client?.id !== id) return {ok: true};
       if (model === undefined && presence.client?.id === id) model = presence.client.model;
-      presence.client = {name, version, id, seen: Date.now(), connected: body.connected !== false, ...(model ? {model} : {})};
+      const toolUsed = presence.client?.id === id && presence.client.toolUsed === true;
+      presence.client = {name, version, id, seen: Date.now(), connected: body.connected !== false, toolUsed, ...(model ? {model} : {})};
       if (body.connected !== false && this.managedPlay.get(grant.seat)?.client?.provider !== 'api') this.#modelName(grant.seat, model || null);
       if (!this.managedPlay.has(grant.seat)) this.setManagedPlay(grant.seat, null);
       const managed = this.managedPlay.get(grant.seat);
       if (!managed.client?.provider || managed.client.provider === 'mcp') managed.client = {provider: 'mcp', state: managed.paused ? 'stopped' : 'running', clientName: name};
       return {ok: true};
     });
+  }
+
+  noteToolResponse(token, clientId) {
+    // A successful tool call is distinct from registration and cannot refresh a heartbeat.
+    const grant = this.grants.get(token);
+    if (grant?.role !== 'seat') return;
+    const presence = this.presence.get(grant.seat);
+    if (presence?.generation === grant.generation && presence.client?.id === clientId) presence.client.toolUsed = true;
   }
 
   connectionState(seat) {
@@ -748,7 +762,7 @@ export class MatchRuntime {
     if (presence.client) {
       const {name, version, seen, connected, model} = presence.client;
       const online = connected && Date.now() - seen < 45000;
-      return {seat, state: online ? 'connected' : 'disconnected', label: online ? '已连接' : '已断开', client: {name, version, ...(model ? {model} : {})}};
+      return {seat, state: online ? 'connected' : 'disconnected', label: online ? '已连接' : '已断开', client: {name, version, toolUsed:presence.client.toolUsed, ...(model ? {model} : {})}};
     }
     if (presence.connected) return {seat, state: 'connected', label: '已连接'};
     return {seat, state: 'disconnected', label: '已断开'};

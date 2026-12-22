@@ -24,7 +24,11 @@ const original = {mcpServers: {unrelated: {command: 'unrelated-server', env: {TO
 for (const file of [wbConfig, agConfig]) await writeFile(file, JSON.stringify(original));
 const opened = [], checks = [], clients = [], lobbies = [];
 const pass = label => {checks.push(label); console.log('PASS ' + label);};
-const manager = new HarnessConnections({home, dataRoot, env: {}, discoverExecutables: async () => ({'workbuddy.exe': process.execPath, 'antigravity.exe': process.execPath}), openClient: async file => opened.push(file)});
+let failOpen = false;
+const manager = new HarnessConnections({home, dataRoot, env: {}, discoverExecutables: async () => ({'installed:workbuddy.exe': process.execPath, 'antigravity.exe': process.execPath}), openClient: async (file,args) => {
+  if(failOpen)throw Error('Simulated missing desktop client');
+  opened.push({file,args});
+}});
 const config = {players: 2, size: 'small', seed: 'HARNESS-MULTI', barbarians: false, seats: [{seat: 0, kind: 'agent', displayName: 'WorkBuddy'}, {seat: 1, kind: 'agent', displayName: 'Antigravity'}]};
 async function fixture() {
   const lobby = new Lobby({stub: true, harnesses: manager}); lobbies.push(lobby);
@@ -50,6 +54,8 @@ let browser;
 try {
   const firstScan = await manager.scan({runtime: null});
   assert.deepEqual(firstScan.clients.map(client => client.id), detectedIds);
+  assert.equal(firstScan.clients[0].running,false);
+  assert.equal(firstScan.clients[0].canOpenWorkspace,true);
   assert.ok(firstScan.clients.every(client => client.seat === null));
   pass('First discovery before creating a world handles missing bindings and returns all six installed profiles');
   const lobby = await fixture();
@@ -59,6 +65,10 @@ try {
   assert.equal(JSON.stringify(scan.value).includes(home), false);
   assert.equal((await request(lobby, 'harness/open', {harness: 'workbuddy'})).status, 200);
   assert.equal(opened.length, 1);
+  assert.deepEqual(opened[0].args,[]);
+  assert.equal((await request(lobby,'harness/open',{harness:'workbuddy',instance:'../untrusted',seat:0})).status,400);
+  assert.equal((await request(lobby,'harness/open',{harness:'workbuddy'},lobby.runtime.seatTokens.get(0))).status,401);
+  assert.equal(opened.length,1);
   assert.equal((await request(lobby, 'harness/open', {harness: '../arbitrary.exe'})).status, 400);
   pass('Host-only discovery exposes client names and readiness, never paths or arbitrary executable launch');
   const backupCount = (await readdir(dataRoot).catch(() => [])).filter(name => name.endsWith('.backup.json')).length;
@@ -145,6 +155,12 @@ try {
   const uiHost = await listen(null, {port: 0, lobby: ui}); ui.server = uiHost.server; ui.url = uiHost.url;
   browser = await browserRuntime.load('playwright').chromium.launch({headless: true, executablePath: browserRuntime.chromiumExecutable(), args: ['--use-angle=swiftshader']});
   const page = await browser.newPage({viewport: {width: 1440, height: 1000}}), errors = [];
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{async writeText(text){
+      if(window.denyCopy)throw new Error('Clipboard blocked');
+      window.copiedPrompt=text;
+    }}});
+  });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(ui.url + '/#setup=' + ui.hostCapability);
   await page.locator('#menu-new').click();
@@ -154,9 +170,21 @@ try {
   assert.equal(await page.locator('[data-ai-name="1"]').getAttribute('readonly'),'');
   await page.locator('[data-setup-client="0"]').click();
   await page.waitForFunction(() => document.querySelector('#setup-harness option[value="workbuddy"]'));
+  assert.equal(await page.locator('#setup-harness').inputValue(),'workbuddy');
+  assert.equal(await page.locator('#setup-harness-bind').innerText(),'配置并打开');
+  assert.equal(await page.locator('#setup-harness-options').isVisible(),false);
+  assert.equal(ui.runtime,null);
+  assert.equal(opened.length,1);
+  await page.screenshot({path:path.join(output,'quick-start.png')});
+  await page.locator('#setup-harness-more').click();
   for (const id of ['claude-code', 'kimi-code', 'zcode', 'deepseek-harness']) {
     await page.locator('#setup-harness').selectOption(id);
-    assert.equal(await page.locator('#setup-harness-bind').innerText(), id === 'deepseek-harness' ? '生成接入补丁' : '配置连接');
+    assert.equal(await page.locator('#setup-harness-bind').innerText(), id === 'zcode' ? '配置连接' : '配置并复制');
+    if (id === 'deepseek-harness') {
+      await page.locator('#setup-harness-scope').selectOption('shared');
+      assert.equal(await page.locator('#setup-harness-bind').innerText(),'生成接入补丁');
+      await page.locator('#setup-harness-scope').selectOption('isolated');
+    }
     assert.equal(await page.locator('#setup-harness-open').isVisible(), false);
     assert.equal(ui.runtime, null, 'Choosing a harness cannot create a game or start a model');
   }
@@ -179,7 +207,9 @@ try {
   assert.equal(await page.locator('#setup-mcp-readiness').isVisible(), false);
   assert.equal(ui.runtime.connectionState(0).state, 'waiting');
   const uiClient = await attach(wbConfig, 'WorkBuddy UI check');
+  await page.locator('#setup-harness-status').filter({hasText:'等待首次调用'}).waitFor();
   await tool(uiClient, 'game_session');
+  await page.locator('#setup-harness-status').filter({hasText:'游戏工具已响应'}).waitFor();
   assert.equal(ui.runtime.game.players[0].controller.displayName, '待识别', 'Client branding must not become the model name');
   const beforeIdentity = ui.runtime.gameplayHash(), identityToken = ui.runtime.seatTokens.get(0);
   const invalidIdentity = await tool(uiClient, 'game_session', {model: 'invalid\nmodel'});
@@ -208,10 +238,14 @@ try {
     await page.setViewportSize({width, height: 1000});
     if (width === 390) await page.locator('[data-setup-tab="leaders"]').click();
     await page.locator('#setup-harness').scrollIntoViewIfNeeded();
-    const bounds = await page.locator('.setup-harness-actions').boundingBox();
+    const bounds = await page.locator('.setup-harness > .setup-harness-actions').boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
     await page.screenshot({path: path.join(output, 'harness-' + width + '.png')});
   }
+  assert.equal((await request(ui,'harness/bind',{harness:'workbuddy',seat:0,isolated:true})).status,409);
+  await page.locator('#setup-harness-unbind').click();
+  await page.locator('#setup-harness-status').filter({hasText:'已解除文明绑定'}).waitFor();
+  assert.equal((await tool(uiClient,'game_session')).error,true);
   await page.locator('#setup-harness').selectOption('');
   assert.equal(await page.locator('#setup-mcp-manual').isVisible(), true);
   const scanRoute = '**/api/lobby/harness/scan';
@@ -242,17 +276,38 @@ try {
   const isolatedClients=[],workspaces=[];
   for(const seat of [0,1]){
     await page.locator('[data-setup-client="'+seat+'"]').click();
-    await page.locator('#setup-harness').selectOption('workbuddy');
-    await page.locator('#setup-harness-scope').selectOption('isolated');
+    if(!seat) {
+      await page.locator('#setup-harness').selectOption('workbuddy');
+      await page.locator('#setup-harness-more').click();
+      await page.locator('#setup-harness-scope').selectOption('isolated');
+    }
+    assert.equal(await page.locator('#setup-harness').inputValue(),'workbuddy');
+    const before=opened.length;
     await page.locator('#setup-harness-bind').click();
-    await page.locator('#setup-harness-status').filter({hasText:'独立会话已配置'}).waitFor();
+    await page.waitForFunction(()=>!document.querySelector('#setup-harness-bind').disabled);
+    const hint=await page.locator('#setup-harness-status').innerText();
+    assert.match(hint,/在新对话中粘贴/,'Seat '+seat+' status: '+hint+' launches: '+(opened.length-before));
     const workspace=await page.locator('#setup-harness-workspace').inputValue();workspaces.push(workspace);
+    assert.equal(opened.length,before+1);
+    assert.deepEqual(opened.at(-1),{file:process.execPath,args:[workspace]});
+    const copied=await page.evaluate(()=>window.copiedPrompt);
+    assert(copied.includes('game_session')&&copied.includes('seat 为 '+seat));
+    assert(!copied.includes(workspace)&&!copied.includes(ui.runtime.seatTokens.get(seat)));
+    assert.equal(await page.locator('#setup-harness-options').isVisible(),false);
+    await page.locator('#setup-harness-more').click();
     assert.equal(await page.locator('#setup-harness-workspace').getAttribute('readonly'),'');
     assert.equal(await page.locator('#setup-harness-copy').isVisible(),true);
     isolatedClients.push(await attach(path.join(workspace,'.workbuddy','mcp.json'),'WorkBuddy identical UI brand'));
     assert.equal((await tool(isolatedClients.at(-1),'game_session',{model:seat?'kimi-fixture':'deepseek-fixture'})).value.seat,seat);
   }
   assert.notEqual(workspaces[0],workspaces[1]);
+  const firstInstance=path.basename(path.dirname(workspaces[0]));
+  assert.equal((await request(ui,'harness/bind',{harness:'workbuddy',seat:0})).status,409);
+  const openReq={harness:'workbuddy',instance:firstInstance,seat:1};
+  const count=opened.length;
+  assert.equal((await request(ui,'harness/open',openReq)).status,409);
+  assert.equal(opened.length,count);
+  pass('One click prepares, copies a seat-specific opening prompt and opens only the host-generated workspace');
   assert.equal((await tool(isolatedClients[0],'game_session')).value.seat,0);
   for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});
@@ -262,12 +317,49 @@ try {
     await page.screenshot({path:path.join(output,'instances-'+width+'.png')});
   }
   await page.locator('[data-setup-client="0"]').click();
+  failOpen=true;
+  await page.evaluate(()=>{window.denyCopy=true;});
+  await page.locator('#setup-harness-bind').click();
+  await page.locator('#setup-harness-fallback').waitFor();
+  await page.locator('#setup-harness-copy').waitFor();
+  assert.equal(await page.locator('#setup-harness-workspace').inputValue(),workspaces[0]);
+  assert.match(await page.locator('#setup-harness-fallback').inputValue(),/seat 为 0/);
+  assert.equal(opened.length,count);
+  failOpen=false;
+  await page.evaluate(()=>{window.denyCopy=false;});
+  pass('Clipboard denial and launch failure keep the same bound seat and reveal manual recovery controls');
   await page.locator('#setup-harness-unbind').click();
   await page.locator('#setup-harness-status').filter({hasText:'已解除文明绑定'}).waitFor();
   assert.equal((await tool(isolatedClients[0],'game_session')).error,true);
+  assert.equal((await request(ui,'harness/open',{...openReq,seat:0})).status,409);
   assert.equal((await tool(isolatedClients[1],'game_session')).value.seat,1);
   assert.deepEqual(errors,[]);
   pass('The actual setup configures two same-brand WorkBuddy workspaces in one match, fits 1440/390px and selectively unbinds without moving the sibling session');
+  await page.locator('#setup-harness').selectOption('codex');
+  await page.locator('#setup-harness-bind').click();
+  await page.waitForFunction(()=>!document.querySelector('#setup-harness-bind').disabled);
+  assert.match(await page.locator('#setup-harness-status').innerText(),/启动命令已复制/);
+  const command=await page.evaluate(()=>window.copiedPrompt);
+  assert.ok(command.includes('Start-Codex.mjs')&&!command.includes(ui.runtime.seatTokens.get(0)));
+  assert.equal(await page.locator('#setup-harness-bind').innerText(),'复制启动命令');
+  assert.equal(await page.locator('#setup-harness-options').isVisible(),false);
+  await page.locator('#setup-harness-prompt').click();
+  assert.match(await page.evaluate(()=>window.copiedPrompt),/game_session.*seat 为 0/);
+  await page.evaluate(()=>{window.denyCopy=true;});
+  await page.locator('#setup-harness-bind').click();
+  await page.locator('#setup-harness-fallback').waitFor();
+  assert.equal(await page.locator('#setup-harness-fallback').inputValue(),command);
+  assert.equal(await page.locator('#setup-harness-fallback').getAttribute('aria-label'),'启动命令');
+  await page.locator('#setup-harness-fallback').click();
+  assert.equal(await page.locator('#setup-harness-fallback').evaluate(el=>el.selectionEnd-el.selectionStart),command.length);
+  const button=await page.locator('#setup-harness-bind').boundingBox();
+  assert.ok(button.x>=0&&button.x+button.width<=390);
+  await page.screenshot({path:path.join(output,'terminal-390.png')});
+  await page.locator('[data-setup-client="1"]').click();
+  assert.equal(await page.locator('#setup-harness-fallback').isVisible(),false);
+  assert.equal(opened.length,count);
+  assert.deepEqual(errors,[]);
+  pass('Terminal launch and game prompt copies stay distinct, do not launch clients and support manual copy on narrow displays');
   await writeFile(path.join(output, 'checks.json'), JSON.stringify({passed: true, checks, realClients: true, clientProfiles: 'disposable only', paidModelCalls: false, productionSaveWrites: false}, null, 2));
 } finally {
   await Promise.all(clients.map(client => client.close().catch(() => {})));

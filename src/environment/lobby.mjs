@@ -2,7 +2,8 @@
 import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {driverInfo} from '../drivers.mjs';
+import {compileDriver,driverInfo} from '../drivers.mjs';
+import {extraDrivers} from '../opponents.mjs';
 import {NativeDriverPool} from '../driver-pool.mjs';
 import {ObservationPool} from '../observation-pool.mjs';
 import {serialize} from '../engine.mjs';
@@ -320,7 +321,7 @@ export class Lobby {
       if (seat.kind !== 'native') continue;
       const file = config.drivers?.[seat.seat];
       if (!file) throw new EnvironmentError('native_missing', `座位 ${seat.seat} 没有指定内置驱动。`);
-      const info = await driverInfo(file);
+      const info = await (extraDrivers.includes(file) ? compileDriver(file) : driverInfo(file));
       if (info.status !== 'ready') throw new EnvironmentError('native_missing', `内置对手 ${file} 没有可用的真实 C++ 驱动。`);
     }
   }
