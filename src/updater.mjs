@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {Readable} from 'node:stream';
 import {promisify} from 'node:util';
+import {deltaName,stageDelta} from './release-delta.mjs';
 
 const execFileAsync=promisify(execFile);
 
@@ -57,7 +58,7 @@ export function compareVersionTags(a,b){
 
 export function selectWindowsAsset(release){
   const assets=Array.isArray(release?.assets)?release.assets:[];
-  const files=assets.filter(a=>a&&a.type!=='source'&&typeof (a.browser_download_url||a.url)==='string');
+  const files=assets.filter(a=>a&&a.type!=='source'&&!/^CivBench-Bridge-/i.test(a.name)&&typeof (a.browser_download_url||a.url)==='string');
   const winZip=files.find(a=>/win[-_]?x64.*\.zip$/i.test(a.name||''))
     ||files.find(a=>/UnwrittenWorld-CivBench.*\.zip$/i.test(a.name||''))
     ||files.find(a=>/\.zip$/i.test(a.name||'')&&!/\.sha256$/i.test(a.name||''));
@@ -96,11 +97,25 @@ function sanitizeTagForPath(tag){
   return String(tag||'release').replace(/[^A-Za-z0-9._-]/g,'_').slice(0,64)||'release';
 }
 
-function normalizeRelease(source,item){
+function normalizeRelease(source,item,local,forceFull){
   if(!item||item.draft)return null;
   const tag=String(item.tag_name||'').trim();
   if(!tag||!parseVersionTag(tag))return null;
-  const asset=selectWindowsAsset(item);
+  const full=selectWindowsAsset(item);
+  const base=local?.mode==='release'&&local.manifestTag===local.installedTag&&local.installedTag;
+  const assets=Array.isArray(item.assets)?item.assets:[];
+  const patch=!forceFull&&base&&compareVersionTags(tag,base)>0&&assets.find(a=>a?.name===deltaName(base,tag)&&a.type!=='source');
+  const sidecar=patch&&assets.find(a=>a?.name===patch.name+'.sha256');
+  const checksum=patch&&extractSha256(null,patch);
+  const delta=patch&&(checksum||sidecar?.browser_download_url||sidecar?.url)&&(patch.browser_download_url||patch.url)&&
+    patch.size>0&&patch.size<=192*1024*1024&&(!full?.size||patch.size<full.size);
+  // A delta-only release remains the current release after installation.
+  // Do not offer an older full ZIP as a repair for it.
+  const current=!full&&tag===base&&assets.find(a=>a?.name?.startsWith('CivBench-win-x64-'+tag+'-from-')&&
+    a.name.endsWith('.civpatch')&&(a.browser_download_url||a.url));
+  const asset=delta?{name:patch.name,size:Number(patch.size),downloadUrl:patch.browser_download_url||patch.url,
+    sha256Url:sidecar?.browser_download_url||sidecar?.url,delta:true,fullSize:full?.size||0}:
+    current?{name:current.name,size:0,downloadUrl:current.browser_download_url||current.url,currentOnly:true}:full;
   if(!asset)return null;
   const htmlUrl=item.html_url||`${source.webUrl}/tag/${encodeURIComponent(tag)}`;
   return {
@@ -111,7 +126,7 @@ function normalizeRelease(source,item){
     publishedAt:item.published_at||item.created_at||null,
     htmlUrl,
     asset,
-    sha256:extractSha256(item,asset),
+    sha256:delta?checksum:extractSha256(item,asset),
   };
 }
 
@@ -213,6 +228,7 @@ export class GameUpdater{
     const manifestMatch=typeof manifest?.name==='string'?/(v?\d+\.\d+\.\d+-(?:alpha|beta|preview|rc)\.\d+)/i.exec(manifest.name):null;
     const installedTag=updateState?.tag||manifest?.releaseTag||(manifestMatch?manifestMatch[1]:null)||pkg?.releaseTag||null;
     return {
+      manifestTag:manifest?.releaseTag||null,
       version:String(pkg?.version||'0.0.0'),
       installedTag,
       mode,
@@ -250,7 +266,7 @@ export class GameUpdater{
     return false;
   }
 
-  async _probeSource(source){
+  async _probeSource(source,local,forceFull=false){
     const started=Date.now();
     let apiOk=false,downloadOk=false,release=null,errorMsg=null;
     try{
@@ -261,7 +277,7 @@ export class GameUpdater{
       if(!response.ok)throw new Error(`API HTTP ${response.status}`);
       const payload=await response.json();
       const list=Array.isArray(payload)?payload:Array.isArray(payload?.releases)?payload.releases:[];
-      const normalized=list.map(item=>normalizeRelease(source,item)).filter(Boolean)
+      const normalized=list.map(item=>normalizeRelease(source,item,local,forceFull)).filter(Boolean)
         .sort((a,b)=>compareVersionTags(b.tag,a.tag));
       release=normalized[0]||null;
       apiOk=true;
@@ -303,16 +319,16 @@ export class GameUpdater{
     };
   }
 
-  async checkUpdates({probeAll=false}={}){
+  async checkUpdates({probeAll=false,forceFull=false}={}){
     const local=await this.detectLocalState();
     const [primary,fallback]=this.sources;
     const results=[];
-    const primaryProbe=await this._probeSource(primary);
+    const primaryProbe=await this._probeSource(primary,local,forceFull);
     results.push(primaryProbe);
     let fallbackProbe=null;
     if(fallback){
       if(!primaryProbe.ok||probeAll){
-        fallbackProbe=await this._probeSource(fallback);
+        fallbackProbe=await this._probeSource(fallback,local,forceFull);
         results.push(fallbackProbe);
       }else{
         results.push({
@@ -353,6 +369,9 @@ export class GameUpdater{
         htmlUrl:latest.htmlUrl,
         assetName:latest.asset.name,
         assetSize:latest.asset.size,
+        currentOnly:!!latest.asset.currentOnly,
+        delta:!!latest.asset.delta,
+        fullSize:latest.asset.fullSize||0,
         downloadUrl:latest.asset.downloadUrl,
         sha256:latest.sha256,
         sha256Url:latest.asset.sha256Url,
@@ -384,6 +403,7 @@ export class GameUpdater{
         sha256:this.staged.sha256,
         source:this.staged.source,
         bytes:this.staged.bytes,
+        delta:!!this.staged.delta,
       }:null,
       checkedAt:check?.checkedAt||null,
       local,
@@ -401,6 +421,7 @@ export class GameUpdater{
   }
 
   async status(){
+    if(this._downloadTask&&this.lastCheck)return this.statusSync();
     const local=await this.detectLocalState();
     return this.statusSync(local);
   }
@@ -433,6 +454,47 @@ export class GameUpdater{
     }catch{
       return null;
     }
+  }
+
+  async _downloadDelta(source,release,cache,stage,controller){
+    const {asset}=release,total=asset.size;
+    this.stage='downloading';this.activeSource=source.id;
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(this.downloadTimeoutMs)]);
+    const sha256=await this._resolveExpectedSha256(release,signal);
+    if(!sha256)throw Error('增量包缺少 SHA-256 校验值');
+    const part=path.join(cache,sha256+'.part'),patch=path.join(stage,'release.civpatch');
+    const st=await fsp.lstat(part).catch(e=>{if(e.code!=='ENOENT')throw e;});
+    if(st&&!st.isFile())throw Error('Invalid partial download');
+    let done=st?.size||0;
+    if(done>=total)done=0;
+    const headers={'User-Agent':'HexCivilizations-Updater/1.0'};
+    if(done)headers.Range='bytes='+done+'-';
+    const res=await this.fetchImpl(asset.downloadUrl,{headers,signal});
+    if(res.status===200)done=0;
+    else if(res.status!==206||res.headers.get('content-range')!=='bytes '+done+'-'+(total-1)+'/'+total){
+      await res.body?.cancel();throw Error('增量包下载失败 · HTTP '+res.status);
+    }
+    const start=Date.now(),initial=done;
+    const out=await fsp.open(part,done?'a':'w');
+    try{
+      for await(const chunk of res.body){
+        signal.throwIfAborted();
+        if(done+chunk.length>total)throw Error('Unexpected patch length');
+        await out.writeFile(chunk);done+=chunk.length;
+        this.progress={percent:Math.round(100*done/total),downloadedBytes:done,totalBytes:total,
+          speedBps:(done-initial)*1000/Math.max(1,Date.now()-start)};
+      }
+    }finally{await out.close();}
+    if(done!==total)throw Error('增量包传输中断，重试可继续下载');
+    this.stage='verifying';
+    const h=createHash('sha256');
+    for await(const chunk of fs.createReadStream(part,{signal}))h.update(chunk);
+    if(h.digest('hex')!==sha256){
+      await fsp.unlink(part);
+      throw Error('增量包 SHA-256 校验失败');
+    }
+    await fsp.rename(part,patch);
+    return {patch,bytes:done,sha256};
   }
 
   async _downloadFromSource(source,release,stagingDir,controller){
@@ -497,20 +559,24 @@ export class GameUpdater{
 
   async _runDownloadPipeline({force=false}={}){
     const controller=new AbortController();
+    let stagingDir;
     this._abort=controller;
     this.error=null;
     this.fallbackNotice=null;
     try{
       this.stage='checking';
-      const status=await this.checkUpdates({probeAll:false});
+      const status=await this.checkUpdates({probeAll:false,forceFull:force});
       if(!status.latest)throw new Error(this.error||'当前未发现可下载的发行包。');
+      if(force&&status.latest.currentOnly)throw Error('当前版本只发布了增量包。');
+      if(status.local.installedTag&&compareVersionTags(status.latest.tag,status.local.installedTag)<0)
+        throw Error('下载源的版本比当前安装版本更早，已停止更新。');
       if(!force&&!status.updateAvailable){
         this.stage='idle';
         return this.status();
       }
       const stagingRoot=path.join(this.root,'logs','updater-staging');
-      const stagingDir=path.join(stagingRoot,sanitizeTagForPath(status.latest.tag)+'-'+Date.now());
-      await fsp.mkdir(stagingDir,{recursive:true});
+      await fsp.mkdir(stagingRoot,{recursive:true});
+      stagingDir=await fsp.mkdtemp(path.join(stagingRoot,sanitizeTagForPath(status.latest.tag)+'-'));
 
       const candidates=[];
       const seen=new Set();
@@ -526,17 +592,22 @@ export class GameUpdater{
         if(controller.signal.aborted)break;
         try{
           if(!release){
-            const probe=await this._probeSource(source);
+            const probe=await this._probeSource(source,status.local,force);
             if(!probe.ok||!probe.release)throw new Error(probe.error||`${source.label} 不可用`);
             release=probe.release;
           }
           if(status.latest?.tag&&release.tag!==status.latest.tag&&compareVersionTags(release.tag,status.latest.tag)<0){
             throw new Error(`${source.label} 版本（${release.tag}）落后于目标版本（${status.latest.tag}）`);
           }
+          if(status.latest.delta&&(!release.asset.delta||release.tag!==status.latest.tag)){
+            throw lastErr||Error('备用源暂时没有匹配的增量包，可重试或选择完整包');
+          }
           if(i>0&&lastErr){
             this.fallbackNotice=`主源下载失败（${lastErr.message}），已自动切换至 ${source.label}`;
           }
-          downloaded=await this._downloadFromSource(source,release,stagingDir,controller);
+          downloaded=release.asset.delta
+            ?await this._downloadDelta(source,release,stagingRoot,stagingDir,controller)
+            :await this._downloadFromSource(source,release,stagingDir,controller);
           usedSource=source;usedRelease=release;
           break;
         }catch(error){
@@ -544,12 +615,21 @@ export class GameUpdater{
           if(controller.signal.aborted)throw error;
         }
       }
-      if(!downloaded){
-        await fsp.rm(stagingDir,{recursive:true,force:true}).catch(()=>{});
-        throw lastErr||new Error('更新包下载失败。');
-      }
+      if(!downloaded)throw lastErr||new Error('更新包下载失败。');
 
       this.stage='extracting';
+      if(usedRelease.asset.delta){
+        const stageDir=path.join(stagingDir,'changed');
+        const delta=await stageDelta(this.root,downloaded.patch,stageDir,usedRelease.tag,controller.signal,(checkedFiles,totalFiles)=>{
+          this.progress={checkedFiles,totalFiles,percent:Math.floor(100*checkedFiles/totalFiles)};
+        });
+        controller.signal.throwIfAborted();
+        const pkg=await readJsonOptional(path.join(stageDir,'package.json'));
+        this.staged={tag:usedRelease.tag,version:pkg?.version||parseVersionTag(usedRelease.tag).core,
+          source:usedSource.id,bytes:downloaded.bytes,sha256:downloaded.sha256,stageDir,cleanupDir:stagingDir,delta};
+        this.stage='ready';
+        return this.status();
+      }
       const tarExe=process.platform==='win32'?'tar.exe':'tar';
       const {stdout:listOut}=await execFileAsync(tarExe,['-tf',downloaded.zipPath],{windowsHide:true,timeout:60000,maxBuffer:16*1024*1024});
       for(const line of listOut.split(/\r?\n/))validateArchiveEntry(line);
@@ -573,6 +653,7 @@ export class GameUpdater{
       this.progress={percent:100,downloadedBytes:downloaded.bytes,totalBytes:downloaded.bytes,speedBps:0};
       return this.status();
     }catch(error){
+      if(stagingDir)await fsp.rm(stagingDir,{recursive:true,force:true}).catch(()=>{});
       if(controller.signal.aborted){
         this.stage='idle';
         this.error=null;
@@ -640,7 +721,23 @@ export class GameUpdater{
       relaunchCmd=`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${psLaunchPath}" -Browser`;
       relaunchWindowStyle=0;
     }
+    let deltaCmd=null;
+    if(staged.delta){
+      const helper=path.join(staged.cleanupDir,'apply.mjs');
+      const node=path.join(staged.cleanupDir,'node.exe');
+      await fsp.copyFile(process.execPath,node);
+      await fsp.copyFile(new URL('./release-delta.mjs',import.meta.url),path.join(staged.cleanupDir,'release-delta.mjs'));
+      await fsp.copyFile(stateFile,path.join(stageDir,'UPDATE-STATE.json'));
+      await fsp.writeFile(helper,[
+        "import {applyDelta} from './release-delta.mjs';",
+        "import {appendFileSync} from 'node:fs';",
+        'try { await applyDelta('+[this.root,stageDir,staged.delta].map(v=>JSON.stringify(v)).join(',')+'); }',
+        'catch(e){appendFileSync('+JSON.stringify(path.join(logDir,'updater-apply.log'))+',String(e)+"\\n");process.exitCode=1;}',
+      ].join('\n'));
+      deltaCmd='"'+node+'" "'+helper+'"';
+    }
     const cfg={
+      deltaCmd,
       waitPids:pids,
       stageDir,
       targetDir,
@@ -697,12 +794,12 @@ export class GameUpdater{
       '    }',
       '  }',
       '  var cmd = \'robocopy.exe "\' + cfg.stageDir + \'" "\' + cfg.targetDir + \'" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD saves logs .git output Model_work art-source dist\';',
-      '  var rc = sh.Run(cmd, 0, true);',
-      '  if (rc >= 8) {',
-      '    appendLog("ROBOCOPY_FAILED code=" + rc);',
+      '  var rc = sh.Run(cfg.deltaCmd || cmd, 0, true);',
+      '  if (cfg.deltaCmd ? rc !== 0 : rc >= 8) {',
+      '    appendLog((cfg.deltaCmd ? "PATCH_FAILED" : "ROBOCOPY_FAILED") + " code=" + rc);',
       '    WScript.Quit(rc);',
       '  }',
-      '  fso.CopyFile(cfg.stateSrc, cfg.stateDst, true);',
+      '  if (!cfg.deltaCmd) fso.CopyFile(cfg.stateSrc, cfg.stateDst, true);',
       '  appendLog("UPDATED tag=" + cfg.tag + " source=" + cfg.source + " rc=" + rc);',
       '  try { fso.DeleteFolder(cfg.cleanupDir, true); } catch (e) {}',
       '  if (cfg.relaunchCmd) {',

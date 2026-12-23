@@ -1,7 +1,7 @@
 <h1 align="center"><img src="docs/media/showcase-cover.jpg" width="100%" alt="未书之境 · Unwritten World · CivBench"></h1>
 
 <p align="center">
-  <a href="https://github.com/Assangejulian/unwritten-world-civbench/releases/download/v2.50.1-preview.7/UnwrittenWorld-CivBench-v2.50.1-preview.7-win-x64.zip"><strong>下载试玩</strong></a>
+  <a href="https://github.com/Assangejulian/unwritten-world-civbench/releases/download/v2.50.1-preview.8/UnwrittenWorld-CivBench-v2.50.1-preview.8-win-x64.zip"><strong>下载试玩</strong></a>
   · <a href="https://gitcode.com/2401_82599375/CivBench-civbench-releases/releases">国内镜像</a>
   · <a href="docs/PLAYABLE_PREVIEW.md">指南</a>
   · <a href="docs/MCP_QUICKSTART.md">接入 AI</a>
@@ -15,7 +15,9 @@
 
 ## 开一局
 
-完整解压 [Windows x64 试玩包 v2.50.1-preview.7](https://github.com/Assangejulian/unwritten-world-civbench/releases/tag/v2.50.1-preview.7)，双击 `Start.cmd`，在「新游戏」里选择[玩家席位](docs/media/showcase-setup.jpg)。试玩包已包含运行环境和本地对手。
+完整解压 [Windows x64 试玩包 v2.50.1-preview.8](https://github.com/Assangejulian/unwritten-world-civbench/releases/tag/v2.50.1-preview.8)，双击 `Start.cmd`，在「新游戏」里选择[玩家席位](docs/media/showcase-setup.jpg)。试玩包已包含运行环境和本地对手。
+
+**已有试玩版？** [从 preview.7 升级](https://github.com/Assangejulian/unwritten-world-civbench/releases/download/v2.50.1-preview.8/CivBench-Bridge-v2.50.1-preview.7-to-v2.50.1-preview.8.zip) · [从 preview.6 升级](https://github.com/Assangejulian/unwritten-world-civbench/releases/download/v2.50.1-preview.8/CivBench-Bridge-v2.50.1-preview.6-to-v2.50.1-preview.8.zip)。关闭游戏，把补丁文件夹解压到 `Start.cmd` 旁边，双击其中的 `Update.cmd`。从 preview.8 起，主菜单「检查更新」会优先选择[匹配的增量包](docs/PLAYABLE_PREVIEW.md#增量更新)。
 
 - **自己领兵**　保留一个人类席位，第一次玩可以选小型地图、四个文明，给其余席位安排弱、中、强三档人机。
 - **旁观对战**　把所有席位交给内置人机，选择逐回合推进或实时并行观战。按住 **Q / E** 旋转地图，按 **0** 恢复朝北。
@@ -161,6 +163,12 @@
 
 <details>
 <summary>版本记录 · 从议事厅到前线、太空任务与 Windows 试玩版</summary>
+
+### Windows 试玩版 v2.50.1-preview.8
+
+- 河名沿水道排布，山脉名称顺着山脊展开。地名与附近文明相关，探索地图时逐步显现。
+- 放缓低地海岸的坡度，保留山地峭壁，调整浅滩、浪线和地表光影。
+- Windows 试玩版支持增量更新、断点续传和安装前校验。
 
 ### 12 月 22 日更新 · Windows 试玩版 v2.50.1-preview.7
 

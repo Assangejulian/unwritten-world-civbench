@@ -313,7 +313,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
                    mix(bhash(vec2(corners.x,i.y+1.)),bhash(vec2(corners.y,i.y+1.)),f.x),f.y);
       }
       float coastJitter(vec2 q){
-        return (bnoise(q*.023+3.7)-.5)*12.0+(bnoise(q*.056+29.1)-.5)*4.2+(bnoise(q*.23+6.1)-.5)*1.4;
+        return (bnoise(q*.019+3.7)-.5)*10.5+(bnoise(q*.049+29.1)-.5)*3.1+(bnoise(q*.19+6.1)-.5)*.78;
       }
       float wrappedCoastJitter(vec2 q){
         float period=softCoastWrap.y;
@@ -703,8 +703,8 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         // Dark pockets and dry, exposed shoulders interrupt the broad wash.
         vec3 earth=mix(vec3(.155,.096,.047),vec3(.445,.302,.153),tussock);
         surface=mix(surface,earth,soil*(.24+.38*inclination));
-        surface*=1.+grass*field*vec3(-.136,.045,.085);
-        surface*=1.+land*(.25*grass+.21*rocky+.12*sand+.055)*field*root;
+        surface*=1.+grass*field*vec3(-.11,.016,.12);
+        surface*=1.+land*(.19*grass+.18*rocky+.10*sand+.045)*field*root;
         surface*=1.+relief*(.19+.18*rocky+.11*grass)*(clod.w+grain.w*.52);
         vec2 a=vec2(clod.x,clod.y+.31*clod.x);
         vec2 b=vec2(grain.y,grain.x-.47*grain.y);
@@ -715,7 +715,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         float bed=land*field*clamp(grass+.45*sand+.28*vSurfaceDetail.y,0.,1.);
         surface*=1.+bed*(vec3(.47,.31,.14)*bankLight+vec3(.15,.08,-.065)*root
                   -vec3(.33,.25,.14)*pocket*(.55+.45*detail));
-        soilSlope=relief*(a+b*.65)*(.16+.36*grass+.4*rocky+.12*sand+.13*vSurfaceDetail.y);
+        soilSlope=relief*(a+b*.56)*(.14+.29*grass+.36*rocky+.105*sand+.13*vSurfaceDetail.y);
         soilRoughness=relief*(.078*grass-.073*rocky+.07*root+.034*sand);
         // Low sun on wind-bent tips. The blades catch light in patches,
         // while the soil, rocks, field rows and paths stay registered.
@@ -740,7 +740,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         float reliefMask=max(smoothstep(.03,.62,vSurfaceDetail.x),rocky*.84);
         float dark=smoothstep(.009,.48,-slope)*reliefMask;
         float light=smoothstep(.005,.19,slope)*reliefMask;
-        diffuseColor.rgb*=1.0-dark*vec3(.32,.29,.23)+light*vec3(.27,.21,.105);
+        diffuseColor.rgb*=1.0-dark*vec3(.27,.24,.19)+light*vec3(.21,.17,.095);
       }
       // Map FX (water): 0 = legacy flat water, 1 = medium, 2 = high. World-anchored noise only, so the coast never jumps.
       float fxW=waterFx,fxOn=step(.5,fxW),fxHi=step(1.5,fxW);
@@ -751,6 +751,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
       float crag=stoneBank*(1.-smoothstep(9.,25.,abs(hardShore)));
       vec2 waterWorld=vGround.xz;
       float shore=hardShore;
+      if(fxOn<.5&&softCoast>.5)shore=mix(vShoreDistances.y,hardShore,smoothstep(10.,26.,abs(hardShore)));
       if(vWaterData.x>.5||hardShore>-48.0){
         shore+=sin(waterCoordinates(waterWorld,.23,6.2831853).x+sin(vGround.z*.14))*1.7+sin(vGround.z*.37+waterCoordinates(waterWorld,.17,6.2831853).x)*.6;
         if(fxOn>.5)shore+=(waterNoise(waterWorld,.017,vec2(0.0))+waterNoise(waterWorld,.0442,vec2(7.1))*.5-.75)*6.0+(waterNoise(waterWorld,.105,vec2(3.3))-.5)*1.7;
@@ -762,7 +763,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         // into that same value as the stone shelf meets the surf.
         float slope=(1.-smoothstep(.48,.90,terrainNormal.y))*smoothstep(.0,1.7,vGround.y);
         float shapedShore=vShoreDistances.y+wrappedCoastJitter(q)*(1.0-.70*slope);
-        float abrasion=(drift-.5)*7.5+(tussock-.5)*3.6;
+        float abrasion=(drift-.5)*5.8+(tussock-.5)*2.25;
         shapedShore+=((1.-stoneBank)*abrasion+crag*(1.15+3.8*(tussock-.5)))
           *(1.-smoothstep(3.,14.,abs(hardShore)))*(1.-slope);
         shore=mix(shore,shapedShore,1.0-smoothstep(34.0,44.0,abs(hardShore)));
@@ -772,11 +773,13 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         float openWater=clamp(hardShore*.72,0.0,10.0);
         shore=mix(shore,max(shore,openWater),channel);
         // Jitter shifts a tidal waterline, not the sea level up a wall.
-        float wall=max(slope*smoothstep(.8,4.,vGround.y),crag*smoothstep(.25,1.68,vGround.y));
+        float wall=max(slope*smoothstep(.8,4.,vGround.y),crag*smoothstep(1.4,4.8,vGround.y));
         shore=mix(shore,min(shore,-min(4.,.82*vGround.y)),wall);
       }
       float coastalLandMask=1.0-step(.5,vWaterData.x);
-      if(sculpt>.5)coastalLandMask=1.-smoothstep(mix(-1.5,-.45,crag),mix(6.,2.15,crag),shore);
+      if(fxOn<.5&&softCoast>.5)coastalLandMask=1.-smoothstep(-2.5,7.5,shore);
+      // Colour, ambient shadow and normal blending all follow the same tide.
+      if(sculpt>.5)coastalLandMask=1.-smoothstep(mix(-3.9,-1.65,crag),mix(7.4,4.5,crag),shore);
       if(vWaterData.x>.5||shore>(sculpt>.5?-29.0:-16.0)){
 
         vec2 uv=waterCoordinates(waterWorld,1.0/110.0,1.0);
@@ -789,13 +792,18 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         if(fxOn>.5){
           // Civ V-like shelf: calm turquoise shallows -> slate-teal shelf -> ink-blue deep, also fading with distance from shore
           float d=clamp(max(depth,smoothstep(6.0,95.0,shore)*.55)+(waterNoise(waterWorld,.016,vec2(11.3))-.5)*.30+(waterNoise(waterWorld,.055,vec2(2.9))-.5)*.10,0.0,1.0);
-          if(sculpt>.5)d*=smoothstep(4.0,46.0,shore);
-          vec3 sh=vec3(.079,.434,.399),sf=vec3(.022,.192,.276),dp=vec3(.009,.045,.129);
+          if(sculpt>.5){
+            // Fade the stepped navigational depths into a continuous shelf.
+            // Both sides use the same world field, including wrapped copies.
+            float fall=smoothstep(4.,120.,shore+19.*(drift-.5));
+            d=mix(d,.61*fall+.39*depth,.48)*smoothstep(3.,47.,shore);
+          }
+          vec3 sh=vec3(.083,.383,.359),sf=vec3(.029,.183,.257),dp=vec3(.012,.053,.128);
           vec3 fine=fxHi>.5?texture2D(waterNormal,waterCoordinates(waterWorld,4.3/110.0,1.0)+vec2(-waterTime*.006,waterTime*.004)).rgb:vec3(.5);
           wRipple=(waves.rg+crossing.gr-1.0)*.9+(fine.rg-.5)*.6;
           float caustic=(1.0-smoothstep(.0,.35,d))*smoothstep(.55,.95,waves.b*.55+crossing.r*.45);
           d=clamp(d+.105*(drift-.5)*smoothstep(7.,48.,shore),0.,1.);
-          sea=mix(mix(sh,sf,smoothstep(.04,.50,d)),dp,smoothstep(.44,.96,d));
+          sea=mix(mix(sh,sf,smoothstep(.02,.58,d)),dp,smoothstep(.35,.985,d));
           if(fxHi>.5){
             // Broken ribbons of sky between darker ocean swells. The same
             // frozen water clock drives refraction and the moving glints.
@@ -803,7 +811,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
             float glitter=smoothstep(.21,.53,wRipple.y-.37*wRipple.x+.13*swell);
             float sky=waterNoise(waterWorld,.008,vec2(waterTime*.009,1.6));
             sea+=vec3(.012,.032,.054)*d*(.22+.78*sky+.18*swell);
-            sea+=vec3(.43,.58,.64)*glitter*(.14+.62*sky)*smoothstep(1.,14.,shore);
+            sea+=vec3(.26,.36,.41)*glitter*(.12+.52*sky)*smoothstep(1.,16.,shore);
             sea+=vec3(.059,.092,.073)*caustic*(.55+.45*swell);
             // Sky reflected by long swells and short, crossing capillary waves.
             vec3 waveNormal=normalize(vec3(wRipple.x*.46+.05*swell,1.,wRipple.y*.38));
@@ -825,8 +833,8 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
             float bed=.64*shelfNoise+.24*reef+.12*tussock;
             float pool=smoothstep(.45,.77,bed+.14*stoneBank);
             float bar=1.-smoothstep(2.,8.,abs(shore-9.+13.*(bed-.5)));
-            sea=mix(sea,vec3(.012,.159,.203),reach*pool*.82);
-            sea+=vec3(.14,.124,.047)*reach*(1.-pool)*(.74*bar+.48*(1.-bed));
+            sea=mix(sea,vec3(.028,.175,.211),reach*pool*.59);
+            sea+=vec3(.124,.101,.044)*reach*(1.-pool)*(.66*bar+.39*(1.-bed));
           }
           sea*=1.0+(waves.b+crossing.b-1.0)*.035;
           sea+=vec3(.10,.15,.13)*caustic*.22+vec3(.03,.05,.06)*(wRipple.y*.5+.5)*.08*(.4+d);
@@ -859,21 +867,23 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           beach=mix(beach,shingle,crag);
           sea=mix(sea,sea*vec3(.54,.72,.78),crag*(1.-smoothstep(1.,12.,shore)));
           if(sculpt>.5){
-            float foamSearch=smoothstep(mix(-1.5,-.45,crag),mix(3.7,2.15,crag),shore);
             float grain=waterNoise(waterWorld,.16,vec2(3.1))*.6+waterNoise(waterWorld,.34,vec2(-1.3))*.4;
-            float sharedBank=mix(hardShore,shore,coastContinuity*.33);
-            float upland=smoothstep(-24.0-coastContinuity*3.0,-6.0-coastContinuity*1.0,sharedBank+(grain-.50)*5.0);
+            float sharedBank=mix(hardShore,shore,coastContinuity*.69);
+            float upland=smoothstep(-24.0-coastContinuity*3.0,-4.0,sharedBank+(grain-.50)*3.4);
             // Sand spreads out on sheltered strands, while the grassy lip of a
             // cliff runs almost to the break. Dark shingle meets the surf.
             float tundraCoast=smoothstep(.48,.96,vSurfaceDetail.w);
-            float strand=max(2.,mix(23.,6.,max(stoneBank,.65*tundraCoast))+(drift-.5)*10.);
-            upland=mix(upland,smoothstep(-strand,-1.,sharedBank+(grain-.5)*3.),.45+.55*stoneBank);
+            float strand=mix(23.,10.,max(stoneBank,.65*tundraCoast))+(drift-.5)*7.;
+            upland=mix(upland,smoothstep(-strand,-1.,sharedBank+(grain-.5)*2.),.46+.42*stoneBank);
+            // The terrain weights underneath are different on opposite
+            // banks of a mesh seam. Let the continuous sediment cover it.
+            upland=max(upland,1.-smoothstep(0.,7.,-hardShore));
             float steep=1.0-smoothstep(.54,.93,terrainNormal.y);
             vec3 sand=shoreSand*(.84+.14*grain);
             sand=mix(sand,vec3(.81,.675,.395),.24);
             vec3 pebbles=mix(vec3(.26,.26,.21),vec3(.47,.41,.31),grain);
             sand=mix(sand,pebbles,steep*.65);
-            sand=mix(sand,sand*vec3(.60,.71,.68),smoothstep(-9.3,-.55,shore));
+            sand=mix(sand,sand*vec3(.68,.76,.75),smoothstep(-10.8,.9,shore));
             sand=mix(sand,shingle*(.64+.71*grain),crag);
             sand=mix(sand,mix(vec3(.157,.147,.127),vec3(.57,.62,.645),grain),.88*tundraCoast);
             if(fxHi>.5){
@@ -881,10 +891,12 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
               float tide=shore+2.3*(grain-.5)+1.7*(tussock-.5);
               float damp=smoothstep(-6.8,-3.6,tide);
               float crest=1.-smoothstep(.4,3.6,abs(tide+7.2));
-              sand*=1.+strandSand*(vec3(.32,.29,.22)*crest-vec3(.16,.19,.14)*damp);
+              sand*=1.+strandSand*(vec3(.19,.16,.105)*crest-vec3(.094,.11,.09)*damp);
             }
             float cliff=smoothstep(.15,.82,inclination+.29*(tussock-.5))*smoothstep(.5,5.5,vGround.y);
-            upland=max(upland,max(cliff*stoneBank,crag*(1.-smoothstep(.4,4.,vGround.y))));
+            // A low saddle between two coastal plots is not a tongue of wet stone.
+            float shingleBand=crag*(1.-smoothstep(1.,10.,-sharedBank))*(1.-smoothstep(.4,4.,vGround.y));
+            upland=max(upland,max(cliff*stoneBank,shingleBand));
             if(fxHi>.5&&(cliff>.0||steep>.0)){
               // Project the stone onto the wall too. A plan-view texture
               // stretches into horizontal ribbons on a nearly vertical face.
@@ -906,7 +918,7 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
               basalt+=vec3(.09,.074,.051)*smoothstep(.75,.96,fract(beds))*(1.-crack);
               vec3 rockFace=mix(limestone,basalt,.78*stoneBank+.15*drift);
               float salt=smoothstep(.6,4.6,vGround.y+1.6*relief+notch-.9);
-              rockFace*=mix(vec3(.29,.365,.399),vec3(1.03,.98,.91),salt);
+              rockFace*=mix(vec3(.40,.46,.48),vec3(.98,.95,.89),salt);
               rockFace=mix(rockFace,rockFace*vec3(.74,.9,1.09),.68*tundraCoast);
               float seam=1.-smoothstep(.03,.21,abs(.6*relief+.4*grain-.47));
               sand=mix(sand,rockFace*(.61+1.36*chips)*(1.08-.27*seam),cliff);
@@ -914,7 +926,25 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
               sea+=vec3(.13,.19,.18)*smoothstep(.6,.85,notch)*steep*(1.-smoothstep(1.,8.,shore));
             }
             sand+=fxHi*vec3(.11,.076,.036)*(1.-steep)*smoothstep(.35,.81,grain);
-            diffuseColor.rgb=mix(mix(diffuseColor.rgb,sand*vSurfaceLight,upland),sea*vSurfaceLight,foamSearch);
+            // Contact at the foot of the bank, warm upper lip and broken
+            // shallow-water rock beds. Reuse the world-locked beach noise.
+            float shelfEdge=shore+(grain-.5)*3.2+(tussock-.5)*2.3;
+            float skirt=(1.-smoothstep(.5,5.6,abs(shelfEdge+1.4)))*(.55+.45*crag);
+            float rimLight=smoothstep(1.7,4.,vGround.y)*(1.-smoothstep(5.,13.,vGround.y));
+            float rubble=smoothstep(.48,.69,grain*.66+tussock*.34)*(.26+.74*stoneBank);
+            sand*=1.-skirt*vec3(.22,.18,.14)+rimLight*vec3(.12,.09,.049);
+            // Carry submerged grains past the surf. Rock drops off faster
+            // than a sandbar, but both meet open water before the fast path.
+            float shoal=1.-smoothstep(-1.,mix(12.,7.,crag),shore);
+            vec3 bottom=mix(sand*vec3(.53,.71,.69),vec3(.098,.272,.234),.55);
+            sea=mix(sea,bottom,shoal*(.5+.15*rubble));
+            sea*=1.-shoal*(vec3(.16,.12,.09)*rubble+vec3(.12,.09,.06)*skirt);
+            diffuseColor.rgb=mix(mix(diffuseColor.rgb,sand*vSurfaceLight,upland),sea*vSurfaceLight,1.-coastalLandMask);
+          }else if(fxOn<.5&&softCoast>.5){
+            // Flat mode reuses the same rounded edge without the surf pass.
+            float beachCover=smoothstep(-16.,-2.,shore);
+            vec3 bank=mix(diffuseColor.rgb,beach*vSurfaceLight,beachCover);
+            diffuseColor.rgb=mix(bank,sea*vSurfaceLight,1.-coastalLandMask);
           }else if(vWaterData.x>.5)diffuseColor.rgb=mix(beach,sea,smoothstep(1.2,7.5,shore))*vSurfaceLight;
           else{
             diffuseColor.rgb=mix(diffuseColor.rgb,beach*vSurfaceLight,smoothstep(-14.0,-4.0,shore));
@@ -928,23 +958,23 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
           // Surf: each stretch of coast has its own phase and strength (world noise), so waves never arrive in unison.
           float ph=waterNoise(waterWorld,.011,vec2(3.1))*6.2832+waterNoise(waterWorld,.037,vec2(0.0))*1.6,strength=.55+.45*waterNoise(waterWorld,.019,vec2(8.3));
           float cyc=fract(waterTime/7.5+ph/6.2832),reach=mix(2.4,4.0,fxHi)*strength,run=pow(sin(cyc*3.14159),.85)*reach;
-          float edge=shore+run*(1.-.84*crag)-crag*.72,advancing=step(cyc,.5),land=sculpt>.5?coastalLandMask:(vWaterData.x>.5?0.0:1.0);
+          float edge=shore+run*(1.-.84*crag)-crag*.72,advancing=.5+.5*sin(cyc*6.2831853),land=coastalLandMask;
           // a thin film of water runs up the sand and slides back
           float filmA=land*(1.-crag)*smoothstep(-.2,1.4,edge)*(1.0-smoothstep(1.2,6.0,shore))*.5;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.33,.30)*vSurfaceLight,filmA);
           // backwash leaves darker wet sand that dries through the cycle
-          float wet=land*(1.-crag)*smoothstep(-reach-1.2,-reach*.35,shore)*(1.0-smoothstep(-.2,1.0,edge))*(.30-.18*cyc);
+          float wet=land*(1.-crag)*smoothstep(-reach-1.2,-reach*.35,shore)*(1.0-smoothstep(-.2,1.0,edge))*(.13+.08*advancing);
           diffuseColor.rgb*=1.0-wet;
           // breaking lip at the moving waterline: full while running up, thinner on the way back, broken by noise
           float fN=waterNoise(waterWorld,.32,vec2(waterTime*.18,-waterTime*.11))*.6+waterNoise(waterWorld,.85,vec2(-waterTime*.07))*.4;
-          float rim=edge*mix(1.37,.96,advancing)*(1.-.26*crag);
-          float lip=exp(-rim*rim)*mix(.5,1.0,advancing)*smoothstep(.28,.60,fN);
+          float rim=edge*mix(.86,.62,advancing)*(1.-.19*crag);
+          float lip=exp(-rim*rim)*mix(.5,1.0,advancing)*smoothstep(.24,.65,fN);
           // foam lace lingering in the shallows after each break
-          float lace=(1.0-land)*smoothstep(.2,1.2,shore)*(1.0-smoothstep(1.5,6.5,shore))*smoothstep(.52,.80,fN)*(.35+.65*(1.0-cyc));
+          float lace=(1.0-land)*smoothstep(.2,1.2,shore)*(1.0-smoothstep(1.5,6.5,shore))*smoothstep(.52,.80,fN)*(.42+.58*advancing);
           // incoming swell lines travel shoreward (high quality only)
           float swell=fxHi*(1.0-land)*pow(.5+.5*sin(6.2832*(shore/12.0+waterTime*.115)+ph),8.0)*smoothstep(3.0,6.0,shore)*(1.0-smoothstep(10.0,30.0,shore))*smoothstep(.35,.7,waves.r*.6+crossing.g*.4);
           float breaker=smoothstep(.48,.86,fN)*exp(-abs(shore-5.6+run+tussock*2.1)*.67);
-          diffuseColor.rgb+=vec3(.80,.89,.86)*(lip*(.69+.35*crag)+lace*(.35+.38*crag)+swell*.2+fxHi*breaker*(.44+.23*crag))*strength*vSurfaceLight;
+          diffuseColor.rgb+=vec3(.71,.82,.77)*(lip*(.43+.21*crag)+lace*(.27+.24*crag)+swell*.14+fxHi*breaker*(.28+.16*crag))*strength*vSurfaceLight;
         }else if(fxOn<.5){
           float foam=exp(-pow((shore-5.5-sin(waterTime*.6)*.35)*1.3,2.0))*smoothstep(.35,.75,waves.r)*.025;
           diffuseColor.rgb+=vec3(.6,.65,.60)*foam*vSurfaceLight;
@@ -1010,8 +1040,8 @@ export function groundMaterial(texture,waterTexture,biomeTexture=null,surfaceLig
         float landMask=coastalLandMask;
         vec4 bakedFull=texture2D(bakedLightMap,clamp(lightUV,0.0,1.0));vec2 groundShade=bakedFull.rg;
         float macro=(bakedFull.b-.5)*2.0,relief=(bakedFull.a-.5)*2.0;
-        reflectedLight.indirectDiffuse*=(1.0-groundShade.r*.78*landMask)*(1.0+macro*.16*landMask)*(1.0+min(relief,0.0)*mix(.55,.25,rocky)*landMask);
-        reflectedLight.directDiffuse*=(1.0+macro*.12*landMask)*clamp(1.0+relief*(relief>0.0?.35:.85)*landMask,.12,1.4);
+        reflectedLight.indirectDiffuse*=(1.0-groundShade.r*.68*landMask)*(1.0+macro*.14*landMask)*(1.0+min(relief,0.0)*mix(.43,.21,rocky)*landMask);
+        reflectedLight.directDiffuse*=(1.0+macro*.1*landMask)*clamp(1.0+relief*(relief>0.0?.30:.71)*landMask,.19,1.35);
         reflectedLight.directDiffuse*=1.0-groundShade.g*bakedShadowStrength*landMask;
         if(projectedShadowEnabled>.5){
           float structureShade=texture2D(projectedShadowMap,clamp(lightUV,0.0,1.0)).r*landMask;
@@ -1088,13 +1118,13 @@ export function drapeRiver(mesh,renderer,radius){
   g.computeBoundingBox();g.computeBoundingSphere();
 }
 
-export function waterways(segments,heightAt,waterTexture,{mouthAt=()=>false,contact=null,outlet=null,sky}={}){
-  const points=new Map(),edges=[],neighbors=new Map(),seen=new Set(),positions=[],uvs=[],offsets=[],styles=[];
+export function waterways(segments,heightAt,waterTexture,{mouthAt=()=>false,contact=null,outlet=null,sky,onReach}={}){
+  const points=new Map(),edges=[],sourceIndices=[],neighbors=new Map(),seen=new Set(),positions=[],uvs=[],offsets=[],styles=[];
   const key=(x,z)=>Math.round(x*100)+','+Math.round(z*100);
   for(let i=0;i<segments.length;i+=6){
     const a=key(segments[i],segments[i+2]),b=key(segments[i+3],segments[i+5]),pair=[a,b].sort().join('|');if(a===b||seen.has(pair))continue;seen.add(pair);
     points.set(a,new THREE.Vector3(segments[i],segments[i+1],segments[i+2]));points.set(b,new THREE.Vector3(segments[i+3],segments[i+4],segments[i+5]));
-    const id=edges.length;edges.push([a,b]);for(const p of [a,b]){if(!neighbors.has(p))neighbors.set(p,[]);neighbors.get(p).push(id);}
+    const id=edges.length;edges.push([a,b]);sourceIndices.push(i/6);for(const p of [a,b]){if(!neighbors.has(p))neighbors.set(p,[]);neighbors.get(p).push(id);}
   }
   // Artwork-only downstream distance. Visible topology remains authoritative;
   // isolated/fog-clipped reaches choose their lower end without revealing unseen tiles.
@@ -1148,6 +1178,7 @@ export function waterways(segments,heightAt,waterTexture,{mouthAt=()=>false,cont
       if(tip)controls[id===start?'unshift':'push'](new THREE.Vector3(tip.x,0,tip.z));
     }
     const curve=new THREE.CatmullRomCurve3(controls,false,'centripetal'),samples=curve.getPoints(Math.max(8,controls.length*10));
+    onReach?.(sourceIndices[edge],samples);
     let distance=0;const lengths=samples.map((p,i)=>{if(i)distance+=Math.hypot(p.x-samples[i-1].x,p.z-samples[i-1].z);return distance;});
     const sections=samples.map((p,i)=>{
       const d=lengths[i],back=distance-d,previous=samples[Math.max(0,i-1)],next=samples[Math.min(samples.length-1,i+1)];
@@ -1226,7 +1257,7 @@ export function waterways(segments,heightAt,waterTexture,{mouthAt=()=>false,cont
       float fan=clamp(vStyle.x,0.,1.);
       float plume=1.-smoothstep(.04,.99,fan+.22*edge*fan+.07*bankWave*fan);
       float opacity=mix(vStyle.y,plume,fan)*mix(1.-smoothstep(.02,.55,fan),1.,bed);
-      water=mix(water,vec3(.055,.185,.235),smoothstep(.12,.96,fan)*.86);
+      water=mix(water,vec3(.096,.297,.28),smoothstep(.04,.86,fan)*.91);
       vec3 color=mix(bank,water,bed)*mix(vec3(1.),vec3(.84,.63,.54),skyState.x);
       color*=mix(vec3(1.),vec3(.21,.33,.57),skyState.y)*(1.-.21*skyState.z);
       gl_FragColor=vec4(color,outline*mix(.62+bar*.35,1.,bed)*opacity);
@@ -1281,12 +1312,12 @@ export class ContactPass{
         float relief=smoothstep(.000022,.000146,ground-depth);
         float resolve=smoothstep(.09,.29,peak)*(.054+.28*corner+.15*speck+
           relief*(.092+.117*corner+.069*speck));
-        float sharpen=mix(.46,.117,relief)*smoothstep(.012,.058,peak)*(1.-smoothstep(.13,.32,peak))*(1.-corner);
+        float sharpen=mix(.16,.09,relief)*smoothstep(.022,.068,peak)*(1.-smoothstep(.13,.32,peak))*(1.-corner);
         vec3 delta=(nC+sC+eC+wC)*.25-center;
         float fine=clamp(dot(delta,weights),-.038,.038);
         vec3 filtered=max(vec3(0.),center+resolve*delta-sharpen*fine);
         color.rgb=filtered*filtered;
-        int taps=moving>.5?4:12;float ocScale=moving>.5?.054:.018;
+        int taps=moving>.5?4:12;float ocScale=moving>.5?.042:.014;
         for(int i=0;i<12;i++){if(i>=taps)break;float angle=float(i)*2.399963;vec2 offset=vec2(cos(angle),sin(angle))*pixel*(2.0+float(i)*.55);float sampleDepth=texture2D(depthMap,vUv+offset).x;float delta=depth-sampleDepth;occlusion+=step(.00003,delta)*(1.0-smoothstep(.0003,.003,delta));}
         color.rgb*=1.0-occlusion*ocScale;
         vec2 mUv=marksUvOrigin+vUv*marksUvScale;
@@ -1305,16 +1336,21 @@ export class ContactPass{
         }
         float paving=1.-smoothstep(.11,.3,max(marks.r,marks.g)-marks.b);
         marks.rgb*=mix(vec3(1.),vec3(.46,.49,.62),skyState.y*paving);
-        color.rgb=mix(color.rgb,marks.rgb,marks.a*step(ground-.000005,depth));gl_FragColor=color;
+        float ink=marks.a*step(ground-.000005,depth);
+        color.rgb=mix(color.rgb,marks.rgb,ink);gl_FragColor=color;
         #include <tonemapping_fragment>
-        // Crisp colour grade (display space) - preserve clarity, clean midtone warmth, subtle vignette.
-        vec3 g=gl_FragColor.rgb;float luma=dot(g,vec3(.2126,.7152,.0722));
-        g=mix(vec3(luma),g,1.03);
-        g*=mix(vec3(.96,.98,1.02),vec3(1.02,1.0,.97),smoothstep(.12,.62,luma));
-        g=g*1.04-.02*smoothstep(.0,.25,luma);
+        // Grade the world in perceptual space. Keep tactical ink legible
+        // and spare raised pieces most of the landscape chroma compression.
+        vec3 g=sqrt(max(gl_FragColor.rgb,vec3(0.)));
+        float luma=dot(g,weights);
+        float vivid=smoothstep(.16,.61,max(g.r,max(g.g,g.b))-min(g.r,min(g.g,g.b)));
+        g=mix(vec3(luma),g,1.-(.028+.124*vivid)*(1.-.46*relief));
+        float day=1.-.83*skyState.y;
+        g+=vec3(.026,.033,.046)*(1.-smoothstep(.03,.52,luma))*day;
+        g-=vec3(.030,.032,.035)*smoothstep(.64,1.,luma);
         vec2 vc=vUv-.5;vc.x*=pixel.y/pixel.x;float vig=1.0-smoothstep(.38,.98,length(vc));
-        g*=mix(.92,1.0,vig);
-        gl_FragColor.rgb=clamp(g,0.0,1.0);
+        g*=mix(.983,1.0,vig);
+        gl_FragColor.rgb=clamp(mix(g*g,gl_FragColor.rgb,ink),0.0,1.0);
         #include <colorspace_fragment>
       }`});this.material.toneMapped=true;this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.material));
     this.material.uniforms.skyState={value:new THREE.Vector4(0,0,0,0)};

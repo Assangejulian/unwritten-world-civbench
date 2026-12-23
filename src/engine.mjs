@@ -1,5 +1,6 @@
 import {canShareUnitTile,cityAircraft,deploymentFree,NUCLEAR_DEVICES,nuclearOrigin,nuclearKey,nuclearTotal,returnWarhead,FORT_RELIEF} from './rules.mjs';
 import {reconcileDepot,validateDepots,unitCooldown} from './warfare.mjs';
+import {visibleGeography} from './geography.mjs';
 import {supplyNetwork,supplyReport,supplyRank,supplyPenalty,settleSupply,fieldUnit} from './supply-lines.mjs';
 import {victoryOutcomeFor,victoryThreatFor} from './victory-notice.mjs';
 import {matchHistoryView,extraReviewDue,recordExtraReview,validateExtraReview} from './match-history.mjs';
@@ -3632,6 +3633,8 @@ export function snapshot(g,view=-1,options={}){
   // zero-mutation readOnly mode so the live world stays untouched without JSON round-trip.
   return evaluate(g,()=>{
     const state=snapshotInternal(g,view,options,visualJournal(g));
+    // Map metadata is immutable in StateTransport. Exploration changes this field.
+    state.geography=visibleGeography(g,view,state.map.tiles);
     if(view>=0)state.worldFirsts=state.worldFirsts.filter(item=>Array.isArray(g.firstAudience?.[item])&&g.firstAudience[item].includes(view));
     // Retain seat indexes for turn handoffs, without identifying anybody through
     // auxiliary panels or tooltips before contact. The finished-game review is public.

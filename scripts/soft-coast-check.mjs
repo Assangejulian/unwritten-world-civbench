@@ -20,6 +20,15 @@ assert(rounded>.2&&rounded<5,'rounded cap should cut back the sharp land corner'
 assert.equal(coast.roundedAt(...corner,true),coast.roundedAt(...corner,false));
 const middle=[p.x+dist/2,p.y];
 assert(Math.abs(coast.roundedAt(...middle,true))<1e-8);
+// Adjacent caps should meet the crossing smoothly instead of leaving
+// a straight hex side between two short bends.
+for(const sign of [-1,1]){
+  const samples=Array.from({length:36},(_,i)=>coast.roundedAt(middle[0],middle[1]+sign*i*.5,true));
+  assert(samples[16]>.25&&samples[16]<1.6);
+  for(let i=1;i<samples.length;i++){
+    assert(samples[i]>=samples[i-1]-1e-7&&samples[i]-samples[i-1]<.29);
+  }
+}
 assert(coast.roundedAt(p.x,p.y,false)<0);
 assert(coast.roundedAt(p.x+dist,p.y,true)>20);
 const hidden=waters.map(t=>({...t,hidden:true})),fog=shoreProfile([land,...hidden],{get:k=>hidden.find(t=>t.q+','+t.r===k)},pos,rad);

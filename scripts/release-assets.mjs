@@ -19,7 +19,9 @@ const authoringDirectories=['web/assets/fantasy-town-source/','web/assets/castle
 
 export function releaseCopyPath(relative,{file=true}={}){
   if(relative.split('/').some(part=>skippedSegments.has(part)))return false;
-  return !file||!authoringDirectories.some(dir=>relative.startsWith(dir))||relative.toLowerCase().endsWith('.glb');
+  // The town and castle GLBs reference an external palette at runtime.
+  return !file||!authoringDirectories.some(dir=>relative.startsWith(dir))||
+    relative.toLowerCase().endsWith('.glb')||relative.endsWith('/Models/GLB format/Textures/colormap.png');
 }
 
 const belongsTo=(file,root)=>file===root||file.startsWith(root+'/');

@@ -278,6 +278,9 @@
     "check:release-native": "node scripts/release-save-smoke.mjs --native",
     "check:release-assets": "node scripts/release-assets.mjs",
     "package:windows": "node scripts/package-windows.mjs",
+    "package:delta": "node scripts/package-delta.mjs",
+    "check:delta": "node scripts/delta-check.mjs",
+    "check:geography": "node scripts/geography-check.mjs",
     "check:publication": "node scripts/publication-check.mjs"
   },
   "engines": {

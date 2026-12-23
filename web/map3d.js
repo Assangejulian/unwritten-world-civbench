@@ -47,6 +47,7 @@ import {renderStrikeModels,resetStrikeModels,disposeStrikeModels} from './strike
 import {stageStrike,drawNuclearBlast,drawIgnition,NUKE_SECONDS} from './nuke-fx.js';
 
 import {visibleRiverEdges} from '/river-network.mjs';
+import {drawGeography} from './geography.js';
 import {facilityBounds} from './facility-art.js';
 import {resourceBounds,populateResources,resourceSceneryVisible} from './resource-art.js';
 import {UNIT_RIGS,initialHeading,createJourney,sampleJourney,angleDelta,aircraftAltitude} from './unit-animation.js';
@@ -449,6 +450,7 @@ export class MapRenderer extends BaseRenderer{
       if(profile.monument&&d>.75)return base+(y-base)*.24;
       return base;
     }
+    if(profile?.strand)y=headlandHeight(profile,x,z,d,(a.water?u:0)+(b.water?v:0),edge,y);
     if(profile?.sloped){
       // Round the top and the foot without flattening the saddle.
       y-=grade*(1-d)*(profile.rock?.49-.83*d:.69-.61*d);
@@ -964,11 +966,13 @@ export class MapRenderer extends BaseRenderer{
       }
     };
     if(!sceneryOnly&&(!chunks||riversChanged)){
-      const mouths=new Set();
+      const mouths=new Set(),sources=[];
+      this.namedReaches=[];
       for(const edge of network.edges){
         const a=network.vertices.get(edge.a),b=network.vertices.get(edge.b),va=vertices.get(key(a.x*R+75,a.z*R+90)),vb=vertices.get(key(b.x*R+75,b.z*R+90));
         if(!va||!vb)continue;
         rivers.push(va.x,va.height,va.z,vb.x,vb.height,vb.z);
+        sources.push(edge.tiles.map(({tile,dir})=>tile.id*6+dir));
         if(a.water)mouths.add(key(va.x,va.z));
         if(b.water)mouths.add(key(vb.x,vb.z));
       }
@@ -976,6 +980,7 @@ export class MapRenderer extends BaseRenderer{
       this.riverContact=contact.query;
       if(riversChanged)this.riverContactRevision=(this.riverContactRevision||0)+1;
       this.riverMesh=waterways(rivers,()=>0,this.waterTexture,{mouthAt:(x,z)=>mouths.has(key(x,z)),contact,sky:this.sky?.state,
+        onReach:(edge,samples)=>this.namedReaches.push({edges:sources[edge],samples:samples.filter((_,i)=>i%2===0)}),
         outlet:(x,z)=>{
           // The softened coastline may recede past the nominal hex corner.
           // Only extend towards the known water cell touching that corner.
@@ -1050,7 +1055,7 @@ export class MapRenderer extends BaseRenderer{
       if(t.hidden||t.cityId!=null||t.cityState!=null||t.district||t.construction||t.village||t.improvement||t.naturalWonder||
         t.resource||t.fort||t.depot||t.camp||t.ruin||t.archaeology)continue;
       const p=this.position(t),seed=t.id*89,profile=this.reliefProfiles.get(t.id);
-      if(!t.road&&!t.tunnel&&(profile.bank>.36||profile.volcano||profile.rock&&random(seed)>.74)){
+      if(!t.road&&!t.tunnel&&(profile.bank>.36||profile.strand&&random(seed)>.55||profile.volcano||profile.rock&&random(seed)>.74)){
         // Talus fans break the edge of the bluff in small groups. Set the
         // centre below the sampled face, including the smallest pebbles.
         for(let j=0;j<6;j++){
@@ -1058,12 +1063,13 @@ export class MapRenderer extends BaseRenderer{
           const k=seed+31*j;
           if(!near||near.hidden||near.terrain==='mountain'||random(k+81)<.31)continue;
           const shore=isWater(near);
+          if(profile.strand&&!shore)continue;
           if(profile.bank>.36&&!shore&&!profile.volcano)continue;
           const a=-j*Math.PI/3,dx=Math.cos(a),dz=Math.sin(a),scatter=17*random(k)-8.5;
           const size=(shore?2.1+1.6*profile.bank:1.71)+random(k+1);
           for(let i=0;i<4;i++){
             const r=size*(i===0?1:.24+.46*random(k+i+2));
-            const radial=(shore?29.05:23.5)+(random(k+i+8)-.5)*(shore?2:6);
+            const radial=(shore?29.7:23.5)+(random(k+i+8)-.5)*(shore?4:6);
             const offset=scatter+i*2.33*(i%2?1:-1);
             const x=p.x+dx*radial-dz*offset,z=p.y+dz*radial+dx*offset;
             const ground=this.surfaceHeightOn(t,x,z);
@@ -1110,6 +1116,19 @@ export class MapRenderer extends BaseRenderer{
         const cluster=bloom?flowers:herbs;
         cluster.push({position:[x,y-.09,z],scale:[size,h,size],rotation:[0,yaw,0],color});
       };
+      if(profile.strand&&!t.road&&t.terrain!=='desert'){
+        for(let j=0;j<6;j++){
+          const [q,s]=DIRECTIONS[j],near=this.index.get(`${t.q+q},${t.r+s}`);
+          if(!near||near.hidden||!isWater(near))continue;
+          const k=seed+61*j,a=-j*Math.PI/3,dx=Math.cos(a),dz=Math.sin(a);
+          const band=16*random(k+22)-8;
+          for(let i=0;i<6;i++){
+            const reach=17+5*random(k+31+i),shift=band+(i-2)*1.65;
+            tuft(p.x+dx*reach-dz*shift,p.y+dz*reach+dx*shift,1.1+random(k+53+i),1.3+random(k+i)*1.7,
+              a+random(k+i),['#b4a458','#879246','#a49a54'][i%3]);
+          }
+        }
+      }
       if(fen){
         const dx=Math.cos(fen.angle),dz=Math.sin(fen.angle);
         for(let i=0;i<15;i++){
@@ -2099,6 +2118,7 @@ export class MapRenderer extends BaseRenderer{
     for(const city of this.game.cities)if(this.inView(this.game.map.tiles[city.tile]))this.drawCityOverlay(c,city);
 
     this.drawRememberedCities(c);
+    drawGeography(this,c,viewport);
   }
   drawLensOverlay(c,viewport){
     if(!this.mapLens||this.mapLens==='none'||!this.cornerVertices)return;

@@ -93,6 +93,34 @@ const shore={terrain:'coast'};
   assert(headlandHeight(profile,22.73,0,.75,.75,0,1)>4,'a cape needs a raised lip');
   assert.equal(headlandHeight(profile,0,0,0,0,0,3),3);
   assert.equal(headlandHeight(profile,30.31,0,1,1,0,0),0);
+  // On a flat coast a wet corner must never stand above the centre of
+  // its rock face. Test every fan ring and orientation, including tundra.
+  for(const terrain of ['grass','tundra']){
+    for(const bank of plots.map(t=>coast({...t,terrain})).filter(p=>p.cliff)){
+      const n=reliefSteps(bank);
+      for(let i=0;i<6;i++)for(let j=1;j<n;j++){
+        const d=j/n,angle=i*Math.PI/3;
+        const sample=(a,r)=>headlandHeight(bank,r*d*Math.cos(a),r*d*Math.sin(a),d,d,0,3*(1-d));
+        const face=sample(angle,35*Math.cos(Math.PI/6));
+        assert(face<=5,'a low coast must stay below hill height');
+        for(const side of [-1,1]){
+          const corner=sample(angle+side*Math.PI/6,35);
+          assert(corner<=face+1e-6&&corner<=3.5,'a wet corner cannot grow a spire');
+        }
+      }
+    }
+  }
+  // The last five map units should descend to the water, not form a step.
+  for(const bank of plots.map(coast).filter(p=>p.strand)){
+    assert.equal(reliefSteps(bank),6);
+    for(let i=0;i<6;i++){
+      const sample=d=>headlandHeight(bank,30.31*d*Math.cos(i*Math.PI/3),30.31*d*Math.sin(i*Math.PI/3),d,d,0,3*(1-d));
+      assert.equal(sample(0),3);
+      assert.equal(sample(1),0);
+      const toe=sample(5/6);
+      assert(toe>0&&toe<2.55&&sample(4/6)>toe,'a beach must taper down over the outer two rings');
+    }
+  }
   const unknown={hidden:true,get terrain(){throw new Error('unexplored coastline exposed');}};
   assert.equal(terrainProfile(cape,[unknown]).bank,0);
   assert.equal(terrainProfile(cape,[shore,shore,unknown],plots.length).bank,profile.bank);

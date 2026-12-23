@@ -9,12 +9,15 @@ export function roundCoastEdges(edges,period=0){
   const segment=(a,b)=>({ax:a[0],az:a[1],bx:b[0],bz:b[1]});
   const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   const pieces=[];
+  // Take most of each side into the two neighbouring bends. Keep a short
+  // straight interval around the midpoint for crossings and river outlets.
+  const trim=.465;
   for(let i=0;i<edges.length;i++){
     const {ax,az,bx,bz}=edges[i],a=[ax,az],b=[bx,bz],prev=end.get(keys[i][0]),next=at.get(keys[i][1]);
     const joinedStart=prev>=0&&prev!==i,joinedEnd=next>=0&&next!==i;
-    pieces.push(segment(joinedStart?lerp(a,b,.36):a,joinedEnd?lerp(a,b,.64):b));
+    pieces.push(segment(joinedStart?lerp(a,b,trim):a,joinedEnd?lerp(a,b,1-trim):b));
     if(!joinedEnd)continue;
-    const n=edges[next],delta=period?Math.round((bx-n.ax)/period)*period:0,exit=lerp(b,[n.bx+delta,n.bz],.36),entry=lerp(a,b,.64);
+    const n=edges[next],delta=period?Math.round((bx-n.ax)/period)*period:0,exit=lerp(b,[n.bx+delta,n.bz],trim),entry=lerp(a,b,1-trim);
     let pt=entry;
     for(let k=1;k<=4;k++){
       const t=k/4,arc=lerp(lerp(entry,b,t),lerp(b,exit,t),t);

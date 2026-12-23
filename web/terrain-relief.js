@@ -72,6 +72,9 @@ export function terrainProfile(tile,neighbors=[],wrapWidth=0){
   const monument=monumentSite(tile);
   const bank=coastalRock(tile,neighbors,wrapWidth,variation);
   const cliff=bank>.58&&!hasFoundation(tile)&&!tile.district&&!tile.tunnel;
+  const strand=!cliff&&!hasFoundation(tile)&&!tile.naturalWonder&&!tile.district&&!tile.tunnel&&
+    !tile.river&&!tile.riverEdges?.length&&tile.feature!=='marsh'&&tile.feature!=='floodplain'&&
+    neighbors.some(n=>n&&!n.hidden&&water(n))&&!neighbors.some(n=>n&&!n.hidden&&n.district?.item==='harbor');
   // Natural wonders supply their own art and keep their previous elevation as a contact anchor.
   if(!high(tile)){
     const height=plain+(tile.naturalWonder?(tile.hill?9:0)+(tile.terrain==='mountain'?10:0):0);
@@ -87,7 +90,7 @@ export function terrainProfile(tile,neighbors=[],wrapWidth=0){
     const built=(sloped||lowland)&&hasFoundation(tile),footing=sloped&&built;
     const fold=lowland&&!built;
     const angle=fold?(.55*Math.sin((tile.r??0)*.79)+variation*1.28):0;
-    return {height,shoulder:height,bank,cliff,bias:variation,amplitude:dune?2.6:fold?.85+variation*.95:0,
+    return {height,shoulder:height,bank,cliff,strand,bias:variation,amplitude:dune?2.6:fold?.85+variation*.95:0,
       sloped:sloped||dune||fold,dune,phase,footing,monument,fold,axisX:fold?Math.cos(angle):1,axisZ:fold?Math.sin(angle):0};
   }
   const rock=tile.terrain==='mountain',near=neighbors.filter(Boolean),linked=near.filter(high);
@@ -110,6 +113,7 @@ export function reliefSteps(profile){
   // Spend the indexed vertex savings on silhouettes. The 12-ring fan
   // shares its coordinates with calderas, terraces and CPU hit tests.
   if(profile?.volcano||profile?.terrace||profile?.rock||profile?.cliff)return 12;
+  if(profile?.strand)return 6;
   if(profile?.monument&&profile.footing)return 8;
   if(profile?.fold)return 2;
   return profile?.dune?3:profile?.amplitude||profile?.footing?RELIEF_SUBDIVISIONS:profile?.sloped?2:1;
@@ -171,22 +175,44 @@ export function calderaHeight(profile,x,z,d,edge){
 // Raise the outer shoulder only. The dry center, sector joins and sea-level
 // perimeter remain exact. Picking and unit placement sample the same fan.
 export function headlandHeight(profile,x,z,d,coast,edge,y){
-  if(coast<=.38||d>=1)return y;
+  if(coast<=.27||d>=1)return y;
+  if(profile.strand){
+    // A broad dune backs a long foreshore. Fade the underlying planar
+    // grade into sea level as well, without moving either shared endpoint.
+    const ridge=.72+.16*Math.sin(x*.15+z*.08+profile.bias*5)+.12*Math.cos(z*.21-x*.07);
+    const shoulder=ease(Math.min(1,(coast-.27)*2.53));
+    const foot=ease(Math.min(1,(1-d)*2.52));
+    const height=(3.45+3.55*profile.bank)*ridge;
+    return y+shoulder*(height*foot-.68*(1-foot)*(y-edge));
+  }
   const phase=profile.bias*6.28;
+  const strength=ease(Math.min(1,(profile.bank-.58)/.32));
+  if(profile.height===RELIEF_HEIGHTS.plain){
+    // A low bank follows the plain. Taper the shoulder towards the two
+    // corners of each face so the fan cannot raise a row of pointed capes.
+    const corner=Math.max(0,(Math.hypot(x,z)-30.31*d)/4.69);
+    const shoulder=ease(Math.min(1,(coast-.27)*2.45));
+    const fall=ease(Math.min(1,(1-d)*3.3));
+    const roll=.18*Math.sin(x*.12+z*.09+phase);
+    const top=profile.height+.58+1.2*strength+roll-2.25*corner;
+    return y+shoulder*(edge+(top-edge)*fall-y);
+  }
   // Keep the long strata continuous across several fan samples. Deep
   // cuts belong in the face, not in the silhouette of the grassy rim.
   const shelf=Math.sin(x*.16+z*.105+phase)+.45*Math.cos(z*.23-x*.113-phase);
   const notch=Math.sin(x*.328-z*.221+phase);
-  const rise=ease(Math.min(1,(coast-.38)*2.72));
-  const strength=ease(Math.min(1,(profile.bank-.58)/.32));
-  const rim=profile.rock?profile.height*.63:Math.max(profile.height*.87,6.8)+4.8*profile.bank;
+  // Only a single corner faces the sea on an inland-facing sector.
+  // Pull its lip back smoothly instead of raising a tooth at each join.
+  const rise=ease(Math.max(0,Math.min(1,(coast-.27-.31*(d-coast))*2.06)));
+  const rim=profile.rock?profile.height*.63:profile.height*.89+4.45*profile.bank;
   // More erosion at the projecting corners, and recesses of varying depth
   // between buttresses. Let a low wave-cut shelf run out to the water.
   const corner=Math.max(0,Math.hypot(x,z)-d*30.31);
   const inset=Math.max(.3,1.53+corner*.84+1.21*shelf+.61*notch);
   const back=(1-d)*30.31;
-  const lip=ease(Math.max(0,Math.min(1,(back-inset)/5.6)));
-  const bench=edge+Math.min(1,back*.48)*1.05+lip*(rim+.9*shelf+(.41+1.43*(1-lip))*notch-1);
+  const width=profile.rock?6.5:10.6-1.9*strength;
+  const lip=ease(Math.max(0,Math.min(1,(back-inset*.84)/width)));
+  const bench=edge+ease(Math.min(1,back*.26))*1.05+lip*(rim+.83*shelf+(.36+1.13*(1-lip))*notch-1);
   return y+(bench-y)*rise*(.48+.52*strength);
 }
 

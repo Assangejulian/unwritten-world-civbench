@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {CIVS} from '../src/rules.mjs';
+import {makeDelta} from '../src/release-delta.mjs';
 import {challenges,extraDrivers,sourcePath} from '../src/opponents.mjs';
 import {driverInfo} from '../src/drivers.mjs';
 import {publicationExclusion} from './publication-policy.mjs';
@@ -22,6 +23,11 @@ const releaseTagIndex=process.argv.indexOf('--release-tag'),releaseTag=releaseTa
 if(releaseTagIndex>=0&&!/^v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/.test(releaseTag||''))throw Error('--release-tag requires a valid release tag.');
 const name=`UnwrittenWorld-CivBench-${releaseTag||pkg.version+'-preview'}-win-x64`,parent=path.join(root,'dist'),dest=path.join(parent,name),zip=dest+'.zip';
 const finalize=process.argv.includes('--finalize-staging'),resume=process.argv.includes('--resume-staging')||finalize;
+const bases=process.argv.flatMap((arg,i)=>arg==='--delta-from'?[process.argv[i+1]]:[]);
+const patchOnly=process.argv.includes('--delta-only');
+if(patchOnly&&!bases.length)throw Error('--delta-only requires at least one --delta-from.');
+for(const dir of bases)if(!releaseTag||!dir||!existsSync(path.join(dir,'RELEASE-MANIFEST.json')))
+  throw Error('Provide --release-tag and a previous distribution directory for each --delta-from.');
 if(finalize&&!existsSync(dest))throw Error('No staging directory to finalize.');
 if(existsSync(zip)||existsSync(dest)&&!resume)throw Error('Candidate already exists; preserve it and select a new release version, or resume an unarchived staging directory explicitly.');
 const toolchain=(await fs.readdir(path.join(root,'tools'))).find(v=>v.startsWith('zig-windows-x86_64-')||v.startsWith('zig-x86_64-windows-'));
@@ -89,8 +95,13 @@ for(let i=0;i<paths.length;i+=16){const batch=await Promise.all(paths.slice(i,i+
 if(runtimeAssets.size)throw Error('Staged release is missing Git LFS runtime inputs: '+[...runtimeAssets.keys()].slice(0,8).join(', '));
 const commit=sourceCommit||(await exec('git',['rev-parse','--short','HEAD'],{cwd:root,windowsHide:true})).stdout.trim();
 await fs.writeFile(path.join(dest,'RELEASE-MANIFEST.json'),JSON.stringify({name,version:pkg.version,...(releaseTag?{releaseTag}:{}),channel:'playable-preview',platform:'win32-x64',builtAt:new Date().toISOString(),baseCommit:commit,workingTreeSnapshot:!sourceCommit,totalBytes:files.reduce((n,f)=>n+f.bytes,0),files,projectLicense:pkg.license,excluded:['.git','saves','logs','output','Model_work','art-source','legacy root development/review documents','compiler caches','debug artifacts','obsolete native binaries']},null,2));
-console.log('PACK staging ready; creating ZIP.');
-await exec('tar.exe',['-a','-cf',zip,'-C',parent,name],{cwd:root,windowsHide:true,timeout:600000,maxBuffer:1024*1024});
-const zipBytes=await fs.readFile(zip),sha256=createHash('sha256').update(zipBytes).digest('hex');
-await fs.writeFile(zip+'.sha256',sha256+'  '+path.basename(zip)+'\n');
-console.log(JSON.stringify({directory:dest,zip,files:files.length+1,uncompressedBytes:files.reduce((n,f)=>n+f.bytes,0)+(await fs.stat(path.join(dest,'RELEASE-MANIFEST.json'))).size,zipBytes:zipBytes.length,sha256}));
+for(const dir of bases)console.log(JSON.stringify(await makeDelta(path.resolve(dir),dest,parent)));
+if(patchOnly){
+  console.log(JSON.stringify({directory:dest,patches:bases.length}));
+}else{
+  console.log('PACK staging ready; creating ZIP.');
+  await exec('tar.exe',['-a','-cf',zip,'-C',parent,name],{cwd:root,windowsHide:true,timeout:600000,maxBuffer:1024*1024});
+  const zipBytes=await fs.readFile(zip),sha256=createHash('sha256').update(zipBytes).digest('hex');
+  await fs.writeFile(zip+'.sha256',sha256+'  '+path.basename(zip)+'\n');
+  console.log(JSON.stringify({directory:dest,zip,files:files.length+1,uncompressedBytes:files.reduce((n,f)=>n+f.bytes,0)+(await fs.stat(path.join(dest,'RELEASE-MANIFEST.json'))).size,zipBytes:zipBytes.length,sha256}));
+}

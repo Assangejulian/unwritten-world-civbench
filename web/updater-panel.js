@@ -1,5 +1,5 @@
 const MB = 1024 * 1024;
-const fmtMb = bytes => bytes > 0 ? (bytes / MB).toFixed(1) + ' MB' : '—';
+const fmtMb = bytes => bytes > 0 ? bytes < MB ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / MB).toFixed(2) + ' MiB' : '—';
 const fmtDate = iso => {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -75,17 +75,17 @@ export function mountUpdaterPanel(host, {api, toast, esc, onBadgeChange}) {
     const local = state.local || {};
     const latest = state.latest || null;
     const sources = Array.isArray(state.sources) ? state.sources : [];
-    const active = ['downloading', 'verifying', 'extracting'].includes(state.stage);
+    const active = ['checking', 'downloading', 'verifying', 'extracting'].includes(state.stage);
     const hasOperator = !!sessionStorage.getItem('hex-civ-host');
     const prog = state.progress;
     const pct = prog?.percent != null ? prog.percent : 0;
-    const speedMb = prog?.speedBps ? (prog.speedBps / MB).toFixed(2) + ' MB/s' : '';
+    const speedMb = prog?.speedBps ? (prog.speedBps / MB).toFixed(2) + ' MiB/s' : '';
     const stageText = {
       idle: state.updateAvailable ? '发现新版本' : latest ? '当前已是最新' : '等待检查',
       checking: '正在探测更新源…',
       downloading: `正在从 ${state.activeSource === 'atomgit' ? 'AtomGit / GitCode' : 'GitHub'} 下载更新包…`,
       verifying: '正在校验 SHA-256 完整性…',
-      extracting: '正在校验路径并解压更新包…',
+      extracting: latest?.delta ? '正在核对本地文件并准备增量更新…' : '正在校验路径并解压更新包…',
       ready: `更新包 ${state.staged?.tag || ''} 已就绪，可安全覆盖安装（将自动保留 saves/ 存档）`,
       applying: '正在保存当前对局并重启应用更新…',
       error: state.error || '更新过程中发生错误',
@@ -99,8 +99,8 @@ export function mountUpdaterPanel(host, {api, toast, esc, onBadgeChange}) {
         : '';
 
     const releaseUrl = latest?.htmlUrl || sources.find(s => s.id === state.selectedSource)?.webUrl || sources[0]?.webUrl || '';
-    const canDownload = Boolean(latest && state.selectedSource && !active && state.stage !== 'applying' && hasOperator && (state.updateAvailable || state.stage === 'error' || !local.installedTag));
-    const canReDownload = Boolean(latest && state.selectedSource && !active && state.stage !== 'applying' && hasOperator && !canDownload);
+    const canDownload = Boolean(latest && !latest.currentOnly && state.selectedSource && !active && state.stage !== 'applying' && hasOperator && (state.updateAvailable || state.stage === 'error' || !local.installedTag));
+    const canReDownload = Boolean(latest && !latest.currentOnly && state.selectedSource && !active && state.stage !== 'applying' && hasOperator && !canDownload);
     const canApply = Boolean(state.stage === 'ready' && state.staged && state.canAutoApply && hasOperator);
     const canSyncGit = Boolean(state.canGitSync && !active && state.stage !== 'applying' && hasOperator);
 
@@ -139,7 +139,7 @@ export function mountUpdaterPanel(host, {api, toast, esc, onBadgeChange}) {
         <div class="upd-release-head">
           <div>
             <h3>${esc(latest.name || latest.tag)}</h3>
-            <small>文件：${esc(latest.assetName || '—')} · 大小：${esc(fmtMb(latest.assetSize))}${latest.sha256 ? ' · SHA-256：' + esc(latest.sha256.slice(0, 16)) + '…' : ''}</small>
+            <small>${latest.currentOnly ? '已安装' : `${latest.delta ? '增量更新' : '完整包'} · ${esc(fmtMb(latest.assetSize))}`}${latest.delta && latest.fullSize ? '　完整包 ' + esc(fmtMb(latest.fullSize)) : ''}${latest.sha256 ? ' · SHA-256：' + esc(latest.sha256.slice(0, 16)) + '…' : ''}</small>
           </div>
           ${state.updateAvailable ? '<span class="upd-pill ok">有可用更新</span>' : '<span class="upd-pill standby">版本已匹配</span>'}
         </div>
@@ -147,7 +147,7 @@ export function mountUpdaterPanel(host, {api, toast, esc, onBadgeChange}) {
       </section>` : ''}
 
       ${(active || state.stage === 'ready' || state.stage === 'applying') ? `<section class="upd-progress">
-        <div class="upd-progress-row"><strong>${esc(stageText)}</strong><span>${prog?.totalBytes ? `${pct}% · ${fmtMb(prog.downloadedBytes)} / ${fmtMb(prog.totalBytes)}${speedMb ? ' · ' + speedMb : ''}` : ''}</span></div>
+        <div class="upd-progress-row"><strong>${esc(stageText)}</strong><span>${prog?.totalFiles ? `${pct}% · ${prog.checkedFiles} / ${prog.totalFiles}` : prog?.totalBytes ? `${pct}% · ${fmtMb(prog.downloadedBytes)} / ${fmtMb(prog.totalBytes)}${speedMb ? ' · ' + speedMb : ''}` : ''}</span></div>
         <progress max="100" value="${pct}"></progress>
       </section>` : ''}
 
@@ -156,7 +156,8 @@ export function mountUpdaterPanel(host, {api, toast, esc, onBadgeChange}) {
         <div class="upd-actions">
           ${active ? '<button type="button" class="button-secondary" data-upd-cancel>取消下载</button>' : ''}
           ${canApply ? '<button type="button" class="button-primary" data-upd-apply>立即应用并重启</button>' : ''}
-          ${canDownload ? `<button type="button" class="${canApply ? 'button-secondary' : 'button-primary'}" data-upd-download>下载更新包${state.selectedSource === 'atomgit' ? '（AtomGit）' : '（GitHub）'}</button>` : ''}
+          ${canDownload && !canApply ? `<button type="button" class="button-primary" data-upd-download>${latest.delta ? '下载增量包' : '下载完整包'}${state.selectedSource === 'atomgit' ? '（AtomGit）' : '（GitHub）'}</button>` : ''}
+          ${canDownload && !canApply && latest.delta && latest.fullSize ? '<button type="button" class="button-secondary" data-upd-redownload>改用完整包</button>' : ''}
           ${canReDownload ? '<button type="button" class="button-secondary" data-upd-redownload>重新下载当前版本</button>' : ''}
           ${canSyncGit ? '<button type="button" class="button-primary" data-upd-git>同步公开 Git 源码并编译</button>' : ''}
           ${releaseUrl ? '<button type="button" class="button-secondary" data-upd-open>打开发布页</button>' : ''}

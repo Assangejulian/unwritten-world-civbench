@@ -21,7 +21,10 @@ for(let row=5;row<18;row++)for(let col=6;col<25;col++){
   if(col>20&&row<10){t.terrain='mountain';t.feature=null;}
 }
 const neutral=tile(14,11),foreign=tile(16,11);for(const t of [neutral,foreign]){t.terrain='grass';t.hill=false;t.feature=null;t.improvement='mine';}foreign.owner=q.id;neutral.owner=null;
-E.addUnit(g,p.id,'scout',tile(14,12).id);E.refreshVisibility(g);
+// Keep both mines adjacent to the observer. The intervening hill blocks
+// the seated player's sight from the far side of the valley.
+E.addUnit(g,p.id,'scout',tile(15,11).id);E.refreshVisibility(g);
+assert(!E.snapshot(g,p.id).map.tiles[foreign.id].hidden);
 const runtime=await MatchRuntime.create({players:3,size:'small',seats:[{seat:0,kind:'agent',displayName:'Model A'},{seat:1,kind:'agent',displayName:'Model B'},{seat:2,kind:'inactive'}],execute:async()=>({orders:[],memory:null,ms:0,stderr:''})});
 await runtime.hostLoad(runtime.hostToken,E.serialize(g),{record:false});runtime.setManagedPlay(0,null);runtime.managedPlay.get(0).client={provider:'api',model:'Model A',state:'running',error:null};
 const host=await listen(runtime,{port:0}),beforeHash=runtime.gameplayHash();
@@ -63,9 +66,12 @@ try{
       r.buildStructures();r.dirty=true;r.render();
       const same=r.lightingBakeCount===bakes&&r.lightingBake.texture.uuid===id;
       const data=r.lightingBake.texture.image.data;let occupied=0;for(let i=0;i<data.length;i+=4)if(data[i]||data[i+1])occupied++;
-      const fake={...r,game:structuredClone(r.game),position:r.position.bind(r),heightAt:r.heightAt.bind(r),structureCities:r.structureCities,lightingCasters:r.lightingCasters};
+      // Keep the terrain sampling methods used by projected shadows. Index
+      // the cloned tiles so the probe never consults the live visibility map.
+      const fake=Object.assign(Object.create(r),{game:structuredClone(r.game),index:new Map(),_surfaceCache:new Map()});
+      for(const tile of fake.game.map.tiles)fake.indexTile(tile);
       const unknown=fake.game.map.tiles.find(tile=>tile.hidden);if(unknown){unknown.resource='uranium';unknown.feature='forest';unknown.terrain='mountain';}
-      const b=bakeWorldLighting(fake),fogSafe=b.texture.image.data.every((value,index)=>value===data[index]);b.dispose();
+      const b=bakeWorldLighting(fake,r.lightingRegion),fogSafe=b.texture.image.data.length===data.length&&b.texture.image.data.every((value,index)=>value===data[index]);b.dispose();
       return {same,occupied,fogSafe,baked:r.lightingBake.stats,bakes,shaderBound:!!r.groundMaterial.userData.bakedLighting};
     });
     assert(lighting.same&&lighting.occupied>100&&lighting.shaderBound&&lighting.fogSafe);assert(lighting.baked.bytes<=2048*2048*4);metrics.lighting=lighting;
@@ -77,7 +83,9 @@ try{
     metrics.fog=await view.evaluate(async()=>{
       const r=window.__civ.renderer,{bakeWorldLighting}=await import('/world-lighting.js'),copy=structuredClone(r.game),hidden=copy.map.tiles.filter(tile=>tile.hidden);
       for(const tile of hidden){tile.feature='forest';tile.terrain='mountain';tile.resource='uranium';tile.improvement='mine';}
-      const a=r.lightingBake.texture.image.data,b=bakeWorldLighting({...r,game:copy,position:r.position.bind(r),heightAt:r.heightAt.bind(r)}),same=b.texture.image.data.every((value,index)=>value===a[index]);b.dispose();return {hidden:hidden.length,same};
+      const fake=Object.assign(Object.create(r),{game:copy,index:new Map(),_surfaceCache:new Map()});
+      for(const tile of copy.map.tiles)fake.indexTile(tile);
+      const a=r.lightingBake.texture.image.data,b=bakeWorldLighting(fake,r.lightingRegion),same=b.texture.image.data.length===a.length&&b.texture.image.data.every((value,index)=>value===a[index]);b.dispose();return {hidden:hidden.length,same};
     });assert(metrics.fog.hidden>0&&metrics.fog.same);await player.close();
     pass('A seated player still sees their own known technology bonuses, and labels and numerical yields agree');
   }
