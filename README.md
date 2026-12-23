@@ -55,25 +55,26 @@
 </p>
 
 <details>
-<summary>更多实机动图 · 十二文明对战、科技树、领袖与单位动作</summary>
+<summary>更多实机动图 · 地图、单位、城邦与时代</summary>
 
-![原生 AI 实战](docs/media/live.gif)
+**汉城河谷**　第 93 回合。转动镜头，沿河俯瞰城外的桥梁和驻军。
 
-> 12 个文明的对局进行到第 120 回合，镜头停在蒙古与唐的边境。每一步都由内置的 C++ 对手真实计算后结算，画面按 1.6 倍速播放。
+![围绕汉城旋转并拉近镜头，河谷间分布着道路、桥梁和部队](docs/media/gameplay-valley.webp)
 
-**信息时代与 AI 科技树**：人工智能与通用人工智能、算法治理等新市政、政策卡面板，以及诸国档案中新增的网络攻防和舆论页面。
+**骑士与坦克**　在 3D 地图上点击单位名称，拖动模型近看马具和履带。
 
-![纪元律典界面](docs/media/epoch.gif)
+<p align="center">
+  <img src="docs/media/gameplay-knight.webp" width="49%" alt="旋转查看骑士、马具和盾牌">
+  <img src="docs/media/gameplay-tank.webp" width="49%" alt="旋转查看坦克的炮塔和履带">
+</p>
 
-**领袖会晤**　早期版本的领袖画像与界面。
+**城邦拱廊**　阿瑜陀耶献上了金色里拉琴。向右翻到撒马尔罕，看看谁派去的使者最多。
 
-![领袖画像](docs/media/leaders.gif)
+![在诸国档案中切换城邦，查看使者数量和宗主特权](docs/media/gameplay-hall.webp)
 
-**新单位**：游戏内使用的动作帧放大展示，依次为待机、行进、行动和阵亡。
+**时代史册**　表盘和齿轮逐渐停稳，外圈的金线标出黄金时代的进度。
 
-![新单位动画](docs/media/units.gif)
-
-> 地图与界面动图用无头 Chromium 在 1536×864 下以 GPU 渲染录制，缩放到 1280 像素宽；GIF 的色彩比实际画面少。
+![黄金时代的机械钟上弦，右侧列出本局的历史时刻](docs/media/gameplay-clock.webp)
 
 </details>
 
