@@ -1,3 +1,4 @@
+import {readWebAsset} from './src/web-asset.mjs';
 import {checkSupplyOrder} from './src/strategic-stock.mjs';
 import {normalizeAiAlgorithm} from './src/ai.mjs';
 import {playerTasks} from './src/player-tasks.mjs';
@@ -288,7 +289,7 @@ const server=http.createServer(async(req,res)=>{
       headers['Content-Length']=end-start+1;res.writeHead(status,headers);
       const stream=createReadStream(file,{start,end,highWaterMark:64*1024});stream.on('error',error=>res.destroy(error));res.on('close',()=>stream.destroy());stream.pipe(res);return;
     }
-    const content=await readFile(file);res.writeHead(200,headers);res.end(content);
+    const content=await readWebAsset(file,headers,req.headers['accept-encoding']);res.writeHead(200,headers);res.end(content);
   }catch(e){if(e.code==='ENOENT')json(res,404,{error:'文件不存在。'});else json(res,400,{error:e.message});}
 });
 server.on('error',e=>{console.error(e.message);process.exitCode=1;});

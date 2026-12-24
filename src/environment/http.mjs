@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {createReadStream} from 'node:fs';
-import {readFile, stat} from 'node:fs/promises';
+import {stat} from 'node:fs/promises';
+import {readWebAsset} from '../web-asset.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {airStrikeCells} from '../engine.mjs';
@@ -117,7 +118,7 @@ async function serveStatic(req, res, route) {
     stream.pipe(res);
     return;
   }
-  const content = await readFile(file);
+  const content = await readWebAsset(file, headers, req.headers['accept-encoding']);
   res.writeHead(200, headers);
   res.end(content);
 }

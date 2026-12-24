@@ -26,7 +26,7 @@ try{
 }
 
 for(const target of [
-  'delta-check.mjs','geography-check.mjs',
+  'delta-check.mjs','packed-model-check.mjs','geography-check.mjs',
   'privacy-check.mjs','research-pacing-check.mjs','progression-tree-layout-check.mjs','congress-era-gate-check.mjs','city-planning-radius-check.mjs',
   'map-tactics-check.mjs','natural-reveal-check.mjs','economy-parity-check.mjs','city-state-quests-check.mjs','dense-settlement-algorithms-check.mjs','trader-lifecycle-check.mjs','disaster-relief-check.mjs','free-city-check.mjs','civ-r2-integration-check.mjs','archaeology-mechanics-check.mjs','cultural-religious-missions-check.mjs','power-grid-check.mjs','civ-mechanics-integration-check.mjs','emergency-objective-check.mjs','alliance-favor-check.mjs','climate-check.mjs',
   'city-state-charters-check.mjs','patron-sites-check.mjs','leader-agendas-check.mjs','court-promises-check.mjs','war-causes-check.mjs',

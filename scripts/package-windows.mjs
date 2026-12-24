@@ -6,6 +6,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
+import {gzip,gunzip} from 'node:zlib';
 import {promisify} from 'node:util';
 import {CIVS} from '../src/rules.mjs';
 import {makeDelta} from '../src/release-delta.mjs';
@@ -81,6 +82,17 @@ const files=[];
 const paths=[];
 async function walk(dir){for(const entry of (await fs.readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){const absolute=path.join(dir,entry.name);if(entry.isSymbolicLink())throw Error('Distribution symlinks are not permitted.');if(entry.isDirectory())await walk(absolute);else if(entry.isFile()&&entry.name!=='RELEASE-MANIFEST.json')paths.push(absolute);}}
 await walk(dest);
+// A resumed build copies the raw assets back. Remove only our generated
+// sidecars, after walk() has rejected symlinks, and regenerate from LFS.
+const companyGLB=/^web\/assets\/companies\/(?:field\/)?[\w-]+\.glb$/;
+for(let i=paths.length-1;i>=0;i--){
+  const relative=path.relative(dest,paths[i]).replaceAll('\\','/');
+  if(relative.endsWith('.gz')&&companyGLB.test(relative.slice(0,-3))){
+    await fs.unlink(paths[i]);
+    paths.splice(i,1);
+  }
+}
+const compress=promisify(gzip),inflate=promisify(gunzip);
 for(let i=0;i<paths.length;i+=16){const batch=await Promise.all(paths.slice(i,i+16).map(async absolute=>{
   const relative=path.relative(dest,absolute).replaceAll('\\','/');
   const excluded=publicationExclusion(relative,{distribution:true});if(excluded)throw Error('Publication boundary: '+relative+' ('+excluded+')');
@@ -90,6 +102,18 @@ for(let i=0;i<paths.length;i+=16){const batch=await Promise.all(paths.slice(i,i+
   if(relative.startsWith('bin/')&&relative.endsWith('.exe')&&[bytes.toString('latin1'),bytes.toString('utf16le')].some(text=>text.includes(root)||text.includes(dest)))throw Error('Local debug path in candidate native binary: '+relative);
   const sha256=hashReleaseAsset(relative,bytes,runtimeAssets.get(relative));
   runtimeAssets.delete(relative);
+  // The preview.8 updater bounds the expanded delta to 192 MiB. Only
+  // transform the new crew assets so unchanged models stay out of the patch.
+  if(companyGLB.test(relative)){
+    const {asset}=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+    if(asset.extras?.mpfbForms||asset.extras?.mpfbDeckHands){
+      const packed=await compress(bytes,{level:6});
+      if(!(await inflate(packed)).equals(bytes))throw Error('Crew model round trip failed: '+relative);
+      await fs.writeFile(absolute+'.gz',packed,{flag:'wx'});
+      await fs.unlink(absolute);
+      return {path:relative+'.gz',bytes:packed.length,sha256:hashReleaseAsset(relative+'.gz',packed)};
+    }
+  }
   return {path:relative,bytes:bytes.length,sha256};
 }));files.push(...batch);if(i%2048===0)console.log('PACK hashed '+Math.min(i+16,paths.length)+'/'+paths.length);}
 if(runtimeAssets.size)throw Error('Staged release is missing Git LFS runtime inputs: '+[...runtimeAssets.keys()].slice(0,8).join(', '));
