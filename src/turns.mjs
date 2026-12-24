@@ -86,6 +86,15 @@ function sharedOrderAvailable(g,p,a){
   return a.type==='produce'&&typeof a.item==='string'&&buildable(g,p,c,a.item,a.tile);
 }
 
+// Legacy snapshots before turn mode have no cursor. Do not guess a new
+// seat for a round that has already applied part of its economy.
+export function validSavedTurnOrder(g){
+  const t=g.turnOrder;
+  return t==null||t.version===1&&t.round===g.turn&&Array.isArray(t.order)&&t.order.length>0&&
+    new Set(t.order).size===t.order.length&&t.order.every(id=>Number.isInteger(id)&&!!g.players?.[id])&&
+    Number.isInteger(t.index)&&t.index>=0&&t.index<t.order.length;
+}
+
 // Human games use discrete nation turns. Seconds remain an internal compatibility clock,
 // advanced exactly once per completed round, never by wall time or presentation playback.
 export class GameSimulation extends RealtimeSimulation {
@@ -104,6 +113,15 @@ export class GameSimulation extends RealtimeSimulation {
   get turnBased(){return this.game.settings.playMode==='turns';}
   get autonomousTurns(){return this.turnBased&&this.game.settings.nativeTurns===true&&!this.game.players.some(p=>p.alive&&isDecisionSeat(p));}
   get activePlayer(){return this.game.turnOrder?.order[this.game.turnOrder.index];}
+  // Settlement advances the cursor past the last seat before updating the
+  // economy. Never retry a partially applied round as a fresh turn.
+  get roundInterrupted(){
+    const t=this.game.turnOrder;
+    return this.turnBased&&!this.game.winner&&(!t||t.round!==this.game.turn||!Number.isInteger(t.index)||!this.game.players[this.activePlayer]);
+  }
+  assertRoundReady(){
+    if(this.roundInterrupted)throw Error('回合结算中断，请读取上一次正常存档。');
+  }
   enterTurns(){
     this.pause();const g=this.game;
     if(!g.turnOrder){
@@ -116,8 +134,7 @@ export class GameSimulation extends RealtimeSimulation {
       for(const entity of [...g.units,...g.cities])for(const key of ['cooldownUntil','moveUntil','attackUntil','healUntil','supportUntil'])delete entity[key];
       this.beginPlayer();
     }else{
-      const t=g.turnOrder;
-      if(t.version!==1||t.round!==g.turn||!Array.isArray(t.order)||!t.order.length||new Set(t.order).size!==t.order.length||t.order.some(id=>!Number.isInteger(id)||!g.players[id])||!Number.isInteger(t.index)||t.index<0||t.index>=t.order.length)throw Error('Invalid saved turn order.');
+      if(!validSavedTurnOrder(g))throw Error('Invalid saved turn order.');
       if(!this.preserveTurnMode&&g.settings.nativeTurns!==true&&!g.players.some(x=>x.alive&&isDecisionSeat(x))){delete g.turnOrder;g.settings.playMode='realtime';this.phase=null;super.ready();this.onChange();return;}
       g.settings.playMode='turns';
     }
@@ -156,7 +173,7 @@ export class GameSimulation extends RealtimeSimulation {
   advance(seconds){if(!this.turnBased)return super.advance(seconds);}
   async plan(options){if(!this.turnBased)return super.plan(options);}
   pause(){if(this.running&&this.autonomousTurns)this.presentationPaused=true;super.pause();}
-  play(){if(this.autonomousTurns){this.presentationPaused=false;this.running=true;this.onChange();return;}if(this.turnBased)throw Error('回合制对局请点击「结束回合」。');return super.play();}
+  play(){if(this.autonomousTurns){this.assertRoundReady();this.presentationPaused=false;this.running=true;this.onChange();return;}if(this.turnBased)throw Error('回合制对局请点击「结束回合」。');return super.play();}
   command(p,action){
     if(!this.turnBased)return this.enqueue(p,[action],{manual:true});
     if(p.id!==this.activePlayer||this.game.winner)throw Error('现在不是该文明的回合。');
@@ -214,6 +231,7 @@ export class GameSimulation extends RealtimeSimulation {
     }finally{this.phase='human';this.onChange();}
   }
   advanceTurnCursor(){
+    this.assertRoundReady();
     const g=this.game;
     const t=g.turnOrder;t.index++;
     if(t.index>=t.order.length){
@@ -335,6 +353,7 @@ export class GameSimulation extends RealtimeSimulation {
   async stepNativeRound({continuous=false}={}){
     const g=this.game;
     if(!this.autonomousTurns||this.phase==='ai'||g.winner||this.disposed)throw Error('无法推进当前全 AI 回合。');
+    this.assertRoundReady();
     if(!continuous)this.presentationPaused=false;
     const generation=this.generation,round=g.turn,visited=[];
     const canContinue=()=>!continuous||this.running&&this.generation===generation;
@@ -342,7 +361,20 @@ export class GameSimulation extends RealtimeSimulation {
     try{
       for(let remaining=g.players.length;remaining>0&&!g.winner&&g.turn===round&&canContinue();remaining--){
         const p=g.players[this.activePlayer];
-        if(p?.alive&&!isInactiveSeat(p)){visited.push(p.id);this.onChange();await this.runNativePlayer(p,canContinue);}
+        if(p?.alive&&!isInactiveSeat(p)){
+          visited.push(p.id);this.onChange();await this.runNativePlayer(p,canContinue);
+          // Hold the published seat briefly at slow playback rates. No waiting
+          // in single-step, benchmarks or replay. Keep pause and rate changes live.
+          if(continuous&&!g.winner&&this.rate<1){
+            this.onChange();
+            let remainingMs=600,last=performance.now();
+            while(remainingMs>0&&this.rate<1&&canContinue()){
+              await new Promise(resolve=>setTimeout(resolve,Math.min(50,remainingMs/this.rate)));
+              const now=performance.now();
+              remainingMs-=(now-last)*this.rate;last=now;
+            }
+          }
+        }
         if(!g.winner)this.advanceTurnCursor();
       }
       return {round,turn:g.turn,visited,winner:g.winner};
@@ -354,6 +386,6 @@ export class GameSimulation extends RealtimeSimulation {
   state(view=-1){
     if(!this.turnBased)return super.state(view);
     const autonomous=this.autonomousTurns;
-    return {...super.state(view),mode:'turns',autonomous,running:autonomous&&this.running,presentationPaused:autonomous&&this.presentationPaused===true,turn:this.game.turn,activePlayer:this.activePlayer,phase:this.phase||'human',canEndTurn:view>=0&&view===this.activePlayer&&this.phase!=='ai'&&isDecisionSeat(this.game.players[view]),players:this.game.players.filter(p=>view<0||p.id===view).map(p=>({id:p.id,planning:this.phase==='ai'&&p.id===this.activePlayer,queued:0,active:0}))};
+    return {...super.state(view),mode:'turns',autonomous,roundInterrupted:this.roundInterrupted,running:autonomous&&this.running,presentationPaused:autonomous&&this.presentationPaused===true,turn:this.game.turn,activePlayer:this.activePlayer,phase:this.phase||'human',canEndTurn:view>=0&&view===this.activePlayer&&this.phase!=='ai'&&isDecisionSeat(this.game.players[view]),players:this.game.players.filter(p=>view<0||p.id===view).map(p=>({id:p.id,planning:this.phase==='ai'&&p.id===this.activePlayer,queued:0,active:0}))};
   }
 }

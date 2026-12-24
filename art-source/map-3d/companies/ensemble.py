@@ -10,6 +10,8 @@ def compose(s,guest,slot,at,scale=1,parent='root'):
     def tag(name):return name+'_'+slot
     for name,(ancestor,p,_) in guest.bones.items():
         s.joint(tag(name),tag(ancestor) if ancestor else parent,p*scale+offset)
+    for joint,form in guest.portraits.items():
+        s.portraits[tag(joint)]=form
     s.xyz.extend(blender(V(vec(p))*scale+offset) for p in guest.xyz)
     s.faces.extend(tuple(i+start for i in face) for face in guest.faces)
     s.colors.extend(guest.colors)
@@ -24,6 +26,7 @@ def compose(s,guest,slot,at,scale=1,parent='root'):
 def extra(s,slot,at,coat,hat,color,accent,scale=1,key='steward',parent='root'):
     from people import dress
     actor=Sculpt(key,s.low)
+    if key=='sentry' and slot=='E':actor.crew_role='archer_sentry'
     a=dict(family='foot',main=color,trim=accent,hat=hat,prop='none',coat=coat)
     dress(actor,a)
     compose(s,actor,slot,at,scale,parent)
@@ -119,6 +122,7 @@ def ensemble(s,a):
     s.origin=V((0,0,0))
     modern=key=='modernat';early=key=='machinegun'
     guest=Sculpt('assistant',s.low)
+    guest.crew_role=key+'_loader'
     clothes=dict(family='foot',coat='pack',hat=key,prop='none',
                  main='ab8953' if early else '666449' if modern else '7c734a',trim='876d4a')
     dress(guest,clothes)

@@ -73,6 +73,7 @@ async function generateFixture() {
     }else fs.symlinkSync(path.join(root,'web'),path.join(temp,'web'),'junction');
     fs.mkdirSync(path.join(temp,'saves'));
     fs.writeFileSync(path.join(temp,'saves','autosave.json'),finished);
+    fs.writeFileSync(path.join(temp,'saves','finished.json'),finished);
     fs.writeFileSync(path.join(temp,'saves','legacy.json'),legacy);
     fs.writeFileSync(path.join(temp,'saves','live.json'),live);
     const n=await port(),url='http://127.0.0.1:'+n;
@@ -227,6 +228,23 @@ async function generateFixture() {
     await page.evaluate(()=>window.__civ.openModal('matchHistory'));
     assert.equal(await page.locator('#modal').evaluate(d=>d.open),false,'live world cannot open stale results');
     console.log('PASS terminal refresh preserves the active graph; Escape and in-place same-ID rollback dispose it');
+    // Loading via the save list must announce the result once, even when
+    // both states have the same game ID and a panel vetoes the first open.
+    await page.evaluate(async()=>{
+      await window.__civ.openModal('saves');
+      document.addEventListener('hex:open-panel',function veto(e){
+        if(e.detail.name!=='victory')return;
+        e.preventDefault();document.removeEventListener('hex:open-panel',veto);
+        window.__vetoedVictory=true;
+      });
+    });
+    await page.locator('[data-load="finished.json"]').click();
+    await page.waitForFunction(()=>window.__vetoedVictory);
+    await result.waitFor({state:'visible'});
+    await page.locator('#victory-inspect').click();
+    await page.evaluate(async()=>{await __civ.refresh(true);await __civ.refresh(true);});
+    assert.equal(await page.locator('#modal[open]').count(),0);
+    console.log('PASS same-ID terminal save opens once after a deferred result');
     for(const [file,expectWinner] of [['legacy.json',true],['live.json',false]]) {
       // Start a fresh renderer for each load; software WebGL contexts from the
       // previous full chart run can otherwise survive through page.reload().

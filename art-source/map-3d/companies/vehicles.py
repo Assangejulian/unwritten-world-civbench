@@ -1145,6 +1145,7 @@ def ambulance(s):
             a=i*tau/27
             s.box((.942*cos(a),2.443+.942*sin(a),-4.736),(.076,.151,.584),TYRE,(0,0,a))
     medic=Sculpt('fieldmedic',s.low)
+    medic.crew_role='ambulance_medic'
     dress(medic,dict(coat='medic',main='808361',trim='b8aa79',hat='orderly',family='foot',prop='none'))
     medic.use('handR')
     p=medic.bones['handR'][1]+V((-.001,-.155,.246))

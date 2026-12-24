@@ -425,6 +425,24 @@ function curtain(m,wood,adobe,wall,top){
       if(!m.near)continue;
       box(center,13.61,.51,width,.62,.93,top,.88);
       box(center,13.64,4.89,width,.37,.29,top);
+      if(!wood&&!adobe){
+        // Short, staggered seams and wedge-shaped buttresses break the long
+        // runs of stone without building a mesh for every masonry block.
+        for(const sign of [-1,1]){
+          const px=center+sign*width*.235;
+          box(px,13.72,.52,1.06,1.13,4.47,wall,.55);
+          box(px,13.77,4.7,.83,.81,.29,top);
+        }
+        for(let row=0;row<4;row++){
+          const y=1.5+.85*row;
+          const point=(x,h)=>[x*c+13.714*s,h,13.714*c-x*s];
+          for(let x=center-width*.5+(row%2?.66:1.86);x<center+width*.5-1;x+=2.7){
+            const a=point(x,y),b=point(x+1.98,y),d=point(x,y+.71);
+            m.face(a,b,point(x,y+.09),wall,.49,.6,.82);
+            m.face(a,point(x+.09,y),d,wall,.59,.55,.73);
+          }
+        }
+      }
       const count=f?6:13;
       for(let i=0;i<count;i++){
         const p=center+width*((i+.5)/count-.5);
@@ -438,6 +456,73 @@ function curtain(m,wood,adobe,wall,top){
         }
       }
     }
+  }
+}
+
+// Recesses are painted on the vertical face. The arch trim sits proud of
+// the wall, with a pointed crown and alternating voussoirs.
+function lancet(m,x,z,y,w,h,yaw,trim,band){
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const pt=(u,v,t)=>[x+u*c+t*s,y+v,z-u*s+t*c];
+  const loop=[[.5,0],[.5,.63],[.36,.83],[0,1],[-.36,.83],[-.5,.63],[-.5,0]];
+  const inner=loop.map(([u,v])=>pt(u*w,v*h,.064));
+  const outer=loop.map(([u,v])=>pt(u*w*1.26,v*h*1.12,.146));
+  for(let j=1;j<loop.length;j++){
+    const color=j%2?trim:band;
+    m.face(inner[j-1],inner[j],pt(0,h*.42,.064),shadow,.94,.62,.68);
+    m.face(inner[j-1],outer[j-1],inner[j],color);
+    m.face(inner[j],outer[j-1],outer[j],color);
+  }
+  m.face(inner[6],inner[0],pt(0,h*.42,.064),shadow);
+  m.box(x,z,y-.09,w*1.46,.45,.24,trim,1,yaw);
+}
+
+// Drum, ribbed lead roof and arcaded keep, shared by the domed styles.
+function domedKeep(m,style,wall,top,roof,accent){
+  const z=-3.83,band=style==='suleiman'?0x995442:accent;
+  m.box(0,z,.61,11.01,9.43,9.66,wall);
+  m.box(0,z,8.79,11.45,9.88,.51,band);
+  m.box(0,z,10.19,11.81,10.23,.61,top);
+  m.round(0,z,10.79,4.78,1.98,wall,4.64,m.near?16:8);
+  const y=12.72,r=4.61;
+  crown(m,0,z,y,r,roof,top);
+  for(const f of [-1,1])hall(m,f*7.33,4.72,4.84,5.41,3.37,wall,roof,top);
+  if(!m.near){
+    for(const f of [-1,1]){
+      m.box(f*5.48,z,6.07,.26,1.51,2.13,shadow);
+      m.box(f*2.53,.88,6.07,1.41,.26,2.13,shadow);
+    }
+    return;
+  }
+  m.box(0,z,5.1,11.43,9.92,.41,top);
+  m.box(0,z,9.42,11.51,10.02,.36,band);
+  for(const f of [-1,1])for(const g of [-1,1]){
+    m.box(f*5.36,z+g*4.58,.64,.93,.94,9.84,top);
+    m.box(f*5.36,z+g*4.58,10.23,1.19,1.17,1.32,band);
+    m.round(f*5.36,z+g*4.58,11.53,.86,1.38,roof,.13,6);
+  }
+  for(let side=0;side<4;side++){
+    const a=side*tau/4,c=Math.cos(a),s=Math.sin(a),d=side%2?5.505:4.715;
+    for(let j=-1;j<=1;j++){
+      const offset=j*(side%2?2.64:3.1),x=c*offset+s*d,t=z-s*offset+c*d;
+      lancet(m,x,t,5.93,1.32,2.42,a,top,band);
+      if(side===0&&j===0)lancet(m,x,t,.82,2.36,3.83,a,top,band);
+      else lancet(m,x,t,2.21,1.06,2.13,a,top,top);
+    }
+  }
+  for(let j=0;j<12;j++){
+    const a=j*tau/12,c=Math.cos(a),s=Math.sin(a);
+    m.box(4.58*s,z+4.58*c,11.16,.68,.36,1.26,shadow,1,a);
+    const pt=(radius,h)=>[radius*s,y+h,z+radius*c];
+    m.bar(pt(r,.43),pt(r*.84,.39+.52*r),.095,0x9babb0);
+    m.bar(pt(r*.84,.39+.52*r),pt(r*.29,.38+r*.96),.086,0x9babb0);
+  }
+  m.round(0,z,y+4.68,.62,.81,brass,.16,8);
+  m.round(0,z,y+5.41,.14,1.14,brass,.021,6);
+  for(let j=0;j<4;j++)m.box(0,2.84-j*.5,.68,3.47,.52,.1+j*.14,top);
+  for(const f of [-1,1]){
+    m.box(3.04*f,3.46,.7,.49,.48,3.61,beam);
+    m.box(3.04*f,3.46,4.24,.92,.95,.37,brass);
   }
 }
 
@@ -467,7 +552,9 @@ function gateway(m,style,family,wall,top,roof,accent){
   m.box(0,11.42,.54,5.69,.73,5.84,shadow);
   m.box(0,12.44,5.94,5.15,5.26,h-5.13,gate);
   m.box(0,12.46,h+.28,5.23,5.44,.71,top);
-  m.box(0,16.49,.34,4.49,7.21,.35,top);
+  m.box(0,14.2,-2.45,4.49,2.92,3.14,wall);
+  if(m.near)for(let i=0;i<5;i++)m.box(0,19.47-i*.87,-2.47,4.65,.92,2.68+.124*i,top);
+  else m.box(0,17.8,-2.45,4.49,4.44,2.87,top);
   if(m.near){
     for(const f of [-1,1]){
       m.box(f*1.05,11.91,.69,2.02,.26,4.85,timber);
@@ -485,6 +572,25 @@ function gateway(m,style,family,wall,top,roof,accent){
     m.box(0,12.42,h+.89,6.24,5.67,2.85,gate);
     if(style==='peter')m.box(0,12.42,h+3.67,7.42,6.74,6.11,roof,.091);
     else crown(m,0,12.42,h+3.67,3.45,roof,top);
+  }else if(family==='round'){
+    // A projecting watch gallery and a pair of roofed corner sentries.
+    m.box(0,12.49,h+.88,11.96,6.01,.48,roof);
+    for(const f of [-1,1]){
+      m.round(f*4.12,12.62,h+1.29,1.93,2.37,wall,1.86,8);
+      m.round(f*4.12,12.62,h+3.59,2.33,3.62,roof,.12,8);
+      if(m.near){
+        m.round(f*4.12,12.62,h+7.17,.18,.87,brass,.04,6);
+        m.box(f*4.12,14.44,h+1.81,.52,.28,1.34,shadow);
+        m.box(f*5.96,12.62,h+1.81,.27,.55,1.34,shadow);
+      }
+    }
+    if(m.near){
+      for(let i=-2;i<=2;i++)m.box(i*.97,14.64,h+1.22,.61,1.08,1.11,top);
+      for(let i=-3;i<=3;i++){
+        const a=i*.36;
+        m.box(2.05*Math.sin(a),15.16,4.02+2.05*Math.cos(a),.81,.96,.54,i%2?top:wall,1);
+      }
+    }
   }else if(style==='elizabeth'){
     m.box(0,12.34,h+.92,8.25,5.03,2.26,accent);
     m.box(0,12.34,h+3.11,9.32,5.91,3.37,roof,.47);
@@ -650,7 +756,7 @@ export function fortificationModel(style,near){
   const [family,wall,top,roof,accent,yaw]=designs[style];
   if(family==='homestead')return homestead(m);
   if(family==='terraces')return terrace(m,wall,top,roof,yaw);
-  m.box(0,0,-1.1,30.47,30.47,1.74,0x9f815d,.98);
+  m.box(0,0,-2.65,30.47,30.47,3.29,0x907254,.98);
   m.box(0,0,.57,27.63,27.63,.144,0xc4a574);
   curtain(m,family==='stockade',family==='adobe',wall,top);
   for(const f of [-1,1])for(const g of [-1,1])bastion(m,f*12,g*12,style,family,wall,top,roof,accent);
@@ -668,10 +774,7 @@ export function fortificationModel(style,near){
     m.box(5.26,-5.36,10.8,6.15,5.32,2.58,top);
     m.box(5.26,-5.36,13.29,7.17,6.23,2.97,roof,.11);
   }else if(family==='cupola'||family==='round'){
-    m.box(0,-3.83,.67,11.01,9.43,8.43,wall);
-    m.box(0,-3.83,9.07,11.35,9.88,.74,top);
-    crown(m,0,-3.83,9.79,4.57,roof,top);
-    for(const f of [-1,1])hall(m,f*7.33,4.72,4.84,5.41,3.37,wall,roof,top);
+    domedKeep(m,style,wall,top,roof,accent);
   }else if(family==='adobe'){
     for(let i=-1;i<=1;i++){
       const h=i?9.07:13.67;

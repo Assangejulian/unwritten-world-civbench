@@ -1,5 +1,6 @@
 import * as T from './vendor/three/three.module.js';
 import {civilianShape} from './civilian-figure.js';
+import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
 import {restorePatrol} from './patrol-detail.js';
 export {trainStride} from './pack-train.js';
 import {moveMount,tieReins,guideX,guideZ,plantedStep} from './pack-train.js';
@@ -18,10 +19,36 @@ const mix=T.MathUtils.lerp;
 const ease=(p,a,b)=>T.MathUtils.smoothstep(p,a,b);
 const local=(bone,x,y,z)=>v(x,y,z).applyQuaternion(bone.quaternion).add(bone.position);
 
+// Bake MPFB portraits into the party buffers without extra draw calls.
+const portraitBuffers=new Map(),pendingPortraits=new Map();
+function portraitKey(type,field){
+  if(type==='trader')return field?'field':'gallery';
+  if(type==='galley'&&!field)return 'sailor';
+}
+export function preparePortrait(type,field=false){
+  const key=portraitKey(type,field);
+  if(!key)return;
+  if(!pendingPortraits.has(key)){
+    const file='/assets/figures/guide/'+key+'.glb';
+    pendingPortraits.set(key,new GLTFLoader().loadAsync(file).then(({scene})=>{
+      const head=scene.children[0],g=head.geometry;
+      const {position,color,skinIndex,_alloy}=g.attributes;
+      const bones=head.skeleton.bones.map(b=>b.name);
+      if((type==='trader'&&!bones.includes('head'))||!position||!color||!skinIndex||!_alloy||!g.index)
+        throw Error('Incomplete '+type+' portrait');
+      portraitBuffers.set(key,{vertices:position.array,colors:color.array,joints:skinIndex.array,
+        finish:_alloy.array,index:g.index.array,bones});
+      head.skeleton.dispose();g.dispose();head.material.dispose();
+    }).catch(error=>console.warn('['+type+' portrait fallback]',error)));
+  }
+  return pendingPortraits.get(key);
+}
+
 // Build the first visible parties off the rendering thread. Only geometry
 // and bind data are shared. Each actor still gets an independent skeleton.
 export async function prepareParties(requested){
   const types=[...requested].filter(type=>!shapes.has(type+':party'));
+  if(types.includes('trader'))await preparePortrait('trader',true);
   if(!types.length||typeof Worker==='undefined')return;
   let worker,timeout;
   try{
@@ -31,7 +58,7 @@ export async function prepareParties(requested){
       worker.onerror=event=>{event.preventDefault();reject(event.error);};
       worker.onmessageerror=reject;
       timeout=setTimeout(reject,5000);
-      worker.postMessage(types);
+      worker.postMessage({types,guide:types.includes('trader')?portraitBuffers.get('field'):null});
     });
     for(const {type,detail,geometry,...party} of parties){
       const key=type+':party';
@@ -49,7 +76,7 @@ export async function prepareParties(requested){
 export function civilianFigure(type,field=false){
   const key=field?type+':party':type;
   const fresh=!shapes.has(key);
-  if(fresh)shapes.set(key,civilianShape(type,field));
+  if(fresh)shapes.set(key,civilianShape(type,field,portraitBuffers.get(portraitKey(type,field))));
   const {geometry,names,bindY,members}=shapes.get(key);
   const mesh=new T.SkinnedMesh(geometry,new T.MeshStandardMaterial({
     roughness:.88,vertexColors:true,side:T.DoubleSide,forceSinglePass:true

@@ -1,6 +1,7 @@
 import * as T from './vendor/three/three.module.js';
 import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js';
-import {useFieldDetail} from './map-effects.js';
+import {streetRank,useFieldDetail} from './map-effects.js';
+import {formationDetail} from './patrol-detail.js';
 import {deckAircraftSpan,deckSocket,runwayAircraftSpan} from './structure-layout.js';
 import {hullWash,rowCrew} from './company-marine.js';
 import {flightGlow,rotorWash} from './company-rotors.js';
@@ -28,7 +29,7 @@ const sources=new Map(),requests=new Map();
 const preview=new URLSearchParams(globalThis.location?.search).get('figures')==='r5-pilot';
 const legacyPath=(type,field)=>'/assets/companies/'+(field?'field/':'')+type+'.glb';
 const pathFor=(type,field,pilot=preview)=>figures[type]||type==='journalist_operator'?
-  (pilot&&pilotRoles.has(type)?'/__figures-r5/':'/assets/figures/')+(field?'field/':'gallery/')+type+'.glb':legacyPath(type,field);
+  (pilot&&type!=='herbalist'&&pilotRoles.has(type)?'/__figures-r5/':'/assets/figures/')+(field?'field/':'gallery/')+type+'.glb':legacyPath(type,field);
 export function attackEvents(type){
   if(type==='maryannu_chariot')return {releasePhase:.45};
   if(!pilotRoles.has(type))return;
@@ -69,15 +70,21 @@ async function readCompany(type,field,key){
   }
 }
 
-export function loadCompany(type,field=false,{pilot=preview,solo=false}={}){
+export function loadCompany(type,field=false,{pilot=preview,solo=false,inspection=false}={}){
   if(!Object.hasOwn(wardrobe,type)&&type!=='journalist_operator')throw Error('Unknown company');
-  const file=pathFor(type,field,pilot);
+  // Only the inspection dialog requests the original finger and facial rig.
+  // Never block a map frame on the high-resolution study.
+  const closeup=inspection&&type==='herbalist'&&!field;
+  const file=closeup?'/assets/figures/inspection/herbalist.glb':pathFor(type,field,pilot);
   const interview=type==='journalist'&&!solo;
   const key=type==='journalist'&&solo?file+'#solo':file;
   if(!requests.has(key)){
     // Decoding the two skins once serves standalone portraits and every
     // paired cast. A failed companion must not leave a half-pair cached.
-    const decoded=interview?loadCompany(type,field,{pilot,solo:true}).then(async reporter=>{
+    const decoded=closeup?readSource(file,true).catch(error=>{
+      console.warn('[inspection fallback]',error);
+      return loadCompany(type,false,{pilot});
+    }):interview?loadCompany(type,field,{pilot,solo:true}).then(async reporter=>{
       if(!reporter.schemaVersion)return reporter;
       const operatorSource=await loadCompany('journalist_operator',field,{pilot});
       return {...reporter,operatorSource};
@@ -91,9 +98,11 @@ export function loadCompany(type,field=false,{pilot=preview,solo=false}={}){
   return requests.get(key);
 }
 
-function companyMaterial(sky){
+function companyMaterial(sky,painted=false){
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,side:T.DoubleSide,forceSinglePass:true});
-  material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky):shader=>fieldFinish(shader);
+  // Inspection models already carry detailed vertex colour. The woven
+  // field noise aliases on cheeks and fabric at portrait magnification.
+  if(!painted)material.onBeforeCompile=sky?shader=>fieldFinish(shader,sky):shader=>fieldFinish(shader);
   return material;
 }
 
@@ -108,7 +117,7 @@ export function castCompany(type,source,sky=null,initialPose=true){
     if(initialPose)poseCompany(actor,'idle',0);
     return actor;
   }
-  const material=companyMaterial(sky);
+  const material=companyMaterial(sky,type==='herbalist'&&!!source.clips);
   const mesh=new T.SkinnedMesh(source.geometry,material);
   mesh.name=type;mesh.receiveShadow=true;
   mesh.cadence=Array.from(type).reduce((v,c)=>v*7%97+c.charCodeAt(0),0)%71/71*tau;
@@ -1429,9 +1438,25 @@ function rankPhase(wing,action,phase,id,slot,still){
 // Three normally walks every bone even when only the camera changed.
 // Reuse a complete world transform only for an identical sampled idle pose.
 // Root and parent checks cover zoom scaling, world wraps and recycled actors.
-function cacheStandingRig(actor){
+export function cacheStandingRig(actor){
   const update=actor.updateMatrixWorld,local=new T.Matrix4(),parent=new T.Matrix4();
-  let ready=false;
+  let ready=false,poseVersion=0;
+  if(!actor.rigSource&&actor.skeleton&&!actor.operator&&!actor.gunners){
+    // Pure bone branches still update their transforms, but need no traversal
+    // when Three builds its visible mesh list for the main and shadow passes.
+    for(const root of actor.children)if(root.isBone){
+      let bonesOnly=true;
+      root.traverse(node=>{if(!node.isBone)bonesOnly=false;});
+      if(bonesOnly)root.visible=false;
+    }
+    const upload=actor.skeleton.update;
+    let uploaded=-1;
+    actor.skeleton.update=function(){
+      if(uploaded===poseVersion&&this.boneTexture&&actor.reusePose)return;
+      upload.call(this);
+      uploaded=poseVersion;
+    };
+  }
   actor.updateMatrixWorld=function(force){
     if(this.idlePhase!=null&&this.parent){
       this.updateMatrix();
@@ -1441,6 +1466,7 @@ function cacheStandingRig(actor){
       }
       local.copy(this.matrix);parent.copy(this.parent.matrixWorld);ready=true;
     }else ready=false;
+    poseVersion++;
     update.call(this,force);
   };
 }
@@ -1463,7 +1489,7 @@ function mapPose(mesh,action,phase,weight,still,crossing,rest,seconds){
 // Keep bonus workers staggered on both sides of the leader. The same
 // slots persist after every improvement, so nobody jumps across the tile.
 const crewSlots=[[-9.35,-6.3],[9.5,-4.2],[-5.3,9.5],[6.2,10.4],[-3.4,-16],[7.9,-15.4],[-16,3.1],[17,4.3]];
-const sameSource=(m,source)=>m.rigSource?m.rigSource===source:m.geometry===source.geometry;
+const sameSource=(m,source)=>m.rigSource?m.rigSource===source:(m.fieldGeometry||m.geometry)===source.geometry;
 // Fixed-wing aircraft have a parking socket, a one-plane city circuit or
 // an actual deck. Resolve the endpoint once from the journey, never from a
 // random airfield underneath the aircraft halfway through the route.
@@ -1522,6 +1548,53 @@ export class CompanyLayer{
     this.spares=[];
     this.fadePrograms=new Map();
   }
+  // When the view first reaches the coast, synchronous linking of a new hull
+  // and wake can stall a drag. Rotorcraft also use a dedicated cabin shader.
+  prepareFleet(layer){
+    const r=this.r,{gpu,game}=r;
+    if(r.wheelZooming||r.isDragging||!gpu?.compile||!game||!gpu.extensions?.has('KHR_parallel_shader_compile')||
+       r.time<(this.nextFleetCheck||0))return;
+    this.nextFleetCheck=r.time+3;
+    this.fleetLayouts??=new Set();
+    for(const u of game.units){
+      const tile=game.map.tiles[u.tile];
+      if(!tile||tile.hidden||tile.visible===false)continue;
+      const type=unitModelKey(u),profile=wardrobe[type];
+      if(type!=='galley'&&type!=='helicopter'&&profile?.family!=='fleet')continue;
+      const style=profile?.style;
+      const kind=type==='galley'||type==='helicopter'?type:['sail','lateen','reed'].includes(style)?'sail':
+        ['oar','sub'].includes(style)?style:'steel';
+      if(this.fleetLayouts.has(kind))continue;
+      this.fleetLayouts.add(kind);
+      const task=type==='galley'?layer.prepareGalley():
+        loadCompany(type,true).then(src=>!r.disposed&&castCompany(type,src,r.sky.state,false));
+      task.then(mesh=>{
+        if(!mesh)return;
+        if(r.disposed||r.contextLost){mesh.skeleton.dispose();mesh.material.dispose();return;}
+        const previous=gpu.getRenderTarget();
+        try{
+          gpu.setRenderTarget(r.contactPass.target);
+          // Hold the material (and the wake disposed with it) across culling.
+          this.fadePrograms.set('fleet:'+kind,mesh.material);
+          const materials=gpu.compile(mesh,r.camera,r.scene);
+          for(const mat of materials)this.reflectProgram(mat,'fleet:'+kind,mesh.material);
+        }finally{gpu.setRenderTarget(previous);mesh.skeleton.dispose();}
+      }).catch(()=>{ /* The visible unit retains its normal loading and fallback path. */ });
+    }
+  }
+  // Reflect only after a parallel link has completed. Cache entries own the
+  // program lifetime, including auxiliary meshes such as the bow wake.
+  reflectProgram(mat,key,owner){
+    const gpu=this.r.gpu;
+    const program=gpu.properties?.get(mat)?.currentProgram;
+    if(!program?.isReady||!program.getUniforms||!gpu.extensions.has('KHR_parallel_shader_compile'))return;
+    const prepare=()=>{
+      if(this.r.disposed||this.r.contextLost||this.fadePrograms.get(key)!==owner)return;
+      if(!program.isReady()){setTimeout(prepare,50);return;}
+      program.getUniforms();
+    };
+    setTimeout(prepare,50);
+  }
   // Link casualty variants while their opaque counterparts enter the scene.
   // Keep a material per shader layout, never another copy of the meshes.
   warmVariant(m,transparent=true){
@@ -1551,17 +1624,7 @@ export class CompanyLayer{
       try{
         gpu.setRenderTarget(this.r.contactPass.target);
         gpu.compile(sample,camera,scene);
-        // Three defers reflection until the first draw. Query only after a
-        // parallel link has finished, never block a combat frame waiting for it.
-        const program=gpu.properties?.get(mat)?.currentProgram;
-        if(program?.isReady&&program.getUniforms&&gpu.extensions.has('KHR_parallel_shader_compile')){
-          const prepare=()=>{
-            if(this.r.disposed||this.r.contextLost||this.fadePrograms.get(key)!==mat)return;
-            if(!program.isReady()){setTimeout(prepare,50);return;}
-            program.getUniforms();
-          };
-          setTimeout(prepare,50);
-        }
+        this.reflectProgram(mat,key,mat);
       }finally{gpu.setRenderTarget(previous);}
     });
   }
@@ -1570,7 +1633,7 @@ export class CompanyLayer{
   retire(m){
     m.removeFromParent();
     if(m.formation)m.formation.length=0;
-    if(m.idlePhase!=null&&!m.material.transparent){
+    if(!m.material.transparent&&(m.idlePhase!=null||m.company?.family==='air'||m.company?.family==='fleet')){
       this.spares.push(m);
       if(this.spares.length<=18)return;
       m=this.spares.shift();
@@ -1587,7 +1650,12 @@ export class CompanyLayer{
     // The first map pose is applied immediately after placement.
     const m=castCompany(type,source,this.r.sky.state,false);
     cacheStandingRig(m);
-    if(!ghost)this.warmVariant(m);
+    if(!ghost){
+      // Padded culling can place an actor outside the actual frustum.
+      // Link the opaque shader too, before the wheel exposes that actor.
+      this.warmVariant(m,false);
+      this.warmVariant(m);
+    }
     if(m.ghostOpacity){if(ghost)m.ghostOpacity(1);}
     else m.material.transparent=!!ghost;
     if(m.operator&&!m.rigSource)m.operator.material.transparent=!!ghost;
@@ -1618,11 +1686,11 @@ export class CompanyLayer{
     const key=pathFor(type,field);
     if(!sources.has(key)&&!this.pending.has(key)&&!this.failed.has(key)){
       this.pending.add(key);
-      loadCompany(type,field).then(()=>{this.r.unitFrame=true;this.r.dirty=true;},
+      loadCompany(type,field).then(()=>{this.r.unitFrame=true;},
         ()=>{
           this.failed.add(key);
           if(!this.r.disposed&&!this.failed.has(pathFor(type,!field)))this.source(type,!field);
-          this.r.unitFrame=true;this.r.dirty=true;
+          this.r.unitFrame=true;
         }).finally(()=>this.pending.delete(key));
     }
     return sources.get(key)||sources.get(pathFor(type,!field));
@@ -1634,7 +1702,10 @@ export class CompanyLayer{
     if(!plot||plot.hidden||plot.visible===false)return null;
     const key=off+':'+u.id+':'+type+':'+!!ghost;
     let m=this.live.get(key);
-    const field=useFieldDetail(r,m?.field);
+    // Avoid downloading and compiling every intermediate LOD crossed by a
+    // scroll. Existing actors keep their rig; newly exposed tiles use badges.
+    if(r.wheelZooming&&!m&&!active&&!attack&&!ghost)return null;
+    const field=r.wheelZooming&&m?m.field:useFieldDetail(r,m?.field);
     const source=this.source(type,field);
     if(!source)return null;
     if(m&&!sameSource(m,source)){
@@ -1645,6 +1716,7 @@ export class CompanyLayer{
       m.field=source===sources.get(pathFor(type,true));
       r.worldSprites.group.add(m);
     }
+    if(m.field&&!m.rigSource)m.geometry=formationDetail(r,m,m.fieldGeometry??=m.geometry);
     if(work)this.working?.add(work);
     const a=m.company;
     const crew=type==='builder'||type==='settler';
@@ -1858,8 +1930,10 @@ export class CompanyLayer{
       const flank=count===1?-9:f*(10.45+sideView);
       const trail=count===1?-8.5:-5.94-(4.25+4.25*f)*sideView;
       const ride=a.family==='ride'?ridingWing(pose,heading,size,cycle,action==='attack'&&!r.reduced):null;
-      const wx=x+(ride?ride.x:crew?crewSlots[i][0]:flank*Math.sin(heading)+trail*Math.cos(heading));
-      const wz=z+(ride?ride.z:crew?crewSlots[i][1]:-flank*Math.cos(heading)+trail*Math.sin(heading));
+      let dx=ride?ride.x:crew?crewSlots[i][0]:flank*Math.sin(heading)+trail*Math.cos(heading);
+      let dz=ride?ride.z:crew?crewSlots[i][1]:-flank*Math.cos(heading)+trail*Math.sin(heading);
+      if(opts.frontage&&opts.formation&&!attack&&!ghost)[dx,dz]=streetRank(r.viewAngle,opts.frontage,f,dx,dz);
+      const wx=x+dx,wz=z+dz;
       const t=r.tileAtWorld(wx,wz);
       if(!t||t.hidden||t.visible===false||t.terrain==='coast'||t.terrain==='ocean')continue;
       const id=key+':wing'+i;
@@ -1871,6 +1945,7 @@ export class CompanyLayer{
         this.live.set(id,wing);
         r.worldSprites.group.add(wing);
       }
+      if(wing.field&&!wing.rigSource)wing.geometry=formationDetail(r,wing,wing.fieldGeometry??=wing.geometry);
       wing.visible=true;
       if(wing.ghostOpacity){if(ghost)wing.ghostOpacity(m.material.opacity);}
       else wing.material.opacity=m.material.opacity;

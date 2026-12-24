@@ -183,6 +183,12 @@ export async function checkPilot(requested,batch=0,{installed=false}={}){
         const solo=id==='journalist';
         const source=await loadCompany(id,field,{solo});
         check(source===await loadCompany(id,field,{pilot:!installed,solo}),'figure cache');
+        if(installed&&id==='herbalist'&&!field){
+          const study=await loadCompany(id,false,{inspection:true});
+          check(study!==source&&study.clips?.idle.duration===6,'missing authored herbalist study');
+          check(study.skeleton.bones.some(b=>b.name.startsWith('DEF-f_index')),'missing finger rig');
+          check(await loadCompany(id)===source,'inspection replaced the map LOD');
+        }
         const actor=castCompany(id,source),copy=castCompany(id,source);
         const {joints,parts,skeleton}=actor;
         let motionSource;

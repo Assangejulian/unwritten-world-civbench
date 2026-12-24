@@ -58,7 +58,7 @@ try{
   const launch=page.locator('[data-unit-view]'),panel=page.locator('#unit-gallery'),stage=panel.locator('canvas');
   const ready=()=>panel.locator('output[hidden]').waitFor({state:'attached'});
   await launch.click();await ready();
-  assert.deepEqual(await panel.locator('option').evaluateAll(list=>list.map(o=>o.value)),[...Object.keys(UNITS),...Object.keys(GREAT_PERSON_MODELS)]);
+  assert.deepEqual(await panel.locator('option').evaluateAll(list=>list.map(o=>o.value)),[...Object.keys(UNITS),'journalist_operator',...Object.keys(GREAT_PERSON_MODELS)]);
   for(const [greatPersonEra,expected] of [[1,'visitor_scientist'],[2,'visitor_scientist_renaissance'],[5,'visitor_scientist_modern']]){
     assert.equal(unitModelKey({type:'great_person',greatPersonClass:'scientist',greatPersonEra}),expected);
   }
@@ -79,12 +79,17 @@ try{
   await launch.click();await ready();
   assert.equal(await panel.locator('[data-play]').getAttribute('aria-label'),'播放');
   await page.setViewportSize({width:390,height:720});
-  for(const key of ['settler','horseman','galley','herbalist']){
+  const portraits=new Set();
+  page.on('response',r=>{
+    if(r.ok()&&r.url().includes('/assets/figures/guide/'))portraits.add(path.basename(r.url()));
+  });
+  for(const key of ['settler','horseman','trader','galley','herbalist']){
     await panel.locator('select').selectOption(key);await ready();
     await panel.locator('[data-clip=move]').click();
     await panel.locator('[data-clip=work]').click();
     assert(await panel.locator('[data-clip=work][aria-pressed=true]').isVisible());
   }
+  assert.deepEqual([...portraits].sort(),['gallery.glb','sailor.glb']);
   await panel.screenshot({path:path.join(dir,'narrow.jpg')});
   const strike=panel.locator('[data-clip=strike]'),use=panel.locator('[data-clip=work]');
   assert(await strike.isHidden());
@@ -106,9 +111,15 @@ try{
     const r=d.getBoundingClientRect(),box=d.closest('dialog').getBoundingClientRect();
     return r.left>=box.left&&r.right<=box.right;
   }));
+  // R5.3 only advertises clips actually authored for each rig.
+  const visibleClips=()=>panel.locator('[data-clip]:visible').evaluateAll(bs=>bs.map(b=>b.dataset.clip));
+  await panel.locator('select').selectOption('herbalist');await ready();
+  assert.deepEqual(await visibleClips(),['idle','move','turn','work','attack','hurt','death']);
+  await panel.locator('[data-clip=attack]').click();
+  assert.equal(await panel.locator('[data-clip=attack]').getAttribute('aria-pressed'),'true');
   await panel.locator('select').selectOption('visitor_artist');await ready();
-  const actions=['idle','move','turn','work','attack','hurt','death'];
-  assert.deepEqual(await panel.locator('[data-clip]:visible').evaluateAll(bs=>bs.map(b=>b.dataset.clip)),actions);
+  const actions=['idle','move','turn','work','hurt','death'];
+  assert.deepEqual(await visibleClips(),actions);
   assert(await panel.locator('.ug-track').evaluate(row=>{
     const box=row.closest('dialog').getBoundingClientRect();
     return [...row.querySelectorAll('button:not([hidden])')].every(b=>{

@@ -359,9 +359,10 @@ html[data-ui="b"] #modal[data-page="leaders"] .replacement-info{border:1px solid
 }
 
 /* Human games expose a single end-turn control in both interface styles. */
-#app.turn-based:not(.native-turn-spectator) #step,#app.turn-based #speed,#app.turn-based label:has(#speed){display:none!important}
+.transport #speed{min-width:78px}
+#app.turn-based:not(.native-turn-spectator) #step,#app.turn-based:not(.native-turn-spectator) #speed,#app.turn-based:not(.native-turn-spectator) label:has(#speed){display:none!important}
 
-#app.turn-based .transport label[for="speed"]{display:none!important}
+#app.turn-based:not(.native-turn-spectator) .transport label[for="speed"]{display:none!important}
 @media(max-width:760px){#app.turn-based .turnbar{justify-content:flex-end!important;gap:8px!important}#app.turn-based .turnbar .research-status,#app.turn-based .turnbar .run-status{display:none!important}#app.turn-based .transport{margin-left:auto!important;gap:0!important;min-width:0}#app.turn-based #play{max-width:100%}}
 
 /* Managed external-player controls stay above the roster. */
@@ -462,7 +463,8 @@ html[data-skin="classic"] #modal[data-page="setup"] .setup-mode-switch input:che
 #movement-replay-toggle{min-width:max-content;padding-inline:9px;white-space:nowrap}
 #movement-replay :is(#movement-replay-toggle,#movement-replay-panel)[hidden]{display:none}
 #movement-replay-panel{position:absolute;right:0;bottom:calc(100% + 9px);z-index:10;width:min(300px,calc(100vw - 28px));padding:12px;background:#122c36f5}
-#movement-replay-panel label{display:block;margin-bottom:6px}
+#movement-replay-panel .movement-replay-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#movement-replay-panel #movement-replay-rate{width:86px;margin:0}
 #movement-replay-panel select{width:100%;min-width:0;margin-bottom:8px}
 .movement-replay-actions{display:flex;flex-wrap:wrap;gap:5px}
 .movement-replay-actions button{padding:5px 7px;background:#19323d;border:1px solid var(--line);border-radius:2px;white-space:nowrap}

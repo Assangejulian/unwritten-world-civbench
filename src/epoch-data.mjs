@@ -351,18 +351,18 @@ export const POLICY_DESIGN={
 // s = [military, economic, diplomatic, wildcard] slots; legacy unlocks permanently after p periods in office.
 export const GOVERNMENT_DESIGN={
  chiefdom:{name:'酋邦',s:[1,1,0,0],e:{national:{barbarianCombat:3}},legacy:{p:10,name:'部落记忆',e:{city:[{when:'capital',flat:{production:1,culture:1}}]}}},
- republic:{name:'古典共和',civic:'state',s:[0,2,0,1],e:{national:{culture:.1},city:[{amenities:1}],on:[{event:'greatPerson',reward:{culture:20}}]},legacy:{p:15,name:'公民美德',e:{city:[{per:'districts',cap:3,flat:{culture:1}}]}}},
- oligarchy:{name:'寡头政体',civic:'state',s:[1,1,0,1],e:{unit:[{combat:3},{when:'melee',combat:2}]},legacy:{p:15,name:'精兵传统',e:{unit:[{when:'melee',combat:2}]}}},
- autocracy:{name:'独裁政体',civic:'state',s:[2,1,0,0],e:{national:{production:.1,wonderProduction:.15},city:[{when:'capital',flat:{production:2,gold:2,culture:2}}]},legacy:{p:15,name:'敕令',e:{national:{wonderProduction:.1}}}},
- merchant:{name:'商人共和国',civic:'exploration',s:[1,2,1,0],e:{national:{gold:.15,tradeCapacity:2,routeGold:1}},legacy:{p:18,name:'商业传统',e:{national:{routeGold:2}}}},
- monarchy:{name:'君主制',civic:'monarchy',s:[2,1,0,1],e:{national:{production:.1},city:[{when:'b:walls',housing:1,flat:{culture:1}}]},legacy:{p:18,name:'王朝正统',e:{city:[{loyalty:2}]}}},
- theocracy:{name:'神权政体',civic:'divine',s:[1,2,0,1],e:{national:{faith:.25},city:[{when:'religion',flat:{culture:1}}]},legacy:{p:18,name:'圣战传统',e:{unit:[{when:'home',combat:2}],national:{missionaryCharges:1}}}},
- democracy:{name:'民主主义',civic:'ideology',s:[1,2,1,1],e:{national:{culture:.15,gold:.15,patronDiscount:.15},on:[{event:'peace',reward:{culture:30}}]},legacy:{p:20,name:'公民社会',e:{city:[{amenities:1}]}}},
- communism:{name:'共产主义',civic:'ideology',s:[2,2,0,1],e:{national:{production:.2,science:.1},city:[{per:'population',every:5,cap:4,flat:{production:1}}]},legacy:{p:20,name:'计划传统',e:{national:{districtProduction:.1}}}},
- fascism:{name:'法西斯主义',civic:'ideology',s:[3,1,0,1],e:{unit:[{combat:6}],national:{militaryProduction:.15,culture:-.1}},legacy:{p:20,name:'军国遗风',e:{national:{xpMultiplier:.25}}}},
- digital:{name:'数字民主',civic:'nearfuture',s:[1,2,1,2],e:{national:{science:.15,culture:.25,opinion:.3}},legacy:{p:20,name:'开放社会',e:{national:{opinion:.2}}}},
- synthetic:{name:'合成政体',civic:'nearfuture',s:[2,2,0,2],e:{national:{production:.25,gold:.15,compute:4}},legacy:{p:20,name:'人机共治',e:{national:{compute:4}}}},
- technocracy:{name:'技术官僚',civic:'algorithmic',s:[1,3,1,2],e:{national:{science:.2,compute:6,culture:-.1},city:[{when:'small',amenities:-1}]},legacy:{p:20,name:'专家治国',e:{national:{science:.05}}}}
+ republic:{name:'古典共和',civic:'state',s:[0,2,1,1],e:{national:{culture:.1},city:[{amenities:1}],on:[{event:'greatPerson',reward:{culture:20}}]},legacy:{p:15,name:'公民美德',e:{city:[{per:'districts',cap:3,flat:{culture:1}}]}}},
+ oligarchy:{name:'寡头政体',civic:'state',s:[2,1,0,1],e:{unit:[{combat:3},{when:'melee',combat:2}]},legacy:{p:15,name:'精兵传统',e:{unit:[{when:'melee',combat:2}]}}},
+ autocracy:{name:'独裁政体',civic:'state',s:[1,1,1,1],e:{national:{production:.1,wonderProduction:.15},city:[{when:'capital',flat:{production:2,gold:2,culture:2}}]},legacy:{p:15,name:'敕令',e:{national:{wonderProduction:.1}}}},
+ merchant:{name:'商人共和国',civic:'exploration',s:[1,2,2,1],e:{national:{gold:.15,tradeCapacity:2,routeGold:1}},legacy:{p:18,name:'商业传统',e:{national:{routeGold:2}}}},
+ monarchy:{name:'君主制',civic:'monarchy',s:[2,1,1,2],e:{national:{production:.1},city:[{when:'b:walls',housing:1,flat:{culture:1}}]},legacy:{p:18,name:'王朝正统',e:{city:[{loyalty:2}]}}},
+ theocracy:{name:'神权政体',civic:'divine',s:[2,2,1,1],e:{national:{faith:.25},city:[{when:'religion',flat:{culture:1}}]},legacy:{p:18,name:'圣战传统',e:{unit:[{when:'home',combat:2}],national:{missionaryCharges:1}}}},
+ democracy:{name:'民主主义',civic:'ideology',s:[1,3,2,2],e:{national:{culture:.15,gold:.15,patronDiscount:.15},on:[{event:'peace',reward:{culture:30}}]},legacy:{p:20,name:'公民社会',e:{city:[{amenities:1}]}}},
+ communism:{name:'共产主义',civic:'ideology',s:[3,3,1,1],e:{national:{production:.2,science:.1},city:[{per:'population',every:5,cap:4,flat:{production:1}}]},legacy:{p:20,name:'计划传统',e:{national:{districtProduction:.1}}}},
+ fascism:{name:'法西斯主义',civic:'ideology',s:[4,1,1,2],e:{unit:[{combat:6}],national:{militaryProduction:.15,culture:-.1}},legacy:{p:20,name:'军国遗风',e:{national:{xpMultiplier:.25}}}},
+ digital:{name:'数字民主',civic:'nearfuture',s:[1,1,3,5],e:{national:{science:.15,culture:.25,opinion:.3}},legacy:{p:20,name:'开放社会',e:{national:{opinion:.2}}}},
+ synthetic:{name:'合成政体',civic:'nearfuture',s:[3,1,1,5],e:{national:{production:.25,gold:.15,compute:4}},legacy:{p:20,name:'人机共治',e:{national:{compute:4}}}},
+ technocracy:{name:'技术官僚',civic:'algorithmic',s:[1,3,1,5],e:{national:{science:.2,compute:6,culture:-.1},city:[{when:'small',amenities:-1}]},legacy:{p:20,name:'专家治国',e:{national:{science:.05}}}}
 };
 // ---------------------------------------------------------------- new buildings
 export const NEW_BUILDINGS={

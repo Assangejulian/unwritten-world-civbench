@@ -12,7 +12,7 @@ const jitter=t=>hash((t.variant??0)*37+t.id*11.1);
 // Terrain previews without a feature field retain their procedural ponds.
 export function wetlandSite(t,neighbors){
   if(t.hidden||t.hill||!['grass','plains'].includes(t.terrain)||t.naturalWonder||t.feature&&t.feature!=='marsh'||
-    hasFoundation(t)||t.district||t.road||t.fort||t.resource||t.village)return false;
+    hasFoundation(t)||t.district||t.road||t.resource||t.village)return false;
   if(t.feature!==undefined)return t.feature==='marsh';
   const shores=neighbors.filter(n=>n&&!n.hidden&&water(n)).length;
   const river=t.riverEdges?.length||0;
@@ -30,7 +30,7 @@ export const monumentSite=t=>!t.hidden&&(t.district??(t.visible!==false&&t.const
 // without improvements, and landmarks that model their own relief alone.
 export function hasFoundation(t){
   return !t.hidden&&!water(t)&&t.terrain!=='mountain'&&!t.naturalWonder&&
-    !!(t.ruin||t.depot||t.archaeology||t.cityId!=null||t.cityState||t.improvement||t.camp||t.visible!==false&&t.construction||
+    !!(t.ruin||t.depot||t.fort||t.archaeology||t.cityId!=null||t.cityState||t.improvement||t.camp||t.visible!==false&&t.construction||
       t.district&&!['canal','aqueduct','dam','harbor'].includes(t.district.item));
 }
 
@@ -95,7 +95,10 @@ export function terrainProfile(tile,neighbors=[],wrapWidth=0){
   }
   const rock=tile.terrain==='mountain',near=neighbors.filter(Boolean),linked=near.filter(high);
   const mountains=linked.filter(t=>t.terrain==='mountain').length;
-  const height=rock?mountain+variation*mountainVariation:hill+variation*hillVariation;
+  const summit=mountain+variation*mountainVariation;
+  // Cut a saddle into the existing rock, retaining the original shared ridgeline.
+  const sanctuary=rock&&monument&&(tile.district??tile.construction).item==='machu_picchu';
+  const height=rock?(sanctuary?12+summit*.22:summit):hill+variation*hillVariation;
   // A doubled-angle average chooses a coherent ridge axis even when both sides are high.
   // Bridge heights are determined by shared corner samples, not by these interior offsets.
   let cx=0,cz=0;
@@ -107,7 +110,7 @@ export function terrainProfile(tile,neighbors=[],wrapWidth=0){
   const angle=(Math.hypot(cx,cz)>.3?Math.atan2(cz,cx)*.5:variation*Math.PI)+(hash((tile.id??0)*11.1+33.3)-.5)*.48;
   const cut=hash(tile.id*7.01+(tile.variant??0)*.027+9);
   const terrace=tile.hill&&fieldCrop(tile)===1?surveySlope(tile,neighbors,variation):null;
-  return {height,shoulder:rock?height*(.75+variation*.13)+Math.min(4,mountains)*1.8:height+(mountains?4:Math.min(3,linked.length)*1.4),amplitude:rock?6+variation*5:3.6+variation*3+(mountains?1:0),axisX:Math.cos(angle),axisZ:Math.sin(angle),bias:variation,cut,rock,cliff,bank,sloped:true,footing:hasFoundation(tile),terrace,monument};
+  return {height,sanctuary,shoulder:rock?summit*(.75+variation*.13)+Math.min(4,mountains)*1.8:height+(mountains?4:Math.min(3,linked.length)*1.4),amplitude:rock?6+variation*5:3.6+variation*3+(mountains?1:0),axisX:Math.cos(angle),axisZ:Math.sin(angle),bias:variation,cut,rock,cliff,bank,sloped:true,footing:hasFoundation(tile),terrace,monument};
 }
 export function reliefSteps(profile){
   // Spend the indexed vertex savings on silhouettes. The 12-ring fan
@@ -223,6 +226,24 @@ export function foundationHeight(height,center,d){
   const limit=height>center?.82:2.25;
   return center+limit*Math.tanh((height-center)/limit);
 }
+// A planted south slope, a shelf under the citadel and a rocky northern spur.
+// Blend to the same six shared edges as the uncut mountain, including at sea.
+export function sanctuaryHeight(profile,x,z,d,edge){
+  if(d>=1)return edge;
+  if(d<=0)return profile.height;
+  const rim=Math.max(0,(d-.56)/.44);
+  const blend=rim*rim*(3-2*rim);
+  const spur=(u,v,w,h)=>{
+    const r=Math.min(1,Math.hypot((x-u)/w,(z-v)/h));
+    return 1-r*r*(3-2*r);
+  };
+  const crags=Math.max((16+profile.bias*4)*spur(6,-17,14,12),
+    14*spur(-2,-18,10,12),11*spur(-13,-15,12,12),10*spur(14,-12,11,10));
+  const strata=Math.sin(x*.49+z*.12)+.57*Math.sin(z*.82-x*.32);
+  const cut=profile.height-.23*z-.007*x*x+crags+strata*d*(1.52+crags*.073);
+  return cut+(edge/d-cut)*blend;
+}
+
 export function interiorRelief(profile,u,v,x,z,radius){
   const d=u+v;if(!(d>0&&d<1)||!profile?.amplitude)return 0;
   if(profile.dune){

@@ -33,14 +33,21 @@ const fragmentShader=`
     float cut=smoothstep(.079,.243,radius);
     float alpha=(.074+.083*streak+.126*blade+.061*glint)*edge+.064*tip;
     float highlight=smoothstep(.437,.946,.5+.5*cos(2.*p+.846+.271*radius));
-    if(blades>3.5){
-      // A short exposure leaves four distinct ochre-tipped arcs.
-      alpha=(.019+.108*streak+.227*blade+.141*glint)*edge+.038*tip;
-    }else if(blades<2.5){
+    if(blades<2.5){
       alpha=(.061+.119*streak+.108*blade+.039*glint)*edge+.034*tip;
     }
     vec3 sweep=mix(vec3(.037,.031,.026),vec3(.256,.231,.184),.51*wave+.39*highlight);
     sweep+=vec3(.506,.432,.291)*(.373*tip+.126*streak+.34*glint*highlight);
+    if(blades>3.5){
+      // A short exposure keeps a dark leading edge inside each blurred arc.
+      // Tip stripes remain legible over bright roads and snow.
+      float front=pow(max(0.,cos(theta-.24+.13*radius)),24.);
+      float stripe=smoothstep(.794,.832,radius)*(1.-smoothstep(.877,.904,radius));
+      float paint=front*stripe;
+      sweep=mix(sweep,vec3(.017,.015,.012),.94*front+.06*blade);
+      sweep=mix(sweep,vec3(.91,.54,.123),paint);
+      alpha=(.047+.125*streak+.19*blade+.295*front)*edge+.078*tip;
+    }
     if(blades<2.5)sweep*=.667;
     gl_FragColor=vec4(sweep,min(1.,strength*alpha*cut));
     #include <tonemapping_fragment>

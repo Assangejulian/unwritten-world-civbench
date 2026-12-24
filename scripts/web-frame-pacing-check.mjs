@@ -69,22 +69,65 @@ try{for(const variant of ['baseline','candidate']){
   const dragStart=await page.evaluate(()=>({cam:{...r.cam},static:r.staticFrames||0}));
   for(let i=1;i<=6;i++){await page.mouse.move(460+i*5,300+i*2);await page.evaluate(()=>window.step());}
   data.pointerDrag=await page.evaluate(start=>({moved:Math.hypot(r.cam.x-start.cam.x,r.cam.y-start.cam.y),staticPaints:(r.staticFrames||0)-start.static}),dragStart);await page.mouse.up();assert(data.pointerDrag.moved>10&&data.pointerDrag.staticPaints<3,'Real pointer dragging did not reuse the static overlay');
+  // Force the slowest budget, even on a GPU fast enough to avoid it.
+  // The real pointer drag must leave actor, depth and picking pixels intact.
+  const original=await page.evaluate(()=>{
+    const pass=r.contactPass;
+    return {w:pass.target.width,h:pass.target.height,ratio:r.gpu.getPixelRatio()};
+  });
+  await page.mouse.down();
+  await page.mouse.move(518,322,{steps:3});
+  data.panClarity=await page.evaluate(start=>{
+    const pass=r.contactPass,old=r.mapFx.panScale;
+    r.reduced=false;
+    const samples=[];
+    for(const mode of [2,1,0,3]){
+      r.mapFx.panScale=mode;r.motionBudget={level:2,raiseAfter:Infinity};
+      r.markCameraDirty();window.step();
+      const scale=[1,.8,.65,.65][mode];
+      const native=pass.target.width===start.w&&pass.target.height===start.h&&
+        pass.groundTarget.width===start.w&&pass.groundTarget.height===start.h&&r.gpu.getPixelRatio()===start.ratio;
+      const ground=r.terrainScale===scale&&(scale===1||
+        pass.groundColor.width===Math.round(start.w*scale)&&pass.groundColor.height===Math.round(start.h*scale));
+      const restored=r.terrainGroup.children.every(m=>m.material!==pass.groundCopy);
+      samples.push({mode,native,ground,restored,drag:r.isDragging});
+    }
+    r.mapFx.panScale=old;r.motionBudget={};
+    return samples;
+  },original);
+  await page.mouse.up();
+  const nativeOnRelease=await page.evaluate(()=>{window.step();return r.terrainScale===1;});
+  assert(nativeOnRelease&&data.panClarity.every(s=>s.drag&&s.native&&s.ground&&s.restored),JSON.stringify(data.panClarity));
   data.motion=await page.evaluate(async()=>{
     const {createJourney}=await import('/unit-animation.js'),unit=r.game.units.find(u=>u.type==='warrior'),start=r.position(r.game.map.tiles[unit.tile]);
     r.reduced=false;r.effects=[];r.unitJourneys.clear();r.unitTurns.clear();r.unitJourneys.set(unit.id,createJourney(unit.type,[start,{x:start.x+61,y:start.y}],0,11));
     const positions=[];for(let i=1;i<=30;i++){window.step(11+i/60);const hit=r.unitHits.find(h=>h.unit.id===unit.id&&h.kind==='sprite');if(hit?.ground)positions.push(hit.ground.x);}
     return {samples:positions.length,distinct:new Set(positions.map(x=>x.toFixed(5))).size,monotonic:positions.every((x,i)=>!i||x>=positions[i-1]-.0001)};
   });assert(data.motion.samples===30&&data.motion.distinct>18&&data.motion.monotonic,'Actual rendered marching positions lost interpolation or advanced inconsistently');
-  data.zoomCache=await page.evaluate(()=>{
+  data.zoomCache=await page.evaluate(async()=>{
     r.zoom=3;r.markCameraDirty();window.step();
     const prior=r.staticFrames;
     r.zoomAt(r.width/2,r.height/2,1.04);window.step();
-    const source=r.groundMarksOrigin,s=r.contactPass.material.uniforms.marksUvScale.value.x;
-    const reused=prior===r.staticFrames&&Math.abs(s-r.width/(r.width+2*source.margin)/1.04)<1e-6;
-    r.marksMovingUntil=0;r.markCameraDirty();window.step();
+    const source=r.groundMarksOrigin,u=r.contactPass.material.uniforms;
+    // Reconstruct the shader's sampling coordinate at two different depths.
+    const {projectBoard}=await import('/world-camera.js');
+    const aligned=[0,31].every(h=>{
+      const x=source.cam.x+23,y=source.cam.y+14;
+      const old=projectBoard({...r,cam:source.cam,zoom:source.zoom},x,y,h);
+      const pos=projectBoard(r,x,y,h),{s,c,run,rise}=r.viewAngle;
+      const inv=1/(1-(((x-r.cam.x)*s+(y-r.cam.y)*c)*run+h*rise)*r.zoom/r.focal);
+      const pan=u.marksPan.value;
+      const sample=(axis,v)=>u.marksUvOrigin.value[axis]+u.marksUvScale.value[axis]*(.5+(v-.5-pan[axis]*inv)/(1+pan.z*inv));
+      return Math.abs(sample('x',pos.x/r.width)*(r.width+2*source.margin)-source.margin-old.x)<.001&&
+        Math.abs((1-sample('y',1-pos.y/r.height))*(r.height+2*source.margin)-source.margin-old.y)<.001;
+    });
+    const reused=prior===r.staticFrames&&source.zoom===3&&aligned;
+    await new Promise(resolve=>setTimeout(resolve,220));
+    if(r.wheelZooming)throw Error('Wheel zoom did not settle');
+    window.step();
     return {reused,sharp:r.staticFrames>prior&&r.groundMarksOrigin.zoom===r.zoom&&r.contactPass.material.uniforms.marksUvScale.value.x===1};
   });
-  assert(data.zoomCache.reused&&data.zoomCache.sharp,'Zoom must reuse aligned ink in motion and repaint at rest');
+  assert(data.zoomCache.reused&&data.zoomCache.sharp,'Zoom must reuse aligned ink in motion and repaint at rest '+JSON.stringify(data.zoomCache));
   data.realtimeGround=await page.evaluate(id=>{
     const tiles=r.game.map.tiles.slice(),tile=tiles[id];
     r.setSimulationState({mode:'realtime',running:false,time:11});
@@ -123,6 +166,27 @@ try{for(const variant of ['baseline','candidate']){
     return {local,farm,fog};
   },f.tile(16,12).id);
   assert.deepEqual(data.playerGround,{local:true,farm:true,fog:true});
+  data.coastalWater=await page.evaluate(()=>{
+    const tile=r.game.map.tiles.find(t=>!t.hidden&&t.visible!==false&&t.terrain==='grass'&&t.cityId==null);
+    const update=(ids,visible=true)=>{
+      const tiles=r.game.map.tiles.slice();
+      tiles[tile.id]={...tile,visible};
+      r.setState({...r.game,map:{...r.game.map,tiles},climate:{...r.game.climate,enabled:true,inundated:ids}});
+      window.step();
+    };
+    update([tile.id]);
+    const first=r.floodMesh;
+    const present=!!first&&first.parent===r.terrainGroup&&first.material.depthTest&&!first.material.depthWrite;
+    r.cam=r.position(tile);r.markCameraDirty();window.step();
+    const stable=first===r.floodMesh;
+    update([tile.id],false);
+    const concealed=!r.floodMesh;
+    update([tile.id]);
+    const count=r.terrainGroup.children.filter(c=>c.userData.inundation).length;
+    update([]);
+    return {present,stable,concealed,count,cleared:!r.floodMesh};
+  });
+  assert.deepEqual(data.coastalWater,{present:true,stable:true,concealed:true,count:1,cleared:true});
   // Airport artwork lives in the painted renderer. Test its real material and fog transitions.
   await page.goto(`http://127.0.0.1:${server.address().port}/?variant=painted`);
   await page.waitForFunction(()=>window.ready&&r.width>10);

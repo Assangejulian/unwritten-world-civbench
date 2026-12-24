@@ -6,7 +6,18 @@ import {PAINTED_UNITS} from '../web/painted-actions.js';
 import {UNITS} from '../src/rules.mjs';
 const checks=[],pass=name=>{checks.push(name);console.log('PASS '+name);},hash=bytes=>createHash('sha256').update(bytes).digest('hex'),before=await readFile(new URL('../saves/autosave.json',import.meta.url));
 const attack={started:10,duration:1.1},samples=Array.from({length:23},(_,i)=>aircraftAltitude('drone',{time:10+i*.05,attack}));assert.equal(samples[0],64);assert.equal(samples[11],42);assert.equal(samples[22],64);assert(samples.every(n=>n>=42&&n<=64));for(let i=1;i<samples.length;i++)assert(Math.abs(samples[i]-samples[i-1])<4);assert.equal(aircraftAltitude('drone',{stage:'move'}),64);assert.equal(aircraftAltitude('drone',{stage:'idle'}),64);assert.equal(aircraftAltitude('drone',{time:10.55,attack,reduced:true}),64);pass('Cruise/rebase height remains 64; attacks smoothly dip to 42 and recover without a scale change, honoring reduced motion');
-const ghost={kind:'death',started:10,duration:2};assert.equal(aircraftAltitude('drone',{time:10,ghost}),64);assert.equal(aircraftAltitude('drone',{time:11,ghost}),32);assert.equal(aircraftAltitude('drone',{time:12,ghost}),0);assert.equal(aircraftAltitude('drone',{time:11,ghost,reduced:true}),0);assert.equal(aircraftAltitude('bomber',{stage:'idle'}),0);assert.equal(aircraftAltitude('bomber',{stage:'move'}),32);pass('Destroyed drones descend to ground; existing bomber flight-height rules are preserved');
+const ghost={kind:'death',started:10,duration:2};
+for(const type of ['helicopter','observationdrone','swarmdrone']){
+  const height=aircraftAltitude(type);
+  assert(height>0);
+  assert.equal(aircraftAltitude(type,{stage:'move'}),height);
+  assert.equal(aircraftAltitude(type,{attack,reduced:true}),height);
+  assert.equal(aircraftAltitude(type,{time:11,ghost}),height/2);
+  assert.equal(aircraftAltitude(type,{time:12,ghost}),0);
+}
+assert.equal(aircraftAltitude('knight'),0);
+pass('Rotorcraft hover without changing their ground movement rules, and land on destruction');
+assert.equal(aircraftAltitude('drone',{time:10,ghost}),64);assert.equal(aircraftAltitude('drone',{time:11,ghost}),32);assert.equal(aircraftAltitude('drone',{time:12,ghost}),0);assert.equal(aircraftAltitude('drone',{time:11,ghost,reduced:true}),0);assert.equal(aircraftAltitude('bomber',{stage:'idle'}),0);assert.equal(aircraftAltitude('bomber',{stage:'move'}),32);pass('Destroyed drones descend to ground; existing bomber flight-height rules are preserved');
 const painted=Object.keys(PAINTED_UNITS);
 assert.deepEqual([...painted,'great_person','great_admiral','trader'].sort(),Object.keys(UNITS).sort());
 assert.equal(PAINTED_UNITS.drone.file,PAINTED_UNITS.observationdrone.file);

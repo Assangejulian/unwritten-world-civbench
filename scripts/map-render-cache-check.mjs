@@ -92,7 +92,7 @@ Object.assign(r,{gpu:{shadowMap:{}},ctx,width:1280,height:720,dpr:1,time:10,redu
   updateTerrain(){},buildStructures(){counts.structures++;},buildResources(){},buildBorders(){},
   buildMinimap(){},updateCamera(){},updateLightingBake(){},syncWorldCopies(){},cullScenery(){},drawStaticOverlay(){counts.static++;},drawLensOverlay(){},drawPlanning(){},
   drawUnits(){},drawActionEffects(){},drawOrderPreview(){},drawRouteOverlay(){},drawRouteDots(){},drawTraders(){},drawUnitBadges(){},drawUnitLabels(){},drawMinimap(){},
-  syncPanResolution(){},flushVisibleTerrain(){},
+  flushVisibleTerrain(){},
 });
 Object.defineProperty(r,'chartInsets',{value:{top:0,bottom:0}});
 r.setSimulationState({mode:'turns',autonomous:true,running:false,presentationPaused:true,time:0});

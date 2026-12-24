@@ -1,4 +1,6 @@
 // Public seat controllers. Credentials never live on the player or in a save.
+import {challenges} from '../opponents.mjs';
+
 const KINDS = new Set(['human', 'agent', 'native', 'inactive']);
 
 export function isDecisionSeat(player) {
@@ -61,9 +63,11 @@ export function publicControllers(game, view) {
     if (!reveal) return {seat: player.id, known: false};
     const controller = player.controller;
     const kind = controller?.kind || (player.manual ? 'human' : 'native');
+    const bot = kind === 'native' && challenges.find(entry => entry.file === player.driver?.file);
     return {
       seat: player.id,
       known: true,
+      ...(bot ? {challenge: {portrait: bot.portrait, name: bot.name, author: bot.author}} : {}),
       kind,
       displayName: kind === 'agent' ? controller.displayName : null,
       generation: controller?.generation || 0

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {addUnit,applyAction,attackTargets,createGame,refreshVisibility,serialize,restore,observation as projectObservation} from '../src/engine.mjs';
-import {GameSimulation} from '../src/turns.mjs';
+import {GameSimulation,validSavedTurnOrder} from '../src/turns.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
 import {field} from './imperial-fixture.mjs';
 const setup=(opts={})=>createGame({players:3,size:'small',seed:'NATIVE-TURN-CHECK',barbarians:false,playMode:'turns',nativeTurns:true,autosaveEnabled:false,...opts});
@@ -65,6 +65,19 @@ const h=restore(serialize(g)),reloaded=new GameSimulation(h,{prepareObservation:
 assert(reloaded.autonomousTurns&&!reloaded.stalled&&!reloaded.leaveTurns());
 assert.equal(reloaded.activePlayer,0);
 assert.deepEqual((await reloaded.stepNativeRound()).visited,[0,1,2]);assert.equal(h.turn,4);
+assert(validSavedTurnOrder(h));
+assert(validSavedTurnOrder({...h,turnOrder:undefined}));
+// A failed settlement may leave a stale round number or an exhausted cursor.
+// Neither replay control may run another economy pass on that state.
+for(const [round,index] of [[3,0],[4,h.turnOrder.order.length]]){
+  Object.assign(h.turnOrder,{round,index});
+  assert(!validSavedTurnOrder(h));
+  assert.throws(()=>new GameSimulation(restore(serialize(h))),/Invalid saved turn order/);
+  assert(reloaded.state().roundInterrupted);
+  assert.throws(()=>reloaded.play(),/回合结算中断/);
+  await assert.rejects(reloaded.stepNativeRound(),/回合结算中断/);
+  assert.equal(h.turn,4);assert.equal(reloaded.running,false);
+}
 reloaded.dispose();s.dispose();
 
 const timeoutGame=setup();let attempted=[],lateExecute=0;
@@ -104,6 +117,18 @@ assert.deepEqual((await stoppable.stepNativeRound()).visited,[1,2]);
 assert.equal(pausedGame.turn,2);
 assert(!stoppable.state().presentationPaused);
 stoppable.dispose();
+
+const pacedGame=setup(),seats=[];
+const paced=new GameSimulation(pacedGame,{prepareObservation:observation,execute:async p=>{seats.push(p.id);return noop();}});
+paced.rate=.125; paced.play();
+const watching=paced.stepNativeRound({continuous:true});
+await new Promise(resolve=>setTimeout(resolve,110));
+assert.deepEqual(seats,[0],'At slow speed the first civilization stays on screen');
+paced.pause();
+assert.deepEqual((await watching).visited,[0]);
+assert.equal(paced.activePlayer,1);
+assert.deepEqual((await paced.stepNativeRound()).visited,[1,2]);
+paced.dispose();
 
 const turn=setup({nativeTurns:false});
 const manual=new GameSimulation(turn,{prepareObservation:observation,execute:async()=>noop()});

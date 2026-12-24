@@ -73,11 +73,17 @@ try{
         tile.visible=false;const memory=!draw(1.2).some(v=>v.id===h.unit.id);
         tile.visible=true;tile.hidden=true;const hidden=!draw(2.8).some(v=>v.id===h.unit.id);
         tile.hidden=false;r.reduced=true;const still=draw(2.8).every(v=>v.mesh);
-        const paused=r.unitHits.find(hit=>hit.model?.joints.thighL)?.model;
-        const planted=!!paused&&Math.abs(paused.joints.thighL.rotation.x)>.05;
-        const frozen=paused?.joints.chest.quaternion.clone();
+        const paused=r.unitHits.find(hit=>hit.unit.type==='herbalist')?.model;
+        const joints=paused?.joints;
+        // The old procedural thigh angle was a proxy for a posed actor.
+        // Check the restored Rigify feet in world space and sample its actual chest.
+        const ankle=side=>joints['DEF-foot'+side].getWorldPosition(paused.position.clone()).y;
+        const planted=paused?.schemaVersion===5&&paused.lastClip===paused.clips.idle&&
+          ['L','R'].every(side=>Math.abs(ankle(side)-paused.position.y)<.7*paused.scale.y)&&
+          Math.abs(ankle('L')-ankle('R'))<.1*paused.scale.y;
+        const chest=joints['DEF-spine003'],frozen=chest.quaternion.clone();
         draw(2.8);
-        const stable=!!paused&&paused.joints.chest.quaternion.equals(frozen);
+        const stable=chest.quaternion.equals(frozen);
         r.reduced=false;draw(2.8);
         return {ok,memory,hidden,still,planted,stable};
       });

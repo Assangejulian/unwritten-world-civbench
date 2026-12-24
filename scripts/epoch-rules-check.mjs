@@ -32,6 +32,18 @@ await check('catalogue integrity',async()=>{
   const seen=new Set(),stack=new Set(),visit=k=>{if(stack.has(k))throw Error('cycle at '+k);if(seen.has(k))return;stack.add(k);for(const r of cat[k].requires)visit(r);stack.delete(k);seen.add(k);};Object.keys(cat).forEach(visit);}
  for(const [k,s]of Object.entries(R.POLICIES)){assert(R.POLICY_TYPES[s.type],k);assert(R.CIVICS[s.civic],k+' civic');assert(s.description.length>4);if(s.combo)for(const w of s.combo.with)assert(R.POLICIES[w],k+' combo '+w);}
  for(const [k,s]of Object.entries(R.GOVERNMENTS)){assert(!s.civic||R.CIVICS[s.civic],k);assert.equal(Object.values(s.slotTypes).reduce((a,b)=>a+b,0),s.slots);assert(s.legacy?.periods>0);}
+ const layouts={chiefdom:'1100',republic:'0211',oligarchy:'2101',autocracy:'1111',merchant:'1221',monarchy:'2112',theocracy:'2211',democracy:'1322',communism:'3311',fascism:'4112',digital:'1135',synthetic:'3115',technocracy:'1315'};
+ for(const [key,layout] of Object.entries(layouts)){
+   const types=R.governmentSlots({}, {},key);
+   assert.equal(['military','economic','diplomatic','wildcard'].map(k=>types.filter(t=>t===k).length).join(''),layout,key);
+ }
+ const wonders=Object.fromEntries(['forbidden','alhambra','potala_palace','big_ben'].map((k,tile)=>[k,{city:1,tile}]));
+ const realm={wonders,cities:[{id:1,owner:0}],map:{tiles:[{},{},{},{}]}};
+ const extra=R.governmentSlots(realm,{id:0},'digital');
+ assert.equal(extra.length,14);
+ assert.deepEqual(extra.slice(10),['wildcard','military','diplomatic','economic']);
+ realm.map.tiles[2].pillaged=true;
+ assert.equal(R.governmentSlots(realm,{id:0},'digital').length,13);
  for(const l of R.LEADERS)assert(LEADER_SIGNATURES[l.key],'signature '+l.key);
  for(const k of Object.keys(WONDER_DESIGN))assert(R.WONDERS[k],'wonder '+k);
  const art=await readFile(new URL('web/unique-structures.js',root),'utf8');for(const w of NEW_WONDERS){assert(R.WONDERS[w.key]&&R.WONDERS[w.key].description.includes('传奇'));assert(art.includes(`"${w.key}":"wonders/${w.key}.png"`));const s=await stat(new URL(`web/assets/wonders/${w.key}.png`,root));assert(s.size>100000);}
@@ -66,7 +78,7 @@ await check('triggers, buffs, counters and legacies',async()=>{
  const g=world('EPOCH-RULES-2',['qin','ramesses','ashoka']),[qin,ram,ash]=g.players;const qc=found(g,qin),rc=found(g,ram);found(g,ash);
  const builder=addUnit(g,qin.id,'builder',qc.tile);const charges=builder.charges;
  qin.techs.push('pottery');epochEvent(g,qin,'researchComplete',{item:'pottery',firstOfEra:true});assert.equal(builder.charges,charges+1);assert(epochState(qin).buffs.some(b=>b.name==='车同轨'));assert((R.nationalEffects(qin,1).production||0)>=.15);
- const c0=cityYields(g,rc).culture;epochEvent(g,ram,'wonderBuilt',{item:'pyramids',city:rc});epochEvent(g,ram,'wonderBuilt',{item:'oracle',city:rc});assert.equal(epochState(ram).counters.ramesses,2);assert.equal(epochCityBonuses(g,rc).flat.culture,2);
+ const c0=epochCityBonuses(g,rc).flat.culture||0;epochEvent(g,ram,'wonderBuilt',{item:'pyramids',city:rc});epochEvent(g,ram,'wonderBuilt',{item:'oracle',city:rc});assert.equal(epochState(ram).counters.ramesses,2);assert.equal(epochCityBonuses(g,rc).flat.culture-c0,2);
  for(let i=0;i<4;i++)epochEvent(g,ash,'period',{});assert.equal(epochState(ash).counters.dharma,4);epochEvent(g,ash,'warDeclared',{});assert.equal(epochState(ash).counters.dharma,0);
  qin.government='chiefdom';for(let i=0;i<10;i++)epochPeriod(g,qin,{});assert(epochState(qin).legacies.includes('gov:chiefdom'));
  const back=restore(serialize(g));assert.deepEqual(back.players[1].epochState.counters,{ramesses:2});assert(back.players[0].epochState.legacies.includes('gov:chiefdom'));
@@ -110,9 +122,10 @@ await check('ai policies and government use effect specs',async()=>{
 });
 await check('same-size research changes and updated military effects invalidate caches',()=>{
  const g=world('EPOCH-CACHE',['pericles','tokugawa']),p=g.players[0],city=found(g,p);
+ const baseProduction=epochCityBonuses(g,city).flat.production||0;
  p.techs=['pottery'];assert.equal(epochCityBonuses(g,city).flat.food,1);
  p.techs[0]='wheel';assert.equal(epochCityBonuses(g,city).flat.food,undefined);
- assert.equal(epochCityBonuses(g,city).flat.production,1);
+ assert.equal(epochCityBonuses(g,city).flat.production-baseProduction,1);
  p.techs[0]='computers';assert.equal(R.nationalEffects(p,20).compute,2);
  p.techs[0]='quantum';assert.equal(R.nationalEffects(p,20).compute,10);
  p.policies=['conscription'];p.heritageEffects={fixture:{militaryPolicyEffectiveness:.1}};

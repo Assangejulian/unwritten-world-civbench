@@ -72,6 +72,18 @@ html[data-ui="b"] .b4-rb:hover{transform:translateY(-2px)}
 html[data-ui="b"] .b4-rb .b4-face{width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:50% 22%;display:block;box-shadow:0 0 0 2px #0b1013,0 0 0 4px var(--civ),0 0 0 5px rgba(236,208,142,.6),0 4px 10px rgba(0,0,0,.6)}
 html[data-ui="b"] .b4-sigil{display:grid!important;place-items:center;background:var(--civ);color:#fff;font-family:var(--serif)}
 html[data-ui="b"] .b4-mood{position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;padding:1px;fill:none;stroke-width:1.7;stroke-linecap:round;box-shadow:0 0 0 1.5px #0b1013,0 2px 4px rgba(0,0,0,.6)}
+html[data-ui="b"] #b4-ribbon:has(.bot-face){gap:13px 11px}
+#b4-ribbon:has(.bot-face) .b4-mood{right:-1px;bottom:-6px}
+#b4-ribbon .bot-face{display:block;position:absolute;bottom:-6px;left:-1px;width:46%;aspect-ratio:1;overflow:hidden;border-radius:50%;background:#17202c;box-shadow:0 0 0 1px #e5bd76,0 0 0 2px #171206,0 2px 5px #000a;pointer-events:none}
+#b4-ribbon .bot-face img{display:block;position:absolute;width:400%;height:200%;max-width:none;max-height:none}
+#b4-ribbon .bot-index{position:absolute;bottom:-9px;left:13px;min-width:13px;height:13px;padding:0 1px;box-sizing:border-box;border-radius:8px;box-shadow:0 0 0 1px #cba467,0 1px 3px #000;background:#141c24;color:#ffe3a5;font:700 10px/13px system-ui;text-align:center;pointer-events:none}
+#b4-ribbon [data-watch]{touch-action:none;user-select:none;-webkit-touch-callout:none}
+#b4-ribbon [data-watch] img{-webkit-user-drag:none}
+#b4-ribbon [data-watch][aria-current="true"]{outline:2px solid #96f2ed;outline-offset:4px;box-shadow:0 0 16px #45cfcf}
+#b4-ribbon .b4-rb:has(.b4-hold){z-index:3;outline:4px solid #061524;outline-offset:4px}
+#b4-ribbon .b4-hold{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);pointer-events:none;transform:rotate(-90deg);fill:none;stroke:#93fff4;stroke-width:3.2;stroke-linecap:round;filter:drop-shadow(0 0 2px #061524)}
+html[data-ui="b"] #b4-ribbon .b4-pov{display:flex;align-self:center;align-items:center;gap:6px;margin-right:8px;padding:4px 10px;height:auto;background:linear-gradient(#173743f5,#071821f5);border:1px solid #d8b977;border-radius:18px;color:#fff1ca;box-shadow:0 2px 7px #0008;font:600 13px/1.5 var(--serif);white-space:nowrap;cursor:pointer}
+#b4-ribbon .b4-pov svg{width:17px;height:17px;fill:none;stroke:#98ede8;stroke-width:1.7}
 html[data-ui="b"] .b4-mood circle:first-child{stroke:none}
 html[data-ui="b"] .b4-mood .e{fill:#1a1208;stroke:none}html[data-ui="b"] .b4-mood .m{stroke:#1a1208}
 html[data-ui="b"] .b4-mood.neutral{background:radial-gradient(circle at 35% 30%,#f4ecd8,#b9ae94)}

@@ -269,6 +269,16 @@ for(const site of [at(1,0),at(6,0)]){
     assert(Math.abs(renderer.surfaceHeight(x,z)-renderer.surfaceHeightOn(site,x,z))<1e-8,'nearby roots on a slope must not share a quantised height');
   }
 }
+// Exceed the sample budget twice. Hash collisions must only cause misses.
+for(let i=0;i<18000;i++){
+  const all=renderer.game.map.tiles,t=all[i%all.length];
+  if(t.hidden)continue;
+  const p=renderer.position(t),x=p.x+Math.sin(i*.53)*12,z=p.y+Math.cos(i*.87)*12;
+  const expected=renderer.surfaceHeightOn(t,x,z);
+  assert.equal(renderer.surfaceHeight(x,z),expected);
+  assert.equal(renderer.surfaceHeight(x,z,t),expected);
+}
+renderer._surfaceCache.clear();
 const camera=new THREE.OrthographicCamera(-renderer.width/(2*renderer.zoom),renderer.width/(2*renderer.zoom),renderer.height/(2*renderer.zoom),-renderer.height/(2*renderer.zoom),.1,5000);
 camera.position.set(renderer.cam.x,2400*SY,renderer.cam.y+2400*COS);camera.lookAt(renderer.cam.x,0,renderer.cam.y);camera.updateProjectionMatrix();camera.updateMatrixWorld();
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();
@@ -342,3 +352,38 @@ assert.deepEqual(benchShape(),shelves);
 assert(Math.abs(initial.area-partial.area)<.01,'changing a bank must not move the river');
 assert.equal(renderer.soilTexture,soil,'Map rebuilds reuse the detail texture');
 console.log('PASS river interiors follow steep folds through partial and full terrain rebuilds');
+
+// The sanctuary cuts the terrain itself. Test a live change and destruction
+// against a full rebuild, including the shore-facing sides of the rock.
+{
+  const site=at(2,5),p=renderer.position(site),before=renderer.heightAt(site);
+  const origin=renderer.reliefProfiles.get(site.id);
+  const sample=(x,z)=>renderer.surfaceHeightOn(site,p.x+x,p.y+z);
+  const edges=()=>Array.from({length:6},(_,i)=>{
+    const angle=i*Math.PI/3;
+    return sample(Math.cos(angle)*35*Math.sqrt(3)/2,Math.sin(angle)*35*Math.sqrt(3)/2);
+  });
+  const rim=edges();
+  const project={kind:'wonder',item:'machu_picchu'};
+  site.construction={...project,stage:'started'};
+  renderer.buildTerrain([site.id]);
+  const cut=renderer.heightAt(site);
+  assert(!terrainProfile({...site,visible:false}).sanctuary);
+  site.construction=null;
+  site.district=project;
+  renderer.buildTerrain([site.id]);
+  assert.equal(renderer.heightAt(site),cut);
+  assert(cut>15&&cut<before-10);
+  assert.equal(renderer.reliefProfiles.get(site.id).shoulder,origin.shoulder);
+  assert(Math.abs(sample(0,0)-cut)<.001);
+  assert(sample(7,-17)>cut+10&&sample(-2,12)<cut);
+  assert(edges().every((y,i)=>Math.abs(y-rim[i])<.001));
+  const shelf=sample(-2,12);
+  renderer.buildTerrain();
+  assert.equal(sample(-2,12),shelf);
+  site.district=null;
+  renderer.buildTerrain([site.id]);
+  assert.equal(renderer.heightAt(site),before);
+  assert(terrainProfile({...bend,improvement:null,fort:{style:'suleiman'}}).footing);
+  console.log('PASS citadel terraces retain the mountain perimeter and restore the original crest');
+}

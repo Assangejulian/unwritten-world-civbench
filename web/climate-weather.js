@@ -36,7 +36,9 @@ export function drawClimateWeather(renderer,ctx) {
   if(!climate?.enabled)return;
   const time=renderer.reduced?0:renderer.sky?.elapsed??renderer.time??0;
   ctx.save();
-  for(const id of climate.inundated||[]) {
+  // The WebGL terrain owns a depth-tested water surface. The canvas-only
+  // fallback still needs an indication when no terrain mesh is available.
+  if(!renderer.floodMesh)for(const id of climate.inundated||[]) {
     for(const entry of drawables(renderer,id)){ctx.beginPath();hex(ctx,entry.p,entry.radius*.94);ctx.fillStyle='#4a91a040';ctx.fill();}
   }
   for(const disaster of climate.disasters||[]) {

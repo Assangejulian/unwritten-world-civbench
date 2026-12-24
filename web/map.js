@@ -256,6 +256,13 @@ export class MapRenderer{
           this.onFrameDelay?.('frame-gap',this.lastMapTick,timestamp-this.lastMapTick);
           this.ambientRecoveryUntil=timestamp+3000;
         }
+        // Sample compositor callbacks before idle throttling, excluding tab resumes.
+        if(this.lastMapTick&&timestamp-this.lastMapTick<180){
+          const gap=timestamp-this.lastMapTick;
+          this.displayInterval=(this.displayInterval||16.7)*.9+gap*.1;
+          if(this.displayInterval>33)this.slowDisplay=true;
+          else if(this.displayInterval<21)this.slowDisplay=false;
+        }
         this.lastMapTick=timestamp;
         const next=frameDeadline(this.lastFrame,timestamp,this.frameInterval?.());
         if(next!==null){

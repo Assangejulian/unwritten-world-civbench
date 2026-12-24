@@ -1,3 +1,4 @@
+import {avatar as opponentAvatar} from '../opponent-picker.js';
 import {leaderMood,moodBadge as face} from '../leader-meeting.js';
 import {eraClock} from './era-clock.js';
 import {dedicationPainting} from './era-art.js';
@@ -119,7 +120,7 @@ function build(){
   // Keep live trade and news controls attached while research progress changes.
   const desk=$('dispatch-desk');
   if(desk)left.querySelector('header').append(desk);
-  const ribbon=document.createElement('nav');ribbon.id='b4-ribbon';ribbon.className='b-layer';ribbon.setAttribute('aria-label','外交丝带');
+  const ribbon=document.createElement('nav');ribbon.id='b4-ribbon';ribbon.className='b-layer';ribbon.setAttribute('aria-label','外交丝带');bindWatch(ribbon);
   const feed=document.createElement('aside');feed.id='b4-feed';feed.className='b-layer';
   const codexEl=document.createElement('section');codexEl.id='b4-codex';codexEl.hidden=true;codexEl.setAttribute('role','dialog');codexEl.setAttribute('aria-modal','true');
   const menu=document.createElement('dialog');menu.id='b4-mainmenu-dlg';
@@ -215,8 +216,84 @@ function tracker(p){const g=S.game,row=(civic)=>{const key=civic?p.civic:p.resea
 }
 
 /* ---------------- diplomacy ribbon ---------------- */
+let hold=null,consumeWatchClick=false;
+function cancelWatch(){
+  if(!hold)return;
+  hold.animation.cancel();
+  hold.ring.remove();
+  hold=null;
+}
+function watchValid(){
+  return hold&&hold.view===S.view&&hold.game===S.game.id&&hold.world===S.session?.world&&
+    !document.hidden&&!$('app').classList.contains('menu-open')&&UI().canWatchLeaders?.()&&
+    S.game.players[hold.seat]?.alive&&hold.button.isConnected;
+}
+function bindWatch(nav){
+  document.addEventListener('pointerdown',()=>{consumeWatchClick=false;cancelWatch();},true);
+  nav.addEventListener('pointerdown',e=>{
+    const button=e.target.closest('[data-watch]');
+    if(!button||e.button!==0||!e.isPrimary||e.target.closest('.b4-model-error')||!UI().canWatchLeaders?.())return;
+    const seat=Number(button.dataset.b4Leader);
+    button.setPointerCapture(e.pointerId);
+    button.insertAdjacentHTML('beforeend','<svg class="b4-hold" aria-hidden="true" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" pathLength="100" stroke-dasharray="100"/></svg>');
+    const ring=button.lastElementChild;
+    const animation=ring.firstChild.animate([{strokeDashoffset:'100'},{strokeDashoffset:'0'}],{duration:800,fill:'forwards'});
+    hold={button,ring,animation,seat,pointer:e.pointerId,view:S.view,game:S.game.id,world:S.session?.world};
+    animation.onfinish=()=>{
+      if(hold?.animation!==animation)return;
+      if(!watchValid())return cancelWatch();
+      consumeWatchClick=true;
+      cancelWatch();
+      UI().watchLeader(seat);
+    };
+  });
+  nav.addEventListener('pointermove',e=>{
+    if(hold?.pointer!==e.pointerId)return;
+    const r=hold.button.getBoundingClientRect();
+    if(e.clientX<r.left-5||e.clientX>r.right+5||e.clientY<r.top-5||e.clientY>r.bottom+5){
+      consumeWatchClick=true;
+      cancelWatch();
+    }
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    nav.addEventListener(type,e=>{if(hold?.pointer===e.pointerId)cancelWatch();});
+  }
+  for(const type of ['dragstart','contextmenu']){
+    nav.addEventListener(type,e=>{if(e.target.closest('[data-watch]'))e.preventDefault();});
+  }
+  nav.addEventListener('keydown',e=>{
+    const button=e.target.closest('[data-watch]');
+    if(button&&e.shiftKey&&e.key==='Enter'){
+      e.preventDefault();
+      if(!e.repeat)UI().watchLeader(+button.dataset.b4Leader);
+    }
+  });
+  window.addEventListener('blur',cancelWatch);
+  document.addEventListener('visibilitychange',cancelWatch);
+}
 function ribbon(me){const g=S.game,runs=S.session?.managedRuns||[],list=g.players.filter(o=>o.alive&&(S.view<0||o.id===me?.id||me?.met?.includes(o.id)));
-  return list.map(o=>{const m=me?.id===o.id?{k:'home',t:'本国 · 领袖技能'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}">${portrait(o)}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('');}
+  const controllers=S.session?.controllers||g.controllers||[],watch=UI().canWatchLeaders?.();
+  // Number repeated challengers by visible seat, never revealing a hidden opponent.
+  const seats=new Map(),groups=new Map();
+  for(const c of controllers){
+    if(!c.known||c.kind!=='native'||!c.challenge)continue;
+    seats.set(c.seat,c.challenge);
+  }
+  for(const o of list){
+    const bot=seats.get(o.id);
+    if(!bot)continue;
+    const group=groups.get(bot.portrait)||[];
+    group.push(o.id);
+    groups.set(bot.portrait,group);
+  }
+  const indicator=watch&&S.view>=0?`<button class="b4-pov" data-watch-return title="返回全知视角" aria-label="返回全知视角"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="4"/></svg>${esc(me.short)}视角 ×</button>`:'';
+  return list.map(o=>{
+    const active=watch&&S.view===o.id,hint=watch?(active?' · 长按返回全知视角':' · 长按切换视角'):'';
+    const bot=seats.get(o.id),group=bot&&groups.get(bot.portrait);
+    const number=group?.length>1?group.indexOf(o.id)+1:0;
+    const credit=bot?' · '+esc(bot.name)+(number?' '+number+'/'+group.length:'')+' · '+esc(bot.author):'';
+    const badge=bot?opponentAvatar(bot.portrait)+(number?'<b class="bot-index" aria-hidden="true">'+number+'</b>':''):'';
+    const m=me?.id===o.id?{k:'home',t:'本国 · 领袖技能'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" ${watch?'data-watch aria-keyshortcuts="Shift+Enter"':''} ${active?'aria-current="true"':''} style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${credit}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}${hint}">${portrait(o)}${badge}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('')+indicator;}
 
 /* ---------------- notification feed ---------------- */
 const EV={science:'flask',culture:'lyre',battle:'swords',military:'sword',conquest:'swords',wonder:'pyramid',greatperson:'star',age:'hourglass',religion:'temple',congress:'scales',diplomacy:'seal',city:'house',growth:'wheat',eliminated:'skull',trade:'route',space:'rocket',victory:'laurel',explore:'compass',build:'hammer',production:'hammer',world:'compass',leader:'crown'};
@@ -582,6 +659,9 @@ function onOpenPanel(e){
   if(tab)openCodex(tab);else ageDialog(me,me.age.pending&&control(me)?'pick':'hist');
 }
 async function onClick(e){const t=e.target;
+  // A refresh may replace the pressed portrait before the browser dispatches click.
+  if(consumeWatchClick&&e.detail>0){consumeWatchClick=false;e.preventDefault();e.stopImmediatePropagation();return;}
+  if(t.closest('[data-watch-return]')){e.preventDefault();UI().watchLeader(-1);return;}
   const modelError=t.closest?.('.b4-model-error');if(modelError){e.preventDefault();e.stopPropagation();document.dispatchEvent(new CustomEvent('hex:model-observe',{detail:{seat:Number(modelError.closest('[data-b4-leader]').dataset.b4Leader)}}));return;}
   const seal=t.closest('#b4-codex .b5-node-info');if(seal){treeTip?.toggle(seal);return;}
   if(t.closest('#b5-node-tip'))return;
@@ -663,7 +743,9 @@ export function paint(state,force){if(!on||!state?.game)return;S=state;build();c
   const track=$('b4-tracker');
   track.querySelector('[data-b4-tracker]').setAttribute('aria-expanded',String(trackerOpen));
   set(track.querySelector('.b4-tr-body'),tracker(me));
-  set($('b4-ribbon'),ribbon(me));set($('b4-feed'),feed(me));
+  if(hold&&!watchValid())cancelWatch();
+  if(!hold)set($('b4-ribbon'),ribbon(me));
+  set($('b4-feed'),feed(me));
   codexPaint(me);
   const pd=me.age?.pending,key=offerKey(me);if(!state.game.winner&&pd&&control(me)&&!ageDismissed.has(key)&&lastAgeShown!==key&&!$('b4-age')?.open&&!document.querySelector('#modal[open],#peace-audience[open]')&&$('start-menu')?.hidden!==false){lastAgeShown=key;agePick=[];ageDialog(me,'pick');}
   if(force)return;}

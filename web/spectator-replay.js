@@ -22,6 +22,11 @@ export function createSpectatorReplay({root,renderer,describe}){
   const el=id=>root.querySelector('#movement-replay-'+id);
   const toggle=el('toggle'),panel=el('panel'),record=el('record'),play=el('play'),
     prev=el('prev'),next=el('next'),stop=el('stop'),status=el('status');
+  const rate=el('rate'),speeds=root.ownerDocument?.getElementById('speed');
+  if(rate&&speeds){
+    rate.replaceChildren(...Array.from(speeds.options,option=>option.cloneNode(true)));
+    rate.value='1';
+  }
   let scope=null,choices=new Map(),selected='',active=null,playing=false,frame=0,last=undefined,optionsKey=null;
   let previousGame=null,previousWorld=null;
 
@@ -76,7 +81,7 @@ export function createSpectatorReplay({root,renderer,describe}){
     const elapsed=timestamp-last;
     if(elapsed>=MIN_FRAME_MS){
       last=timestamp;
-      active.progress=Math.min(active.path.length-1,active.progress+Math.min(MAX_FRAME_MS,elapsed)/STEP_MS);
+      active.progress=Math.min(active.path.length-1,active.progress+Math.min(MAX_FRAME_MS,elapsed)*(Number(rate?.value)||1)/STEP_MS);
       if(active.progress>=active.path.length-1)pause();
       paint();
     }

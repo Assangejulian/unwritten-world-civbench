@@ -153,7 +153,9 @@ export class SpectatorMotion {
     // freeze the map either. Discard all excess time instead of paying it back.
     const stall=elapsed>STALL,skip=stall&&!this.lastFrameWasStall;
     this.lastFrameWasStall=stall;
-    const {waiting}=this.stats(),delta=!this.paused&&elapsed>0&&!skip?Math.min(MAX_FRAME,elapsed*(waiting>CATCH_UP_THRESHOLD?1.30:1)):0;
+    const {waiting}=this.stats(),rate=ctx.rate??1;
+    const catchUp=rate>=1&&waiting>CATCH_UP_THRESHOLD?1.30:1;
+    const delta=!this.paused&&elapsed>0&&!skip?Math.min(MAX_FRAME,elapsed*catchUp)*rate:0;
     this.clock+=delta;
     let changed=false;
     for(const track of this.tracks.values()){

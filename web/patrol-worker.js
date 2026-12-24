@@ -1,7 +1,7 @@
 import {civilianShape} from './civilian-figure.js';
 import {patrolDetail} from './patrol-detail.js';
 
-self.onmessage=({data:types})=>{
+self.onmessage=({data:{types,guide}})=>{
   const buffers=[];
   function pack(g){
     const index=g.index.array;
@@ -13,7 +13,7 @@ self.onmessage=({data:types})=>{
     return {index,attributes};
   }
   const parties=types.map(type=>{
-    const {geometry,...party}=civilianShape(type,true);
+    const {geometry,...party}=civilianShape(type,true,type==='trader'?guide:null);
     return {type,...party,geometry:pack(geometry),detail:pack(patrolDetail(geometry))};
   });
   self.postMessage(parties,buffers);

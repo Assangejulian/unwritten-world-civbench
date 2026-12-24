@@ -1275,8 +1275,8 @@ export class ContactPass{
     this.groundDepthMaterial=new THREE.MeshBasicMaterial({colorWrite:false});
     this.groundCanvas=document.createElement('canvas');this.groundCanvas.width=this.groundCanvas.height=1;this.groundTexture=new THREE.CanvasTexture(this.groundCanvas);this.groundTexture.colorSpace=THREE.SRGBColorSpace;
     this.groundTexture.generateMipmaps=false;this.groundTexture.minFilter=THREE.LinearFilter;this.groundTexture.magFilter=THREE.LinearFilter;
-    this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)},marksUvOrigin:{value:new THREE.Vector2(0,0)},marksUvScale:{value:new THREE.Vector2(1,1)},moving:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
-      uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;uniform vec2 marksUvOrigin;uniform vec2 marksUvScale;uniform float moving;varying vec2 vUv;
+    this.material=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{colorMap:{value:this.target.texture},depthMap:{value:this.target.depthTexture},groundDepth:{value:this.groundTarget.depthTexture},groundMarks:{value:this.groundTexture},pixel:{value:new THREE.Vector2(1,1)},marksUvOrigin:{value:new THREE.Vector2(0,0)},marksUvScale:{value:new THREE.Vector2(1,1)},marksPan:{value:new THREE.Vector3()},moving:{value:0}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+      uniform sampler2D colorMap;uniform sampler2D depthMap;uniform sampler2D groundDepth;uniform sampler2D groundMarks;uniform vec2 pixel;uniform vec2 marksUvOrigin;uniform vec2 marksUvScale;uniform vec3 marksPan;uniform float moving;varying vec2 vUv;
       uniform vec4 skyState;
       uniform float skyTime;
       float precipitation(vec2 point,float size,float speed,float snow){
@@ -1320,7 +1320,11 @@ export class ContactPass{
         int taps=moving>.5?4:12;float ocScale=moving>.5?.042:.014;
         for(int i=0;i<12;i++){if(i>=taps)break;float angle=float(i)*2.399963;vec2 offset=vec2(cos(angle),sin(angle))*pixel*(2.0+float(i)*.55);float sampleDepth=texture2D(depthMap,vUv+offset).x;float delta=depth-sampleDepth;occlusion+=step(.00003,delta)*(1.0-smoothstep(.0003,.003,delta));}
         color.rgb*=1.0-occlusion*ocScale;
-        vec2 mUv=marksUvOrigin+vUv*marksUvScale;
+        // Reproject the ground ink at the actual terrain depth, including hills.
+        // Near and far are 0.32 and 1.95 times the focal distance (updateCamera).
+        float invZ=mix(1./.32,1./1.95,ground);
+        vec2 originalUV=.5+(vUv-.5-marksPan.xy*invZ)/(1.+marksPan.z*invZ);
+        vec2 mUv=marksUvOrigin+originalUV*marksUvScale;
         vec4 marks=(mUv.x>=0.0&&mUv.x<=1.0&&mUv.y>=0.0&&mUv.y<=1.0)?texture2D(groundMarks,mUv):vec4(0.0);
         // Ground ink cannot paint over a structure closer than the terrain.
         float lit=smoothstep(.45,1.,max(color.r,max(color.g,color.b)));
@@ -1357,8 +1361,76 @@ export class ContactPass{
     this.material.uniforms.skyTime={value:0};
   }
   resize(width,height){this.target.setSize(width,height);this.groundTarget.setSize(width,height);this.material.uniforms.pixel.value.set(1/width,1/height);}
+  // At a fixed camera the lit ground is independent of troop animation.
+  // Reuse only its linear colour. The real relief still draws depth on every
+  // frame, so moving actors, bridges, labels and pointer tests keep occluding.
+  // Only the ground colour may be sampled at reduced resolution. Draw
+  // terrain depth and all foreground silhouettes at the display resolution.
+  renderWithTerrain(r,key,period,scale=1){
+    const {camera,scene,gpu}=r;
+    if(!this.groundColor){
+      const tex=this.groundColor=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+      this.groundCopy=new THREE.ShaderMaterial({
+        uniforms:{surface:{value:tex.texture},invViewport:{value:new THREE.Vector2()}},toneMapped:false,
+        vertexShader:'void main(){gl_Position=projectionMatrix*(modelViewMatrix*vec4(position,1.));}',
+        fragmentShader:`
+          uniform sampler2D surface;
+          uniform vec2 invViewport;
+          void main(){
+            gl_FragColor=texture2D(surface,gl_FragCoord.xy*invViewport);
+          }`
+      });
+    }
+    const meshes=this.groundMeshes??=[];
+    meshes.length=0;
+    const collect=group=>{
+      if(group.visible)for(const mesh of group.children){
+        if(mesh.visible&&mesh.material===r.groundMaterial)meshes.push(mesh);
+      }
+    };
+    collect(r.terrainGroup);
+    for(const group of r.worldCopies.values())if(group.visible)collect(group.children[0]);
+    if(!meshes.length)return this.render(scene,camera);
+    const target=this.groundColor,now=r.time;
+    const w=Math.max(1,Math.round(this.target.width*scale)),h=Math.max(1,Math.round(this.target.height*scale));
+    this.groundCopy.uniforms.invViewport.value.set(1/this.target.width,1/this.target.height);
+    if(!period||key!==this.groundColorKey||now-this.groundColorTime>=period||now<this.groundColorTime||
+       target.width!==w||target.height!==h){
+      target.setSize(w,h);
+      // Use a reserved camera layer for this pass only. Never cache buildings,
+      // hidden contacts or silhouettes from the previous player's perspective.
+      const mask=camera.layers.mask,shadow=gpu.shadowMap.needsUpdate;
+      const auto=scene.matrixWorldAutoUpdate,sprites=r.worldSprites.group;
+      const visible=sprites.visible,layer=30,sun=r.sun.layers.mask,sky=r.skylight.layers.mask;
+      try{
+        sprites.visible=false;scene.matrixWorldAutoUpdate=false;
+        camera.layers.set(layer);r.sun.layers.enable(layer);r.skylight.layers.enable(layer);
+        for(const mesh of meshes)mesh.layers.enable(layer);
+        gpu.shadowMap.needsUpdate=false;
+        gpu.setRenderTarget(target);gpu.render(scene,camera);
+        this.groundColorKey=key;this.groundColorTime=now;
+        this.groundPaints=(this.groundPaints||0)+1;
+      }finally{
+        for(const mesh of meshes)mesh.layers.disable(layer);
+        camera.layers.mask=mask;r.sun.layers.mask=sun;r.skylight.layers.mask=sky;
+        scene.matrixWorldAutoUpdate=auto;sprites.visible=visible;
+        gpu.shadowMap.needsUpdate=shadow;gpu.setRenderTarget(null);
+      }
+    }else this.groundReuses=(this.groundReuses||0)+1;
+    try{
+      for(const mesh of meshes)mesh.material=this.groundCopy;
+      return this.render(scene,camera);
+    }finally{
+      for(const mesh of meshes)mesh.material=r.groundMaterial;
+      meshes.length=0;
+    }
+  }
   setGroundMarks(canvas){const size=canvas.width+':'+canvas.height;if(this.groundSize!==size){this.groundTexture.dispose();this.groundSize=size;}this.groundTexture.image=canvas;this.groundTexture.needsUpdate=true;}
-  setGroundMarksTransform(ox,oy,sx,sy){this.material.uniforms.marksUvOrigin.value.set(ox,oy);this.material.uniforms.marksUvScale.value.set(sx,sy);}
+  setGroundMarksTransform(ox,oy,sx,sy,x=0,y=0,depth=0){
+    const u=this.material.uniforms;
+    u.marksUvOrigin.value.set(ox,oy);u.marksUvScale.value.set(sx,sy);
+    u.marksPan.value.set(x,y,depth);
+  }
   setMoving(active){this.material.uniforms.moving.value=active?1:0;}
   ensurePickPipeline(){
     // Read one encoded pixel only when pointer picking reaches a world sprite.
@@ -1393,7 +1465,28 @@ export class ContactPass{
     }else if(onReady)this.pickWaiter=onReady;
     return undefined;
   }
-  captureGround(scene,camera,groups){const visible=this._vis||(this._vis=[]);visible.length=groups.length;for(let i=0;i<groups.length;i++)visible[i]=groups[i].visible;const shadow=this.renderer.shadowMap.needsUpdate,override=scene.overrideMaterial;try{this.renderer.shadowMap.needsUpdate=false;for(let i=0;i<groups.length;i++)groups[i].visible=false;scene.overrideMaterial=this.groundDepthMaterial;this.renderer.setRenderTarget(this.groundTarget);this.renderer.render(scene,camera);}finally{for(let i=0;i<groups.length;i++)groups[i].visible=visible[i];scene.overrideMaterial=override;this.renderer.shadowMap.needsUpdate=shadow;this.renderer.setRenderTarget(null);}}
+  captureGround(scene,camera,groups){
+    const visible=this._vis||(this._vis=[]);
+    visible.length=groups.length;
+    for(let i=0;i<groups.length;i++)visible[i]=groups[i].visible;
+    const shadow=this.renderer.shadowMap.needsUpdate,override=scene.overrideMaterial,auto=scene.matrixWorldAutoUpdate;
+    try{
+      // Reuse the already updated terrain transforms. Traversing every
+      // excluded actor and its skeleton again costs a full scene walk.
+      scene.matrixWorldAutoUpdate=false;
+      this.renderer.shadowMap.needsUpdate=false;
+      for(const group of groups)group.visible=false;
+      scene.overrideMaterial=this.groundDepthMaterial;
+      this.renderer.setRenderTarget(this.groundTarget);
+      this.renderer.render(scene,camera);
+    }finally{
+      for(let i=0;i<groups.length;i++)groups[i].visible=visible[i];
+      scene.overrideMaterial=override;
+      scene.matrixWorldAutoUpdate=auto;
+      this.renderer.shadowMap.needsUpdate=shadow;
+      this.renderer.setRenderTarget(null);
+    }
+  }
   present(){this.renderer.setRenderTarget(null);this.renderer.render(this.scene,this.camera);}
   render(scene,camera){this.renderer.setRenderTarget(this.target);this.renderer.render(scene,camera);const info={calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles};this.present();return info;}
 }

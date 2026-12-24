@@ -174,8 +174,8 @@ export const companies={
     "family": "foot",
     "style": "kettle",
     "prop": "team",
-    "field": 30330,
-    "triangles": 258518,
+    "field": 28152,
+    "triangles": 150908,
     "height": 10.013,
     "width": 11.813,
     "bones": 50
@@ -194,8 +194,8 @@ export const companies={
     "family": "foot",
     "style": "helmet",
     "prop": "team",
-    "field": 28050,
-    "triangles": 233322,
+    "field": 27086,
+    "triangles": 156406,
     "height": 10.076,
     "width": 11.813,
     "bones": 50
@@ -204,8 +204,8 @@ export const companies={
     "family": "foot",
     "style": "helmet",
     "prop": "team",
-    "field": 23506,
-    "triangles": 196136,
+    "field": 22536,
+    "triangles": 119216,
     "height": 10.053,
     "width": 12.009,
     "bones": 48
@@ -524,8 +524,8 @@ export const companies={
     "family": "elephant",
     "style": "turban",
     "prop": "none",
-    "field": 44668,
-    "triangles": 249910,
+    "field": 42368,
+    "triangles": 178990,
     "height": 13.382,
     "width": 14.78,
     "bones": 53
@@ -534,8 +534,8 @@ export const companies={
     "family": "elephant",
     "style": "tiara",
     "prop": "none",
-    "field": 58526,
-    "triangles": 401940,
+    "field": 53942,
+    "triangles": 260128,
     "height": 14.192,
     "width": 15.217,
     "bones": 85
@@ -544,8 +544,8 @@ export const companies={
     "family": "chariot",
     "style": "kettle",
     "prop": "none",
-    "field": 54062,
-    "triangles": 295232,
+    "field": 52310,
+    "triangles": 226016,
     "height": 10.833,
     "width": 14.817,
     "bones": 76
@@ -554,8 +554,8 @@ export const companies={
     "family": "chariot",
     "style": "tiara",
     "prop": "none",
-    "field": 68394,
-    "triangles": 518642,
+    "field": 63198,
+    "triangles": 351120,
     "height": 9.189,
     "width": 15.126,
     "bones": 101
@@ -564,8 +564,8 @@ export const companies={
     "family": "chariot",
     "style": "band",
     "prop": "none",
-    "field": 71094,
-    "triangles": 444324,
+    "field": 67914,
+    "triangles": 313216,
     "height": 9.985,
     "width": 16.89,
     "bones": 101
@@ -575,7 +575,7 @@ export const companies={
     "style": "sail",
     "prop": "3",
     "field": 31954,
-    "triangles": 234040,
+    "triangles": 233146,
     "height": 14.7,
     "width": 25.292,
     "bones": 9
@@ -585,7 +585,7 @@ export const companies={
     "style": "steel",
     "prop": "2",
     "field": 9666,
-    "triangles": 129560,
+    "triangles": 129154,
     "height": 8.164,
     "width": 25.921,
     "bones": 1
@@ -595,7 +595,7 @@ export const companies={
     "style": "steel",
     "prop": "3",
     "field": 10652,
-    "triangles": 151472,
+    "triangles": 151066,
     "height": 13.517,
     "width": 24.801,
     "bones": 1
@@ -605,7 +605,7 @@ export const companies={
     "style": "radar",
     "prop": "4",
     "field": 9568,
-    "triangles": 105774,
+    "triangles": 105530,
     "height": 11.587,
     "width": 24.312,
     "bones": 2
@@ -615,7 +615,7 @@ export const companies={
     "style": "deck",
     "prop": "2",
     "field": 12796,
-    "triangles": 99222,
+    "triangles": 98814,
     "height": 10.803,
     "width": 24.816,
     "bones": 2
@@ -645,7 +645,7 @@ export const companies={
     "style": "oar",
     "prop": "4",
     "field": 36724,
-    "triangles": 175180,
+    "triangles": 173756,
     "height": 13.745,
     "width": 21.367,
     "bones": 207
@@ -655,7 +655,7 @@ export const companies={
     "style": "lateen",
     "prop": "2",
     "field": 21478,
-    "triangles": 149012,
+    "triangles": 148118,
     "height": 13.818,
     "width": 19.667,
     "bones": 5
@@ -665,7 +665,7 @@ export const companies={
     "style": "sail",
     "prop": "2",
     "field": 33216,
-    "triangles": 210598,
+    "triangles": 209540,
     "height": 15.767,
     "width": 24.587,
     "bones": 6
@@ -675,7 +675,7 @@ export const companies={
     "style": "funnel",
     "prop": "1",
     "field": 29720,
-    "triangles": 193932,
+    "triangles": 193526,
     "height": 16.006,
     "width": 22.277,
     "bones": 4
@@ -695,7 +695,7 @@ export const companies={
     "style": "oar",
     "prop": "3",
     "field": 35910,
-    "triangles": 173084,
+    "triangles": 172026,
     "height": 13.894,
     "width": 21.374,
     "bones": 146
@@ -705,7 +705,7 @@ export const companies={
     "style": "oar",
     "prop": "5",
     "field": 36100,
-    "triangles": 190708,
+    "triangles": 189896,
     "height": 11.434,
     "width": 20.875,
     "bones": 110
@@ -715,7 +715,7 @@ export const companies={
     "style": "reed",
     "prop": "1",
     "field": 19478,
-    "triangles": 92246,
+    "triangles": 92086,
     "height": 11.202,
     "width": 21.768,
     "bones": 4
@@ -725,7 +725,7 @@ export const companies={
     "style": "sail",
     "prop": "4",
     "field": 31862,
-    "triangles": 258738,
+    "triangles": 257680,
     "height": 16.486,
     "width": 25.562,
     "bones": 8
@@ -734,8 +734,8 @@ export const companies={
     "family": "fleet",
     "style": "lateen",
     "prop": "3",
-    "field": 28068,
-    "triangles": 181070,
+    "field": 27626,
+    "triangles": 142676,
     "height": 11.85,
     "width": 13.125,
     "bones": 29
@@ -834,8 +834,8 @@ export const companies={
     "family": "works",
     "style": "truck",
     "prop": "medic",
-    "field": 13312,
-    "triangles": 164958,
+    "field": 12770,
+    "triangles": 126176,
     "height": 4.969,
     "width": 9.846,
     "bones": 37
@@ -904,8 +904,8 @@ export const companies={
     "family": "works",
     "style": "wheeled",
     "prop": "turret",
-    "field": 16552,
-    "triangles": 169296,
+    "field": 15462,
+    "triangles": 129066,
     "height": 5.611,
     "width": 9.756,
     "bones": 26
@@ -914,8 +914,8 @@ export const companies={
     "family": "works",
     "style": "tracks",
     "prop": "turret",
-    "field": 19208,
-    "triangles": 204588,
+    "field": 18006,
+    "triangles": 161138,
     "height": 6.022,
     "width": 12.26,
     "bones": 95
@@ -934,8 +934,8 @@ export const companies={
     "family": "works",
     "style": "timber",
     "prop": "ram",
-    "field": 25098,
-    "triangles": 281956,
+    "field": 24168,
+    "triangles": 205954,
     "height": 7.03,
     "width": 13.149,
     "bones": 52
@@ -944,8 +944,8 @@ export const companies={
     "family": "works",
     "style": "timber",
     "prop": "tower",
-    "field": 32620,
-    "triangles": 391232,
+    "field": 31246,
+    "triangles": 276828,
     "height": 11.724,
     "width": 7.407,
     "bones": 74
@@ -954,8 +954,8 @@ export const companies={
     "family": "works",
     "style": "fabric",
     "prop": "basket",
-    "field": 23976,
-    "triangles": 277284,
+    "field": 22770,
+    "triangles": 197064,
     "height": 13.481,
     "width": 10.046,
     "bones": 54
@@ -994,8 +994,8 @@ export const companies={
     "family": "works",
     "style": "timber",
     "prop": "rack",
-    "field": 24728,
-    "triangles": 225108,
+    "field": 23384,
+    "triangles": 141516,
     "height": 10.264,
     "width": 12.133,
     "bones": 59

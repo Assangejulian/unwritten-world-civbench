@@ -109,6 +109,8 @@ export const miniatureScaleLimit=key=>key==='statue_of_liberty'?1.55:1.48;
 export const worksiteWidth=(site,density)=>site.kind==='wonder'?paintedStructureSize('wonder',site.item,density).width:38;
 
 export function miniatureWidth(key,width,density){
+  // The terrace foundations follow the mountain cut even in crowded cities.
+  if(key==='machu_picchu')return 47;
   if(key==='big_ben')return density===2?52:density===1?56:58;
   // The island is much narrower than other wonder bases. Keep the torch on
   // the bell tower skyline, with extra breathing room beside a diagonal port.

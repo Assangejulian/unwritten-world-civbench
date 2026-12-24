@@ -81,7 +81,7 @@ if(!legacy)await checkPilot(keys,batch,{installed:!pilot});
 const ids=legacy?(keys.length?keys:Object.keys(figures)):[];
 const box=new Box3(),unit=new Vector3();
 let samples=0,worst=0,models=0,normals=0,contacts=0,maxGap=0;
-for(const id of ids)for(const tier of ['field','gallery']){
+for(const id of ids)for(const tier of id==='herbalist'?['inspection']:['field','gallery']){
   assert(hasCompany(id));
   const {scene,animations}=await read('figures/'+tier+'/'+id);
   const source=scene.children[0];

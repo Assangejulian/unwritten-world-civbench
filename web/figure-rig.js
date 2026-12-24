@@ -21,7 +21,8 @@ export const batch6Roles=new Set([
   'visitor_merchant','visitor_scientist','visitor_scientist_renaissance'
 ]);
 export const pilotBatches=[stage0Roles,batch1Roles,batch2Roles,batch3Roles,batch4Roles,batch5Roles,batch6Roles];
-export const pilotRoles=new Set(pilotBatches.flatMap(group=>[...group]));
+// The restored medic ships directly with the game, outside the historical pilot batches.
+export const pilotRoles=new Set(['herbalist',...pilotBatches.flatMap(group=>[...group])]);
 const clean=name=>T.PropertyBinding.sanitizeNodeName(name);
 const metadata=value=>typeof value==='string'?JSON.parse(value):value;
 

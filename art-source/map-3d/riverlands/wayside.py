@@ -444,6 +444,84 @@ def rice_steps(k):
         k.grass(x+.41,y-.23,-.17,1.27)
 
 
+def open_cut(k):
+    # Broken horseshoe benches leave a haul road out of the low side.
+    # Survey the same seams on each bench so faults line up through the cut.
+    bed='867563'
+    steel='434b52'
+    safety='e3a030'
+    k.bank(17,13,bed,False)
+    for j in range(3):
+        row=None
+        for i in range(15):
+            a=-.42+i*.268
+            r=9.35+2.49*j+.92*sin(i*2.23)+.78*cos(i*3.48)
+            h=.26+(j+1)*(1.38+1.33*sin(a))+.48*sin(i*1.8)
+            def at(radius,z):
+                return (radius*cos(a),radius*.77*sin(a)+.15,z)
+            lip=r+(2.27 if j==2 else 3.04)
+            apron=lip+(4.94+1.17*sin(i) if j==2 else .56)
+            col=[at(r,-.64),at(r+.64,h*.76),at(r+1,h),at(lip,h+.08),at(apron,-1.59)]
+            if row:
+                for s,c in enumerate(['706459','b18e6a','c5a87d','98826a']):
+                    if s==1 and 5<=i<=9:c='b0623e'
+                    k.face([row[s],col[s],col[s+1],row[s+1]],tint(c,.84+.14*cos(i*7+j)),'rock')
+            if i in (0,14):
+                k.face(col[:4],'78624e','rock')
+                k.face([col[0],col[3],col[4]],bed,'rock')
+            row=col
+    for j in range(20):
+        a=j*.208-.46
+        r=18.58+1.52*sin(j*3)
+        x,y=r*cos(a),r*.79*sin(a)
+        k.stone((x,y,-.33),2.43+.61*cos(j),['94826e','72675a','aea085'][j%3],1.34+.85*sin(a))
+        if j%3==0:k.bush(x*1.1,y*1.1,-.36,1.17)
+    # A shadowed adit with reinforced posts and an ochre safety lintel.
+    k.block(-4.7,5.58,.03,6.5,3.6,4.69,'272525')
+    for f in (-1,1):
+        k.block(-4.7+f*3,3.71,.01,.65,.78,4.96,steel)
+        k.beam((-4.7+f*1.21,4,.33),(-6+f*1.21,-8,.29),.14,steel,n=4)
+    k.block(-4.7,3.68,4.51,7.3,1.16,.77,safety)
+    for j in range(9):
+        k.block(-5.83+.13*j,-7.46+1.29*j,.16,3.1,.36,.13,BEAM)
+    # Steel winding head, wheel, cables and bracing on the east bench.
+    with k.local(7,1,.21):
+        for f in (-1,1):
+            for s in (-1,1):
+                k.beam((f*3.57,s*3.27,0),(f*1.92,s*1.23,15.3),.39,steel,n=4)
+            for j in range(3):
+                y=f*(3.27-j*.68)
+                x=3.57-.55*j
+                for s in (-1,1):
+                    k.beam((x*s,y,j*5),(-(x-.55)*s,y-f*.68,j*5+5),.19,'9e4933',n=4)
+        for j in range(1,4):
+            k.block(0,0,5*j,8.66-j,7.6-1.13*j,.52,steel)
+            k.block(0,-3.8+.565*j,5*j,8.68-j,.28,.49,safety)
+        k.beam((0,-1.96,17.43),(0,1.96,17.43),.58,steel,n=8)
+        for i in range(12):
+            def rim(j):return (2.44*cos(j*pi/6),-1.48,17.43+2.44*sin(j*pi/6))
+            k.beam(rim(i),rim(i+1),.29,'b74828',n=5)
+            if i%2==0:k.beam((0,-1.48,17.43),rim(i),.13,steel,n=4)
+        k.beam((-.1,-1.48,19.87),(-13,1,5.5),.105,INK,n=4)
+    # Belt, corrugated crusher roof and graded ore in the foreground.
+    k.house(-11,-.89,7.13,5.38,4.82,'9f4431','b7ad94')
+    for f in (-1,1):
+        k.beam((6+f,0,10.26),(11+f,-7,2.66),.27,safety,n=4)
+    k.face([(5,0,10.29),(7,0,10.29),(12,-7,2.69),(10,-7,2.69)],steel)
+    for i in range(11):
+        k.stone((10+2.83*cos(i*2.41),-7+1.87*sin(i*2.41),.09),1.76,'554f49',1.26)
+    with k.local(-.42,-8.93,.12,-.16):
+        k.block(0,0,.71,8.3,3.67,1.29,steel)
+        k.block(-1.27,0,1.83,5.68,4.07,1.78,safety,(6.61,4.63))
+        for i in range(7):k.stone((-1.31+1.98*cos(i),1.16*sin(i),3.46),.83,'56493d')
+        k.block(2.81,0,1.1,2.41,3.66,2.21,safety)
+        k.block(2.73,0,3.18,2.24,3.55,1.48,GLASS,(1.71,3.36))
+        k.block(2.6,0,4.59,2.7,3.97,.32,safety)
+        for x in (-3.12,-.69,2.88):
+            k.beam((x,-2.21,1.12),(x,2.21,1.12),1.09,INK,n=9)
+            k.beam((x,-2.34,1.12),(x,2.34,1.12),.52,safety,n=8)
+
+
 def make_part(k,n):
     if 291<=n<=295:installation(k,n)
     elif n in (283,284,33,269,270):crossing(k,n)
@@ -538,22 +616,16 @@ def make_part(k,n):
             for x,y,h in [(11,9,3.6),(8,10,2.86),(12,6,2.5)]:
                 k.turn((x,y,-.42),[(1.74,0,'a57331'),(1.6,h*.52,WHEAT),(1.3,h*.60,OAK),
                        (1.48,h*.69,'face68'),(.43,h*1.18,WHEAT)],10,'reed',.14)
-    elif n in (275,276):
+    elif n==275:
         k.bank(18,14,'927455',False)
-        if n==275:
-            k.house(-6,4,13,8,6,SLATE,BRICK)
-            for s in (-1,1):
-                for t in (-1,1):k.beam((7+s*5,t*6,0),(7+s*2,t*2,18),.48,BEAM)
-                k.beam((7,s*2.3,17),(7,s*1.8,17),3.3,SLATE,n=16)
-            for i in range(5):k.block(7,0,3+i*3,11-i*1.3,11-i*1.3,.42,OAK)
-            k.roof(7,0,20.16,7,7,2.4,TILE)
-            pile(k,-6,-6)
-        else:
-            for j in range(5):k.ring(0,2,.1,16-j*2.55,2.61,7-j*1.38,tint('b48057',1-.08*j),.69,36,5.56,-1.25)
-            k.drum(0,2,.1,4,.8,'498b89',n=24)
-            k.block(-4,-8,1,6,4,2.4,WHEAT)
-            k.block(0,-8,1,2,4,3,TILE)
-            for x in [-6,-3,0]:k.beam((x,-10.5,1),(x,-5.5,1),1,INK,n=9)
+        k.house(-6,4,13,8,6,SLATE,BRICK)
+        for s in (-1,1):
+            for t in (-1,1):k.beam((7+s*5,t*6,0),(7+s*2,t*2,18),.48,BEAM)
+            k.beam((7,s*2.3,17),(7,s*1.8,17),3.3,SLATE,n=16)
+        for i in range(5):k.block(7,0,3+i*3,11-i*1.3,11-i*1.3,.42,OAK)
+        k.roof(7,0,20.16,7,7,2.4,TILE)
+        pile(k,-6,-6)
+    elif n==276:open_cut(k)
     elif n==277:
         for x,h in [(-2,8),(1,5)]:
             k.beam((x,0,-1),(x*1.5,0,h),.58,OAK,.31)

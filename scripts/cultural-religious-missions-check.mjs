@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.mjs';
 import {field} from './imperial-fixture.mjs';
+import {FREE_CITY_OWNER} from '../src/free-city-owner.mjs';
 import {civilianMissionActions} from '../src/civilian-missions.mjs';
 import {seedNumber} from '../src/world.mjs';
 import {actionSpec} from '../src/environment/catalog.mjs';
@@ -15,12 +16,28 @@ const act=(g,p,u)=>civilianMissionActions(g,p,u,{buildable:E.buildable});
  E.refreshVisibility(g);
  const first=act(g,p,band).find(a=>a.type==='concert');
  assert.deepEqual([first.hint.tourism,first.hint.risk,first.hint.targetPlayer],[250,36,q.id]);
+ // The venue can change hands between planning and submitting a concert.
+ const sources={...p.tourists.visiting};
+ for(const owner of [FREE_CITY_OWNER,q.id]){
+   other.owner=owner;g.map.tiles[other.tile].owner=owner;q.alive=owner!==q.id;
+   assert(!act(g,p,band).some(a=>a.type==='concert'));
+   assert.throws(()=>E.applyAction(g,p,{type:'concert',unit:band.id}),/当前地点/);
+   assert.deepEqual(p.tourists.visiting,sources);
+ }
+ q.alive=true;
  const oldSeed=g.seed;
  for(let i=0;seedNumber([g.seed,'concert',band.id,band.tile,0].join(':'))%100<36;i++)g.seed=oldSeed+i;
  E.applyAction(g,p,{type:'concert',unit:band.id});
  assert.equal(p.tourism,250);
  assert(p.tourists.visiting[q.id]>0);
  assert.equal(p.tourists.visiting[2],undefined);
+ const valid={...p.tourists.visiting};
+ p.tourists.visiting[FREE_CITY_OWNER]=450/2200;
+ assert.deepEqual(E.restore(E.serialize(g)).players[p.id].tourists.visiting,valid);
+ delete p.tourists.visiting[FREE_CITY_OWNER];
+ p.tourists.visiting[-42]=1;
+ assert.throws(()=>E.restore(E.serialize(g)),/Invalid tourism ledger/);
+ delete p.tourists.visiting[-42];
  assert.deepEqual(band.concertHistory,[other.tile]);
  turn(g,band);
  assert.throws(()=>E.applyAction(g,p,{type:'concert',unit:band.id}),/当前地点/);

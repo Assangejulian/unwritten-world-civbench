@@ -4,7 +4,7 @@ const ranks = [
   ['strategist.cpp','强档','优先扩张，按胜利方向规划生产']
 ];
 
-function avatar(index) {
+export function avatar(index) {
   // Clip a scaled image so Chromium downsamples every atlas cell consistently.
   return `<i class="bot-face" aria-hidden="true"><img alt="" src="/assets/ui/opponent-portraits.webp" draggable="false" style="left:-${index%4*100}%;top:-${Math.floor(index/4)*100}%"></i>`;
 }

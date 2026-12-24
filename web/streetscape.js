@@ -634,37 +634,36 @@ export class Streetscape{
       const d=open?end:end-inset;
       return point(a,d*(open?1:1-.093*Math.abs(side)),side*d*.57735*(join&&open?1:.84));
     }));
-    const walk=modern?'#caba9f94':'#b89463cf';
+    const walk=modern?'#aaa59970':'#948a7466';
     ctx.lineJoin='round';ctx.lineCap='round';
     if(modern){
-      ctx.globalAlpha=.19;path(outline(0),this.limestone);
-      ctx.globalAlpha=.32;path(outline(2.25),this.limestone);
-      ctx.globalAlpha=garden?.24:.52;path(outline(4.5),this.limestone);
+      ctx.globalAlpha=.12;path(outline(0),this.limestone);
+      ctx.globalAlpha=.21;path(outline(2.25),this.limestone);
+      ctx.globalAlpha=garden?.17:.34;path(outline(4.5),this.limestone);
     }else{
       const rim=outline(0);
-      path([...rim,rim[0]],'#89704254',5.12);
-      ctx.globalAlpha=.43;path(rim,this.stone);
+      path([...rim,rim[0]],'#73695737',2);
+      ctx.globalAlpha=.25;path(rim,this.stone);
       ctx.globalAlpha=1;
       const inner=[];
       for(const {a,end} of edges)for(const s of [.52,0,-.52])inner.push(point(a,Math.min(end*.8,core?21.6:17.7),s*Math.min(end*.8,core?21.6:17.7)));
-      path([...inner,inner[0]],'#b89463d1',3.45);
-      path([...inner,inner[0]],'#845a3777',1.65);
+      path([...inner,inner[0]],walk,1.9);
+      path([...inner,inner[0]],'#625a4c55',.85);
     }
     ctx.globalAlpha=1;
     shade(p.x+1,p.y+1,core?27:22,modern?'#312b21ad':'#261d10c4');
     for(const [i,{a,end,open,river,coast}] of edges.entries()){
       const n=neighbors[i],road=n&&!n.hidden&&n.visible!==false&&n.road&&t.road&&!n.roadPillaged&&!t.roadPillaged;
-      const to=road&&!river?30.31:end;
-      if(road||open||coast){
-        const walkPath=[point(a,9),point(a,17),point(a,walled?Math.min(to,25.3):to)];
-        path(walkPath,walled?this.stone:walk,road?(walled?6.13:modern?7.2:9.6):2.2);
-        if(road&&open)path(walkPath,modern?'#585750bc':'#936d46a3',5.63);
+      // The lit road mesh already includes approaches and river crossings.
+      if(!road&&!river&&(open||coast)){
+        const walkPath=[point(a,11),point(a,17),point(a,walled?Math.min(end,25.3):end)];
+        path(walkPath,walled?this.stone:walk,1.35);
       }
       if(coast&&!river&&modern&&!walled){
         const shore=u=>22.94-u*u*.011;
         const promenade=[-11,-6,0,6,11].map(u=>point(a,shore(u),u));
         path(promenade,'#65553eb0',3.82);
-        path(promenade,'#e4cca2af',2.8);
+        path(promenade,'#b6b1a48a',2.4);
         for(const u of [-9,-5,5,9])pad(a,shore(u)+.53,u,.39,.64,'#745a40ca');
       }
       if(walled||river)continue;
@@ -687,7 +686,7 @@ export class Streetscape{
           const historic=core&&modern&&rank===0;
           const type=historic?'manor':modern?(f<.29||fringe&&g<.44?'arcade':grown&&g>.5?'loft':'terrace'):(era>=2&&g<.52||era===1&&g<.27)?'manor':'villa';
           const height=(z>p.y+8?.74:1)*(.84+g*.17)*(core?1.12:fringe?.78:.93);
-          pad(a,d,offset,3.91*size,4.15*size,modern?'#caba9f8c':'#b89463cd');
+          pad(a,d,offset,3.91*size,4.15*size,walk);
           shade(x+1.22,z+1.13,6,modern?'#30291de0':'#1b1910de');
           // +Z looks down the local street normal, not towards a random hex corner.
           const yaw=modern?-a+(s===1?Math.PI:0):-a+(g>.48?0:Math.PI/2)+(f-.5)*.13;
@@ -697,7 +696,7 @@ export class Streetscape{
         }else if(modern&&(open||g<.74)){
           shade(x,z,6.43,'#557b2deb');
           if(open&&!garden){
-            pad(a,d,offset,3.22,2.74,'#c4b7928a');
+            pad(a,d,offset,3.22,2.74,'#aca6966e');
             pad(a,d,offset,2.84,2.34,'#759740c9');
           }
         }else if(!modern&&!lot){

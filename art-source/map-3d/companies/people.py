@@ -8,7 +8,8 @@ def face(s,hat,skin,hair,c,t):
     from portrait import carve,nape
     if 'pelvis' in s.bones:nape(s,skin)
     start=len(s.xyz)
-    carve(s,hat,skin,hair)
+    from crew_faces import fit_crew
+    if not fit_crew(s,hat,skin,hair):carve(s,hat,skin,hair)
     if s.key in ('assistant','visitor_musician') or hat in ('galea','morion','kabuto','tang','visor','kettle','plume','helmet','goggles','shako','cap','tiara','turban','bork','brim','beret'):
         peak=.384 if hat in ('cap','beret') or s.key=='visitor_musician' else .897 if hat=='turban' else .741
         for i in range(start,len(s.xyz)):
@@ -79,10 +80,10 @@ def face(s,hat,skin,hair,c,t):
             w=.839-.021*j
             l([(y-.089,w-.146,w-.072),(y-.061,w,w),(y+.089,w,w+.024),
                (y+.147,w-.081,w-.116)],tint(hue,.957+.237*cos(5.281*j)),32,.024,
-              warp=lambda x,y,z,a,i:(x,y+(.221 if j<2 else -.144)*x-.132*z,z))
+              warp=lambda x,y,z,a,i:(x,y+.055+(.16 if j<2 else -.144)*x-.044*z,z))
         l([(9.182,.852,.844),(9.313,.841,.848)],'922e1c' if s.key!='maurya_war_elephant' else brass,32,
-          warp=lambda x,y,z,a,i:(x,y+.203*x-.074*z,z))
-        o((0,9.19,.827),(.112,.126,.064),gold)
+          warp=lambda x,y,z,a,i:(x,y+.082+.162*x-.033*z,z))
+        o((0,9.27,.856),(.112,.126,.064),gold)
         return
     if hat=='turban' and s.key=='guru':
         from wardrobe import head_wrap

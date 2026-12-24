@@ -9,6 +9,7 @@ import {loadMapFx,MAP_FX_KEYS,MAP_FX_STORAGE,validEffect} from './map-effects.js
 import {createRiverContactIndex} from './river-contact.js';
 import {cityDams,projectDam} from './dam-placement.js';
 import {drawDamWaterContact,drawClimateWeather} from './climate-weather.js';
+import {floodedSites,floodSurface} from './coastal-flood.js';
 import {structureTileKey,cityStructurePopulation,cityBodyCondition,cityWallGeometry,cityOverlayKey,tileInStaticCache,lensInputKey,waterNearCameraTile} from './map-render-cache.js';
 import {drawMarchBadges,marchStops} from './march-presentation.js';
 import {StreetClearance,streetOffset} from './street-clearance.js';
@@ -18,7 +19,7 @@ import {UnitGroundShadows} from './unit-ground-shadow.js';
 import {companies} from './company-catalog.js';
 import {figures} from './figure-profiles.js';
 import {CivilianLayer,civilianDepth,hasMiniature,matchesCivilianEdge} from './civilian-layer.js';
-import {cameraElapsed,cameraEase} from './frame-pacing.js';
+import {cameraElapsed,cameraEase,motionBudget} from './frame-pacing.js';
 import {drawStrikeLens} from './strike-lens.js';
 import {drawChartFog} from './chart-fog.js';
 import {LENS_YIELD_ART,lensYieldGlyph,signedYield} from './lens-yield-icons.js';
@@ -28,7 +29,7 @@ import {placeVillage} from './village-art.js';
 import {Riverlands,TREE_ZOOM,FRINGE_ZOOM,MODEL_ZOOM} from './riverlands.js';
 import {landformPieces,showLandform} from './landforms.js';
 import {reliefFacets} from './landform-relief.js';
-import {plantWoodland} from './woodland.js';
+import {plantWoodland,crownPivot} from './woodland.js';
 
 import {uniqueDistrictKey} from './unique-structures.js';
 import {cityLabelSize,drawCityLabel,drawCityPressure} from './city-label.js';
@@ -50,9 +51,9 @@ import {visibleRiverEdges} from '/river-network.mjs';
 import {drawGeography} from './geography.js';
 import {facilityBounds} from './facility-art.js';
 import {resourceBounds,populateResources,resourceSceneryVisible} from './resource-art.js';
-import {UNIT_RIGS,initialHeading,createJourney,sampleJourney,angleDelta,aircraftAltitude} from './unit-animation.js';
+import {UNIT_RIGS,initialHeading,createJourney,sampleJourney,angleDelta,aircraftAltitude,hoverHeight} from './unit-animation.js';
 import {sceneryClearance} from './world-clearance.js';
-import {worldBounds,wholeWorldZoom,constrainCamera,boardView,boardPoint,boardCopies,boardExtents,boardCorners,projectBoard,canonicalColumn} from './world-camera.js';
+import {worldBounds,wholeWorldZoom,constrainCamera,boardView,boardPoint,boardCopies,boardExtents,boardCorners,projectBoard,cameraPan,canonicalColumn} from './world-camera.js';
 import {drawAttack,attackTiming} from './unit-combat.js';
 import {attackEvents,motorVehicle} from './company-models.js';
 import {PaintedCombatAtlas,PAINTED_UNITS} from './painted-actions.js';
@@ -62,8 +63,8 @@ import {spatialMeshes,addSpatialMeshes} from './spatial-meshes.js';
 import {WorldSprites} from './world-sprites.js';
 import {structureShadowCasterKey} from './structure-shadow.js';
 import {relightStats} from './sprite-relight.js';
-import {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting,smoothGroundNormals,lightingViewport,lightingPointInRegion} from './world-lighting.js';
-import {terrainProfile,interiorRelief,foundationHeight,hasFoundation,monumentSite,reliefSteps,TERRAIN_TRIANGLES,TERRAIN_FANS,triangleDepthAt,wetlandSite,floodplain,calderaHeight,headlandHeight,edgeStencil,benchSurvey,benchHeight} from './terrain-relief.js';
+import {WORLD_LIGHTING,bakeWorldLighting,worldLightingSteps,bindWorldLighting,smoothGroundNormals,lightingViewport,lightingPointInRegion} from './world-lighting.js';
+import {terrainProfile,interiorRelief,foundationHeight,hasFoundation,monumentSite,reliefSteps,TERRAIN_TRIANGLES,TERRAIN_FANS,triangleDepthAt,wetlandSite,floodplain,calderaHeight,sanctuaryHeight,headlandHeight,edgeStencil,benchSurvey,benchHeight} from './terrain-relief.js';
 // Idle poses retain their low cadence; active positions may refresh at the presentation ceiling.
 const IDLE_FPS=12,ROUTE_FPS=8,IDLE_MIN_ZOOM=.35;
 const HEX_SECTORS=Array.from({length:6},(_,i)=>{const a=(i*60-30)*Math.PI/180,b=(i*60+30)*Math.PI/180,ax=Math.cos(a)*R,az=Math.sin(a)*R,bx=Math.cos(b)*R,bz=Math.sin(b)*R;return [ax,az,bx,bz,ax*bz-bx*az];});
@@ -77,7 +78,44 @@ const shade=new THREE.Color();
 const cullFrustum=new THREE.Frustum(),cullMatrix=new THREE.Matrix4(),cullSphere=new THREE.Sphere(),cullBox=new THREE.Box3();
 const key=(x,z)=>`${Math.round(x*100)},${Math.round(z*100)}`;
 const pictureHeight=t=>terrainProfile(t).height;
+
+// Direct-mapped samples bound both memory and eviction time during a march.
+// The hash only picks a slot. Exact coordinates decide hits, even at seams.
+const SURFACE_SLOTS=8192;
+class SurfaceSamples{
+  constructor(){
+    this.coords=new Float64Array(3*SURFACE_SLOTS);
+    this.clear();
+  }
+  clear(){
+    this.coords.fill(NaN);
+    this.fans=[];
+  }
+}
 // Units shrink more slowly than the terrain when zooming out (Civ-style readability); unchanged at the default zoom.
+// Sample the visible skyline on approach, so crossing a hex edge cannot
+// teleport a rotorcraft from street level to the top of a building.
+function rotorAltitude(r,t,ground,scale,hover){
+  const base=Math.max(hover*scale,hover*.66*r.zoom),roofs=r.riverlands?.roofHeights;
+  if(!roofs?.size||!t)return base;
+  const period=r.wrapWorld?r.cameraBounds?.period:0;
+  const surface=r.surfaceHeight(ground.x,ground.y);
+  let lift=base;
+  for(let i=-1;i<DIRECTIONS.length;i++){
+    const d=DIRECTIONS[i],near=i<0?t:r.index.get(`${t.q+d[0]},${t.r+d[1]}`);
+    const roof=near&&roofs.get(near.id);
+    if(roof==null)continue;
+    const target=(roof+5-surface)*.8*r.zoom;
+    if(target<=lift)continue;
+    const p=r.position(near);
+    let dx=ground.x-p.x;
+    if(period)dx-=Math.round(dx/period)*period;
+    const dist=Math.hypot(dx,ground.y-p.y);
+    const fade=THREE.MathUtils.smoothstep(dist,.65*R,1.45*R);
+    lift=Math.max(lift,THREE.MathUtils.lerp(target,base,fade));
+  }
+  return lift;
+}
 const unitScaleAt=zoom=>1.29*Math.pow(Math.max(.01,zoom)/DEFAULT_ZOOM,.5);
 export {MAP_FX_KEYS,MAP_FX_STORAGE};
 const SHORE_WATER_SUBDIVISIONS=2;
@@ -285,7 +323,8 @@ export class MapRenderer extends BaseRenderer{
     this.disposed=true;this.menuOpen=true;this.game=null;
     this.flushRetiredMaterials();
     super.dispose();
-    clearTimeout(this.marksSettle);
+    clearTimeout(this.marksSettle);clearTimeout(this.wheelSettle);
+    this.zoomLightingJob=null;this.lightingBake?.dispose();
     const disposed=new Set(),free=obj=>{
       if(!obj||disposed.has(obj))return;
       disposed.add(obj);obj.dispose?.();
@@ -298,7 +337,7 @@ export class MapRenderer extends BaseRenderer{
         if(m){free(m.map);free(m);}
       }
     });
-    for(const target of [pass.target,pass.groundTarget,pass.pickTarget,pass.groundTexture,pass.groundDepthMaterial,this.sun.shadow])free(target);
+    for(const target of [pass.target,pass.groundTarget,pass.groundColor,pass.groundCopy,pass.pickTarget,pass.groundTexture,pass.groundDepthMaterial,this.sun.shadow])free(target);
     for(const item of Object.values(this))if(item?.isTexture)free(item);
     this.staticLayers?.clear();this.worldCopies?.clear();
     for(const mat of this.civilians?.companies?.fadePrograms?.values()||[])mat.dispose();
@@ -309,7 +348,6 @@ export class MapRenderer extends BaseRenderer{
     super.resize();
     if(!this.gpu)return;
     const ratio=Math.min(this.dpr,Math.sqrt(8300000/Math.max(1,this.width*this.height)));
-    this._baseGpuRatio=ratio;this._panGpuScale=1;
     this.gpu.setPixelRatio(ratio);this.gpu.setSize(this.width,this.height,false);
     const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());
     this.contactPass?.resize(size.x,size.y);
@@ -325,17 +363,24 @@ export class MapRenderer extends BaseRenderer{
     this.groundFrameKey=null;this.dirty=true;
   }
   setMapLens(lens){const next=['none','loyalty','opinion'].includes(lens)?lens:'none';if(this.mapLens===next)return;this.mapLens=next;this._lensInputKey=this.game?lensInputKey(this.game,next):'';this.groundMarksKey=null;this.markCameraDirty();}
-  syncPanResolution(active){
-    if(!this.gpu||!this._baseGpuRatio)return;
-    const lvl=this.reduced?0:(this.mapFx?.panScale??0);
-    const target=active&&lvl>0?(lvl>=2?.65:.80):1;
-    if(target===this._panGpuScale)return;
-    this._panGpuScale=target;
-    this.gpu.setPixelRatio(Math.max(Math.min(.5,this._baseGpuRatio),this._baseGpuRatio*target));
-    this.gpu.setSize(this.width,this.height,false);
-    const size=this.gpu.getDrawingBufferSize(new THREE.Vector2());
-    this.contactPass?.resize(size.x,size.y);
-    this.groundDepthReady=false;this.groundFrameKey=null;
+  zoomAt(x,y,factor){
+    const previous=this.zoom;
+    super.zoomAt(x,y,factor);
+    if(this.zoom===previous||!this.game)return;
+    // Defer relighting, streaming and full-resolution ink until the wheel
+    // rests. Measure from the last painted step, not a delayed DOM event.
+    this.wheelZooming=true;
+    this.zoomLightingPending=true;
+    this.wheelPaintPending=true;
+    this.scheduleWheelSettle();
+  }
+  scheduleWheelSettle(){
+    clearTimeout(this.wheelSettle);
+    this.wheelSettle=setTimeout(()=>{
+      this.wheelZooming=false;this.wheelPaintPending=false;
+      this.marksMovingUntil=0;
+      this.markCameraDirty();
+    },175);
   }
   applyMapFx(){const fx=this.mapFx;const set=m=>{if(!m?.userData)return;m.userData.fxWater=fx.water;m.userData.fxBlend=fx.blend;if(m.userData.waterFx)m.userData.waterFx.value=fx.water;if(m.userData.blendFx)m.userData.blendFx.value=fx.blend;};set(this.groundMaterial);this.terrainGroup.traverse(o=>{if(o.isMesh)set(o.material);});if(this.riverMesh?.material.uniforms.waterFx)this.riverMesh.material.uniforms.waterFx.value=fx.water;if(this._fxContact!==fx.contact){const replant=this._fxContact!==undefined&&this.game;this._fxContact=fx.contact;this.lightingBakeKey=null;if(replant){this.buildTerrain();return;}}this.dirty=true;}
   setCoastContinuity(enabled){
@@ -407,31 +452,55 @@ export class MapRenderer extends BaseRenderer{
     this.applyMapFx();
   }
   heightAt(t){return this.heights?.get(t.id)??pictureHeight(t);}
-  surfaceHeight(x,z){
-    const ck=x+':'+z,hit=this._surfaceCache?.get(ck);
-    if(hit!==undefined)return hit;
-    const tile=this.tileAtWorld(x,z);if(!tile)return 0;
-    const res=this.surfaceHeightOn(tile,x,z);
-    this._surfaceCache??=new Map();this._surfaceCache.set(ck,res);if(this._surfaceCache.size>8192)this._surfaceCache.delete(this._surfaceCache.keys().next().value);
+  surfaceHeight(x,z,knownTile){
+    if(!this._surfaceCache?.coords)this._surfaceCache=new SurfaceSamples();
+    const cache=this._surfaceCache,data=cache.coords;
+    const hash=Math.imul(x*256,73856093)^Math.imul(z*256,19349663);
+    const i=3*((hash^(hash>>>16))&(SURFACE_SLOTS-1));
+    if(data[i]===x&&data[i+1]===z)return data[i+2];
+    const tile=knownTile||this.tileAtWorld(x,z);if(!tile)return 0;
+    const res=this.surfaceHeightOn(tile,x,z,cache.fans);
+    data[i]=x;data[i+1]=z;data[i+2]=res;
     return res;
   }
-  surfaceHeightOn(tile,x,z){
+  surfaceHeightOn(tile,x,z,fans){
     const p=this.position(tile);if(this.game.map.wrapX){const period=R*SQ*this.game.map.width;x-=Math.round((x-p.x)/period)*period;}const px=x-p.x,pz=z-p.y;
     let res;
     if(px===0&&pz===0)res=this.heightAt(tile);
     else{
-      for(let i=0;i<6;i++){const [ax,az,bx,bz,det]=HEX_SECTORS[i],u=(px*bz-bx*pz)/det,v=(ax*pz-px*az)/det;if(u>=-.0001&&v>=-.0001&&u+v<=1.0001){const va=this.cornerVertices.get(key(p.x+ax,p.y+az)),vb=this.cornerVertices.get(key(p.x+bx,p.y+bz));res=this.triangleHeight(tile,p,va,vb,Math.max(0,u),Math.max(0,v));break;}}
+      for(let i=0;i<6;i++){
+        const [ax,az,bx,bz,det]=HEX_SECTORS[i],u=(px*bz-bx*pz)/det,v=(ax*pz-px*az)/det;
+        if(u<-.0001||v<-.0001||u+v>1.0001)continue;
+        // Memoize only probes from actors and shadows. Bulk terrain construction
+        // samples the original surface directly, without populating the fan cache.
+        const slot=tile.id*6+i;
+        let fan=fans?.[slot];
+        if(!fan){
+          const a=this.cornerVertices.get(key(p.x+ax,p.y+az)),b=this.cornerVertices.get(key(p.x+bx,p.y+bz));
+          if(!fans){res=this.triangleHeight(tile,p,a,b,Math.max(0,u),Math.max(0,v));break;}
+          const n=reliefSteps(this.reliefProfiles?.get(tile.id));
+          fan=fans[slot]={a,b,heights:n===1?null:new Float64Array((n+1)*(n+1)).fill(NaN)};
+        }
+        res=this.triangleHeight(tile,p,fan.a,fan.b,Math.max(0,u),Math.max(0,v),fan.heights);
+        break;
+      }
       if(res===undefined)res=this.heightAt(tile);
     }
     return res;
   }
-  triangleHeight(tile,p,a,b,u,v){
+  triangleHeight(tile,p,a,b,u,v,heights){
     const profile=this.reliefProfiles?.get(tile.id),n=reliefSteps(profile);
-    const sample=(uu,vv)=>this.groundVertexHeight(tile,p,a,b,uu,vv,profile);
-    if(n===1)return sample(u,v);
+    if(n===1)return this.groundVertexHeight(tile,p,a,b,u,v,profile);
+    const sample=(ii,jj)=>{
+      const at=ii*(n+1)+jj;
+      if(heights&&Number.isFinite(heights[at]))return heights[at];
+      const y=this.groundVertexHeight(tile,p,a,b,ii/n,jj/n,profile);
+      if(heights)heights[at]=y;
+      return y;
+    };
     const i=Math.min(n-1,Math.floor(u*n)),j=Math.min(n-1-i,Math.floor(v*n)),fu=u*n-i,fv=v*n-j;
-    if(fu+fv<=1)return sample(i/n,j/n)*(1-fu-fv)+sample((i+1)/n,j/n)*fu+sample(i/n,(j+1)/n)*fv;
-    return sample((i+1)/n,(j+1)/n)*(fu+fv-1)+sample((i+1)/n,j/n)*(1-fv)+sample(i/n,(j+1)/n)*(1-fu);
+    if(fu+fv<=1)return sample(i,j)*(1-fu-fv)+sample(i+1,j)*fu+sample(i,j+1)*fv;
+    return sample(i+1,j+1)*(fu+fv-1)+sample(i+1,j)*(1-fv)+sample(i,j+1)*(1-fu);
   }
   groundVertexHeight(tile,p,a,b,u,v,profile=this.reliefProfiles?.get(tile.id)){
     const center=this.heightAt(tile);
@@ -439,6 +508,7 @@ export class MapRenderer extends BaseRenderer{
     if(d>=1)return edge;
     if(!d)return center;
     const x=(a.x-p.x)*u+(b.x-p.x)*v,z=(a.z-p.y)*u+(b.z-p.y)*v;
+    if(profile?.sanctuary)return sanctuaryHeight(profile,x,z,d,edge);
     if(profile?.volcano)return calderaHeight(profile,x,z,d,edge);
     if(profile?.terrace)return benchHeight(profile,x,z,d,edge);
     let y=center+grade+interiorRelief(profile,u,v,x,z,R);
@@ -490,8 +560,25 @@ export class MapRenderer extends BaseRenderer{
     this.visibleCopies=boardCopies(this,2);
     this.extents=boardExtents(this);
   }
+  syncFloodSurface(){
+    if(this.floodTerrain===this.surfaceRevision&&(!this.floodMesh||this.floodMesh.parent===this.terrainGroup))return;
+    this.floodTerrain=this.surfaceRevision;
+    const old=this.floodMesh;
+    if(!old&&!this.floodSites?.size)return;
+    this.floodMesh=null;
+    if(old?.parent===this.terrainGroup){
+      this.terrainGroup.remove(old);
+      old.geometry.dispose();
+      this.retireMaterial(old.material);
+    }
+    if(this.floodSites?.size){
+      this.floodMesh=floodSurface(this,this.floodSites,R);
+      this.terrainGroup.add(this.floodMesh);
+    }
+    this.floodRevision=(this.floodRevision||0)+1;
+  }
   syncWorldCopies(){
-    const revision=[this.terrainRevision,this.structureRevision,this.resourceRevision,this.borderRevision].join(':');
+    const revision=[this.terrainRevision,this.structureRevision,this.resourceRevision,this.borderRevision,this.floodRevision].join(':');
     this.worldCopies??=new Map();
     for(const [cycle,root]of this.worldCopies)if(revision!==this.copyRevision||!this.visibleCopies.includes(cycle)){
       root.traverse(o=>{if(o.isInstancedMesh)o.dispose();});this.scene.remove(root);this.worldCopies.delete(cycle);
@@ -500,6 +587,7 @@ export class MapRenderer extends BaseRenderer{
     for(const cycle of this.visibleCopies){
       if(!cycle)continue;
       if(!this.worldCopies.has(cycle)){
+        this.streetClearance?.resetTrees();
         const root=new THREE.Group();
         root.position.x=cycle*this.cameraBounds.period;
         for(const group of [this.terrainGroup,this.structureGroup,this.resourceGroup])root.add(group.clone(true));
@@ -953,10 +1041,12 @@ export class MapRenderer extends BaseRenderer{
       for(const [key,chunk]of buckets){
         const mesh=instances(shape,chunk,material);
         if(lod.herbs)mesh.castShadow=false;
+        if(lod.treePivot!==undefined)mesh.userData.treePivot=lod.treePivot;
         if(lod.trunks)mesh.userData.stems=[...new Set(chunk.map(e=>e.species))];
         mesh.userData.spatialChunk=key;mesh.userData.minZoom=lod.near;this.terrainGroup.add(mesh);
         if(!lod.mid)continue;
         const mid=instances(lod.mid,chunk,material);
+        if(lod.treePivot!==undefined)mid.userData.treePivot=lod.treePivot;
         mid.userData.spatialChunk=key;mid.userData.minZoom=.65;mid.userData.maxZoom=lod.near;this.terrainGroup.add(mid);
         const subset=chunk.filter((e,i)=>e.distant??i%4===0);
         if(subset.length){
@@ -1044,9 +1134,9 @@ export class MapRenderer extends BaseRenderer{
     }
     if(landmarks.length)add(new THREE.DodecahedronGeometry(1),landmarks,{near:.65});
     const {trunks,leaves,jungle}=plantWoodland(this,affected,clearance,random);
-    add(new THREE.CylinderGeometry(.59,1,1,5),trunks,{near:1.25,trunks:true});
-    add(this.riverlands?.canopy('forest',pineGeometry)??pineGeometry(),leaves,{near:TREE_ZOOM,mid:pineGeometry(6)});
-    add(this.riverlands?.canopy('jungle',leafGeometry)??leafGeometry(),jungle,{near:TREE_ZOOM,mid:leafGeometry()});
+    add(new THREE.CylinderGeometry(.59,1,1,5),trunks,{near:1.25,trunks:true,treePivot:.18/.45});
+    add(this.riverlands?.canopy('forest',pineGeometry)??pineGeometry(),leaves,{treePivot:crownPivot.forest,near:TREE_ZOOM,mid:pineGeometry(6)});
+    add(this.riverlands?.canopy('jungle',leafGeometry)??leafGeometry(),jungle,{treePivot:crownPivot.jungle,near:TREE_ZOOM,mid:leafGeometry()});
 
     // Position reeds against the final curved channel, not the nominal hex
     // boundary. Stay within the host plot so no clump crosses a fog seam.
@@ -1203,10 +1293,11 @@ export class MapRenderer extends BaseRenderer{
   setSimulationState(session){
     const mode=session.mode==='turns',time=session.time??this.game?.realtime?.time??0,rate=session.rate||1,running=!!session.running,prev=this.simulationClock;
     const now=performance.now()/1000,autonomous=mode&&session.autonomous===true,presentationPaused=autonomous&&session.presentationPaused===true;
-    const presentationTime=mode&&this.turnPresentation&&prev?prev.presentationTime+(prev.presentationPaused?0:now-prev.received):now;
+    const presentationTime=mode&&this.turnPresentation&&prev?prev.presentationTime+(prev.presentationPaused?0:(now-prev.received)*(prev.autonomous?prev.rate:1)):now;
     const changed=this.turnPresentation!==mode||!prev||prev.time!==time||prev.rate!==rate||prev.running!==running||prev.presentationPaused!==presentationPaused;
     if(prev&&prev.autonomous!==autonomous)this.clearMovementPresentation();
     this.spectatorMotion.setPaused(presentationPaused);
+    this.roundInterrupted=!!session.roundInterrupted;
     this.turnPresentation=mode;this.simulationClock={time,rate,running,received:now,realtime:session.mode==='realtime',autonomous,presentationPaused,presentationTime,world:session.world};
     if(changed||running)this.unitFrame=true;
   }
@@ -1238,7 +1329,7 @@ export class MapRenderer extends BaseRenderer{
   }
   get actionTime(){
     const clock=this.simulationClock,now=performance.now()/1000;
-    if(this.turnPresentation)return clock?clock.presentationTime+(clock.presentationPaused?0:now-clock.received):now;
+    if(this.turnPresentation)return clock?clock.presentationTime+(clock.presentationPaused?0:(now-clock.received)*(clock.autonomous?clock.rate:1)):now;
     if(!this.game?.realtime)return this.time;
     if(!clock)return this.game.realtime.time;
     const raw=clock.time+(clock.running?Math.max(0,Math.min(.3,now-clock.received))*clock.rate:0);
@@ -1264,7 +1355,7 @@ export class MapRenderer extends BaseRenderer{
   movementContext(game){
     const period=game.map.wrapX?R*SQ*game.map.width:0,
       camera={...this.cam,width:this.width,height:this.height,zoom:this.zoom,sy:SY,period};
-    return {period,point:id=>this.position(game.map.tiles[id]),adjacent:(a,b)=>dist(a,b,game.map)===1,
+    return {period,rate:this.simulationClock?.rate||1,point:id=>this.position(game.map.tiles[id]),adjacent:(a,b)=>dist(a,b,game.map)===1,
       isAir:type=>UNITS[type]?.domain==='air',
       visible:points=>motionInViewport(points,camera)||points.some(point=>{
         const x=point.x+(period?Math.round((this.cam.x-point.x)/period)*period:0),p=this.project(x,point.y);
@@ -1386,6 +1477,13 @@ export class MapRenderer extends BaseRenderer{
     if(isNew)this.worldSprites.clear?.('dynamic');
     this.citiesById=new Map(game.cities.map(c=>[c.id,c]));
     super.setState(game);
+    this.floodSites=floodedSites(game);
+    const inundationKey=[...this.floodSites].join(',');
+    if(inundationKey!==this.inundationKey){
+      this.inundationKey=inundationKey;
+      this.floodTerrain=null;
+      this.markCameraDirty();
+    }
     this.unitsById=new Map(game.units.map(u=>[u.id,u]));
     if(isNew||reset){this.groundMarksKey=null;this.groundMarksOrigin=null;}
     this.movingUnits=game.units.filter(u=>['move','rebase'].includes(u.activity?.action.type));this.airUnits=game.units.filter(u=>UNITS[u.type].domain==='air');
@@ -1404,8 +1502,14 @@ export class MapRenderer extends BaseRenderer{
       const old=previous.get(u.id);
       if(isRealtime&&['move','rebase'].includes(u.activity?.action.type)){this.unitJourneys.delete(u.id);continue;}
       if(spectator||reset||returned.has(u.id)||!old||old.tile===u.tile)continue;
+      // Realtime already presented the active leg. Only interpolate legs
+      // crossed entirely between snapshots, never travel from the origin again.
+      const live=isRealtime&&old.activity;
+      const arrived=live&&['move','rebase'].includes(live.action.type)&&live.from===old.tile&&
+        (live.to===u.tile||live.path?.includes(u.tile,live.index+1));
+      if(arrived&&live.to===u.tile)continue;
       if(journal?.view>=0&&u.owner!==journal.view&&!pending.some(e=>e.kind==='move'&&e.actor.id===u.id))continue;
-      const events=pending.filter(e=>e.kind==='move'&&e.actor.id===u.id),ids=[old.tile];
+      const events=pending.filter(e=>e.kind==='move'&&e.actor.id===u.id),ids=arrived?live.path.slice(live.index,live.path.indexOf(u.tile,live.index+1)+1):[old.tile];
       for(const event of events){const path=event.path||[event.from,event.actor.tile];if(ids.at(-1)===path[0])ids.push(...path.slice(1));}
       if(ids.at(-1)!==u.tile){ids.length=1;ids.push(u.tile);}
       let points=ids.map(id=>this.position(game.map.tiles[id]));if(poses.has(u.id)){const pose=poses.get(u.id),oldJourney=this.unitJourneys.get(u.id);points=[pose.position,...(oldJourney&&['turn','move'].includes(pose.stage)?oldJourney.points.slice(pose.segment+1):[]),...points.slice(1)];}
@@ -1615,18 +1719,19 @@ export class MapRenderer extends BaseRenderer{
   }
   updateLightingBake(){
     if(!this.groundMaterial)return;
-    if(!this.reduced&&this.isDragging&&this.lightingBake){
-      this._lightingDirtyAfterPan=true;
+    if((this.wheelZooming||!this.reduced&&this.isDragging)&&this.lightingBake&&this.bakedGround===this.groundMaterial){
+      this.zoomLightingPending=true;
       bindWorldLighting(this.groundMaterial,this.lightingBake,this.nearShadows);
       return;
     }
-    this._lightingDirtyAfterPan=false;
     // A tiny player action on a large world should not rebake a 2K light map.
     // Small maps keep one shared bake across camera movement.
-    const region=this.observerView||this.game.map.tiles.length>3000?lightingViewport(this,this.lightingRegion):null;
-    this.lightingRegion=region;
     const contact=this.mapFx?.contact??0;
     const source=[this.lightingStateKey,this.structureShadowTrial?this.structureShadowStateKey:'',this.terrainRevision,contact,this.structureShadowTrial].join('|');
+    // A full atlas already covers every narrower viewport at the same texel density.
+    const covered=this.lightingBake&&this.lightingBakeKey===source&&!this.lightingRegion;
+    const region=!covered&&(this.observerView||this.game.map.tiles.length>3000)?lightingViewport(this,this.lightingRegion):null;
+    this.lightingRegion=region;
     let key=source;
     if(region){
       const regionKey=[region.world,region.left,region.right,region.top,region.bottom].join(':');
@@ -1644,8 +1749,33 @@ export class MapRenderer extends BaseRenderer{
       key=this.lightingRegionKey;
     }
     if(this.lightingBakeKey!==key){
-      const bake=bakeWorldLighting(this,region);this.lightingBake?.dispose();this.lightingBake=bake;this.lightingBakeKey=key;this.lightingBakeCount=(this.lightingBakeCount||0)+1;
+      let bake;
+      if(this.zoomLightingPending&&this.lightingBake&&this.bakedGround===this.groundMaterial){
+        // Keep the last complete texture bound. Only publish a finished bake
+        // for the current region; a new fog/terrain revision cancels the job.
+        let job=this.zoomLightingJob;
+        if(!job||job.key!==key||job.source!==source){
+          job=this.zoomLightingJob={key,source,steps:worldLightingSteps(this,region)};
+        }
+        const start=performance.now();
+        let part;
+        do{part=job.steps.next();}while(!part.done&&performance.now()-start<4);
+        if(!part.done){
+          this.waterFrame=true;
+          bindWorldLighting(this.groundMaterial,this.lightingBake,this.nearShadows);
+          return;
+        }
+        bake=part.value;
+      }else bake=bakeWorldLighting(this,region);
+      this.lightingBake?.dispose();
+      this.lightingBake=bake;
+      this.lightingBakeKey=key;
+      this.lightingBakeCount=(this.lightingBakeCount||0)+1;
+      this.groundFrameKey=null;
     }
+    this.bakedGround=this.groundMaterial;
+    this.zoomLightingJob=null;
+    this.zoomLightingPending=false;
     bindWorldLighting(this.groundMaterial,this.lightingBake,this.nearShadows);
   }
   updateCamera(){
@@ -1673,7 +1803,7 @@ export class MapRenderer extends BaseRenderer{
     const v=Math.round((this.cam.x*b+this.cam.y*a)/cellZ)*cellZ;
     const x=u*a+v*b,z=v*a-u*b,lightKey=`${u}:${v}:${altitude}:${w}:${h}`;
     if(this.lightKey===lightKey)return;
-    if(!this.reduced&&this.isDragging){this._shadowDirtyAfterPan=true;return;}
+    if(this.wheelZooming||!this.reduced&&this.isDragging){this._shadowDirtyAfterPan=true;return;}
     this.lightKey=lightKey;
     const shadow=this.sun.shadow,cam=shadow.camera,range=Math.max(400,(h/tilt)*run/len+160);
     cam.left=-w;cam.right=w;cam.top=h;cam.bottom=-h;cam.far=range*2;
@@ -1716,13 +1846,14 @@ export class MapRenderer extends BaseRenderer{
   cullScenery(){
     const key=[this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources].join(':');
     if(key===this.cullKey)return;this.cullKey=key;
+    this.streetClearance?.resetTrees();
     cullFrustum.setFromProjectionMatrix(cullMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
     // A small apron retains entering objects and nearby shadow casters.
     const apron=80/this.zoom;for(const plane of cullFrustum.planes)plane.constant+=apron;
     const sphere=cullSphere;let total=0,visible=0;
     const matRev=`${this.terrainRevision}:${this.structureRevision}:${this.resourceRevision}:${this.copyRevision}:${this.borderRevision}`;
     if(this._matrixWorldRev!==matRev){this.scene.updateMatrixWorld(true);this._matrixWorldRev=matRev;}
-    const userPanning=!this.reduced&&this.isDragging;
+    const userPanning=this.wheelZooming||!this.reduced&&this.isDragging;
     const visit=group=>group.traverse(mesh=>{
       if(!mesh.isMesh&&!mesh.isLineSegments)return;
       total++;const detail=mesh.userData;
@@ -1744,6 +1875,7 @@ export class MapRenderer extends BaseRenderer{
         changed=trimScenery(mesh,this.cam,this.width/(2*this.zoom)+38,this.height/(2*this.zoom)+38,this);
         next=mesh.count>0;
       }
+      if(next&&detail.treePivot!==undefined)this.streetClearance?.indexTrees(mesh);
       if(next&&mesh.geometry.userData.canopy){
         const g=mesh.geometry;
         const count=this.zoom<FRINGE_ZOOM&&g.userData.coreCount||Infinity;
@@ -1820,6 +1952,11 @@ export class MapRenderer extends BaseRenderer{
       if(!this.dirty&&!this.unitFrame&&!this.waterFrame&&(this.riverlands?.animated||this.villageModel?.inView(this)))this.waterFrame=true;
     }
     if(this.game.routes.length&&!this.reduced&&this.time-(this.lastRouteFrame||0)>=(this.zoom>=IDLE_MIN_ZOOM?1/ROUTE_FPS:2/ROUTE_FPS)){this.lastRouteFrame=this.time;this.unitFrame=true;}
+    const auto=!this.reduced&&this.mapFx?.panScale===3;
+    const motion=this.wheelZooming||this.isDragging||this.keys.size||this.targetCam||performance.now()<(this.panUntil||0)||
+      (!presentationPaused&&(unitMotion||this.spectatorMotion.size));
+    const level=auto?motionBudget(this.motionBudget??={},this.time,motion):0;
+    if(level!==(this.motionLevel||0)){this.motionLevel=level;this.unitFrame=true;}
     if(!this.dirty&&!this.unitFrame&&!this.waterFrame)return;
     if(!this.dirty&&((this._modalEl??=document.getElementById('modal'))?.open&&!this._modalEl.hasAttribute('data-workshop')||(this._clpEl??=document.querySelector('dialog.clp'))?.open)){this.unitFrame=false;this.waterFrame=false;return;}
     this.applyCameraBounds();
@@ -1827,14 +1964,14 @@ export class MapRenderer extends BaseRenderer{
     const overlayFrame=this.dirty||this.unitFrame;this.dirty=false;this.unitFrame=false;this.waterFrame=false;
     this.sky?.update(this);
     updateStormGround(this);
-    this.updateCamera();this.syncWorldCopies();
+    this.updateCamera();this.syncFloodSurface();this.syncWorldCopies();
     if(this.groundMaterial?.userData.resources)this.groundMaterial.userData.resources.value=this.showResources?1:0;
     this.borderGroup.visible=false;this.resourceGroup.visible=this.showResources;if(this.gridMesh)this.gridMesh.visible=this.showGrid;
     this.cullScenery();this.updateLightingBake();
     if(this.villageModel&&!presentationPaused)this.villageModel.fire.uniforms.clock.value=this.reduced?0:this.time;
     if(!presentationPaused&&this.riverlands)this.riverlands.clock.value=this.reduced?0:this.time;
     if(this.treeClock)this.treeClock.value=this.reduced?0:this.sky.elapsed;
-    if(!this.isDragging&&this._shadowDirtyAfterPan){this._shadowDirtyAfterPan=false;this.gpu.shadowMap.needsUpdate=true;}
+    if(!this.wheelZooming&&!this.isDragging&&this._shadowDirtyAfterPan){this._shadowDirtyAfterPan=false;this.gpu.shadowMap.needsUpdate=true;}
     // Unit bodies share scene depth. Water-only ticks reuse their cached paint;
     // reduced motion freezes water and all idle animation.
     const waterTick=this.reduced?0:Math.floor(this.time*this.waterRate()),groundKey=[this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.copyRevision,this.visibleCopies.join(','),this.showGrid,this.showResources,this.textureReady,this.biomeReady,this.waterReady,this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version,waterTick,this.sky?.lastFrame].join(':');
@@ -1842,10 +1979,29 @@ export class MapRenderer extends BaseRenderer{
       this.sky?.portLights(this);
       if(this.groundMaterial?.userData.time)this.groundMaterial.userData.time.value=this.reduced?0:this.time;
       if(this.marineClock)this.marineClock.value=this.reduced?0:this.time;
+      if(this.floodMesh)this.floodMesh.material.uniforms.clock.value=this.reduced||!this.mapFx.water?0:this.time;
       if(this.riverMesh)this.riverMesh.material.uniforms.time.value=this.reduced?0:this.time;
-      if(!this.nearShadows||!this.reduced&&this.isDragging)this.gpu.shadowMap.needsUpdate=false;
-      this.contactPass.setMoving(!this.reduced&&moving);
-      this.worldRenderStats=this.contactPass.render(this.scene,this.camera);
+      if(!this.nearShadows||this.wheelZooming||!this.reduced&&this.isDragging)this.gpu.shadowMap.needsUpdate=false;
+      this.contactPass.setMoving(!this.reduced&&(moving||!!this.motionLevel));
+      const pass=this.contactPass;
+      // Avoid resizing the swap chain and both depth targets during a
+      // gesture. Scale only the costly ground shader, never the 3D actors.
+      const panning=!this.reduced&&(this.wheelZooming||this.isDragging);
+      const budget=panning?(auto?(this.wheelZooming?2:level):this.mapFx?.panScale):0;
+      const separate=this.groundMaterial&&pass.renderWithTerrain&&!this.strikeState&&!this.gpu.shadowMap.needsUpdate;
+      this.terrainScale=separate&&budget?(budget>=2?.65:.80):1;
+      if(this.terrainScale<1){
+        this.worldRenderStats=pass.renderWithTerrain(this,null,0,this.terrainScale);
+      }else if(separate&&auto&&this.slowDisplay&&!motion&&!moving&&!this.movingCamera){
+        const key=[this.game.id,this.game.visuals?.view,this.cullKey,this.terrainRevision,this.copyRevision,
+          this.fogRevision,this.lightingBakeKey,this.sky?.altitudeStep,this.staticRevision,this.mapFx.water,
+          this.mapFx.blend,this.mapFx.weather,this.mapFx.daylight,this.textureReady,this.biomeReady,this.waterReady,
+          this.terrainTexture.version,this.biomeTexture.version,this.waterTexture.version].join('|');
+        this.worldRenderStats=pass.renderWithTerrain(this,key,1/10);
+      }else{
+        pass.groundColorKey=null;
+        this.worldRenderStats=pass.render(this.scene,this.camera);
+      }
       this.flushRetiredMaterials();
       renderStrikeModels(this);
       this.gpuFrames=(this.gpuFrames||0)+1;
@@ -1873,29 +2029,37 @@ export class MapRenderer extends BaseRenderer{
     const landMode=!!this.placementLabels?.[0]?.buyTile;
     const staticKey=[this.viewAngle?.key,this.staticRevision,landMode,this.mapSurfaceLight?1:0,this.colosseumFacadeTrial?1:0,this.width,this.height,this.dpr,this.visibleCopies.join(','),this.cameraBounds?.period,this.borderStyle,this.showBorders,this.showResources,this.showYields,this.selected?.type,this.selected?.id,this.selected?.tile].join(':');
     this.staticLayers??=new Map();
-    // Extra pixels cover short pans, including HiDPI displays (kept < 160 so boundary invalidations stay sharp).
-    const pad=this.width*this.dpr<=4400&&this.height*this.dpr<=2600?128:64;
+    // Extra pixels cover a drag before more world content has to be painted.
+    const padded=this.width*this.dpr<=4400&&this.height*this.dpr<=2600;
+    // The raster margin belongs to the pan setting. Pausing motion must not
+    // discard static layers or rebatch every structure on the map.
+    const pad=padded?(this.mapFx?.panScale===3?192:128):64;
     const depthCameraKey=[this.viewAngle?.key,this.cam.x,this.cam.y,this.zoom,this.width,this.height,this.dpr,this.visibleCopies.join(',')].join(':');
     // Reproject only the cached ink and HUD during a gesture. The models,
     // terrain, depth and picking still use the exact camera every frame.
     const prevCamera=this.marksCamera;
     const camMoved=!!prevCamera&&(this.viewAngle?.key!==prevCamera.angle||prevCamera.x!==this.cam.x||prevCamera.y!==this.cam.y||prevCamera.zoom!==this.zoom);
     if(camMoved&&prevCamera.zoom===this.zoom)this.panUntil=performance.now()+135;
-    this.movingCamera=this.isDragging||performance.now()<(this.panUntil||0);
+    this.movingCamera=this.wheelZooming||this.isDragging||performance.now()<(this.panUntil||0);
     this.marksCamera={angle:this.viewAngle?.key,x:this.cam.x,y:this.cam.y,zoom:this.zoom};
-    if(camMoved){this.marksMovingUntil=performance.now()+135;clearTimeout(this.marksSettle);this.marksSettle=setTimeout(()=>{this.marksMovingUntil=0;this.markCameraDirty();},140);}
-    const marksMoving=camMoved||(this.marksMovingUntil||0)>performance.now();
+    if(camMoved){
+      clearTimeout(this.marksSettle);
+      if(!this.wheelZooming){this.marksMovingUntil=performance.now()+135;this.marksSettle=setTimeout(()=>{this.marksMovingUntil=0;this.markCameraDirty();},140);}
+    }
+    const marksMoving=this.wheelZooming||camMoved||(this.marksMovingUntil||0)>performance.now();
     // Reuse an original raster for a small change in projected size, never
     // resampling a prior resample. Always repaint at rest and at LOD boundaries.
-    const flex=marksMoving&&this.zoom>=2.4&&this.visibleCopies.length===1&&this.mapLens==='none'&&
+    const flex=marksMoving&&(this.wheelZooming||this.zoom>=2.4&&this.visibleCopies.length===1)&&this.mapLens==='none'&&
       !this.placementLabels?.length&&!this.settlementLens?.size&&!this.orders.length&&!this.workshopPreview?.length;
     const outside=(cam,zoom,margin)=>{
       const s=this.zoom/zoom;
       if(this.viewAngle&&(this.cam.x!==cam.x||this.cam.y!==cam.y)){
-        // Settle onto the precise perspective once movement ends.
-        if(!marksMoving||Math.hypot(this.cam.x-cam.x,this.cam.y-cam.y)*this.zoom>Math.min(60,margin))return true;
+        // Depth reprojection keeps the ink registered over a longer pan.
+        // Leave a margin around the sheet for the near edge of the frustum.
+        const travel=(this.wheelZooming||auto&&this.zoom===zoom)?margin*.78:Math.min(60,margin);
+        if(!marksMoving||Math.hypot(this.cam.x-cam.x,this.cam.y-cam.y)*this.zoom>travel)return true;
       }
-      return (s!==1&&(!flex||zoom<2.4||Math.abs(s-1)>.065))||
+      return (s!==1&&(!flex||(this.wheelZooming?s<.82||s>1.32:zoom<2.4||Math.abs(s-1)>.065)))||
         Math.abs((this.cam.x-cam.x)*this.zoom)>margin*s+(s-1)*this.width/2||
         Math.abs((this.cam.y-cam.y)*this.zoom*SY)>margin*s+(s-1)*this.height/2;
     };
@@ -1912,8 +2076,14 @@ export class MapRenderer extends BaseRenderer{
     const marksContentKey=[staticKey,this.borderKey,this.width,this.height,this.dpr,this.hovered,this.hoveredUnit?1:0,this.planningLensRevision||0,this.placementLabels?.map(s=>s.tile+':'+(s.blocked?0:1)).join(',')||'',this.mapLens||'none',this._lensInputKey,this.zoneRevision,ordersKey,previewKey,routesKey,this.workshopPreview?.join(',')||''].join('|');
     const origin=this.groundMarksOrigin,margin=marksMoving?pad:0;
     const canShiftMarks=marksMoving&&!rebuildStatic&&origin?.key===marksContentKey&&!outside(origin.cam,origin.zoom,origin.margin);
-    const panLvl=this.reduced?0:(this.mapFx?.panScale??0);
-    const ms=this.marksScale=marksMoving&&panLvl>0?.5:1,marks=this.groundMarksCanvas,w=Math.max(1,Math.round((this.width+2*margin)*this.dpr*ms)),h=Math.max(1,Math.round((this.height+2*margin)*this.dpr*ms));
+    // Only shrink the projected ink on wide sweeps. Labels and portraits
+    // live on a separate canvas and keep their original pixel density.
+    const movingInk=!this.reduced&&this.mapFx?.panScale&&marksMoving;
+    const travel=camMoved?Math.hypot(this.cam.x-prevCamera.x,this.cam.y-prevCamera.y)*this.zoom:0;
+    const wideSweep=this.isDragging&&this.zoom<2.1&&(!auto||level||travel>7)&&
+      !this.placementLabels?.length&&!this.settlementLens?.size;
+    const ms=this.marksScale=!movingInk ? 1 : this.wheelZooming ? .5 : wideSweep ? .7 : 1;
+    const marks=this.groundMarksCanvas,w=Math.max(1,Math.round((this.width+2*margin)*this.dpr*ms)),h=Math.max(1,Math.round((this.height+2*margin)*this.dpr*ms));
     const groundMarksKey=marksContentKey+'|'+this.zoom+'|'+ms+'|'+this.cam.x+'|'+this.cam.y;
     const rebuildMarks=!canShiftMarks&&(rebuildStatic||marks.width!==w||marks.height!==h||this.groundMarksKey!==groundMarksKey||this.visibleCopies.some(cycle=>!this.staticLayers.get(cycle)?.ready));
     const planningCopies=rebuildMarks&&(this.placementLabels?.length||this.settlementLens?.size)?[]:null;
@@ -1942,9 +2112,19 @@ export class MapRenderer extends BaseRenderer{
     const scale=this.zoom/layer.zoom;
     const shift=this.project(layer.cam.x,layer.cam.y);
     const dx=shift.x-scale*this.width/2,dy=shift.y-scale*this.height/2;
-    for(const rect of layer.labels)this.labelBlocks.push({...rect,x:rect.x*scale+dx,y:rect.y*scale+dy,width:rect.width*scale,height:rect.height*scale,scale});
-    const left=dx-layer.pad*scale,top=dy-layer.pad*scale;
-    c.save();c.setTransform(scale,0,0,scale,Math.round(left*this.dpr),Math.round(top*this.dpr));c.drawImage(layer.canvas,0,0);c.restore();
+    let sx=scale,sy=scale,skew=0,x0=dx,y0=dy;
+    if(auto&&this.viewAngle&&scale===1&&(dx||dy)){
+      // First-order expansion of the perspective transform around the centre.
+      // Restore the exact raster on release; never resample a previous frame.
+      const t=cameraPan(this,layer.cam);
+      sx=1/(1-t.depth);sy=sx*sx;
+      skew=t.x*this.viewAngle.run/(this.focal*this.viewAngle.rise)*sy;
+      x0=dx+(1-sx)*this.width/2-skew*this.height/2;
+      y0=dy+(1-sy)*this.height/2;
+    }
+    for(const rect of layer.labels)this.labelBlocks.push({...rect,x:rect.x*sx+rect.y*skew+x0,y:rect.y*sy+y0,width:rect.width*sx,height:rect.height*sy,scale});
+    const left=x0-layer.pad*(sx+skew),top=y0-layer.pad*sy;
+    c.save();c.setTransform(sx,0,skew,sy,Math.round(left*this.dpr),Math.round(top*this.dpr));c.drawImage(layer.canvas,0,0);c.restore();
     // Hover changes only the highlight and name. Keep the settlement and
     // street batches intact when the pointer crosses an otherwise static map.
     const hover=this.game.map.tiles[this.hovered];
@@ -1952,7 +2132,8 @@ export class MapRenderer extends BaseRenderer{
       drawResourceLabel(c,hover,this.resourceAnchor(hover),RESOURCES[hover.resource]?.name||hover.resource);
     }
     if(rebuildMarks){
-      gc.drawImage(layer.ground,left,top,scale*layer.ground.width/this.dpr,scale*layer.ground.height/this.dpr);
+      gc.save();gc.transform(sx,0,skew,sy,left,top);
+      gc.drawImage(layer.ground,0,0,layer.ground.width/this.dpr,layer.ground.height/this.dpr);gc.restore();
       // Trade routes form a light animated layer above the cached overlay.
       this.drawRouteOverlay(gc);
     }
@@ -2024,13 +2205,12 @@ export class MapRenderer extends BaseRenderer{
     if(rebuildStatic){this.worldSprites.end('static');this.villageModel?.sync(this,villageSites);this.riverlands?.finish();}
     this.streetClearance?.end(rebuildStatic);
     this.worldSprites.end('dynamic');this.unitShadows.end();if(!this.painted)this.civilians.end();
-    this.syncPanResolution(!this.reduced&&this.isDragging);
-    const depthSceneKey=`${this.terrainRevision}:${this.copyRevision}:${this.showGrid?1:0}:${this.showResources?1:0}:${this._panGpuScale||1}`;
+    const depthSceneKey=`${this.terrainRevision}:${this.copyRevision}:${this.showGrid?1:0}:${this.showResources?1:0}`;
     if(!this.groundDepthReady||this.depthCameraKey!==depthCameraKey||this.depthSceneKey!==depthSceneKey){
       // The reference depth includes connected relief (including mountain terrain)
       // but excludes trees and structures so raised objects hide the ground ink.
       if(this._groundExcludeKey!==depthSceneKey){
-        const scenery=group=>group.children.filter(mesh=>mesh.isInstancedMesh);
+        const scenery=group=>group.children.filter(mesh=>mesh.isInstancedMesh||mesh.userData.inundation);
         this._groundExclude=[this.structureGroup,this.resourceGroup,this.worldSprites.group,this.unitShadows.mesh,...scenery(this.terrainGroup),...[...this.worldCopies.values()].flatMap(root=>[root.children[1],root.children[2],...scenery(root.children[0])])];
         this._groundExcludeKey=depthSceneKey;
       }
@@ -2047,9 +2227,16 @@ export class MapRenderer extends BaseRenderer{
       // The texture's V axis runs in the opposite direction to canvas Y.
       const w=this.width+2*source.margin,h=this.height+2*source.margin,s=source.zoom/this.zoom;
       const u=this.width*s/w,v=this.height*s/h;
-      const offset=this.project(source.cam.x,source.cam.y);
-      this.contactPass.setGroundMarksTransform((1-u)/2-(offset.x-this.width/2)*s/w,
-        (1-v)/2+(offset.y-this.height/2)*s/h,u,v);
+      if(this.viewAngle&&(this.wheelZooming||auto&&s===1)){
+        // Convert the focal distance change into the same depth shift as a
+        // camera dolly. The shader divides by the true depth of each pixel.
+        const t=cameraPan(this,source.cam),du=this.width/w,dv=this.height/h;
+        this.contactPass.setGroundMarksTransform((1-du)/2,(1-dv)/2,du,dv,t.x/this.width,-t.y/this.height,t.depth+1/s-1);
+      }else{
+        const offset=this.project(source.cam.x,source.cam.y);
+        this.contactPass.setGroundMarksTransform((1-u)/2-(offset.x-this.width/2)*s/w,
+          (1-v)/2+(offset.y-this.height/2)*s/h,u,v);
+      }
     }
     this.groundFrameKey=groundKey;renderWorld(this.isDragging||marksMoving);
     if(!landMode){
@@ -2064,6 +2251,7 @@ export class MapRenderer extends BaseRenderer{
     }
     this.drawPlacementLabels(c);this.drawMarchLabels(c);this.drawMovementReplay(c);this.drawMinimap();
     if(this.villageNotices?.length)this.drawVillageNotices(c);
+    if(this.wheelPaintPending){this.wheelPaintPending=false;this.scheduleWheelSettle();}
   }
   drawVillageNotices(c){
     const now=performance.now(),placed=[];
@@ -2177,7 +2365,7 @@ export class MapRenderer extends BaseRenderer{
       if(i)c.lineTo(pt.x,pt.y);else c.moveTo(pt.x,pt.y);
     }
     c.closePath();c.lineJoin='round';c.clip();
-    c.fillStyle=gold?(hover?'#ffe7a527':'#ffc75636'):color+'22';c.fill();
+    c.fillStyle=gold?(this.floodSites?.has(id)?'#ffe7a509':hover?'#ffe7a527':'#ffc75636'):color+'22';c.fill();
     const size=Math.max(.72,Math.min(2.6,this.zoom));
     for(const w of [14,8,4]){
       c.lineWidth=w*size;c.strokeStyle=gold?'#ffca611f':color+'18';c.stroke();
@@ -2195,6 +2383,8 @@ export class MapRenderer extends BaseRenderer{
     const pressure=drawCityPressure(c,city,p.x,p.y+30*this.zoom);if(pressure)this.labelBlocks.push(pressure);
   }
   drawTraders(c){
+    // Assigned merchants are route decoration, not selectable parties.
+    if(this.zoom<.48)return;
     const routes=[...(this.game?.routes||[]),...(this.game?.tradeRoutes||[]).filter(r=>r.foreign&&r.currentTile!=null)];if(!routes.length)return;
     const clock=this.simulationClock?.autonomous?this.actionTime:this.time;
     const period=this.game.map.wrapX?R*SQ*this.game.map.width:0;
@@ -2249,7 +2439,7 @@ export class MapRenderer extends BaseRenderer{
             Object.assign(p,this.project(wx+this.renderOffset+lane.x,wy+lane.z,this.surfaceHeight(wx,wy)));
             if(this.civilians.place(merchant,journey,p,journey.stage,moving?step*1.7:clock*.24,
               null,null,false,unitScaleAt(this.zoom),this.unitGroundShadowTrial&&!window.__noRelight,
-              null,null,{ground:position,transport}))continue;
+              null,null,{ground:position,transport,lane}))continue;
           }finally{this.renderOffset=saved;}
         }
       }
@@ -2347,7 +2537,13 @@ export class MapRenderer extends BaseRenderer{
     return {position:journey?.points[0]??this.position(this.game.map.tiles[unit.tile]),heading:turn?turn.from+angleDelta(turn.from,turn.to)*f*f*(3-2*f):this.unitFacings.get(unit.id)??initialHeading(unit.type),stage:turn&&f<1?'turn':'idle',weight:0,phase:0,settle:0,done:!turn||f===1};
   }
   tileAtWorld(x,z){
-    const r=(z-90)/(R*1.5),q=(x-75)/(R*SQ)-r/2;let rx=Math.round(q),rz=Math.round(r),ry=Math.round(-q-r);const dx=Math.abs(rx-q),dy=Math.abs(ry+q+r),dz=Math.abs(rz-r);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dz>dy)rz=-rx-ry;return this.index.get(`${rx},${rz}`);
+    const r=(z-90)/(R*1.5),q=(x-75)/(R*SQ)-r/2;let rx=Math.round(q),rz=Math.round(r),ry=Math.round(-q-r);const dx=Math.abs(rx-q),dy=Math.abs(ry+q+r),dz=Math.abs(rz-r);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dz>dy)rz=-rx-ry;
+    const map=this.game.map,col=rx+Math.floor(rz/2);
+    if(col>=0&&col<map.width&&rz>=0&&rz<map.height){
+      const tile=map.tiles[rz*map.width+col];
+      if(tile?.q===rx&&tile.r===rz)return tile;
+    }
+    return this.index.get(`${rx},${rz}`);
   }
   drawUnits(c,tile,units,ghost=null){
     const t=this.game.map.tiles[tile];if(!t||t.hidden)return;
@@ -2366,20 +2562,29 @@ export class MapRenderer extends BaseRenderer{
       const scale=baseScale*(deckHost?.64:1);
       if(u.type==='drone'&&attack){const target=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)target.x+=Math.round((ground.x-target.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(target.y-ground.y,target.x-ground.x);}
       let flightGround=ground;if(['bomber','stealthbomber','fighter','jetfighter','stealthfighter'].includes(u.type)&&attack&&!this.reduced){const f=Math.max(0,Math.min(1,(this.actionTime-attack.started)/1.1)),dest=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)dest.x+=Math.round((ground.x-dest.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(dest.y-ground.y,dest.x-ground.x)+(f>.70?Math.PI:0);const reach=f<.375?f/.375:f<.70?1:(1-f)/.30;flightGround={x:ground.x+(dest.x-ground.x)*reach,y:ground.y+(dest.y-ground.y)*reach};}if(spec.domain==='air'&&this.tileAtWorld(flightGround.x,flightGround.y)?.hidden)continue;
-      const p=this.projectGround(flightGround.x,flightGround.y),flightHeight=aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced}),altitude=flightHeight*scale;const companion=this.unitById?.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);
+      const p=this.projectGround(flightGround.x,flightGround.y),plot=this.tileAtWorld(ground.x,ground.y)||t,transport=unitTransport(u,plot);
+      const flightHeight=transport?0:aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced});
+      const hover=flightHeight&&hoverHeight[u.type];
+      const altitude=hover?rotorAltitude(this,plot,ground,scale,hover)*(flightHeight/hover):flightHeight*scale;
+      const companion=this.unitById?.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);
       const slot=carrier?0:companion?(u.id<companion.id?-1:1)*.5*pairing:index-(units.length-1)/2;
       const side=slot*Math.min(32,spread/this.zoom,48/Math.max(1,units.length-1));
-      const lane=spec.domain==='air'||deckHost?{x:side,z:0}:streetOffset(this,ground.x,ground.y,side);
+      const lane=spec.domain==='air'||flightHeight||deckHost?{x:side,z:0}:streetOffset(this,ground.x,ground.y,side);
       if(lane.x||lane.z)Object.assign(p,this.project(flightGround.x+this.renderOffset+lane.x,flightGround.y+lane.z,this.surfaceHeight(flightGround.x,flightGround.y)));
       const deck=deckHost&&ship?{ship,stern:index===2}:null;
       // The mounted mesh advances after projection. Its source tile can be
       // outside the camera while the rider is still fighting on screen.
-      const pad=attack?.target&&this.civilians.incoming.get(attack.target.id)===attack?160+R*SQ*this.zoom:160;
+      const reach=attack?.target&&this.civilians.incoming.get(attack.target.id)===attack;
+      // Stationary land formations fit inside a tile plus their badge.
+      // Retain the long apron for launches, fleets and combat lunges.
+      const compactBounds=!ghost&&!attack&&!hurt&&!work&&!transport&&!flightHeight&&
+        (spec.domain??'land')==='land'&&pose.stage==='idle'&&this.hoveredUnit!==u.id;
+      const pad=reach?160+R*SQ*this.zoom:compactBounds?Math.min(160,48+R*1.6*this.zoom):160;
       // A city patrol can clear the skyline even with its home tile offscreen.
       const lift=spec.domain==='air'?Math.max(altitude,54*this.zoom):altitude;
       if(p.x<-pad||p.x>this.width+pad||p.y<-pad||p.y-lift>this.height+pad)continue;
 
-      const transport=unitTransport(u,this.tileAtWorld(ground.x,ground.y)||t),active=!ghost&&this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted;
+      const active=!ghost&&this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted;
       const jump=this.unitJourneys.get(u.id),jumpProgress=pose.jumpProgress??(jump?.jump?(this.actionTime-jump.started)/jump.duration:null);
       const leap=jumpProgress!==null&&!this.reduced?Math.sin(Math.max(0,Math.min(1,jumpProgress))*Math.PI)*48*scale:0;
       const dying=ghost?.kind==='death';
@@ -2396,13 +2601,17 @@ export class MapRenderer extends BaseRenderer{
         if(!current||current.hidden||current.visible===false)continue;
         // Without a hull there is no deck transform. Keep the plane's
         // selection target below, but never draw it floating on the sea.
-        const figure=deckHost&&!ship?null:this.civilians.place(u,pose,p,action,phase,work,ghost,active,scale,unitProjection,attack,hurt,
-          {ground:flightGround,altitude:altitude+leap,transport,deck,formation:!spec.civilian&&!u.linkedUnit});
+        // Reserve badge-only rendering for crowded overviews. A handful
+        // of idle formations can keep their field meshes at any zoom.
+        const atlas=this.zoom<.48&&this.game.units.length>64&&!active&&this.hoveredUnit!==u.id&&!ghost&&!attack&&!hurt&&!work&&
+          pose.stage==='idle'&&!u.activity&&!this.civilians.incoming.has(u.id);
+        const figure=atlas||(deckHost&&!ship)?null:this.civilians.place(u,pose,p,action,phase,work,ghost,active,scale,unitProjection,attack,hurt,
+          {ground:flightGround,altitude:altitude+leap,transport,deck,frontage:lane.frontage,formation:!spec.civilian&&!u.linkedUnit,lane});
         if(figure){
           if(ghost)continue;
           const {mesh,foot,px,top}=figure;
           if(u===carrier)ship=mesh;
-          if(!transport&&spec.domain!=='air'&&spec.domain!=='sea'){
+          if(!transport&&!flightHeight&&spec.domain!=='air'&&spec.domain!=='sea'){
             const x=mesh.position.x-(this.renderOffset||0),z=mesh.position.z;
             this.streetClearance.protect(x,z,mesh.formation?.length||mesh.party?.length>1?12:motorVehicle(u.type)?11:7);
           }
@@ -2417,7 +2626,7 @@ export class MapRenderer extends BaseRenderer{
           // directly over the head of a unit two rows behind it. Bring land
           // badges toward their own figures without moving the pick target away.
           let compact=0;
-          if(this.zoom<1.25&&!transport&&spec.domain!=='air'&&spec.domain!=='sea'&&!deck){
+          if(this.zoom<1.25&&!transport&&!flightHeight&&spec.domain!=='air'&&spec.domain!=='sea'&&!deck){
             compact=Math.min(1,(1.25-this.zoom)/.55);
             const gap=Math.max(20,(foot.y-top)*.62+10);
             badgeY+=Math.max(0,foot.y-gap-badgeY)*compact;
@@ -2453,7 +2662,9 @@ export class MapRenderer extends BaseRenderer{
     }
   }
   drawActionEffects(c){
-    for(const e of this.effects){const elapsed=this.actionTime-e.started;
+    for(const e of this.effects){
+      if(this.roundInterrupted&&e.kind==='launch')continue;
+      const elapsed=this.actionTime-e.started;
       if(e.kind==='nuke'&&elapsed<0&&e.ignition)drawIgnition(this,c,e,1+elapsed/e.ignition);
       if(elapsed<0)continue;
       if(e.kind==='work'&&e.action==='nuke'){drawIgnition(this,c,e,elapsed/e.duration);continue;}

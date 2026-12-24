@@ -3,9 +3,9 @@ import {isWater} from '/rules.mjs';
 import {drawTravelEffects} from './unit-animation.js';
 import {battlePose,followThrough,greetClash,hasCharge} from './miniature-combat.js';
 
-import {patrolDetail} from './patrol-detail.js';
-import {useFieldDetail} from './map-effects.js';
-import {CompanyLayer,companyCharge,hasCompany} from './company-models.js';
+import {patrolDetail,formationDetail} from './patrol-detail.js';
+import {streetRank,useFieldDetail} from './map-effects.js';
+import {CompanyLayer,companyCharge,hasCompany,cacheStandingRig} from './company-models.js';
 const profiles={
   builder:{events:['improve','chop','plantForest','clearMarsh','harvestResource','removeImprovement']},settler:{events:['found']},
   warrior:{events:['fortify'],stride:8.2,height:10.5,size:1.54,reach:5.34},
@@ -100,9 +100,9 @@ export function civilianDepth(r,mesh,x,y,dx=0,dy=0){
 // front of the CPU's torso hit. Only accept a second hit on this same
 // mesh at the actual visible depth; never widen the depth tolerance.
 export function matchesCivilianEdge(r,mesh,x,y,depth,tolerance,worldDepth){
-  // A steep, foreshortened face can cross the visible depth in less than
-  // 1/48 px. Use a finer probe for near misses, with the same four rays.
-  const delta=worldDepth-depth<2*tolerance?1/128:1/48;
+  // Scale sub-pixel probes for the steeper depth gradients of a close-up
+  // party. Keep the same depth tolerance and four-ray limit behind cover.
+  const delta=worldDepth-depth<2*tolerance?1/128:1/32;
   for(const dx of [delta,-delta])for(const dy of [delta,-delta]){
     if(Math.abs(civilianDepth(r,mesh,x,y,dx,dy)-depth)<=tolerance)return true;
   }
@@ -121,6 +121,7 @@ export class CivilianLayer{
   }
   begin(){
     this.companies.begin();
+    this.companies.prepareFleet(this);
     this.working.clear();
     this.contacts.clear();
     this.incoming.clear();
@@ -137,14 +138,45 @@ export class CivilianLayer{
       this.figures.delete(key);
     }
   }
+  createFigure(art,type){
+    const r=this.r,mesh=art.civilianFigure(type,true);
+    mesh.detailedGeometry=mesh.geometry;
+    const finish=mesh.material.onBeforeCompile;
+    mesh.material.onBeforeCompile=shader=>{
+      finish(shader);
+      shader.uniforms.skyState=r.sky.state;
+      shader.fragmentShader='#define FIGURE_SKY\nuniform vec4 skyState;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float sideLight=max(0.,dot(normal,vec3(-.62,.44,.649)));
+        #ifdef FIGURE_LAND
+          outgoingLight+=diffuseColor.rgb*skyTint*(vec3(.169,.185,.206)+.336*sideLight);
+        #else
+          outgoingLight+=diffuseColor.rgb*skyTint*(.241+.428*sideLight);
+        #endif
+        #include <opaque_fragment>`);
+    };
+    return mesh;
+  }
+  async prepareGalley(){
+    const art=await import('./civilian-motion.js');
+    await art.prepareParties(['galley']);
+    if(!this.r.disposed)return this.createFigure(art,'galley');
+  }
   ready(type){
-    if(this.art)return true;
+    if(this.art){
+      if(type!=='trader'||this.guideReady)return true;
+      this.guidePending??=this.art.prepareParties(['trader']).then(()=>{
+        this.guideReady=true;this.r.unitFrame=true;
+      });
+      return false;
+    }
     if(!this.pending){
       // Collect the visible parties during this pass. The dynamic import
       // and its first batch of geometry share one readiness promise.
       this.requested=new Set();
       this.pending=import('./civilian-motion.js').then(async art=>{
-        await art.prepareParties(this.requested);
+        const initial=[...this.requested];
+        await art.prepareParties(initial);
+        this.guideReady=initial.includes('trader');
         this.art=art;this.r.unitFrame=true;
       }).catch(error=>{this.loadError=error;this.r.unitFrame=true;});
     }
@@ -175,8 +207,12 @@ export class CivilianLayer{
       if(incoming)greetClash(r,pose,incoming);
       action=pose.state;phase=pose.beat;
     }
-    const shifted=r.world(p.x,p.y,r.surfaceHeight(gx,gz));
-    let x=pose.position.x+(shifted.x-gx-(r.renderOffset||0)),z=pose.position.y+(shifted.y-gz);
+    // Preserve exact world positions across a pan. Round-tripping through
+    // screen coordinates produces tiny changes even on a stationary cart.
+    const lane=opts.lane;
+    const shifted=lane?null:r.world(p.x,p.y,r.surfaceHeight(gx,gz));
+    let x=pose.position.x+(lane?lane.x:shifted.x-gx-(r.renderOffset||0));
+    let z=pose.position.y+(lane?lane.z:shifted.y-gz);
     const offsetPlot=r.tileAtWorld(x,z);
     if(!offsetPlot||offsetPlot.hidden||offsetPlot.visible===false||isWater(offsetPlot)!==sea){x=gx;z=gz;}
     const tile=r.tileAtWorld(x,z);
@@ -184,23 +220,10 @@ export class CivilianLayer{
     const off=r.renderOffset||0,key=`${off}:${u.id}:${u.type}:${!!ghost}`;
     if(work&&!battle)this.working.add(work);
     let mesh=this.figures.get(key);
+    if(!mesh&&r.wheelZooming&&!active&&!battle&&!work&&!ghost)return null;
     if(!mesh){
-      mesh=this.art.civilianFigure(u.type,true);
-      mesh.detailedGeometry=mesh.geometry;
-      mesh.scale.setScalar(size);
-      const finish=mesh.material.onBeforeCompile;
-      mesh.material.onBeforeCompile=shader=>{
-        finish(shader);
-        shader.uniforms.skyState=r.sky.state;
-        shader.fragmentShader='#define FIGURE_SKY\nuniform vec4 skyState;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-          float sideLight=max(0.,dot(normal,vec3(-.62,.44,.649)));
-          #ifdef FIGURE_LAND
-            outgoingLight+=diffuseColor.rgb*skyTint*(vec3(.169,.185,.206)+.336*sideLight);
-          #else
-            outgoingLight+=diffuseColor.rgb*skyTint*(.241+.428*sideLight);
-          #endif
-          #include <opaque_fragment>`);
-      };
+      mesh=this.createFigure(this.art,u.type);
+      if(!ghost&&!sea)cacheStandingRig(mesh);
       if(ghost)mesh.material.transparent=true;
       this.figures.set(key,mesh);
       // The sprite group is already excluded from the ground-only depth pass.
@@ -230,12 +253,26 @@ export class CivilianLayer{
     }
     mesh.visible=true;
     const far=useFieldDetail(r,mesh.geometry!==mesh.detailedGeometry);
-    mesh.geometry=far?patrolDetail(mesh.detailedGeometry):mesh.detailedGeometry;
+    mesh.geometry=far?formationDetail(r,mesh,patrolDetail(mesh.detailedGeometry)):mesh.detailedGeometry;
     mesh.scale.setScalar(size);
     mesh.position.set(x+off,y,z);
     if(ghost)mesh.material.opacity=death&&action!=='death'?1:1-T.MathUtils.smoothstep(phase,.79,1);
     const shadow=projection||r.mapSurfaceLight&&!window.__noRelight&&!ghost;
     const formation=u.type==='horseman'?riders:mesh.party.length===2?pair:profiles[u.type].reach?ranks:company;
+    // Sample breathing at 12 Hz during a pan. Camera projection, travel,
+    // attacks and the actual contact shadows still advance every frame.
+    const idle=!sea&&!ghost&&!battle&&!work&&!r.reduced&&action==='idle'&&pose.stage==='idle'&&
+      (r.isDragging||r.wheelZooming);
+    const sample=idle?Math.floor(phase*50)/50:null;
+    mesh.reusePose=idle&&mesh.idlePhase===sample&&mesh.idleTerrain===r.terrainRevision&&mesh.idleFog===r.unitShadowFogRevision&&
+      mesh.idleX===x&&mesh.idleZ===z&&mesh.idleSize===size&&mesh.idleYaw===yaw&&
+      mesh.idleFrontage===opts.frontage&&mesh.idleAngle===r.viewAngle?.key;
+    mesh.idlePhase=sample;
+    if(idle){
+      mesh.idleTerrain=r.terrainRevision;mesh.idleFog=r.unitShadowFogRevision;mesh.idleX=x;mesh.idleZ=z;
+      mesh.idleSize=size;mesh.idleYaw=yaw;mesh.idleFrontage=opts.frontage;mesh.idleAngle=r.viewAngle?.key;
+      phase=sample;
+    }
     let top=foot.y;
     for(const [i,member] of mesh.party.entries()){
       const {root}=member,{height,turn,delay}=formation[i];
@@ -244,6 +281,7 @@ export class CivilianLayer{
         const c=Math.cos(yaw),s=Math.sin(yaw);
         [dx,dz]=[dx*c+dz*s,dz*c-dx*s];
       }
+      if(i&&opts.frontage&&opts.formation&&!battle)[dx,dz]=streetRank(r.viewAngle,opts.frontage,i===1?-1:1,dx,dz);
       const wx=x+dx,wz=z+dz,plot=dx||dz?r.tileAtWorld(wx,wz):tile;
       // Visibility belongs to the projected actor, not to decorative escorts.
       // Off-chart followers leave neither a shadow nor hittable geometry.
@@ -265,7 +303,7 @@ export class CivilianLayer{
       const cycle=u.type==='trader'?this.art.trainStride:stride;
       const t=r.reduced?0:battle?phase:state==='work'?T.MathUtils.clamp((phase-Math.max(0,delay))/(1-Math.abs(delay)),0,1):
         (state==='move'?phase*61/(1.7*cycle*size):phase)+i*.361;
-      this.art.animateCivilian(mesh,state,t,walk,surface,i,pose);
+      if(!mesh.reusePose)this.art.animateCivilian(mesh,state,t,walk,surface,i,pose);
       if(shadow){
         const id=`party:${u.id}:${i}`;
         r.unitShadows.add(id,wx,wz,false,off,false,sea?

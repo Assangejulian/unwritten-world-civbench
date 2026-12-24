@@ -47,6 +47,14 @@ export function projectBoard(r,x,z,h=0){
   const k=r.zoom/(Math.max(.001,1-(along*run+h*rise)*r.zoom/(r.focal||Infinity)));
   return {x:r.width/2+(dx*c-dz*s)*k,y:r.height/2+(along*rise-h*run)*k};
 }
+// Translation in camera coordinates, in CSS pixels at the focal plane.
+// Points at other depths divide by 1 - depthShift * (focal distance / depth).
+export function cameraPan(r,origin){
+  const {c,s,rise,run}=r.viewAngle||flat;
+  const dx=(origin.x-r.cam.x)*r.zoom,dz=(origin.y-r.cam.y)*r.zoom;
+  const along=s*dx+c*dz;
+  return {x:c*dx-s*dz,y:rise*along,depth:run*along/(r.focal||Infinity)};
+}
 // Intersect the pixel ray with a horizontal plane. Two intersections also
 // supply the exact ray slope for the CPU relief triangle hit test.
 export function boardPoint(r,x,y,h=0){

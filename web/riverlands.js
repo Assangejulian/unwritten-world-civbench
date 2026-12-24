@@ -282,6 +282,7 @@ function facing(r,t,key){
     const stagger=Math.sin(t.id*7.31+(t.variant??0)*.613);
     return key==='furrows'?3.13*stagger:-.42+.56*stagger;
   }
+  if(key==='open-pit')return .38*Math.sin(t.id*3.87);
   if(key==='farm'){
     // Keep the farmhouse on the outer edge of adjoining fields.
     const east=!!adjoiningFarm(r.index,t,0),west=!!adjoiningFarm(r.index,t,3);
@@ -320,7 +321,7 @@ function seat(r,t,key,width,shape,resource){
   const scale=Math.min(miniatureScaleLimit(key),width/span);
   const ground=r.heightAt(t);
   let h=ground;
-  if(!isWater(t)&&!resource&&!shape.userData.fieldProps){
+  if(!isWater(t)&&!resource&&!shape.userData.fieldProps&&key!=='machu_picchu'){
     for(let j=0;j<8;j++){
       const a=j*Math.PI/4;
       h=Math.max(h,Math.min(ground+1.6,r.surfaceHeight(x+width*.34*Math.cos(a),z+width*.26*Math.sin(a))));
@@ -355,6 +356,7 @@ export class Riverlands{
     this.masks=new Set();
     this.depths=new Map();
     this.cityRises=new Map();
+    this.roofHeights=new Map();
     this.attachments=new Map();
     this.streets=new Streetscape();
     this.wayside=new Wayside(this);
@@ -488,7 +490,7 @@ export class Riverlands{
   }
 
   begin(){
-    this.sites.clear();this.runways.clear();this.depths.clear();this.cityRises.clear();this.attachments.clear();
+    this.sites.clear();this.runways.clear();this.depths.clear();this.cityRises.clear();this.roofHeights.clear();this.attachments.clear();
     this.streets.sites.clear();
     this.previousRamparts=this.streets.ramparts.size;
     this.streets.ramparts.clear();
@@ -632,7 +634,10 @@ export class Riverlands{
     if(entry&&!siteWork)({key,width}=entry);
     if(key==='farm'||key==='mine'){
       const era=memory?0:civilizationEra(r.game.players[t.owner]);
-      if(key==='mine'&&era>=4)key=era>=5?'open-pit':'steam-mine';
+      if(key==='mine'&&era>=4){
+        key=era>=5?'open-pit':'steam-mine';
+        if(key==='open-pit')width=31;
+      }
       if(key==='farm'&&!stage&&!far&&!memory){
         const neighbors=DIRECTIONS.map((_,i)=>adjoiningFarm(r.index,t,i)).filter(Boolean);
         const crop=fieldCrop(t),inner=neighbors.some(n=>n.id<t.id);
@@ -712,6 +717,10 @@ export class Riverlands{
       // runway side of the hangar doors, including when the LOD changes.
       const e=site.matrix.elements;
       this.runways.set(t.id,{unit:e[0],y:e[13]+airfield.y*e[5],x:airfield.x*e[0],z:airfield.z*e[0],span:airfield.span*e[0]});
+    }
+    if(!memory&&(t.cityId!=null||t.district||t.improvement||t.fort)){
+      const e=site.matrix.elements;
+      this.roofHeights.set(t.id,e[13]+model.geometry.boundingBox.max.y*e[5]);
     }
     if(detailed&&!memory)this.depths.set(t.id,site.depth);
     if(!this.sites.has(id))this.sites.set(id,[]);

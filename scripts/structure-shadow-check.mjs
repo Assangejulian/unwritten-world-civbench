@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 const root=pathToFileURL(process.cwd()+'/').href;
 register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,n){if(s==='/rules.mjs')return n(${JSON.stringify(root)}+'src/rules.mjs',c);return n(s,c);}`));
 const {structureShadowCasterKind,structureShadowCasterKey,groundShadowRay,projectStructureShadow}=await import('../web/structure-shadow.js');
-const {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting}=await import('../web/world-lighting.js');
+const {WORLD_LIGHTING,bakeWorldLighting,bindWorldLighting,worldLightingSteps}=await import('../web/world-lighting.js');
 const {groundMaterial}=await import('../web/terrain-art.js');
 const THREE=await import('../web/vendor/three/three.module.js');
 const sun=WORLD_LIGHTING.sun,ray={x:-sun[0]/sun[1],z:-sun[2]/sun[1]},near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.24,[actual,expected]);
@@ -84,6 +84,18 @@ assert.equal(shader.uniforms.projectedShadowMap.value,trial.projectedTexture);
 bindWorldLighting(material,old);
 assert.equal(shader.uniforms.projectedShadowEnabled.value,0);
 assert.equal(shader.uniforms.projectedShadowMap.value,null);
+// A zoom may be interrupted or resumed between any two slices. Both
+// paths must leave the same channels as an uninterrupted first load.
+const paused=worldLightingSteps(r);
+assert.equal(paused.next().done,false);
+paused.return();
+const steps=worldLightingSteps(r);
+let part=steps.next(),slices=1;
+while(!part.done){part=steps.next();slices++;}
+assert(slices>1);
+assert.deepEqual(part.value.texture.image.data,trial.texture.image.data);
+assert.deepEqual(part.value.projectedTexture.image.data,trial.projectedTexture.image.data);
+part.value.dispose();
 material.dispose();
 trial.dispose();old.dispose();
 console.log(JSON.stringify({flat:flat.drop,uphill:up.drop,downhill:down.drop,counts:trial.stats.shadowTrial.counts,polygons,bakedBytes:trial.stats.bytes,projectedBytes:trial.stats.projectedBytes}));

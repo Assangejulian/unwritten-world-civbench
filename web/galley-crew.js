@@ -9,7 +9,7 @@ const gripHeight=(grip,side)=>-.483*grip*side-.093;
 const local=(bone,x,y,z)=>v(x,y,z).applyQuaternion(bone.quaternion).add(bone.position);
 const up=v(0,1,0);
 
-function sailor({form,rod,oval,field},x,skin,cloth,band,helmsman=false){
+function sailor({form,rod,oval,field,sailorHead},x,skin,cloth,band,helmsman=false){
   const d=1;
   form([[-.196,.324,.281,0,x],[.088,.384,.286,0,x],[.218,.346,.249,0,x],
     [.551,.378,.262,.034*d,x],[.866,.472,.319,.123*d,x],
@@ -18,7 +18,9 @@ function sailor({form,rod,oval,field},x,skin,cloth,band,helmsman=false){
   form([[.139,.379,.285,0,x],[.243,.382,.281,0,x]],hide,11);
   form([[1.082,.339,.258,.165*d,x],[1.199,.248,.194,.181*d,x],
     [1.236,.172,.172,.171*d,x]],band,11);
-  form([[1.146,.137,.134,.158*d,x],[1.379,.127,.143,.203*d,x],
+  const fitted=sailorHead(x,skin);
+  if(fitted)form([[1.146,.137,.134,.158,x],[1.377,.127,.143,.203,x],[1.461,.14,.15,.18,x]],skin,12);
+  else form([[1.146,.137,.134,.158*d,x],[1.379,.127,.143,.203*d,x],
     [1.409,.164,.177,.24*d,x],[1.534,.203,.232,.222*d,x],
     [1.721,.211,.232,.213*d,x],[1.844,.171,.184,.159*d,x]],skin,14);
   form([[1.468,.176,.122,.071*d,x],[1.685,.244,.239,.174*d,x],
@@ -27,11 +29,11 @@ function sailor({form,rod,oval,field},x,skin,cloth,band,helmsman=false){
     [1.828,.232,.246,.157*d,x]],band,14,.016);
   rod([x+.142,1.701,-.039*d],[x+.327,1.52,-.156*d],.073,band,.028);
   if(!field){
-    rod([x,1.638,.427*d],[x,1.507,.497*d],.032,skin,.052);
+    if(!fitted)rod([x,1.638,.427*d],[x,1.507,.497*d],.032,skin,.052);
     for(const s of [-1,1]){
       rod([x+s*.046,1.611,.434*d],[x+s*.163,1.624,.367*d],.019,ink);
-      oval(x+s*.217,1.525,.18*d,.044,.078,.043,skin,6);
-      rod([x+s*.128,1.473,.329*d],[x,1.357,.433*d],.063,ink,.079);
+      if(!fitted)oval(x+s*.217,1.525,.18*d,.044,.078,.043,skin,6);
+      if(!fitted||helmsman)rod([x+s*.128,1.473,.329*d],[x,1.357,.433*d],.063,ink,.079);
     }
     rod([x-.338,1.07,.326*d],[x+.292,.345,.215*d],.043,hide);
     oval(x-.226,.931,.388*d,.069,.072,.041,brass,7);

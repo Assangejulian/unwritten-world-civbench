@@ -12,6 +12,7 @@ export const figures={
   inquisitor:foot(10.541,7.749,'burner'),
   guru:foot(10.562,8.982,'beads'),
   envoy:foot(10.209,6.53,'scroll'),
+  herbalist:foot(10.26,6.46,'herbs'),
   surgeon:foot(10.234,7.626,'case'),
   fieldmedic:foot(10.247,6.637,'hand'),
   rockband:foot(10.249,7.566,'guitar'),

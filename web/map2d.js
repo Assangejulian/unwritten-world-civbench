@@ -191,7 +191,10 @@ export class MapRenderer extends TerrainRenderer {
       if(parked)pose.heading=0;
       if(u.type==='drone'&&attack){const target=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)target.x+=Math.round((ground.x-target.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(target.y-ground.y,target.x-ground.x);}
       let flightGround=ground;if(['bomber','stealthbomber','fighter','jetfighter','stealthfighter'].includes(u.type)&&attack&&!this.reduced){const f=Math.max(0,Math.min(1,(this.actionTime-attack.started)/1.1)),dest=this.position(this.game.map.tiles[attack.target.tile]);if(this.game.map.wrapX)dest.x+=Math.round((ground.x-dest.x)/(R*SQ*this.game.map.width))*R*SQ*this.game.map.width;pose.heading=Math.atan2(dest.y-ground.y,dest.x-ground.x)+(f>.70?Math.PI:0);const reach=f<.375?f/.375:f<.70?1:(1-f)/.30;flightGround={x:ground.x+(dest.x-ground.x)*reach,y:ground.y+(dest.y-ground.y)*reach};}if(spec.domain==='air'&&this.tileAtWorld(flightGround.x,flightGround.y)?.hidden)continue;
-      const p=this.projectGround(flightGround.x,flightGround.y),flightHeight=aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced}),altitude=flightHeight*scale;const companion=this.unitsById.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);p.x+=companion?(u.id<companion.id?-1:1)*spread*.5*pairing:(index-(units.length-1)/2)*spread;const clearance=id=>{const n=this.game.map.tiles[id];return n&&(this.cityIndex.has(id)||n.district||n.improvement||n.fort)?22*scale:0;};const clearancePx=spec.domain!=='air'?(moving?clearance(moving.from)*(1-progress(moving))+clearance(moving.to)*progress(moving):clearance(tile)):0;if(clearancePx)p.y+=clearancePx;
+      const p=this.projectGround(flightGround.x,flightGround.y),transport=unitTransport(u,this.tileAtWorld(ground.x,ground.y)||t);
+      const flightHeight=transport?0:aircraftAltitude(u.type,{time:this.actionTime,stage:pose.stage,attack,ghost,reduced:this.reduced});
+      const altitude=flightHeight*scale;
+      const companion=this.unitsById.get(u.linkedUnit),moving=u.activity?.action.type==='move'?u.activity:null,otherMove=companion?.activity?.action.type==='move'?companion.activity:null,progress=a=>Math.max(0,Math.min(1,(this.actionTime-a.started)/Math.max(.001,a.ends-a.started)));let pairing=companion?.tile===u.tile?1:0;if(moving?.action.detach&&pairing)pairing=1-progress(moving);else if(otherMove?.action.detach&&pairing)pairing=1-progress(otherMove);else if(moving&&companion?.tile===moving.to)pairing=progress(moving);else if(otherMove&&otherMove.to===u.tile)pairing=progress(otherMove);p.x+=companion?(u.id<companion.id?-1:1)*spread*.5*pairing:(index-(units.length-1)/2)*spread;const clearance=id=>{const n=this.game.map.tiles[id];return n&&(this.cityIndex.has(id)||n.district||n.improvement||n.fort)?22*scale:0;};const clearancePx=!flightHeight&&spec.domain!=='air'?(moving?clearance(moving.from)*(1-progress(moving))+clearance(moving.to)*progress(moving):clearance(tile)):0;if(clearancePx)p.y+=clearancePx;
       if(parked){
         const center=this.screen(t);
         // Projection of the same parking spot on the baked diagonal plate.
@@ -211,7 +214,7 @@ export class MapRenderer extends TerrainRenderer {
       }
       if(p.x<-160||p.x>this.width+160||p.y<-160||p.y-altitude>this.height+160)continue;
       if(PAINTED_UNITS[u.type]&&!this.unitSprites.painted.sheets.has(u.type)&&!this.unitSprites.painted.pending.has(u.type))this.unitSprites.painted.ensure(u.type,()=>{if(!this.disposed)this.unitFrame=true;});
-      const transport=unitTransport(u,this.tileAtWorld(ground.x,ground.y)||t),active=!ghost&&this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted,rig=UNIT_RIGS[u.type],naval=spec.domain==='sea'||!!transport;
+      const active=!ghost&&this.selected?.type==='unit'&&this.selected.id===u.id,ready=u.moves>0&&!u.acted,rig=UNIT_RIGS[u.type],naval=spec.domain==='sea'||!!transport;
       if(transport&&!this.transportLoad)this.transportLoad=this.unitSprites.transports.load(this.onUnitArt);
       const hasPainted=this.unitSprites.painted.sheets.has(u.type);let dx=0,dy=0,rotation=0,alpha=1;
       if(!this.reduced&&!ghost){
@@ -239,7 +242,7 @@ export class MapRenderer extends TerrainRenderer {
       // Project from the same interpolated pose/formation as the painted unit.
       // Planes parked aboard a carrier keep their local deck contact instead
       // of adding another shadow onto the water beneath their host.
-      const shadowKind=spec.domain==='air'?(u.type==='drone'?'drone':'air'):transport?'transport':naval?'sea':'land';
+      const shadowKind=spec.domain==='air'||flightHeight>0?(u.type==='drone'?'drone':'air'):transport?'transport':naval?'sea':'land';
       if(resting||parked){rotation=resting?0:-.58;dy=0;}
       const unitProjection=this.unitGroundShadowTrial&&!window.__noRelight&&this.zoom>.44&&!ghost&&!(deckHost&&!attack);
       if(onlyIndex===null){

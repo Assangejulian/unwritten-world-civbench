@@ -177,7 +177,7 @@ export class UnitGroundShadows{
         const water=isWater(tile);
         if(!air&&water!==sea)return null;
         // The normal .38 bias alone puts the contact below the .48 road.
-        return r.surfaceHeight(wx,wz)+(trackLength&&tile.road&&!tile.roadPillaged?.18:0);
+        return r.surfaceHeight(wx,wz,tile)+(trackLength&&tile.road&&!tile.roadPillaged?.18:0);
       };
       const width=vehicle?Math.min(13,Math.max(6,alternate?.hull||8)):large?6.8:Math.min(4.7,Math.max(2.6,height*.253));
       const footprint=kind==='walker'?unitShadowFootprint(x,z,height,width,large||vehicle?4.9:3,this.light,receiver,false,0,vehicle?8:large?7:6,

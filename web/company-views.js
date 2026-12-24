@@ -2,7 +2,7 @@
 const views={
   giantdeathrobot:[0.553,0.142,1],
   autonomousinfantry:[0.856,0.204,-1],
-  herbalist:[0.939,0.133,-1],
+  herbalist:[0.22,0.074,-1],
   surgeon:[0.488,0.236,-1],
   fieldmedic:[0.87,0.069,-1],
   envoy:[0.389,0.107,-1],

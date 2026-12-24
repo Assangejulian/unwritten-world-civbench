@@ -30,7 +30,7 @@ html[data-ui="b"] #victory-threat{top:54px}
   html[data-ui="b"] #victory-threat{top:88px}
   /* The compact skin has a two-row resource bar on phones. Leave a free
      dispatch strip above the task cards and portraits only while necessary. */
-  html[data-ui="b"] #app:has(> #victory-threat:not([hidden]))> :is(#b4-left,#b4-ribbon){padding-top:26px}
+  html[data-ui="b"] #app:has(> #victory-threat:not([hidden]))> :is(#b4-left,#b4-ribbon){padding-top:42px}
 }
 
 /* The illustration is requested only for the visible result. Unknown/archived

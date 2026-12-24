@@ -96,6 +96,38 @@ function setGameView(next){
   if(view!==next){dismissHover();setUnitDetails(false);syncVictoryThreat(null);mapTacks.suspend();view=next;viewGeneration++;renderer.marchOrder=null;renderer.orderPreview=null;movementReplay.invalidate();renderer.clearMovementPresentation(next);}
   return viewGeneration;
 }
+function canWatchLeaders(){
+  if(!game||!session||session.role==='seat'||game.visuals?.view!==view)return false;
+  if(session.role==='observer'||session.role==='host')return true;
+  return session.mode==='turns'?session.autonomous===true:!game.players.some(p=>p.alive&&p.manual);
+}
+function watchLeader(id){
+  if(!canWatchLeaders()||menuShown||activeModal||!Number.isInteger(id))return;
+  if(id!==-1&&(!game.players[id]?.alive||!identityKnown(game.players[id])))return;
+  return changePerspective(id===view?-1:id,true);
+}
+async function changePerspective(next,portrait=false){
+  if(session?.role==='seat')return;
+  const previous=view,selected=selectedPlayer,world=game.id;
+  cancelOrder();
+  const transition=setGameView(next);
+  selection=null;
+  if(next>=0)selectedPlayer=next;
+  // Fetch an authorized full snapshot before recentering or drawing the new POV.
+  await refresh(true);
+  if(transition!==viewGeneration||game.id!==world)return;
+  if(game.visuals?.view!==view){
+    selectedPlayer=selected;
+    setGameView(previous);
+    renderAll();
+    return;
+  }
+  if(!portrait){if(view>=0)focusPlayer(view);else renderer.fit();return;}
+  if(view>=0){
+    const home=game.cities.find(c=>c.owner===view&&c.isCapital)||game.cities.find(c=>c.owner===view)||game.units.find(u=>u.owner===view);
+    if(home)renderer.focus(home.tile);
+  }else toast('已返回全知视角');
+}
 const audio=new GameAudio(recordDelay);
 const missions=createMissionTheater(renderer,audio);
 const playArchiveTab=bindSoundControls(audio);
@@ -217,8 +249,14 @@ function renderManagedPlay(){modelObserver.update({game,session,view});}
 function canControl(owner){return session?.role!=='observer'&&session?.role!=='host'&&view>=0&&owner===view&&owner===selectedPlayer&&currentPlayer()?.manual&&!session?.busy&&(session?.mode!=='turns'||session.activePlayer===owner&&session.phase!=='ai');}
 let endgameViewKey=null,disposeMatchHistory=null;
 const isEndgameModal=name=>name==='victory'||name==='matchHistory';
+// A loaded save can share the game ID of a previous result. Changing
+// spectator seats, on the other hand, must not announce it a second time.
+function resultKey(g,s){
+  const w=g?.winner;
+  return w?JSON.stringify([g.id,s?.world_epoch??s?.world,w.player,w.type,w.turn,w.score]):null;
+}
 function resultViewKey(g,s){
-  return g?.winner?JSON.stringify([g.id,s?.world_epoch??s?.world,g.visuals?.view,g.winner.player,g.winner.type,g.winner.turn,g.winner.score]):null;
+  return g?.winner?JSON.stringify([resultKey(g,s),g.visuals?.view]):null;
 }
 function disposeEndgameModal(){
   disposeMatchHistory?.();disposeMatchHistory=null;endgameViewKey=null;
@@ -238,7 +276,7 @@ async function refresh(force=false,freshRevision=false){
     const deltaOk=(!force||fresh)&&!resumeSpectator&&game?.visuals?.view===requestView&&session;
     let response=await api(route+(deltaOk?'&since='+session.revision+'&game='+encodeURIComponent(game.id):''));
     if(!currentRequest())return;
-    const oldGame=game,wasBusy=session?.busy,oldClock=session?.time||0;
+    const oldGame=game,wasBusy=session?.busy,wasInterrupted=session?.roundInterrupted,oldClock=session?.time||0;
     if(response.delta){try{response.game=mergeStateDelta(game,response.delta,session?.revision,requestView);}catch{
       response=await api(route);if(!currentRequest())return;
     }}
@@ -264,8 +302,12 @@ async function refresh(force=false,freshRevision=false){
     if(changed||!oldGame)refreshRankings(rankingsContext());
     if(['audience','governors','worldsystems'].includes(activeModal)&&(changed||!oldGame||imperialView!==view)&&!$('modal-body').contains(document.activeElement)&&currentImperialStamp()!==imperialStamp)renderImperial();
     if(!menuShown){const warning=spaceRaceWarning(game,view,session);if(warning)toast(warning.text,warning.urgent);}
+    if(session.roundInterrupted&&!wasInterrupted)toast('回合结算中断，请读取上一次正常存档。',true);
     missions.sync(game,session,view,menuShown);
-    syncAudio();renderTransport();audience.update(game,session,{menuShown,activeModal,view,suppressAuto:true});if(game.winner&&shownWinner!==game.id&&started&&!activeModal&&!menuShown&&!audience.dialog.open&&!missions.busy){shownWinner=game.id;openModal('victory');}
+    syncAudio();renderTransport();audience.update(game,session,{menuShown,activeModal,view,suppressAuto:true});
+    if(!game.winner)shownWinner=null;
+    else if(shownWinner!==resultKey(game,session)&&started&&!activeModal&&!menuShown&&
+      !document.hidden&&!document.querySelector('dialog[open]')&&!missions.busy)await openModal('victory');
   }catch(e){if(currentRequest()){console.error('State refresh failed:',e.stack);toast(e.message,true);}}finally{polling=false;finishRefresh();}}
 function act(action,player=selectedPlayer,options={}){
   const key=player+':'+JSON.stringify(action);if(pendingCommands.has(key))return pendingCommands.get(key);
@@ -295,7 +337,7 @@ async function pauseAutonomousTurns(){
 }
 // Publish the current client snapshot for the Universe presentation.
 // Shared command bridge: all presentation actions use existing legal entry points.
-window.__hexUi={act:(action,player)=>act(action,player),mutate:(r,d)=>mutate(r,d),api:(r,d)=>api(r,d),openModal:(n,opts)=>openModal(n,opts),openLeader:id=>openLeader(id),closeModal:()=>closeModal(),showStartMenu:()=>showStartMenu(),focusTile:t=>renderer.focus(t),selectTile:(t,unitId)=>{const tile=typeof t==='number'?game?.map.tiles[t]:t;if(!tile)return;const unit=Number.isInteger(unitId)?game.units.find(u=>u.id===unitId&&u.tile===tile.id):null;cancelOrder();selectTile(tile,null,unit||undefined);},toast:(m,e)=>toast(m,e),openOffer:id=>openAudience(id),canControl:o=>canControl(o),openWorkshop:(id,mode)=>openCityWorkshop(id,['production','gold','faith'].includes(mode)?mode:'production'),modal:()=>activeModal};
+window.__hexUi={canWatchLeaders,watchLeader,act:(action,player)=>act(action,player),mutate:(r,d)=>mutate(r,d),api:(r,d)=>api(r,d),openModal:(n,opts)=>openModal(n,opts),openLeader:id=>openLeader(id),closeModal:()=>closeModal(),showStartMenu:()=>showStartMenu(),focusTile:t=>renderer.focus(t),selectTile:(t,unitId)=>{const tile=typeof t==='number'?game?.map.tiles[t]:t;if(!tile)return;const unit=Number.isInteger(unitId)?game.units.find(u=>u.id===unitId&&u.tile===tile.id):null;cancelOrder();selectTile(tile,null,unit||undefined);},toast:(m,e)=>toast(m,e),openOffer:id=>openAudience(id),canControl:o=>canControl(o),openWorkshop:(id,mode)=>openCityWorkshop(id,['production','gold','faith'].includes(mode)?mode:'production'),modal:()=>activeModal};
 function emitRendered(){syncVictoryThreat(game.visuals?.view===view?game.victoryThreat:null);planner.sync();planner.syncMarch();taskDock.sync();syncWorkshopLauncher();if(activeModal==='cityWorkshop')renderCityWorkshop();window.__hexUiState={game,view,selectedPlayer,selection,session};window.dispatchEvent(new CustomEvent('hex:rendered',{detail:window.__hexUiState}));if(orderMode?.land)syncLandPurchase();}
 function renderAll(){mapTacks.sync();renderer.setYieldPlayer(view>=0?game.players[view]:currentPlayer(),view);renderHeader();renderPlayers();renderInspector();renderResearch();renderEvents();renderer.selected=selection;renderer.dirty=true;emitRendered();}
 function renderUpdatedPanels(previous,wasBusy){
@@ -708,7 +750,9 @@ function tileReadout(tile,event,unit){
   unitHover=units.length?{tile:tile.id,id:unit?.id,key:memoryHoverKey(),game}:null;
   const bodyMarkup=unit?hoveredUnitMarkup(unit,units):orderMode&&units.length?occupantsMarkup(units,true):`<strong>${esc(tileTitle(tile))}</strong><span>${tile.hill?'丘陵 · ':''}${featureName(tile)?featureName(tile)+' · ':''}${tile.river?'河流 · ':''}${r?r.name+' · ':''}${tile.improvement?improvementName(tile):''}</span><br><span>${identityKnown(game.players[tile.owner])?esc(game.players[tile.owner].name)+' · ':''}坐标 ${tile.q}, ${tile.r}</span>${!tile.surveyed&&!city&&!tile.district?'<br><span>'+YIELD_KEYS.filter(k=>renderer.tileYields(tile)[k]).map(k=>YIELD_LABELS[k]+' '+fmt(renderer.tileYields(tile)[k])).join(' · ')+'</span>':''}${tile.village?'<br><span>部落村庄 · 首次进入可获得随机奖励</span>':''}${tile.camp?'<br><span>蛮族营寨 · 驻军守卫，间隔派出增援；清除驻军即可摧毁</span>':''}${tile.ruin?'<br><span>古代遗迹 · 单位进入后可获得探索奖励</span>':''}${tile.surveyed?'<br><span>仅测绘地形</span>':tile.visible===false?'<br><span>上次探索记录，当前不在视野内</span>':''}${occupantsMarkup(units)}`;
   const build=tile.construction,constructionLine=build?'<br><span data-construction-readout>施工中 · '+esc(PRODUCTION[build.item]?.name||'项目')+' · '+(build.stage==='started'?'地基':'搭建中')+'</span>':'';
-  const site=planner.siteText(tile);$('hover').innerHTML=bodyMarkup+constructionLine+(site?'<br><span data-settlement-readout>'+esc(site)+'</span>':'')+battlefieldMarkup(tile)+tileNaturalMarkup(tile)+tileClimateMarkup(tile);for(const line of $('hover').querySelectorAll(':scope>span'))if(!line.children.length)line.textContent=line.textContent.replace(/\s*·\s*$/,'');$('hover').hidden=false;placeTooltip($('hover'),event.clientX,event.clientY);
+  const home=tile.district&&!tile.hidden&&tile.visible!==false&&identityKnown(game.players[tile.owner])&&game.cities.find(c=>c.id===tile.district.city&&c.owner===tile.owner);
+  const districtLine=home?'<br><span data-district-home>所属城市 · '+esc(home.name)+'</span>':'';
+  const site=planner.siteText(tile);$('hover').innerHTML=bodyMarkup+districtLine+constructionLine+(site?'<br><span data-settlement-readout>'+esc(site)+'</span>':'')+battlefieldMarkup(tile)+tileNaturalMarkup(tile)+tileClimateMarkup(tile);for(const line of $('hover').querySelectorAll(':scope>span'))if(!line.children.length)line.textContent=line.textContent.replace(/\s*·\s*$/,'');$('hover').hidden=false;placeTooltip($('hover'),event.clientX,event.clientY);
 }
 // Population medallion tooltip: the exact ETA first, then the food stock, net food and housing that drive it.
 function growthReadout(city,growth){
@@ -1469,18 +1513,18 @@ function renderTransport(){
   if(!session)return;gameTimeLabels.refresh();updateMenu();if(activeModal==='audience')updateLeaderClock();if(activeModal==='diplomacy'&&modalTab==='relations'&&Math.floor(session.time||0)!==diplomacySecond){diplomacySecond=Math.floor(session.time||0);renderDiplomacy();}updateEconomyEstimates();const playing=session.running,turns=session.mode==='turns',native=turns&&session.autonomous===true,manualTurns=turns&&!native;
   $('play').classList.toggle('running',playing);const play=icon(manualTurns?'arrow':playing?'pause':'play')+`<span>${manualTurns?session.phase==='ai'?'AI 行动中…':'结束回合':playing?'暂停对局':'继续模拟'}</span>`;
   if(play!==playMarkup){playMarkup=play;$('play').innerHTML=play;}
-  $('play').disabled=!(native&&playing)&&(actionBusy||session.busy)||!!game.winner||manualTurns&&!session.canEndTurn;
+  $('play').disabled=!!session.roundInterrupted||!(native&&playing)&&(actionBusy||session.busy)||!!game.winner||manualTurns&&!session.canEndTurn;
   showResultShortcut($('app'),!!game.winner,()=>openModal('victory'));
-  $('app').classList.toggle('turn-based',turns);$('app').classList.toggle('native-turn-spectator',native);$('step').hidden=manualTurns;$('speed').hidden=turns;
-  $('step').disabled=actionBusy||session.busy||!!game.winner||playing;const step=$('step').querySelector('span'),stepLabel=native?'推进一轮':turns?'推进 1 回合':'推进 1 秒';
+  $('app').classList.toggle('turn-based',turns);$('app').classList.toggle('native-turn-spectator',native);$('step').hidden=manualTurns;$('speed').hidden=manualTurns;
+  $('step').disabled=!!session.roundInterrupted||actionBusy||session.busy||!!game.winner||playing;const step=$('step').querySelector('span'),stepLabel=native?'推进一轮':turns?'推进 1 回合':'推进 1 秒';
   if(step.textContent!==stepLabel)step.textContent=stepLabel;
-  label('run-status',game.winner?'历史已写下结局':native?playing?'串行观战 · 各文明依次行动':session.busy?(session.presentationPaused?'已暂停 · 当前决策收尾':'正在完成当前轮'):'串行观战 · 已暂停':turns?session.phase==='ai'?'AI 依次行动中':session.canEndTurn?'你的回合 · 等待命令':'等待当前文明行动':session.busy?'正在准备世界':playing?'所有文明实时并行':'已暂停 · 可下达命令');$('run-status').parentElement.classList.toggle('active',playing);
+  label('run-status',game.winner?'历史已写下结局':session.roundInterrupted?'结算中断 · 请读取存档':native?playing?'串行观战 · 各文明依次行动':session.busy?(session.presentationPaused?'已暂停 · 当前决策收尾':'正在完成当前轮'):'串行观战 · 已暂停':turns?session.phase==='ai'?'AI 依次行动中':session.canEndTurn?'你的回合 · 等待命令':'等待当前文明行动':session.busy?'正在准备世界':playing?'所有文明实时并行':canWatchLeaders()?'实时观战 · 已暂停':'已暂停 · 可下达命令');$('run-status').parentElement.classList.toggle('active',playing);
   if(document.activeElement!==$('speed'))$('speed').value=String(session.rate||1);renderPhase();
 }
 function renderPhase(){
   const statuses=session.players||[],round=session.lastRound,elapsed=Math.floor(session.time||0),remaining=Math.max(0,Math.ceil((session.nextEconomy||20)-(session.time||0)));
   $('turn-phase').classList.toggle('resolving',!!session.running);$('round-report').disabled=!round||session.busy;
-  if(session.mode==='turns'){const active=game.players[session.activePlayer],activeName=active&&leaderLabel(active)?leaderLabel(active):'当前文明';$('turn-phase').classList.toggle('resolving',session.phase==='ai');$('phase-title').textContent='第 '+game.turn+' 回合 · '+(session.phase==='ai'?activeName+' 行动中':session.canEndTurn?'你的回合':'等待 '+activeName);$('phase-detail').textContent='各文明依次行动 · 完成一轮后结算生产、研究与收入';$('phase-players').innerHTML=game.players.filter(p=>p.alive).map(p=>`<span class="phase-player ${p.id===session.activePlayer?'current':''}" style="--civ:${safeColor(p.color)}">${esc(p.short)}</span>`).join('');renderer.activePlayer=session.activePlayer;taskDock.sync();return;}
+  if(session.mode==='turns'){const active=game.players[session.activePlayer],activeName=active&&leaderLabel(active)?leaderLabel(active):'当前文明';$('turn-phase').classList.toggle('resolving',session.phase==='ai');$('phase-title').textContent='第 '+game.turn+' 回合 · '+(session.roundInterrupted?'结算中断':session.phase==='ai'?activeName+' 行动中':session.canEndTurn?'你的回合':'等待 '+activeName);$('phase-detail').textContent='各文明依次行动 · 完成一轮后结算生产、研究与收入';$('phase-players').innerHTML=game.players.filter(p=>p.alive&&identityKnown(p)).map(p=>`<span class="phase-player ${p.id===session.activePlayer?'current':''}" style="--civ:${safeColor(p.color)}">${esc(p.short)}</span>`).join('');renderer.activePlayer=session.activePlayer;taskDock.sync();return;}
   $('phase-title').textContent=`实时 ${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(elapsed%60).padStart(2,'0')} · 经济周期 ${game.turn}`;
   const key=JSON.stringify([game.id,statuses,session.running,selectedPlayer,view,game.players[view]?.met]);
   if(key!==phaseKey){phaseKey=key;$('phase-players').innerHTML=game.players.filter(p=>p.alive&&identityKnown(p)).map(p=>{const status=statuses.find(s=>s.id===p.id);return `<button class="phase-player ${session.running&&(status?.active||status?.planning)?'current':''} ${selectedPlayer===p.id?'selected':''}" data-turn-player="${p.id}" style="--civ:${safeColor(p.color)}" title="${esc(p.name)} · ${status?'排队 '+status.queued+' · 行动 '+status.active:'此文明状态受战争迷雾保护'}" aria-label="定位 ${esc(p.name)}"><i></i><span>${esc(p.short)}</span></button>`;}).join('');$('phase-players').querySelectorAll('[data-turn-player]').forEach(b=>b.onclick=()=>focusPlayer(Number(b.dataset.turnPlayer)));}
@@ -1568,7 +1612,7 @@ async function renderModal(opts){
 
   if(['audience','governors','worldsystems'].includes(activeModal)){renderImperial(opts?.task);return;}
   if(activeModal==='update'){activeUpdateDispose?.();activeUpdateDispose=mountUpdaterPanel($('modal-body'),{api,toast,esc,onBadgeChange:has=>$('menu-update')?.classList.toggle('has-update',has)});return;}
-  if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory'){renderVictory();mountMatchHistoryButton($('modal-body'),game,()=>openModal('matchHistory'));}else if(activeModal==='matchHistory'&&game?.winner)disposeMatchHistory=mountMatchHistory($('modal-body'),game,{theme:victoryTheme(game.winner),back:async()=>{await openModal('victory');$('victory-replay')?.focus({preventScroll:true});}});else if(activeModal==='round')renderRound();
+  if(activeModal==='religion')await mountReligionCouncil($('modal-body'),game,currentPlayer(),{control:canControl(selectedPlayer),loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,act});else if(activeModal==='wonders'||activeModal==='greatpeople')mountHeritage($('modal-body'),game,currentPlayer(),{kind:activeModal,control:canControl(selectedPlayer),act,loadActions:async()=>(await api('observation?player='+selectedPlayer)).legalActions,focus:tile=>{closeModal();renderer.focus(tile);}});else if(activeModal==='audio')renderAudio();else if(activeModal==='leaders')renderLeaders();else if(activeModal==='setup')renderSetup();else if(activeModal==='congress')renderCongress();else if(activeModal==='diplomacy')renderDiplomacy();else if(activeModal==='drivers')renderDrivers();else if(activeModal==='saves')await renderSaves();else if(activeModal==='help')renderHelp();else if(activeModal==='victory'){renderVictory();mountMatchHistoryButton($('modal-body'),game,()=>openModal('matchHistory'));shownWinner=resultKey(game,session);}else if(activeModal==='matchHistory'&&game?.winner)disposeMatchHistory=mountMatchHistory($('modal-body'),game,{theme:victoryTheme(game.winner),back:async()=>{await openModal('victory');$('victory-replay')?.focus({preventScroll:true});}});else if(activeModal==='round')renderRound();
 }
 function driverOptions(selected){return drivers.map(d=>`<option value="${esc(d.file)}" ${d.file===selected?'selected':''}>${esc(d.file)}${d.status==='ready'?'':' · 需编译'}</option>`).join('');}
 async function renderModelApi(){
@@ -1885,7 +1929,7 @@ async function renderSaves(){
   const options=document.createElement('details');options.className='save-options';options.innerHTML='<summary>自动保存设置</summary>';options.append($('modal-body').querySelector('.autosave-settings'));$('modal-body').querySelector('.modal-intro').after(options);
   bindAutosave('save-auto');$('save-now').onclick=async()=>{const saved=await mutate('save',{label:$('save-label').value});if(saved){toast('存档已保存。');await renderSaves();}};
   $('download-save').onclick=()=>{const a=document.createElement('a');a.href='/api/save';a.download='civilization.json';a.click();};$('upload-save').onclick=()=>$('save-file').click();
-  $('modal-body').querySelectorAll('[data-load]').forEach(b=>b.onclick=async()=>{const result=await mutate('load',{file:b.dataset.load});if(result){started=true;shownWinner=game.winner?game.id:null;selection=null;setGameView(-1);await refresh(true);closeModal();await hideStartMenu();focusPlayer(0);toast('存档已载入，镜头已定位首都。');}});
+  $('modal-body').querySelectorAll('[data-load]').forEach(b=>b.onclick=async()=>{const result=await mutate('load',{file:b.dataset.load});if(result){started=true;shownWinner=null;selection=null;setGameView(-1);await refresh(true);closeModal();await hideStartMenu();focusPlayer(0);toast('存档已载入，镜头已定位首都。');}});
 }
 function replacementStats(spec,kind){return kind==='unit'?[['移动',spec.moves],['近战战力',spec.strength],...(spec.ranged?[['远程战力',spec.ranged],['射程',spec.range]]:[]),...(spec.antiCavalry?[['反骑兵加成','+'+spec.antiCavalry]]:[])]:[...Object.entries(spec.yields||{}).map(([key,n])=>[YIELD_LABELS[key]||key,'+'+n]),...(spec.housing?[['住房','+'+spec.housing]]:[]),...(spec.amenities?[['宜居度','+'+spec.amenities]]:[]),...(spec.defense?[['城墙生命','+'+spec.defense]]:[])];}
 function replacementProfile(key,kind){const spec=(kind==='unit'?UNITS:BUILDINGS)[key],base=(kind==='unit'?UNITS:BUILDINGS)[spec.replaces];return `<h4>特色${kind==='unit'?'单位':'建筑'} · ${esc(spec.name)}</h4><p class="replacement-origin">替代${esc(base.name)} <button type="button" class="replacement-info" data-base-kind="${kind}" data-base-key="${esc(spec.replaces)}" aria-label="查看原版${esc(base.name)}的属性">i</button></p><p class="replacement-stats">${replacementStats(spec,kind).map(([label,n])=>esc(label)+' '+esc(n)).join(' · ')} · 造价 ${spec.cost}</p><p class="replacement-abilities">${esc(spec.abilityDescription||'保留原版能力。')}</p>`;}
@@ -2082,7 +2126,7 @@ function renderVictory(){
 $('brand').onclick=()=>showStartMenu();document.querySelectorAll('[data-modal]').forEach(b=>b.onclick=()=>openModal(b.dataset.modal));$('close-modal').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const rect=$('modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeModal();}});$('modal').addEventListener('cancel',event=>{if(event.defaultPrevented||activeModal==='audience'&&$('modal-body').querySelector('.lm[data-view="deal"]'))return;if(isEndgameModal(activeModal)){event.preventDefault();closeModal();return;}const page=activeModal;activeModal=null;if(page==='setup')cancelPendingLobby();});$('modal').addEventListener('close',()=>audio.stopPreview());
 $('play').onclick=async()=>{if(session.mode==='turns'&&!session.autonomous){await mutate('end-turn',turnEnvelope({player:view,view}));return;}if(session.autonomous&&session.running)await pauseAutonomousTurns();else if(session.running)await mutate('pause');else await mutate('play');};$('step').onclick=()=>mutate('step',{seconds:1});$('speed').onchange=()=>mutate('speed',{rate:Number($('speed').value)});
 $('takeover').onclick=async()=>{const p=currentPlayer(),result=await mutate('control',{player:p.id,manual:!p.manual});if(result){if(currentPlayer().manual){setGameView(p.id);await refresh(true);toast('已接管'+p.name);}else{toast('已交还电脑');}focusPlayer(p.id);}};
-$('rankings').onclick=()=>{if($('modal').open)closeModal();openRankings(rankingsContext());};mountRankingsButton(()=>openRankings(rankingsContext()));$('perspective').onchange=async()=>{cancelOrder();const transition=setGameView(Number($('perspective').value));selection=null;if(view>=0)selectedPlayer=view;await refresh(true);if(transition!==viewGeneration||game?.visuals?.view!==view)return;if(view>=0)focusPlayer(view);else renderer.fit();};
+$('rankings').onclick=()=>{if($('modal').open)closeModal();openRankings(rankingsContext());};mountRankingsButton(()=>openRankings(rankingsContext()));$('perspective').onchange=()=>changePerspective(Number($('perspective').value));
 $('north-map').onclick=()=>renderer.setViewAngle?.();
 $('zoom-in').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,1.25);$('zoom-out').onclick=()=>renderer.zoomAt(innerWidth/2,innerHeight/2,.8);$('fit-map').onclick=()=>renderer.fit();const borderLabels={soft:'虚线',hidden:'隐藏'};
 function updateBorderButton(){const button=$('toggle-borders');button.textContent=borderLabels[renderer.borderStyle];button.title='国家边界：'+(renderer.borderStyle==='hidden'?'隐藏':'粗虚线')+' · 点击显示 / 隐藏';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(renderer.showBorders));button.dataset.mode=renderer.borderStyle;button.classList.toggle('active',renderer.showBorders);}
@@ -2095,7 +2139,7 @@ $('toggle-borders').onclick=()=>setBorders(!renderer.showBorders);updateBorderBu
 
 $('home-map').onclick=()=>focusPlayer(selectedPlayer);
 // Map visual effects (water, terrain blending, grounding): independent 关/中/高 levels, presentation only.
-const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','森林与阴影'],['lighting','世界光照'],['panScale','拖图顺滑']],MAP_FX_LEVELS=['关','中','高'],MAP_LENSES=[['none','正常'],['loyalty','忠诚'],['opinion','舆论']];
+const MAP_FX_ROWS=[['water','水体与海岸'],['blend','地形融合'],['contact','森林与阴影'],['lighting','世界光照'],['panScale','拖图顺滑',['关','中','高','自动']]],MAP_FX_LEVELS=['关','中','高'],MAP_LENSES=[['none','正常'],['loyalty','忠诚'],['opinion','舆论']];
 MAP_FX_ROWS.push(['detail','单位细节',['轻量','自动','精细']],['daylight','昼夜',['白昼','黄昏','夜晚','循环']],['weather','天气',['晴朗','自动','细雨','飘雪']]);
 const mapFxNow=()=>renderer.mapFx||loadMapFx();
 function setMapFx(key,level){

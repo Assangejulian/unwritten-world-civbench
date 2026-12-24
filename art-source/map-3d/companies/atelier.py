@@ -23,6 +23,7 @@ class Sculpt:
     def __init__(s,key,low):
         s.key=key;s.low=low;s.xyz=[];s.faces=[];s.colors=[];s.metal=[];s.surface=[];s.bones={};s.joints=[];s.weights=[];s.edge={};s.sheet=set()
         s.origin=V((0,0,0));s.size=1;s.current=None
+        s.portraits={}
         s.joint('root',None,(0,0,0))
     def joint(s,name,parent,p):
         s.bones[name]=(parent,V(p)*s.size+s.origin,len(s.bones))
@@ -223,6 +224,8 @@ class Sculpt:
             if parent:nodes[1+s.bones[parent][2]].setdefault('children',[]).append(1+i)
             inv.extend([1,0,0,0,0,1,0,0,0,0,1,0,-p.x,-p.y,-p.z,1])
         doc['nodes']=nodes
+        if s.portraits:doc['asset']['extras']={'mpfbForms':s.portraits}
+        if hasattr(s,'deck_heads'):doc['asset'].setdefault('extras',{})['mpfbDeckHands']=s.deck_heads
         doc['skins']=[dict(joints=list(range(1,len(nodes))),skeleton=1,inverseBindMatrices=put(inv,'f','MAT4'))]
         doc['buffers'].append({'byteLength':len(binary)})
         js=json.dumps(doc,separators=(',',':')).encode();js+=b' '*(-len(js)%4)
@@ -232,6 +235,7 @@ class Sculpt:
         if s.low:bpy.data.meshes.remove(m)
         else:
             o=bpy.data.objects.new(s.key,m);bpy.context.collection.objects.link(o)
+            if s.portraits:o['MPFB portraits']=json.dumps(s.portraits)
             if hasattr(s,'water'):
                 o['Half beams']=s.water['breadths']
                 o['Waterline length']=s.water['length']*2

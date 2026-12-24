@@ -1,3 +1,4 @@
+import {FREE_CITY_OWNER} from './free-city-owner.mjs';
 import {heritageEffects} from './heritage.mjs';
 import {BUILDINGS,dist} from './rules.mjs';
 import {baseItem} from './unique-content.mjs';
@@ -47,7 +48,12 @@ export function assignSpecialists(g,c,tileScores,readOnly=false,reserved=0){cons
  else{const options=[],weights=workWeights(c.workFocus);for(const [key,n]of Object.entries(slots))for(let i=0;i<n;i++)options.push({key,score:SPECIALIST_SCORES[key]+focusScore(weights,SPECIALISTS[key].yields)});const all=[...tileScores.map(score=>({score})),...options].sort((a,b)=>b.score-a.score).slice(0,left);for(const x of all)if(x.key){assigned[x.key]=(assigned[x.key]||0)+1;remaining--;}}
  for(const [key,n]of Object.entries(assigned))for(const [yieldKey,v]of Object.entries(SPECIALISTS[key].yields))flat[yieldKey]=(flat[yieldKey]||0)+n*v;flat.gold=(flat.gold||0)+(assigned.commercial||0)*(heritageEffects(g,c).commercialSpecialistGold||0);if(!readOnly)c.specialistsAssigned=assigned;return {remaining,flat,slots,assigned};}
 export function setSpecialists(g,p,a){const c=g.cities.find(c=>c.id===a.city&&c.owner===p.id);if(!c||!['auto','manual'].includes(a.mode)||!a.assignments||typeof a.assignments!=='object'||Array.isArray(a.assignments))throw Error('专家分配无效。');const slots=specialistSlots(g,c);if(Object.entries(a.assignments).some(([k,n])=>!SPECIALISTS[k]||!Number.isInteger(n)||n<0||n>(slots[k]||0))||Object.values(a.assignments).reduce((n,v)=>n+v,0)>c.population)throw Error('专家岗位或人口不足。');c.specialistMode=a.mode;c.specialists={...a.assignments};p.planRevision++;}
-export function initializeTourism(g){for(const p of g.players){p.tourists??={version:1,domesticBase:Math.floor((p.cultureTotal||0)/100),visiting:Object.fromEntries((p.met||[]).filter(id=>g.players[id]?.alive).map(id=>[id,(p.tourism||0)/(200*Math.max(1,g.players.length-1))])),lastTourism:p.tourism||0};const s=p.tourists;if(s.version!==1||!Number.isFinite(s.domesticBase)||s.domesticBase<0||!Number.isFinite(s.lastTourism)||s.lastTourism<0||!s.visiting||typeof s.visiting!=='object'||Array.isArray(s.visiting)||Object.entries(s.visiting).some(([id,n])=>!g.players[id]||+id===p.id||!Number.isFinite(n)||n<0))throw Error('Invalid tourism ledger.');}}
+export function initializeTourism(g){for(const p of g.players){p.tourists??={version:1,domesticBase:Math.floor((p.cultureTotal||0)/100),visiting:Object.fromEntries((p.met||[]).filter(id=>g.players[id]?.alive).map(id=>[id,(p.tourism||0)/(200*Math.max(1,g.players.length-1))])),lastTourism:p.tourism||0};const s=p.tourists;
+ // Older concerts could book a venue just after its city revolted. A free
+ // city cannot supply foreign tourists. Preserve every real origin and total.
+ const stray=s.visiting?.[FREE_CITY_OWNER];
+ if(Number.isFinite(stray)&&stray>=0)delete s.visiting[FREE_CITY_OWNER];
+ if(s.version!==1||!Number.isFinite(s.domesticBase)||s.domesticBase<0||!Number.isFinite(s.lastTourism)||s.lastTourism<0||!s.visiting||typeof s.visiting!=='object'||Array.isArray(s.visiting)||Object.entries(s.visiting).some(([id,n])=>!g.players[id]||+id===p.id||!Number.isFinite(n)||n<0))throw Error('Invalid tourism ledger.');}}
 export function domesticTourists(p,g){const departures=g?g.players.filter(o=>o.id!==p.id).reduce((n,o)=>n+Math.floor(o.tourists?.visiting[p.id]||0),0):0;return Math.max(0,Math.floor((p.cultureTotal||0)/100)-departures);}
 export function visitingTourists(p){return Object.values(p.tourists?.visiting||{}).reduce((n,v)=>n+Math.floor(v),0);}
 export function culturallyDominant(g,a,b){return (a.tourists?.visiting[b.id]||0)>=1&&(a.tourists.visiting[b.id]||0)>domesticTourists(b,g);}

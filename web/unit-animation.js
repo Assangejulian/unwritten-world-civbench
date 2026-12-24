@@ -8,8 +8,15 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{v=clamp(v);return v*v*(3-2*v);};
 const leg=(x,hip=.63,width=.11,phase=0)=>({x,hip,width,phase});
 const pair=(x,hip=.64,width=.085)=>[leg(x-width,hip,width,0),leg(x+width,hip,width,Math.PI)];
-// Height affects the aircraft sprite only; the ground marker stays on its tile.
+// Lift the airframe independently of movement class, ground crews and markers.
+export const hoverHeight=Object.freeze({helicopter:28,observationdrone:18,swarmdrone:23});
 export function aircraftAltitude(type,{time=0,stage='idle',attack=null,ghost=null,reduced=false}={}){
+  const hover=hoverHeight[type];
+  if(hover){
+    // Rotor rigs provide the idle motion. Keep clearance stable between actions.
+    if(ghost?.kind==='death')return reduced?0:hover*(1-smooth((time-ghost.started)/ghost.duration));
+    return hover;
+  }
   if(type!=='drone'){
     if(!['bomber','stealthbomber','fighter','jetfighter','stealthfighter'].includes(type))return 0;
     if(ghost?.kind==='death')return reduced?0:32*(1-smooth((time-ghost.started)/ghost.duration));

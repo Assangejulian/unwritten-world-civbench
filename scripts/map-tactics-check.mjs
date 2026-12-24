@@ -16,6 +16,30 @@ function scenario(){
   f.p.techs=['archery'];
   return f;
 }
+test('seat fog preserves each sight radius, including obstructed and elevated knights',()=>{
+  for(const [type,hill,screen,radius] of [
+    ['knight',false,{},2],['knight',false,{feature:'forest'},1],
+    ['knight',true,{feature:'forest'},2],['knight',true,{hill:true,feature:'forest'},1],
+    ['scout',false,{},3],['ranger',false,{},4],['balloon',false,{terrain:'mountain'},3],
+  ]){
+    const {g,p,tile}=scenario(),center=tile(15,10);
+    center.hill=hill;
+    for(const t of neighbors(g.map,center))Object.assign(t,screen);
+    E.addUnit(g,p.id,type,center.id);
+    E.refreshVisibility(g);
+    const seat=E.snapshot(g,p.id,{manualOptionsOnly:true,isolateWorld:true}),all=E.snapshot(g,-1);
+    const expected=new Set(tilesInRange(g.map,center,radius).map(t=>t.id));
+    const area=tilesInRange(g.map,center,4);
+    assert.equal(expected.size,1+3*radius*(radius+1));
+    for(const {id} of area){
+      const label=type+' on '+(hill?'hill':'flat')+' at tile '+id;
+      assert.equal(p.visible.includes(id),expected.has(id),label);
+      assert.equal(!!seat.map.tiles[id].visible,expected.has(id),label);
+      assert(!all.map.tiles[id].hidden,label);
+    }
+  }
+});
+
 test('owners and legal attack previews agree: ordinary ranged units cannot shoot through mountains',t=>{
   const {g,p,q,tile}=scenario();
   const mountains=tile(9,11),targetTile=tile(10,11);

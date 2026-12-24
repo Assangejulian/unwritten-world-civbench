@@ -158,23 +158,74 @@ def statue(k,n):
         helios(k)
 
 
+def lost_city(k):
+    # The ridge and flanks are the map's own mountains. Only the dry stone
+    # revetments run into the hillside, with each field following the contour.
+    limestone='b7ac8f'
+    def terrace(outline,z,turf):
+        for i,(x,y) in enumerate(outline):
+            a,b=outline[i-1]
+            k.face([(a,b,z-10),(x,y,z-10),(x,y,z-.88),(a,b,z-.88)],'736e59','brick')
+            k.face([(a,b,z-.88),(x,y,z-.88),(x,y,z),(a,b,z)],'948970','brick')
+            k.beam((a,b,z),(x,y,z),.135,limestone,n=4)
+            k.face([(a,b,z+.01),(x,y,z+.01),(0,1,z+.01)],turf,'grass')
+    # Descending eastern fields break around the stair and a rocky outcrop.
+    for j in range(6):
+        w=16.4-j*1.46
+        y=-12.7+j*2.46
+        ring=[(-w,y+4.4),(-w*.66,y+1.45),(-3,y+1.05),(2,y),
+              (w*.65,y+1.21),(w,y+3.82),(w*.89,5.75),(-w*.87,6.48)]
+        terrace(ring,-1.74+1.32*j,['79934b','94a656','879a48'][j%3])
+    for j in range(-4,23):
+        k.block(-2.23,-13.1+j*.58,-6.4,1.88,.62,4.08+j*.334,limestone,tex='brick')
+    for x in (-3.19,-1.27):
+        k.beam((x,-15.72,-3.72),(x,-.04,5.13),.21,'a39376',n=4)
+    # Walled kanchas around an open plaza, with steep end gables and
+    # trapezoidal doors. Expose the inside of the roofless stone dwellings.
+    def house(x,y,z,angle,w,d,h,roof=False):
+        with k.local(x,y,z,angle):
+            k.block(0,0,-.83,w+.5,d+.53,.9,'9c947d',tex='paving')
+            k.block(0,d/2,0,w,.46,h,limestone,tex='brick')
+            for f in (-1,1):
+                k.block(f*w/2,0,0,.49,d+.42,h,limestone,tex='brick')
+                k.block(f*(w+1)/4,-d/2,0,(w-1)/2,.46,h,'b8ab8c',((w-.7)/2,.41),'brick')
+                k.face([(f*w/2,-d/2,h),(f*w/2,d/2,h),(f*w/2,0,h+d*.61)],limestone,'brick')
+                k.beam((f*w/2,-d/2,h),(f*w/2,0,h+d*.61),.21,'a3977d',n=4)
+                k.beam((f*w/2,0,h+d*.61),(f*w/2,d/2,h),.21,'a3977d',n=4)
+                k.block(f*w*.29,-d/2-.24,h*.51,.51,.06,.74,'4a4236',(.39,.06))
+            k.block(0,-d/2,h-.47,1.72,.59,.5,'c4b99d')
+            if roof:k.roof(0,0,h-.05,w+.82,d+.85,d*.65,'956942',hip=.98)
+    for i in range(3):
+        house(4.2+i*3.78,-4.15+i*1.17,2.26,.28,3.18,2.2,2.35,i==2)
+    house(-8.62,-4.29,2.26,-.29,4.6,2.35,2.66,True)
+    house(-6.28,2.66,4.94,-.17,4.1,3.36,3.29)
+    house(-.64,4,4.94,.06,5.2,3.24,3.6,True)
+    house(5.56,2.42,4.94,-.34,4.8,2.68,2.84)
+    # Curved temple built around a pale granite core.
+    k.stone((-11.1,.73,1.4),3.16,'908a70',1.29)
+    k.ring(-11.1,.73,2.17,2.6,.59,4.04,limestone,.84,14,4.97,.44)
+    for i in range(3):
+        k.block(-12.65+i*1.41,-.95+.53*abs(i-1),6.19,.77,.64,1.13,limestone)
+    for i in range(17):
+        f=(-1)**i
+        x=f*(12.9+3.42*sin(i*.76))
+        y=-7+i*.83
+        z=-2.86+max(0,y+8)*.22
+        k.stone((x,y,z),1.35+i%4*.32,'76765b',1.41)
+        if i%3==0:k.bush(x,y,z+1.42,1.39)
+    for i in range(5):
+        k.bush(4.5+1.48*i,-9.78+.39*i,-1.81,.61)
+    # Talus around the outer retaining walls, also visible on coastal sites.
+    for f in (-1,1):
+        for i in range(6):
+            x=f*(15.42-1.62*i)
+            y=-9.38-1.07*i+.09*i*i
+            k.stone((x,y,-6.21),2.44-i*.14,'77795b',1.49)
+            if i%2==0:k.bush(x,y,-3.77,.91)
+
+
 def carved(k,n):
-    if n==206:
-        k.bank(18,15,'8ca043',False)
-        peak(k,3,8,10,22,'60794a','spire',1.5,1,20)
-        peak(k,-9,7,8,14,'798650','table',1.54,1,16)
-        for j in range(9):
-            w=29-j*1.31
-            y=j*1.94-9
-            with k.local(2*sin(j*.47),y,0,.12):
-                k.block(0,0,-.31,w,3,1.57+j*1.41,'8a8068')
-                k.block(0,0,1.26+j*1.41,w,2.99,.26,'95b449',tex='grass')
-                if j in (2,5,8):
-                    for x in [-4.7,1,6]:
-                        k.block(x,0,1.56+j*1.41,4,2.87,3.11,STONE)
-                        k.block(x,-1.49,1.53+j*1.41,1,.19,2.2,INK)
-                        k.roof(x,0,4.67+j*1.41,4.44,3,1.62,'807456')
-        stair(k,-9,-11,.42,2.27,16,10.6,22)
+    if n==206:lost_city(k)
     else:
         with k.local(angle=.41):
             rushmore(k)

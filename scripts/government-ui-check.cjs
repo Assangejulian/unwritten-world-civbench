@@ -124,6 +124,22 @@ const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html'
     delete g.settings.supplyOrder;
     await refresh();
     assert.equal(await order.count(),0);
+    p.civics.push('nearfuture');
+    p.government='digital';
+    await refresh();
+    const slots=gov.locator('.b4-slots .b4-pc');
+    assert.equal(await slots.count(),10);
+    assert.equal(await gov.locator('.b4-slotrow.wildcard .b4-pc').count(),5);
+    await slots.last().scrollIntoViewIfNeeded();
+    assert(await slots.last().evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return b.top>=0&&b.bottom<=innerHeight+1&&b.left>=0&&b.right<=innerWidth+1;
+    }));
+    session={mode:'turns',autonomous:true,phase:'human',roundInterrupted:true};
+    await refresh();
+    assert(await page.locator('#play').isDisabled());
+    assert(await page.locator('#step').isDisabled());
+    assert.match(await page.locator('#run-status').innerText(),/结算中断/);
     assert.deepEqual(errors,[]);
     console.log('PASS agenda preview, independent supply changes, rejection rollback, cooldown, read-only and legacy saves');
     console.log(output);

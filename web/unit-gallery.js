@@ -5,7 +5,7 @@ import {radiance} from './company-radiance.js';
 import {figureGround} from './figure-ground.js';
 import {UNITS} from '/rules.mjs';
 import {hasCompany,loadCompany,castCompany,poseCompany,proceduralBackup} from './company-models.js';
-import {civilianFigure,animateCivilian,releaseCivilian} from './civilian-motion.js';
+import {civilianFigure,animateCivilian,releaseCivilian,preparePortrait} from './civilian-motion.js';
 
 function makeStage(scene){
   const base=new T.Group();
@@ -138,8 +138,9 @@ export function inspectUnit(type){
     dirty=true;stage.base.visible=false;
     try{
       let source=null;
+      if(key==='trader'||key==='galley')await preparePortrait(key);
       if(hasCompany(key)){
-        try{source=await loadCompany(key);}
+        try{source=await loadCompany(key,false,{inspection:true});}
         catch(error){
           if(key!=='horseman'&&!proceduralBackup(key))throw error;
           console.warn('[unit-gallery fallback]',error);

@@ -19,13 +19,23 @@ FACES={
     'horseman':('spearman',6.79,6.71,6.91,.577,.96,.026,.03),
 }
 def extract(root,role,low):
-    name=FACES[role][0]
-    fn=next(f for f in (root/'forms'/f'{name}.blend',*root.glob('batch[1-6]/forms/'+name+'.blend')) if f.exists())
+    return extract_form(root,FACES[role][0],low)
+
+def extract_form(root,name,low,landmarks=None,field_ratio=.116):
+    fn=next((f for f in (root/'forms'/f'{name}.blend',*root.glob('batch[1-6]/forms/'+name+'.blend')) if f.exists()),None)
+    if not fn:
+        raise FileNotFoundError(f'Missing {name}.blend in {root}. Set HCX_FORM_ROOT to the R5.3 source directory.')
     with bpy.data.libraries.load(str(fn)) as (src,dst):
         dst.objects=[n for n in src.objects if n=='MPFB.Body' or n.startswith('Face.')]
+        if landmarks is not None:dst.armatures=['Rig']
     pieces={o.name.split('.0')[0]:o for o in dst.objects}
     eyes=pieces['Face.Eyes'].data
     center=(eyes.vertices[0].co+eyes.vertices[len(eyes.vertices)//2].co)/2
+    if landmarks is not None:
+        rig=dst.armatures[0]
+        for key in ('DEF-chin','DEF-lip.T.L','DEF-lip.B.L','DEF-jaw','DEF-eye.L','DEF-eye.R','DEF-ear.L'):
+            landmarks[key]=vec(rig.bones[key].head_local-center)
+        bpy.data.armatures.remove(rig)
     result={}
     for piece,ob in pieces.items():
         m=ob.data
@@ -41,7 +51,7 @@ def extract(root,role,low):
                 bpy.context.collection.objects.link(ob)
                 ob.modifiers.clear()
                 mod=ob.modifiers.new('Field face','DECIMATE')
-                mod.ratio=.274
+                mod.ratio=field_ratio if landmarks is not None else .274
                 mod.use_symmetry=True
                 bpy.context.view_layer.update()
                 m=ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
@@ -49,20 +59,31 @@ def extract(root,role,low):
         coords=[vec(v.co-center) for v in m.vertices]
         result[piece]=(coords,[tuple(c.color)[:3] for c in cols],[tuple(f.vertices) for f in m.polygons])
     for ob in pieces.values():
+        data=ob.data
         bpy.data.objects.remove(ob,do_unlink=True)
+        if not data.users:bpy.data.meshes.remove(data)
     return result
 
-def fit(s,hat,skin,hair):
-    role=s.role
-    _,w,h,d,eye,taper,cheek,bridge=FACES[role]
+def fit(s,hat,skin,hair,*,profile=None,locks=True):
+    role=s.role if profile is None else s.key
+    _,w,h,d,eye,taper,cheek,bridge=profile or FACES[role]
     level=8.888 if role in ('keshig','mamluk_knight','courser','cossack') else 8.897
+    rig=getattr(s,'face_rig',None)
     s.use('head')
     if not s.low:
-        s.joint('jaw','head',(0,8.744,.066))
+        hinge=(0,8.744,.066)
+        if rig:
+            _,y,z=rig['DEF-ear.L']
+            hinge=(0,level+y*h,eye+z*d+.18)
+        s.joint('jaw','head',hinge)
         for side,f in [('L',-1),('R',1)]:
-            s.joint('brow'+side,'head',(f*.237,level+.103,eye))
-            s.joint('lid'+side,'head',(f*.234,level,eye))
-            s.joint('pupil'+side,'lid'+side,(f*.234,level,eye-.051))
+            x,y,z=(f*.234,level,eye-.051)
+            if rig:
+                a,b,c=rig['DEF-eye.'+side]
+                x,y,z=-a*w,level+b*h,eye+c*d
+            s.joint('brow'+side,'head',(x if rig else f*.237,level+.103,eye))
+            s.joint('lid'+side,'head',(x,level,eye))
+            s.joint('pupil'+side,'lid'+side,(x,y,z))
     for name,(coords,cols,faces) in s.native.items():
         body=name=='MPFB.Body'
         eyes=name=='Face.Eyes'
@@ -82,11 +103,16 @@ def fit(s,hat,skin,hair):
             if body:
                 x*=1-low*.31
                 z-=low*.15
+                if rig and z<-.14:
+                    tuck=min(1,(-z-.14)*5)*min(1,max(0,(-y-.413)*3))
+                    z+=tuck*(-.256-z)
+                    x*=1-.25*tuck
             side='L' if x<0 else 'R'
             s.use('head' if s.low else 'pupil'+side if eyes else 'brow'+side if brow else 'head')
             s.point((x,level+y,z),skin)
             if not s.low and not eyes and not brow:
-                weight=round(195*min(1,max(0,(-y-.478)/.122))*min(1,max(0,z/.329)))
+                start=rig['DEF-lip.T.L'][1]*h if rig else -.478
+                weight=round(195*min(1,max(0,(start-y)/.122))*min(1,max(0,z/.329)))
                 if weight:
                     s.joints[-1]=(s.bones['head'][2],s.bones['jaw'][2],0,0)
                     s.weights[-1]=(255-weight,weight,0,0)
@@ -115,7 +141,7 @@ def fit(s,hat,skin,hair):
             s.contour([(.017*f,8.53,.697,.026),(.097*f,8.526,.709,.043),
                        (.177*f,8.49,.673,.046),(.244*f,8.42,.611,.028),
                        (.294*f,8.351,.561,.011)],tone,10)
-    if role not in ('knight','camelrider','mandekalu_cavalry','mamluk_knight'):
+    if locks and role not in ('knight','camelrider','mandekalu_cavalry','mamluk_knight'):
         for f in [-1,1]:
             for i in range(6 if s.low else 13):
                 q=.17+1.39*i/(5 if s.low else 12)

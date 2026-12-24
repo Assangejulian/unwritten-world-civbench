@@ -9,7 +9,7 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import {createGame,observation,snapshot,serialize,restore,applyAction} from './src/engine.mjs';
 import {migrateRealtime,PlaybackClock} from './src/realtime.mjs';
-import {GameSimulation} from './src/turns.mjs';
+import {GameSimulation,validSavedTurnOrder} from './src/turns.mjs';
 import {NativeDriverPool} from './src/driver-pool.mjs';
 import {ObservationPool} from './src/observation-pool.mjs';
 import {StateTransport} from './src/state-transport.mjs';
@@ -24,7 +24,8 @@ import {GameUpdater} from './src/updater.mjs';
 const PORT=Number(process.env.PORT)||43821,HOST='127.0.0.1';
 const saveDir=path.join(ROOT,'saves');await mkdir(saveDir,{recursive:true});
 let game=createGame({seed:'FIRST-HORIZON',players:8}),busy=false,speed=1,revision=1,lastError='',lastRound=null,lastSaved=null;
-try{const saved=restore(await readFile(path.join(saveDir,'autosave.json'),'utf8'));if(saved.players.every(p=>validFile(p.driver?.file)))game=migrateRealtime(saved);}catch(e){if(e.code!=='ENOENT')console.warn(`Autosave could not be restored: ${e.message}`);}
+try{const saved=restore(await readFile(path.join(saveDir,'autosave.json'),'utf8'));if(!validSavedTurnOrder(saved))throw Error('Invalid saved turn order.');
+  if(saved.players.every(p=>validFile(p.driver?.file)))game=migrateRealtime(saved);}catch(e){if(e.code!=='ENOENT')console.warn(`Autosave could not be restored: ${e.message}`);}
 const transport=new StateTransport(),pool=new NativeDriverPool(),observations=new ObservationPool(2);
 const updater=new GameUpdater({root:ROOT});
 // Isolated pending match for the New Game screen. It never replaces `game` unless explicitly saved by the operator.
@@ -64,7 +65,7 @@ function writeSave(file,contents){
 }
 async function listSaves(){
   const files=(await readdir(saveDir)).filter(f=>/^[A-Za-z0-9_-]+\.json$/.test(f)),entries=[];
-  for(const file of files){try{const info=await stat(path.join(saveDir,file)),key=info.mtimeMs+':'+info.size;let entry=saveMetadata.get(file);if(entry?.key!==key){const saved=JSON.parse(await readFile(path.join(saveDir,file),'utf8'));entry={key,file,label:saved.saveLabel||(file==='autosave.json'?'自动存档':file.startsWith('env-')?'隔离对局存档':file.startsWith('save-before-world-leaders-')?'重构前保留存档':file.startsWith('before-new-')?'新游戏前保留存档':'手动存档'),turn:saved.turn,seed:saved.seed,time:saved.realtime?.time||0,players:saved.players?.length,updatedAt:new Date(info.mtimeMs).toISOString(),valid:saved.version===1&&Array.isArray(saved.map?.tiles)&&Array.isArray(saved.players)};saveMetadata.set(file,entry);}const {key:_,...metadata}=entry;entries.push(metadata);}catch{entries.push({file,label:'无法读取的存档',valid:false});}}
+  for(const file of files){try{const info=await stat(path.join(saveDir,file)),key=info.mtimeMs+':'+info.size;let entry=saveMetadata.get(file);if(entry?.key!==key){const saved=JSON.parse(await readFile(path.join(saveDir,file),'utf8'));entry={key,file,label:saved.saveLabel||(file==='autosave.json'?'自动存档':file.startsWith('env-')?'隔离对局存档':file.startsWith('save-before-world-leaders-')?'重构前保留存档':file.startsWith('before-new-')?'新游戏前保留存档':'手动存档'),turn:saved.turn,seed:saved.seed,time:saved.realtime?.time||0,players:saved.players?.length,updatedAt:new Date(info.mtimeMs).toISOString(),valid:saved.version===1&&Array.isArray(saved.map?.tiles)&&Array.isArray(saved.players)&&validSavedTurnOrder(saved)};saveMetadata.set(file,entry);}const {key:_,...metadata}=entry;entries.push(metadata);}catch{entries.push({file,label:'无法读取的存档',valid:false});}}
   entries.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));return {files:entries.map(e=>e.file),entries};
 }
 async function prepareObservation(world,p){
@@ -181,6 +182,7 @@ const server=http.createServer(async(req,res)=>{
           onBeforeExit:async()=>{
             pause();
             for(let i=0;i<40&&busy;i++)await delay(150);
+            simulation.assertRoundReady();
             await writeSave('autosave.json',serialize(game));
             await saving.catch(()=>{});
           },
@@ -193,13 +195,13 @@ const server=http.createServer(async(req,res)=>{
         if(busy){json(res,409,{error:'正在推进回合或准备世界，请稍后再同步源码。'});return;}
         pause();busy=true;
         try{
-          const result=await updater.syncGitSource({onBeforeExit:async()=>{await writeSave('autosave.json',serialize(game));await saving.catch(()=>{});}});
+          const result=await updater.syncGitSource({onBeforeExit:async()=>{simulation.assertRoundReady();await writeSave('autosave.json',serialize(game));await saving.catch(()=>{});}});
           json(res,200,result);
         }finally{busy=false;changed();}
         return;
       }
       if(route==='/api/pause'){pause();json(res,200,{ok:true});return;}
-      if(route==='/api/speed'){const rate=Number(data.rate);if(![.5,1,2,4].includes(rate))throw new Error('无效的模拟速度。');if(rate!==speed)playback.reset(performance.now());speed=rate;simulation.rate=rate;changed();json(res,200,{ok:true});return;}
+      if(route==='/api/speed'){const rate=Number(data.rate);if(![.05,.1,.125,.2,.25,.33,.5,.75,1,2,4].includes(rate))throw new Error('无效的模拟速度。');if(rate!==speed)playback.reset(performance.now());speed=rate;simulation.rate=rate;changed();json(res,200,{ok:true});return;}
       if(busy){json(res,409,{error:'正在准备世界或驱动，请稍后重试。'});return;}
       if(route==='/api/end-turn'){if(!simulation.turnBased)throw Error('当前为实时观战。');if(data.view!==data.player||!Number.isInteger(data.view)||data.view<0)throw Error('观察者不能结束回合。');busy=true;changed();try{await simulation.endTurn(data.player,{force:data.force===true});simulation.leaveTurns();}finally{busy=false;changed();}json(res,200,{ok:true,turn:game.turn});return;}
       if(route==='/api/play'){if(game.winner)throw new Error('本局已结束。');changed();schedule();json(res,200,{ok:true});return;}
@@ -215,7 +217,7 @@ const server=http.createServer(async(req,res)=>{
         const created=createGame(data);
         pause();busy=true;try{
           for(const file of files)await compileDriver(file);
-          await writeSave('before-new-'+Date.now().toString(36)+'.json',serialize({...game,saveLabel:'新游戏前保留 · 第 '+game.turn+' 周期'}));for(let i=0;i<count;i++)created.players[i].driver.file=files[i];replaceGame(created);await writeSave('autosave.json',serialize(game));
+          if(!simulation.roundInterrupted)await writeSave('before-new-'+Date.now().toString(36)+'.json',serialize({...game,saveLabel:'新游戏前保留 · 第 '+game.turn+' 周期'}));for(let i=0;i<count;i++)created.players[i].driver.file=files[i];replaceGame(created);await writeSave('autosave.json',serialize(game));
         }finally{busy=false;}json(res,200,{ok:true});return;
       }
       if(route==='/api/settings'){
@@ -253,11 +255,13 @@ const server=http.createServer(async(req,res)=>{
       if(route==='/api/set-driver'){
         pause();const p=game.players[Number(data.player)];if(!p||!validFile(data.file))throw new Error('无效的玩家或驱动。');busy=true;try{const previousFile=p.driver.file;await compileDriver(data.file);pool.invalidate(previousFile);game.realtime.queues[p.id]=[];p.driver.file=data.file;p.driver.status='ready';p.driver.message='';p.memory=null;changed();}finally{busy=false;}json(res,200,{ok:true});return;
       }
-      if(route==='/api/save'){if(data.label!==undefined&&(typeof data.label!=='string'||data.label.length>80))throw new Error('存档名称最多 80 个字符。');const name=data.name==='autosave'?'autosave.json':`save-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}.json`;await writeSave(name,serialize({...game,saveLabel:data.label?.trim()||(data.name==='autosave'?'自动存档':'手动存档 · 第 '+game.turn+' 周期')}));json(res,200,{ok:true,file:name});return;}
+      if(route==='/api/save'){simulation.assertRoundReady();if(data.label!==undefined&&(typeof data.label!=='string'||data.label.length>80))throw new Error('存档名称最多 80 个字符。');const name=data.name==='autosave'?'autosave.json':`save-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}.json`;await writeSave(name,serialize({...game,saveLabel:data.label?.trim()||(data.name==='autosave'?'自动存档':'手动存档 · 第 '+game.turn+' 周期')}));json(res,200,{ok:true,file:name});return;}
       if(route==='/api/load'){
         pause();busy=true;try{let saved=data.save;
           if(data.file){if(!/^[A-Za-z0-9_-]+\.json$/.test(data.file))throw new Error('无效存档名称。');saved=JSON.parse(await readFile(path.join(saveDir,data.file),'utf8'));}
-          const loaded=restore(JSON.stringify(saved));for(const p of loaded.players){if(!validFile(p.driver.file))throw new Error('存档中的驱动路径无效。');await compileDriver(p.driver.file);}
+          const loaded=restore(JSON.stringify(saved));
+          if(!validSavedTurnOrder(loaded))throw Error('存档的回合结算已中断，请读取此前完整的回合。');
+          for(const p of loaded.players){if(!validFile(p.driver.file))throw new Error('存档中的驱动路径无效。');await compileDriver(p.driver.file);}
           migrateRealtime(loaded);replaceGame(loaded);await simulation.resume().catch(error=>{lastError=error.message;});simulation.leaveTurns();json(res,200,{ok:true});
         }finally{busy=false;}return;
       }

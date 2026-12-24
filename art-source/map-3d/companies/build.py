@@ -62,7 +62,8 @@ for idx,key in enumerate(opts or all_cards):
             base='hetairoi' if key=='horseman' else key
             s=sculpt(base,low)
             s.role=key
-            s.native=faces.extract(root/'output/figures-r53',key,low)
+            from crew_faces import FORMS
+            s.native=faces.extract(FORMS,key,low)
             original=(portrait.carve,coursers.reins,people.tools,coursers.COATS[base])
             try:
                 portrait.carve=faces.fit

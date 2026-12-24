@@ -224,6 +224,14 @@ try{
   assert.deepEqual(models,[]);
   const count=sprites.length;
   await resume('3d');
+  await page.locator('#toggle-map-fx').click();
+  const adaptive=page.locator('#map-fx-pop [data-fx="panScale"][data-level="3"]');
+  assert.equal(await adaptive.getAttribute('aria-pressed'),'true');
+  await page.locator('#map-fx-pop [data-fx="panScale"][data-level="0"]').click();
+  assert.equal(await page.evaluate(()=>window.__civ.renderer.mapFx.panScale),0);
+  await adaptive.click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('hex-civilizations-map-fx')).panScale),3);
+  await page.locator('#toggle-map-fx').click();
   assert.equal(sprites.length,count);
   assert.deepEqual(await elevations(),terrain);
   assert(three.some(path=>path.endsWith('/map3d.js')));

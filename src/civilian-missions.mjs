@@ -49,7 +49,7 @@ export function matchingMission(v,a){
 const venueFor=t=>t.district?.kind==='wonder'?{name:'奇观',value:600,risk:18}:baseItem(t.district?.item)==='theater'?{name:'剧院广场',value:450,risk:24}:baseItem(t.district?.item)==='entertainment'?{name:'娱乐中心',value:375,risk:28}:t.cityId!=null?{name:'城市中心',value:250,risk:36}:null;
 function concertAt(g,p,u,t){
  const venue=venueFor(t),c=g.cities.find(c=>c.id===(t.cityId??t.district?.city));
- if(!venue||!c||c.owner===p.id||!p.knownCities?.[c.id]||!p.visible.includes(t.id)||u.concertHistory?.includes(t.id)||p.relations[c.owner]?.status==='war'||t.pillaged)return null;
+ if(!venue||!c||!g.players[c.owner]?.alive||c.owner===p.id||!p.knownCities?.[c.id]||!p.visible.includes(t.id)||u.concertHistory?.includes(t.id)||p.relations[c.owner]?.status==='war'||t.pillaged)return null;
  const level=u.concertLevel||0;
  return {venue:venue.name,tourism:Math.round((venue.value+level*75)*(p.ageEffects?.postcard?1.4:1)),risk:Math.max(5,venue.risk-level*7),targetPlayer:c.owner};
 }
@@ -117,7 +117,7 @@ export function civilianMissionGoals(g,p,u,{buildable,siegeCities=[]}={}){
  if(u.type==='naturalist')return g.map.tiles.filter(t=>t.owner===p.id&&p.explored.includes(t.id)).filter(t=>{const c=g.cities.find(c=>c.id===t.territoryCity&&c.owner===p.id);return parkSite(g,p,c,t,buildable);}).map(t=>({tile:t.id}));
  if(u.type==='rockband')return Object.values(p.knownTiles||{}).filter(t=>{
   const city=p.knownCities?.[t.cityId??t.district?.city],r=p.relations[city?.owner];
-  return city&&city.owner!==p.id&&r?.status!=='war'&&(r?.openBorders||r?.status==='alliance')&&venueFor(t)&&!t.pillaged&&!u.concertHistory?.includes(t.id);
+  return city&&g.players[city.owner]?.alive&&city.owner!==p.id&&r?.status!=='war'&&(r?.openBorders||r?.status==='alliance')&&venueFor(t)&&!t.pillaged&&!u.concertHistory?.includes(t.id);
  }).map(t=>({tile:t.id}));
  return [];
 }

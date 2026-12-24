@@ -2,6 +2,19 @@
 
 The company catalogue has 111 rigs: 100 unit types (including horseman), nine Great Person appearances and two transport hulls. Each has a close and a field GLB, for 222 files. The ten original articulated actors in `web/civilian-motion.js` overlap this catalogue and the separate figure gallery. The renderer uses the same unit IDs as the game and saves no model state.
 
+## Crew and shipboard portraits
+
+The game loads complete R5.3 characters from `web/assets/figures` before considering the older company skins. Riders and vehicle crews instead fit MPFB faces to their existing articulated rigs. The Rigify landmarks drive facial alignment. This preserves seated poses, paired weapon grips and reins. Inspect `asset.extras.mpfbForms` for the form assigned to each head joint and `asset.extras.mpfbDeckHands` for the close shipboard counts. Distant ships retain the cheaper bench geometry.
+
+To rebuild these meshes, set `HCX_FORM_ROOT` to the R5.3 Blender source directory containing `forms/*.blend` or `batch1/forms/*.blend` through `batch6/forms/*.blend`. It defaults to `output/figures-r53`. The authoring files are not required to play. Use the company build below for crews. For the procedural caravan and galley, export the three shared portraits separately into a draft folder, then install the reviewed GLBs in `web/assets/figures/guide`.
+
+```powershell
+$env:COMPANY_OUTPUT = Join-Path $PWD 'output/guide-draft'
+blender --background --factory-startup --offline-mode --python-exit-code 1 -P art-source/map-3d/companies/guide.py
+Remove-Item Env:COMPANY_OUTPUT
+node scripts/crew-portraits-check.mjs
+```
+
 ## Build
 
 Run these examples in PowerShell from the repository root with Blender 4.5 on PATH. Review a subset outside the installed assets first.

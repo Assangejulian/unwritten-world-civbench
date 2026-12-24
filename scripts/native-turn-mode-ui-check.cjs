@@ -97,8 +97,12 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
    throw new Error('A visible native unit must interpolate while marching: '+JSON.stringify(motion),{cause:error});
   }
   console.log('PASS native movement in an actual frame at ≤6 FPS '+JSON.stringify(await page.evaluate(()=>window.__nativeTurnMotionObserved)));
+  await page.locator('#speed').selectOption('0.25');
+  await page.waitForFunction(()=>window.__civ.session.rate===.25);
   await page.locator('#play').click();
   await page.waitForFunction(()=>window.__civ.session?.running===true);
+  await page.locator('#speed').selectOption('0.05');
+  await page.waitForFunction(()=>window.__civ.session.rate===.05);
   await page.locator('#play').click();
   await page.waitForFunction(()=>window.__civ.session?.presentationPaused&&!window.__civ.session.busy);
   const clocks=()=>page.evaluate(()=>{const r=window.__civ.renderer;return [r.actionTime,r.spectatorMotion.clock];});
@@ -119,6 +123,8 @@ const audit=require('./browser-runtime.cjs'),{chromium}=audit.load('playwright')
   data=(await posted).postDataJSON();assert.equal(data.playMode,'realtime');assert.equal(data.nativeTurns,false);
   await page.waitForFunction(()=>window.__civ.session?.mode==='realtime'&&!window.__civ.menuShown,null,{timeout:120000});
   assert.deepEqual(errors,[]);
+  await page.locator('#speed').selectOption('0.75');
+  await page.waitForFunction(()=>window.__civ.session.rate===.75);
   console.log('PASS all-native realtime and serial create worlds; turn movement plays; human/MCP/API lock; keyboard and narrow layout');
  }catch(e){console.error(serverLog.replace(/#setup=[0-9a-f]+/gi,'#setup=[redacted]'));throw e;}finally{if(browser)await browser.close();launch.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

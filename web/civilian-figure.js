@@ -47,7 +47,7 @@ finish(.781,0,.16,[0xb57345,0xc3865b,0xbc7544,0xc78b5e,0xc58450,0xb97a4c,0xca865
 finish(.688,0,-.46,[0x62351c,0x99512e,0x33241d,0x624025,0x443b35,0x78695e,0x552b19,0x824325,0x281913,0x573320,0x352018,0x785240,0x271914,0x533623,0x281c15,0x664328,
   0x291a16,0x603422,0x504039,0x95867b,0x502a1b,0x984920,0x382118,0x795437,0x261916,0x674839,0x443229,0x34231a]);
 
-function carving(field){
+function carving(field,portrait){
   const points=[],colors=[],skinIndex=[],skinWeight=[],triangles=[],names=[],bindY=[],paints=new Map();
   const members=[],finishes=[];
   let joint,originY=0,blend=-1,cut,fit;
@@ -152,6 +152,33 @@ function carving(field){
       if(j&&i)triangles.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
     }
   }
+  function sailorHead(x,skin){
+    if(field||!portrait)return false;
+    // The ship's bench bone carries each rower through the stroke.
+    const {vertices,colors:rgba,index}=portrait,start=points.length/3;
+    for(let i=0,j=0;i<vertices.length;i+=3,j+=4){
+      vertex(new T.Vector3(x+vertices[i]*2.82,1.609+(vertices[i+1]-.347)*2.89,
+        .425+(vertices[i+2]-.089)*2.77),skin,rgba[j]/65535);
+    }
+    for(const i of index)triangles.push(start+i);
+    return true;
+  }
+  function guideHead({vertices,colors:rgba,index,finish:alloy,joints,bones}){
+    // Eye meshes share the existing guide's blink and gaze channels.
+    const start=points.length/3,lids=field?null:part('lids',.502);
+    const left=field?null:part('irisL',.502),right=field?null:part('irisR',.502);
+    const head=part('head');
+    const slots=bones.map(name=>name==='pupilL'?left:name==='pupilR'?right:
+      name.startsWith('lid')?lids:head);
+    for(let i=0,j=0;i<vertices.length;i+=3,j+=4){
+      points.push(vertices[i],vertices[i+1],vertices[i+2]);
+      const surface=alloy[j+1],factor=(.72+.28*alloy[j+3]/255)/65535;
+      colors.push(rgba[j]*factor,rgba[j+1]*factor,rgba[j+2]*factor);
+      finishes.push(surface===38?.634:surface===95?.36:.77,0,surface===38?.16:0);
+      skinIndex.push(slots[joints[j]],0,0,0);skinWeight.push(1,0,0,0);
+    }
+    for(const i of index)triangles.push(start+i);
+  }
   function finish(){
     const g=new T.BufferGeometry();
     g.setIndex(triangles);
@@ -174,7 +201,7 @@ function carving(field){
       }
     }
   }
-  return {part,form,oval,rod,strap,strand,slab,box,flag,skin,panel,finish,field,member};
+  return {part,form,oval,rod,strap,strand,slab,box,flag,skin,panel,finish,field,member,guideHead,sailorHead};
 }
 
 function portrait(kit,builder,role,type){
@@ -942,8 +969,8 @@ function equipment({part,rod,form,oval,flag,strand,field},builder,role){
   }
 }
 
-export function civilianShape(type,field){
-  const kit=carving(field),builder=type==='builder';
+export function civilianShape(type,field,guide=null){
+  const kit=carving(field,guide),builder=type==='builder';
   const pioneer=builder||type==='settler',solo=type==='trader'||type==='galley';
   const costume=pioneer?null:type;
   const company=infantry(type);
@@ -954,7 +981,8 @@ export function civilianShape(type,field){
     if(type==='galley'){carveGalley(kit);continue;}
     clothes(kit,builder,role,costume);
     if(type!=='trader'&&type!=='missionary')tunic(kit,type,cut,company,role?0xdfb784:builder?linen:0x786043);
-    portrait(kit,builder,role,costume);
+    if(type==='trader'&&guide)kit.guideHead(guide);
+    else portrait(kit,builder,role,costume);
     if(company)infantryHead(kit,type,role);
     else if(costume)headwear(kit,type,role);
     for(const s of [-1,1])limbs(kit,s,builder,role,costume);

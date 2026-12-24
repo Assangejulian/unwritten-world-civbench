@@ -87,23 +87,38 @@ export function lightingPointInRegion(region,x,z,padding=0){
 // sampling grid and terrain, independently of the current shadow casters.
 const groundChannels=new WeakMap();
 
-function bakeMacro(game,region,left,top,worldLeft,worldTop,worldWidth,scale,w,h){
+// The synchronous path is used on first load. Once the world is visible,
+// zoom changes can advance the same calculation in bounded slices.
+function complete(steps){
+  for(;;){
+    const part=steps.next();
+    if(part.done)return part.value;
+  }
+}
+
+function* bakeMacro(game,region,left,top,worldLeft,worldTop,worldWidth,scale,w,h){
   const macro=new Float32Array(w*h),TAU=Math.PI*2;let seed=(game.seed?String(game.seed).split('').reduce((s,c)=>s*31+c.charCodeAt(0)|0,7):7);const rnd=()=>((seed=Math.imul(seed^seed>>>15,2246822507)+1013904223|0)>>>0)/4294967296;
   const waves=Array.from({length:14},(_,i)=>{const k=Math.max(1,Math.round(game.map.width/(3+i*0.9)*(0.7+rnd()*.6)/4)),ang=rnd()*TAU;return {fx:k*TAU/worldWidth,fz:k*TAU/worldWidth*Math.tan((rnd()-.5)*1.2),ph:rnd()*TAU,ph2:rnd()*TAU,amp:1/(1+i*.45)};});
   let lo=Infinity,hi=-Infinity;const S=8,gw=Math.ceil(w/S)+1,gh=Math.ceil(h/S)+1,grid=new Float32Array(gw*gh);
-  for(let gy=0;gy<gh;gy++){const z=top-worldTop+gy*S/scale;for(let gx=0;gx<gw;gx++){const X=left-worldLeft+gx*S/scale;let v=0;for(const q of waves)v+=q.amp*Math.sin(X*q.fx+z*q.fz+q.ph)*Math.cos(z*q.fx*.83+q.ph2);grid[gy*gw+gx]=v;if(v<lo)lo=v;if(v>hi)hi=v;}}
-  for(let y=0;y<h;y++){const fy=y/S,y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=x/S,x0=fx|0,tx=fx-x0,i=y0*gw+x0;macro[y*w+x]=(grid[i]*(1-tx)+grid[i+1]*tx)*(1-ty)+(grid[i+gw]*(1-tx)+grid[i+gw+1]*tx)*ty;}}
+  for(let gy=0;gy<gh;gy++){if(!(gy%8))yield;const z=top-worldTop+gy*S/scale;for(let gx=0;gx<gw;gx++){const X=left-worldLeft+gx*S/scale;let v=0;for(const q of waves)v+=q.amp*Math.sin(X*q.fx+z*q.fz+q.ph)*Math.cos(z*q.fx*.83+q.ph2);grid[gy*gw+gx]=v;if(v<lo)lo=v;if(v>hi)hi=v;}}
+  for(let y=0;y<h;y++){if(!(y%32))yield;const fy=y/S,y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=x/S,x0=fx|0,tx=fx-x0,i=y0*gw+x0;macro[y*w+x]=(grid[i]*(1-tx)+grid[i+1]*tx)*(1-ty)+(grid[i+gw]*(1-tx)+grid[i+gw+1]*tx)*ty;}}
   if(region){
     // Window normalization would change the brightness whenever the camera pans.
     hi=waves.reduce((sum,wave)=>sum+wave.amp,0)*.44;lo=-hi;
   }
   const values=new Uint8Array(w*h);
-  for(let j=0;j<values.length;j++)
+  for(let j=0;j<values.length;j++){
+    if(!(j%65536))yield;
     values[j]=Math.max(0,Math.min(255,Math.round(255*(macro[j]-lo)/(hi-lo||1))));
+  }
   return values;
 }
 
 export function bakeWorldLighting(renderer,region=null){
+  return complete(worldLightingSteps(renderer,region));
+}
+
+export function* worldLightingSteps(renderer,region=null){
   const started=performance.now(),{game}=renderer,tiles=game.map.tiles,R=35,period=Math.sqrt(3)*R*game.map.width;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
   for(const tile of tiles){const p=renderer.position(tile);left=Math.min(left,p.x-R);right=Math.max(right,p.x+R);top=Math.min(top,p.y-R);bottom=Math.max(bottom,p.y+R);}
@@ -188,9 +203,15 @@ export function bakeWorldLighting(renderer,region=null){
   // Geometry entries already passed the renderer's fog and scenery-clearance tests.
   // Map FX grounding: 0 = previous bake; 1/2 add a tight contact core under every caster so nothing floats on the ground.
   const contact=renderer.mapFx?.contact??0,core=contact?(contact>1?1:.8):0;
-  for(const entries of renderer.lightingCasters?.trees.values()||[])for(const entry of entries){if(!nearby(entry.x,entry.z))continue;caster(entry.x,entry.z,entry.radius,entry.height,.27,.26);if(core)stamp(0,entry.x,entry.z,entry.radius*.5,entry.radius*.42,0,.22*core);stats.trees++;}
-  for(const city of renderer.structureCities||[]){const tile=tiles[city.tile];if(!tile||tile.hidden)continue;const p=renderer.position(tile);if(!nearby(p.x,p.y))continue;if(castProjected(tile,city,p,core)){stats.structures++;continue;}caster(p.x,p.y,34,25,.38,.23);if(core){stamp(0,p.x,p.y,24,20,0,.30*core);for(let k=0;k<6;k++){const a=k*Math.PI/3+.4;stamp(0,p.x+Math.cos(a)*15,p.y+Math.sin(a)*13,9,7,a,.20*core);}}stats.structures++;}
+  let batch=0;
+  for(const entries of renderer.lightingCasters?.trees.values()||[])for(const entry of entries){
+    if(!(++batch%256))yield;
+    if(!nearby(entry.x,entry.z))continue;caster(entry.x,entry.z,entry.radius,entry.height,.27,.26);if(core)stamp(0,entry.x,entry.z,entry.radius*.5,entry.radius*.42,0,.22*core);stats.trees++;}
+  for(const city of renderer.structureCities||[]){
+    if(!(++batch%8))yield;
+    const tile=tiles[city.tile];if(!tile||tile.hidden)continue;const p=renderer.position(tile);if(!nearby(p.x,p.y))continue;if(castProjected(tile,city,p,core)){stats.structures++;continue;}caster(p.x,p.y,34,25,.38,.23);if(core){stamp(0,p.x,p.y,24,20,0,.30*core);for(let k=0;k<6;k++){const a=k*Math.PI/3+.4;stamp(0,p.x+Math.cos(a)*15,p.y+Math.sin(a)*13,9,7,a,.20*core);}}stats.structures++;}
   for(const tile of affected){
+    if(!(++batch%64))yield;
     if(tile.hidden||isWater(tile)||tile.cityId!=null)continue;const p=renderer.position(tile);
     if(tile.terrain==='mountain'&&!tile.naturalWonder)stats.mountains++;
     if(castProjected(tile,null,p,core)){stats.structures++;continue;}
@@ -202,17 +223,19 @@ export function bakeWorldLighting(renderer,region=null){
   let channels=groundChannels.get(renderer);
   stats.macroCacheHit=channels?.key===key;
   if(!stats.macroCacheHit){
-    channels={key,macro:bakeMacro(game,region,left,top,worldLeft,worldTop,worldWidth,scale,w,h)};
+    channels={key,macro:yield* bakeMacro(game,region,left,top,worldLeft,worldTop,worldWidth,scale,w,h)};
     groundChannels.set(renderer,channels);
   }
-  const relief=bakeRelief(renderer,affected,left,top,width,height,w,h,period,channels);
+  const relief=yield* reliefSteps(renderer,affected,left,top,width,height,w,h,period,channels);
   stats.reliefMs=relief.ms;stats.reliefCacheHit=relief.cached;
   for(let i=0,j=0;i<data.length;i+=4,j++){
+    if(!(j%131072))yield;
     data[i+2]=channels.macro[j];data[i+3]=relief.values[j];
   }
   const texture=new THREE.DataTexture(data,w,h,THREE.RGBAFormat);texture.name='cached-world-ground-lighting';texture.flipY=false;texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.needsUpdate=true;
   let projectedTexture=null,projectedBytes=0;
   if(projectedContext){
+    yield;
     const rgba=projectedContext.getImageData(0,0,w,h).data,projected=new Uint8Array(w*h);
     for(let i=0;i<projected.length;i++)projected[i]=rgba[i*4+3];
     projectedTexture=new THREE.DataTexture(projected,w,h,THREE.RedFormat);projectedTexture.name='projected-structure-shadows';
@@ -237,7 +260,11 @@ export function bindWorldLighting(material,bake,nearShadows=true){
 
 // Splat Gaussian elevation per tile onto a coarse grid (no hex-shaped steps), blur, then derive
 // sun-facing hillshade and large-scale concavity. Runs once per bake; zero per-frame cost.
-export function bakeRelief(renderer,tiles,left,top,width,height,w,h,period,channels=null){
+export function bakeRelief(...args){
+  return complete(reliefSteps(...args));
+}
+
+function* reliefSteps(renderer,tiles,left,top,width,height,w,h,period,channels=null){
   const t0=performance.now(),CELL=6,gw=Math.ceil(width/CELL)+1,gh=Math.ceil(height/CELL)+1,R=35,wrap=renderer.game.map.wrapX;
   // Compare the exact inputs to the height filter. A change in visibility,
   // measured elevation, mountain footprint or tile order must invalidate it.
@@ -253,22 +280,26 @@ export function bakeRelief(renderer,tiles,left,top,width,height,w,h,period,chann
     return {values:last.values,ms:performance.now()-t0,cached:true};
   const sum=new Float32Array(gw*gh),wt=new Float32Array(gw*gh);
   for(let j=0;j<n;j+=4){
+    if(!(j%256))yield;
     const x=samples[j],z=samples[j+1],e=samples[j+2],sig=samples[j+3],rad=Math.ceil(sig*2.2/CELL);
     for(const off of wrap?[-period,0,period]:[0]){const cx=(x+off-left)/CELL,cz=(z-top)/CELL;if(cx+rad<0||cx-rad>gw||cz+rad<0||cz-rad>gh)continue;
       for(let gy=Math.max(0,Math.floor(cz-rad));gy<=Math.min(gh-1,Math.ceil(cz+rad));gy++)for(let gx=Math.max(0,Math.floor(cx-rad));gx<=Math.min(gw-1,Math.ceil(cx+rad));gx++){
         const d2=((gx-cx)**2+(gy-cz)**2)*CELL*CELL,k=Math.exp(-d2/(2*sig*sig));const i=gy*gw+gx;sum[i]+=e*k;wt[i]+=k;}}
   }
   let hf=new Float32Array(gw*gh);for(let i=0;i<hf.length;i++){hf[i]=wt[i]>1e-4?sum[i]/wt[i]:0;}
-  const blur=(src,r)=>{const tmp=new Float32Array(src.length),out=new Float32Array(src.length);
-    for(let y=0;y<gh;y++){let acc=0;for(let x=-r;x<=r;x++)acc+=src[y*gw+Math.min(gw-1,Math.max(0,x))];for(let x=0;x<gw;x++){tmp[y*gw+x]=acc/(2*r+1);acc+=src[y*gw+Math.min(gw-1,x+r+1)]-src[y*gw+Math.max(0,x-r)];}}
-    for(let x=0;x<gw;x++){let acc=0;for(let y=-r;y<=r;y++)acc+=tmp[Math.min(gh-1,Math.max(0,y))*gw+x];for(let y=0;y<gh;y++){out[y*gw+x]=acc/(2*r+1);acc+=tmp[Math.min(gh-1,y+r+1)*gw+x]-tmp[Math.max(0,y-r)*gw+x];}}return out;};
-  hf=blur(blur(hf,1),1);const broad=blur(blur(hf,6),6);
+  function* blur(src,r){const tmp=new Float32Array(src.length),out=new Float32Array(src.length);
+    for(let y=0;y<gh;y++){if(!(y%64))yield;let acc=0;for(let x=-r;x<=r;x++)acc+=src[y*gw+Math.min(gw-1,Math.max(0,x))];for(let x=0;x<gw;x++){tmp[y*gw+x]=acc/(2*r+1);acc+=src[y*gw+Math.min(gw-1,x+r+1)]-src[y*gw+Math.max(0,x-r)];}}
+    for(let x=0;x<gw;x++){if(!(x%64))yield;let acc=0;for(let y=-r;y<=r;y++)acc+=tmp[Math.min(gh-1,Math.max(0,y))*gw+x];for(let y=0;y<gh;y++){out[y*gw+x]=acc/(2*r+1);acc+=tmp[Math.min(gh-1,y+r+1)*gw+x]-tmp[Math.max(0,y-r)*gw+x];}}return out;}
+  hf=yield* blur(hf,1);
+  hf=yield* blur(hf,1);
+  const coarse=yield* blur(hf,6),broad=yield* blur(coarse,6);
   const L=WORLD_LIGHTING.sun,ll=Math.hypot(...L),lx=L[0]/ll,ly=L[1]/ll,lz=L[2]/ll,EX=2.2,grid=new Float32Array(gw*gh);
-  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=y*gw+x,dx=(hf[y*gw+Math.min(gw-1,x+1)]-hf[y*gw+Math.max(0,x-1)])/(2*CELL)*EX,dz=(hf[Math.min(gh-1,y+1)*gw+x]-hf[Math.max(0,y-1)*gw+x])/(2*CELL)*EX;
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(!x&&!(y%32))yield;
+    const i=y*gw+x,dx=(hf[y*gw+Math.min(gw-1,x+1)]-hf[y*gw+Math.max(0,x-1)])/(2*CELL)*EX,dz=(hf[Math.min(gh-1,y+1)*gw+x]-hf[Math.max(0,y-1)*gw+x])/(2*CELL)*EX;
     const nl=Math.hypot(dx,1,dz),shade=(-dx*lx+ly-dz*lz)/nl-ly,cav=Math.max(-.6,Math.min(1,(broad[i]-hf[i])/9));
     grid[i]=Math.max(-1,Math.min(1,shade*1.25-Math.max(0,cav)*.55+Math.max(0,-cav)*.12));}
   const values=new Uint8Array(w*h),sx=gw/(width),sz=gh/(height);
-  for(let y=0;y<h;y++){const fy=Math.min(gh-1.001,y/h*height/CELL),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.min(gw-1.001,x/w*width/CELL),x0=fx|0,tx=fx-x0,i=y0*gw+x0;
+  for(let y=0;y<h;y++){if(!(y%32))yield;const fy=Math.min(gh-1.001,y/h*height/CELL),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.min(gw-1.001,x/w*width/CELL),x0=fx|0,tx=fx-x0,i=y0*gw+x0;
     const v=(grid[i]*(1-tx)+grid[i+1]*tx)*(1-ty)+(grid[i+gw]*(1-tx)+grid[i+gw+1]*tx)*ty;values[y*w+x]=Math.max(0,Math.min(255,Math.round(128+v*127)));}}
   if(channels)channels.relief={inputs,values};
   return {values,ms:performance.now()-t0,cached:false};
