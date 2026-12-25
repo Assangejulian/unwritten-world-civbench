@@ -103,7 +103,9 @@ export const UNIT_SOUNDS=Object.freeze(roster);
 
 export const IMPROVEMENT_SOUNDS=Object.freeze({
   farm:'gear-hoe',mine:'gear-pick',pasture:'gear-harness',camp:'gear-canvas',
-  quarry:'gear-chisel',plantation:'gear-shovel',fishery:'gear-net',well:'gear-drill',lumbermill:'company-timber'
+  quarry:'gear-chisel',plantation:'gear-shovel',fishery:'gear-net',well:'gear-drill',lumbermill:'company-timber',
+  alcazar:'gear-mallet',cahokia_mound:'gear-shovel',colossal_head:'gear-chisel',
+  mahavihara:'company-book',moai:'gear-chisel',trading_dome:'trade'
 });
 export const WORK_SOUNDS=Object.freeze({
   found:'city-found',fortify:'company-armor',upgrade:'gear-wrench',heal:'company-heal',
@@ -111,7 +113,7 @@ export const WORK_SOUNDS=Object.freeze({
   concert:'company-concert',report:'menu-slr',excavate:'company-dig',spread:'company-hymn',
   religion:'company-hymn',religiousHeal:'company-heal',chop:'company-timber',plantForest:'gear-shovel',
   clearMarsh:'gear-shovel',buildRoad:'gear-mallet',buildFort:'gear-mallet',repair:'gear-wrench',
-  improve:'city-work',harvestResource:'gear-hoe',removeImprovement:'gear-pick',trainVeteran:'company-orders',
+  improve:'city-work',harvestResource:'gear-hoe',removeImprovement:'gear-pick',trainVeteran:'gear-relic',
   buildDepot:'gear-crate',buildRailroad:'gear-mallet',buildTunnel:'gear-drill',nuke:'alert-launch',
   plunderTrade:'gear-crate',pillage:'company-timber',
   destroyFort:'hit-crush',destroyRoad:'gear-pick'

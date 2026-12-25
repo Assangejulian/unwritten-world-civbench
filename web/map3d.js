@@ -193,37 +193,8 @@ function trimScenery(mesh,cam,halfWidth,halfHeight,r){
   return changed;
 }
 
-function drawCitizen(r,c,label,p,z){
-  const locked=label.worker==='unlock',swap=label.worker==='swap',active=locked||label.working;
-  const radius=12*z,ink=locked?'#ffdb83':swap?'#e1cfad':active?'#9debd5':'#f1e4ca';
-  r.landHits.push({x:p.x,y:p.y,hw:radius,hh:radius,tile:label.tile});
-  c.save();c.translate(p.x,p.y);c.scale(z,z);
-  c.fillStyle=locked?'#684523':active?'#145247':'rgba(26,31,33,.87)';
-  c.strokeStyle=r.hovered===label.tile?'white':ink;c.lineWidth=1.4;
-  c.beginPath();c.arc(0,0,12,0,Math.PI*2);c.fill();c.stroke();
-  c.fillStyle=ink;c.strokeStyle=ink;c.lineWidth=1.7;
-  if(locked){
-    c.beginPath();c.arc(0,-2,3.4,Math.PI,2*Math.PI);c.lineTo(3.4,0);c.stroke();
-    c.fillRect(-5,-1,10,7);c.fillRect(-4,-2,8,1);
-  }else if(swap){
-    for(let i=0;i<2;i++){
-      c.beginPath();c.moveTo(-6,-2);c.lineTo(6,-2);c.lineTo(2,-6);c.stroke();c.rotate(Math.PI);
-    }
-  }else{
-    c.beginPath();c.arc(0,-3.7,2.8,0,2*Math.PI);active?c.fill():c.stroke();
-    c.beginPath();c.arc(0,6,5,Math.PI,2*Math.PI);active?c.fill():c.stroke();
-  }
-  if(!r.showYields&&r.zoom>=.95){
-    const yields=r.yieldLabel(r.game.map.tiles[label.tile]);
-    if(yields){
-      c.font='bold 10px Georgia';c.lineJoin='round';c.lineWidth=3;c.strokeStyle='rgba(18,27,27,.91)';
-      c.fillStyle='#fff0c2';c.strokeText(yields,0,20);c.fillText(yields,0,20);
-    }
-  }
-  c.restore();
-}
 function drawLandPrice(r,c,label,p,z){
-  if(label.worker)return drawCitizen(r,c,label,p,z);
+  if(label.worker)return r.drawCitizen(c,label,p);
   if(!r.landArt){
     const load=name=>{
       const image=new Image();
@@ -2289,7 +2260,7 @@ export class MapRenderer extends BaseRenderer{
       }
       if(t.pillaged&&t.district?.kind!=='wonder'||t.roadPillaged){c.fillStyle='#dca38b';c.font='12px sans-serif';c.fillText('×',p.x+18*this.zoom,p.y+5);}
       if(this.showResources&&t.resource&&this.zoom>.55)this.drawResource(c,t,p);
-      if(this.showYields&&this.zoom>.5&&!t.surveyed&&!t.cityId&&!t.district){c.font='10px Georgia';c.textAlign='center';c.fillStyle=t.visible===false?'#b9c2ae':'#f5e9c3';c.fillText(this.yieldLabel(t),p.x,p.y+25*this.zoom);}
+      if(this.showYields&&!this.placementLabels?.[0]?.worker&&this.zoom>.5&&!t.surveyed&&!t.cityId&&!t.district){c.font='10px Georgia';c.textAlign='center';c.fillStyle=t.visible===false?'#b9c2ae':'#f5e9c3';c.fillText(this.yieldLabel(t),p.x,p.y+25*this.zoom);}
       if(t.camp){c.fillStyle='#d5866f';c.font='15px Georgia';c.fillText('⚑',p.x+12,p.y-18*this.zoom);}
     }
     // A city core stays readable below district LOD. Its individual lots,

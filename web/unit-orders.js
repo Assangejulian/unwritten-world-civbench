@@ -78,7 +78,8 @@ export function combatPanel(options){
       <div class="duel-bar" role="img" aria-label="${label} ${before} / ${cap}，预计剩余 ${after}"><i style="width:${after/cap*100}%"></i><s style="width:${loss/cap*100}%"></s></div>
     </div>`;
   };
-  const row=(name,value,base=false)=>`<div class="duel-mod${base?' base':''}"><span>${esc(name)}</span><b class="${base?'':value>0?'gain':'cost'}">${!base&&value>0?'+':''}${fmt(value)}</b></div>`;
+  const row=(name,value,kind='')=>`<div class="duel-mod ${kind}"><span>${esc(name)}</span><b class="${kind==='base'||!value?'':value>0?'gain':'cost'}">${kind!=='base'&&value>0?'+':''}${fmt(value)}</b></div>`;
+  const effects=[];
   const side=(unit,offense)=>{
     const isCity=city&&!offense,life=offense?own:foe;
     const strength=offense?h.strength:h.defense,mods=((offense?h.attackModifiers:h.defenseModifiers)||[]).filter(m=>m.value);
@@ -90,24 +91,44 @@ export function combatPanel(options){
     const art=!isCity&&/^[a-z0-9_]+$/.test(model)?`<img src="/assets/unit-busts/${model}.webp" alt="">`:'';
     const portrait=`<div class="duel-bust">${mark(isCity?'tower':offense?'blades':'shield')}${art}</div>`;
     const fatal=!life.after&&!isCity&&!h.civilianCapture;
-    const active=mods.length>5?[...mods].sort((x,y)=>Math.abs(y.value)-Math.abs(x.value)):mods;
-    const visible=active.length>5?active.slice(0,4):active;
-    const compact=active.slice(visible.length);
-    const stack=compact.length?row('其余 '+compact.length+' 项',compact.reduce((s,m)=>s+m.value,0)):'';
+    const active=mods.length>4?mods.sort((x,y)=>Math.abs(y.value)-Math.abs(x.value)):mods;
+    const tail=active.slice(4);
+    const summary=tail.length?row('其余 '+tail.length+' 项',tail.reduce((sum,m)=>sum+m.value,0),'summary'):'';
+    effects.push(`<div class="duel-mods" data-side="${offense?'own':'enemy'}">${row('基础战力',base,'base')}
+      ${active.map((m,i)=>row(labels[m.key]||m.key,m.value,i<4?'':'detail')).join('')}${summary}</div>`);
     return `<article data-side="${offense?'own':'enemy'}" class="${fatal?'fatal':''}">
-      <div class="duel-head">${portrait}<div class="duel-name"><small data-unit-faction>${esc(faction)}</small><strong>${esc(name)}</strong></div>
-      <div class="duel-strength" aria-label="${role}战斗力 ${fmt(strength)}"><b>${fmt(strength)}</b></div></div>
+      <div class="duel-head${name.length>4?' long':''}">${portrait}<div class="duel-name"><small data-unit-faction>${esc(faction)}</small><strong>${esc(name)}</strong></div>
+      <div class="duel-strength" aria-label="${role}战斗力 ${fmt(strength)}"><b>${fmt(strength)}</b><small>${role}</small></div></div>
       ${meter(life)}${isCity&&wall?meter(wall,true):''}
-      <div class="duel-mods">${row('基础',base,true)}
-      ${visible.map(m=>row(labels[m.key]||m.key,m.value)).join('')}${stack}</div>
     </article>`;
   };
   panel.innerHTML=`<div class="duel-pair">${side(b,false)}${side(a,true)}</div>
+    <div class="duel-breakdown">${effects.join('')}</div>
     <div class="duel-result ${grade}"><div class="duel-verdict">${mark(!own.after||!foe.after&&!city?'skull':h.ranged?'bow':'blades')}<b>${result}</b></div>
-      ${declaration?'<div class="duel-note declare">中立</div>':note?'<div class="duel-note">'+esc(note)+'</div>':''}</div>`;
+      ${declaration?'<div class="duel-note declare">中立 · 攻击将宣战</div>':note?'<div class="duel-note">'+esc(note)+'</div>':''}
+      <span class="duel-paging" hidden>PgUp / PgDn 翻页</span></div>`;
   for(const img of panel.querySelectorAll('img'))img.onerror=()=>img.remove();
+  // The cursor stays on the map target. Do not give a transient preview
+  // clickable controls or take over map zoom in order to reveal details.
+  const list=panel.querySelector('.duel-breakdown'),paging=panel.querySelector('.duel-paging');
+  const checkHeight=()=>{if(panel.isConnected)paging.hidden=list.scrollHeight<=list.clientHeight+1;};
+  if(list.querySelector('.summary')||innerHeight<480)requestAnimationFrame(checkHeight);
+  if(list.querySelector('.detail'))setTimeout(()=>{
+    if(!panel.isConnected)return;
+    panel.classList.add('expanded');
+    checkHeight();
+  },550);
   return panel;
 }
+
+globalThis.document?.addEventListener?.('keydown',event=>{
+  if(!['PageUp','PageDown'].includes(event.key)||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.target.closest?.('input,textarea,select,dialog,[contenteditable]'))return;
+  const list=document.querySelector('#combat-hover .duel-breakdown');
+  if(!list||list.clientHeight>=list.scrollHeight)return;
+  event.preventDefault();
+  list.scrollTop+=(event.key==='PageDown'?1:-1)*Math.max(20,list.clientHeight-20);
+});
 
 // Only the signed declaration submits the attack. Escape and the initially
 // focused cancel button return to the active unit without spending its turn.

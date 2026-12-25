@@ -291,7 +291,28 @@ html[data-ui="b"] #modal[data-page="setup"] .setup-extra-fields{background:#ecdf
 #modal[data-page="leaders"] .replacement-info:hover,#modal[data-page="leaders"] .replacement-info:focus-visible{background:var(--gold);color:#211b13;outline:2px solid var(--gold);outline-offset:3px}
 #modal[data-page="leaders"] .replacement-stats{font-size:11px;line-height:1.55;margin-bottom:7px}
 #modal[data-page="leaders"] .replacement-abilities{line-height:1.55}
-.leader-base-tooltip{position:fixed;inset:auto;margin:0;z-index:10000;width:250px;max-width:calc(100vw - 16px);padding:13px 16px;background:#eee0bc;color:#342817;border:1px solid #ab8a4d;box-shadow:0 6px 24px #0005;font-size:12px;line-height:1.55;pointer-events:auto}
+/* These comparisons are shown in the top layer over both the audience and the archive. */
+#modal #leader-base-tooltip{
+  position:fixed;inset:auto;margin:0;z-index:10000;box-sizing:border-box;
+  width:282px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;
+  padding:13px 16px;background:#101d25!important;color:#fff2d6!important;
+  border:1px solid #bc995c!important;border-radius:8px!important;
+  box-shadow:0 6px 22px #0009;font-size:13px;line-height:1.55;pointer-events:auto;
+}
+#modal #leader-base-tooltip,#modal #leader-base-tooltip *{-webkit-text-fill-color:currentColor!important;text-shadow:none!important}
+#modal #leader-base-tooltip :is(strong,dd){color:#ffdf98!important}
+#modal #leader-base-tooltip :is(dt,p){color:#f0e8d8!important;opacity:1}
+#modal .lm-skill button.replacement-info{
+  display:inline-grid;place-items:center;vertical-align:middle;width:19px;height:19px;
+  padding:0!important;border:1px solid #e6c684!important;border-radius:50%!important;
+  background:#192b36!important;color:#ffe2a1!important;-webkit-text-fill-color:currentColor!important;
+  font:bold 14px/1 Georgia,serif;cursor:help
+}
+#modal .lm-skill button.replacement-info:is(:focus-visible,:hover,[aria-describedby]){background:#f5d79a!important;color:#17212a!important}
+#hover .tile-yields{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;margin-top:4px;line-height:1.2}
+#hover .tile-yields span{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+#hover .tile-yields img{display:block;width:19px;height:19px;object-fit:contain;flex:none}
+#hover .tile-yields b{color:#fff5d9!important;font-size:14px}
 html[data-ui="b"] #modal[data-page="leaders"] .replacement-info{border:1px solid currentColor!important;border-radius:50%!important;padding:0!important;min-width:19px;min-height:19px;width:19px;height:19px}
 .leader-base-tooltip[hidden]{display:none!important}
 .leader-base-tooltip strong{display:block;padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid #ab8a4d55;font-size:14px;font-weight:600}

@@ -779,6 +779,13 @@ export function carrierCapacity(unit){
 export function veteranCapacity(unit){
   if(UNITS[unit.type]?.airCapacity&&unit.owner>=0)return Math.max(0,Math.min(3,unit.level||0));
   const free=new Set([...(unit.innateTraits||UNITS[unit.type]?.initialTraits||[]),...(unit.trainedTrait?[unit.trainedTrait]:[])]).size;return !UNITS[unit.type]?.civilian&&unit.owner>=0?Math.min(3,free+Math.max(0,Math.ceil((unit.level||0)/2))):0;}
+export const formationStrength=formation=>formation==='army'?17:formation==='corps'?10:0;
+export function mergedTraining(u,v){
+  const level=Math.max(u.level||0,v.level||0);
+  const traits=[...new Set([...(u.veteranTraits||[]),...(v.veteranTraits||[])])];
+  const kept=traits.slice(0,veteranCapacity({...u,level}));
+  return {kept,omitted:traits.length-kept.length};
+}
 export function veteranChoices(unit){
   if((unit.veteranTraits?.length||0)>=veteranCapacity(unit))return [];
   const role=unitRoleClass(unit.type),dom=UNITS[unit.type]?.domain||'land';

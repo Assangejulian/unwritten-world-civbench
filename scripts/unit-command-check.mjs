@@ -160,6 +160,8 @@ try{
   await upgradeButton.hover();
   await shot('upgrade');
   await upgradeButton.click();
+  assert.equal(match.game.players[0].gold,p.gold);
+  await page.locator('#unit-panel [data-commit-order="archer"]').click();
   await page.waitForFunction(id=>__civ.game.units.find(u=>u.id===id).type==='archer',guard.id);
   assert.equal(match.game.players[0].gold,p.gold-upgrade.goldCost);
   assert.equal(match.game.units.find(u=>u.id===guard.id).hp,guard.hp);

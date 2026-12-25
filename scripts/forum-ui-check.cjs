@@ -285,7 +285,7 @@ const checks=[],errors=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
     window.__civ.selectTile(game.map.tiles[u.tile],null,u);
   },archer.id);
   const rank=page.locator('[data-cud-rank]');
-  assert.match(await rank.innerText(),/★\s*1\s*↑/);
+  assert.match(await rank.innerText(),/★\s*1\s*晋升/);
   await rank.click();
   await page.locator('.veteran-training').waitFor({state:'visible'});
   assert.match(await page.locator('.veteran-training').innerText(),/31\s*\/\s*50/);

@@ -216,7 +216,8 @@ export function createDesk(app,{renderer,audio,openTrade,locate,canInterrupt}){
       tradeStamp=ts;
       const tray=abacus(g,p), cap=p.tradeCapacity||0;
       // A single bead remains directly usable. Larger racks open below the index.
-      const grouped=Math.max(cap,routes.length)>1&&hud.closest('#b4-tracker');
+      // Initial sync precedes mounting the tracker. Group the first paint too.
+      const grouped=Math.max(cap,routes.length)>1&&document.documentElement.dataset.ui==='b';
       rack.innerHTML=grouped?`<details class="trade-summary"><summary aria-label="商路 ${routes.length} / ${cap}" title="商路">${routes.length}/${cap}<i style="--fraction:${routes.length/Math.max(1,cap,routes.length)}"></i></summary>${tray}</details>`:tray;
       rack.hidden=!tray;
       wireBeads(rack,g,p,async args=>{void audio.feedback('bead');await openTrade(args);});

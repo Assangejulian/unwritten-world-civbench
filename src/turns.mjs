@@ -156,7 +156,9 @@ export class GameSimulation extends RealtimeSimulation {
   beginPlayer(){
     const g=this.game;
     for(const u of g.units.filter(u=>u.owner===this.activePlayer)){if(u.zocUntil!==undefined&&u.zocUntil<=g.realtime.time)delete u.zocUntil;u.moves=movementAllowance(g,u);u.acted=(u.cooldownUntil||0)>g.realtime.time||!!UNITS[u.type].civilian&&movementBlocked(g,u);}
-    for(const u of g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='sleep')){u.acted=true;u.moves=0;}
+    // Sleep spends the issuing turn. Later turns reserve the fresh budget
+    // behind the acted flag so waking cannot mint movement or healing.
+    for(const u of g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='sleep'))u.acted=true;
     // Fortified healing already runs at the economy boundary. Never pay it twice.
     for(const u of g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='recover')){
       if(!u.fortified||u.hp>=maxUnitHp(u.type)||UNITS[u.type].domain==='air'&&!operationalAirBase(g,g.players[u.owner],u)){
@@ -164,7 +166,7 @@ export class GameSimulation extends RealtimeSimulation {
       }else{u.acted=true;u.moves=0;}
     }
     const alerts=g.units.filter(u=>u.owner===this.activePlayer&&u.stance==='alert');
-    if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&atWar(g,ap.id,e.owner)&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else{u.acted=true;u.moves=0;}}}
+    if(alerts.length){const ap=g.players[this.activePlayer],vis=new Set(ap.visible),hostiles=g.units.filter(e=>e.owner!==ap.id&&e.hp>0&&!UNITS[e.type].civilian&&atWar(g,ap.id,e.owner)&&vis.has(e.tile)&&unitDetected(g,e,ap.id));for(const u of alerts){const ut=g.map.tiles[u.tile],enemy=hostiles.some(e=>dist(ut,g.map.tiles[e.tile],g.map)<=3);if(enemy){delete u.stance;event(g,'military','警戒部队发现附近敌军，已唤醒等待命令。',ap.id,u.tile);}else u.acted=true;}}
     for(const c of g.cities.filter(c=>c.owner===this.activePlayer))c.attacked=false;
     const p=g.players[this.activePlayer];for(const u of g.units.filter(u=>u.owner===p.id&&u.moveOrder&&u.stance!=='explore'))advanceMoveOrder(g,p,u,a=>this.command(p,a));
     for(const u of g.units.filter(u=>u.owner===p.id&&u.stance==='explore'))advanceExploration(g,p,u,a=>this.command(p,a));
@@ -186,7 +188,30 @@ export class GameSimulation extends RealtimeSimulation {
       delete u.moveOrder;u.stance='recover';
       this.onChange();return 0;
     }
-    if(['alert','sleep','wake'].includes(action?.type)){if(!u)throw Error('单位不存在。');if(action.type==='wake'){if(u.moveOrder?.explore===true)delete u.moveOrder;delete u.stance;}else if(action.type==='sleep'){if(u.acted)throw Error('此单位不能进入休眠：本回合已行动。');if(!UNITS[u.type].civilian&&u.moves>0&&(UNITS[u.type].domain!=='air'||g.map.tiles[u.tile]?.district?.item==='airport'))try{applyAction(g,p,{type:'fortify',unit:u.id});}catch{}u.stance='sleep';u.acted=true;u.moves=0;delete u.moveOrder;}else{if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;}this.onChange();return 0;}
+    if(['alert','sleep','wake'].includes(action?.type)){
+      if(!u)throw Error('单位不存在。');
+      if(action.type==='wake'){
+        const resting=u.stance==='sleep'||u.stance==='alert';
+        if(resting&&u.moves>0&&!u.activity&&(u.cooldownUntil||0)<=g.realtime.time&&
+            (u.moveUntil||0)<=g.realtime.time&&!movementBlocked(g,u))u.acted=false;
+        if(u.moveOrder?.explore===true)delete u.moveOrder;
+        delete u.stance;
+      }else if(action.type==='sleep'){
+        if(u.acted)throw Error('此单位不能进入休眠：本回合已行动。');
+        const spec=UNITS[u.type];
+        if(!spec.civilian&&u.moves>0&&(spec.domain!=='air'||g.map.tiles[u.tile]?.district?.item==='airport')){
+          // Sleep remains available even where fortification is unavailable.
+          try{applyAction(g,p,{type:'fortify',unit:u.id});}catch{}
+        }
+        u.stance='sleep';u.acted=true;u.moves=0;delete u.moveOrder;
+      }else{
+        if(UNITS[u.type].civilian)throw Error('此单位不能进入警戒：平民单位不可警戒。');
+        if(u.acted)throw Error('此单位不能进入警戒：本回合已行动。');
+        if(u.moves<=0)throw Error('此单位不能进入警戒：移动力已耗尽。');
+        applyAction(g,p,{type:'fortify',unit:u.id});u.stance='alert';delete u.moveOrder;
+      }
+      this.onChange();return 0;
+    }
     if(action?.type==='explore'){
       if(!u)throw Error('单位不存在。');const spec=UNITS[u.type];if(spec.domain==='air'||u.type==='envoy'||spec.religious)throw Error('此单位不能自动探索。');if(u.acted||u.moves<=0)throw Error('此单位本回合已行动，下回合开始自动探索。');
       delete u.moveOrder;u.stance='explore';advanceExploration(g,p,u,a=>this.command(p,a));this.stats.accepted++;this.onChange();return 0;

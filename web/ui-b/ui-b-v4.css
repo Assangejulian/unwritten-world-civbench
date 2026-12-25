@@ -697,6 +697,21 @@ html[data-ui="b"] .b4-tr .b4-u{width:18px;height:18px}html[data-ui="b"] .b4-tr .
 html[data-ui="b"] #b4-tip{position:fixed;z-index:400;display:flex;gap:12px;align-items:center;max-width:320px;padding:10px 14px 10px 10px;border-radius:4px;pointer-events:none;color:#e4d9c2;
   background:linear-gradient(180deg,rgba(26,30,32,.98),rgba(14,17,19,.98));box-shadow:inset 0 0 0 1px rgba(201,164,90,.45),0 12px 28px rgba(0,0,0,.6)}
 html[data-ui="b"] #b4-tip[hidden]{display:none}
+/* Keep the ink fully opaque over both pale fog and dark water. */
+html[data-ui="b"] #b4-tip[data-k="leader"]:has(>.b4-brief){
+  background:linear-gradient(165deg,rgba(13,21,30,.70),rgba(6,12,21,.76))!important;
+  backdrop-filter:blur(5px) saturate(.8);
+  box-shadow:inset 0 0 0 1px #e0be796b,0 4px 12px #0005!important;
+  text-shadow:0 1px 2px #000c
+}
+html[data-ui="b"] #b4-tip[data-k="leader"] .b4-brief strong{color:#fff2db!important}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  html[data-ui="b"] #b4-tip[data-k="leader"]:has(>.b4-brief){background:#111a25!important;backdrop-filter:none}
+}
+html[data-ui="b"] #b4-tip .b4-brief{display:grid;gap:5px;max-width:min(285px,calc(100vw - 44px));font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+html[data-ui="b"] #b4-tip .b4-brief span{display:flex;align-items:center;gap:6px;color:#b9e5ff}
+html[data-ui="b"] #b4-tip .b4-brief span:last-child{color:#edcfff}
+html[data-ui="b"] #b4-tip .b4-brief svg{width:17px;height:17px;flex:none}
 html[data-ui="b"] #b4-tip small{display:block;font-size:10.5px;letter-spacing:.12em;color:#a8946a}
 html[data-ui="b"] #b4-tip strong{display:block;font-family:var(--serif);font-size:15px;color:#f1e3bf}
 html[data-ui="b"] #b4-tip p{margin:3px 0 0;font-size:11.5px;line-height:1.45;color:#c9bea6}
@@ -736,8 +751,8 @@ html[data-ui="b"] #b4-codex .b4-civstrip{position:relative!important;bottom:auto
 html[data-ui="b"] #b4-codex .b4-civstrip[hidden]{display:none}
 html[data-ui="b"] #b4-codex .b4-civstrip>small{position:absolute;left:0;top:0;bottom:0;z-index:3;width:118px;display:flex;align-items:center;padding:0 0 0 16px!important;line-height:1.5;white-space:normal;
   background:linear-gradient(90deg,#0f1213 82%,rgba(15,18,19,0));font-size:10.5px;letter-spacing:.24em}
-html[data-ui="b"] #b4-codex .b4-cs-clip{position:absolute;inset:0;clip-path:inset(-460px 0 0 0)}
-html[data-ui="b"] #b4-codex .b4-cs-in{position:absolute;left:0;top:0;height:100%;will-change:transform}
+html[data-ui="b"] #b4-codex .b4-cs-clip{position:absolute;inset:0;container-type:inline-size;clip-path:inset(-460px 0 0 0)}
+html[data-ui="b"] #b4-codex .b4-cs-in{position:absolute;left:0;top:0;height:100%;will-change:transform;transform:translateX(calc(-1 * var(--pan-x,0px)))}
 html[data-ui="b"] #b4-codex .b4-cx-body{scroll-padding:12px 24px 16px 116px}
 html[data-ui="b"] #b4-codex .b4-civstrip>small{width:150px;white-space:nowrap;letter-spacing:.12em}
 
@@ -1122,7 +1137,14 @@ html[data-ui="b"] #b4-codex .b6-you{position:absolute;left:11px;top:-7px;width:5
 html[data-ui="b"] #b4-codex .b4-pm.b6:hover .b6-plq,html[data-ui="b"] #b4-codex .b4-pm.b6:focus-visible .b6-plq{transform:translateY(-1px);box-shadow:inset 0 0 0 1px var(--n5-sel),0 0 0 3px var(--n5-ink-0)}
 html[data-ui="b"] #b4-codex .b4-pm.b6:focus{outline:none}
 /* popover — same plate as #b4-tip */
-html[data-ui="b"] #b4-codex .b4-pm.b6 .b4-pm-pop{left:-10px!important;bottom:calc(100% + 12px)!important;width:272px!important;padding:10px 12px 12px!important;font-family:var(--n5-sans)}
+html[data-ui="b"] #b4-codex .b4-pm.b6 .b4-pm-pop{
+  --panel-width:min(272px,100cqi - 8px);
+  --edge:calc(var(--pan-x,0px) - var(--pin-x));
+  --left:clamp(var(--edge) + 4px,-10px,var(--edge) + 100cqi - var(--panel-width) - 4px);
+  left:var(--left)!important;bottom:calc(100% + 12px)!important;width:var(--panel-width)!important;
+  box-sizing:border-box;padding:10px 12px 12px!important;font-family:var(--n5-sans)
+}
+html[data-ui="b"] #b4-codex .b4-pm.b6 .b4-pm-pop::after{left:clamp(8px,14px - var(--left),100% - 18px)}
 /* A continuous pointer corridor bridges the plaque/popover gap and adds edge tolerance. */
 html[data-ui="b"] #b4-codex .b4-pm.b6 .b4-pm-pop::before{content:"";position:absolute;inset:-8px -10px -20px;z-index:-1}
 html[data-ui="b"] #b4-codex .b4-pm.b6:is(:hover,:focus-within){z-index:20}

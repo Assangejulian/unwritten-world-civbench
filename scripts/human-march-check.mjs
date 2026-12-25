@@ -9,13 +9,59 @@ import {field} from './imperial-fixture.mjs';
 const frontend=process.argv.includes('--backend-only')?null:await import('../web/march-presentation.js');
 const ownerReceipt=(before,after,owner,tile)=>(after.events||[]).find(e=>e.id>(before.events[0]?.id||0)&&e.player===owner&&e.tile===tile&&e.marchStopped);
 
-function fixture(){
+function fixture(type='warrior',terrain={}){
  const f=field(),{g,p,q,z,tile}=f;assignController(p,'human');assignController(q,'inactive');assignController(z,'inactive');
- const u=E.addUnit(g,p.id,'warrior',tile(8,8).id);
+ for(const t of g.map.tiles)Object.assign(t,terrain);
+ const u=E.addUnit(g,p.id,type,tile(8,8).id);
  for(let x=8;x<=17;x++){u.tile=tile(x,8).id;E.refreshVisibility(g);}u.tile=tile(8,8).id;E.refreshVisibility(g);
  const sim=new GameSimulation(g);return {...f,u,sim,to:tile(15,8).id};
 }
 const pass=(s)=>console.log('PASS '+s);
+for(const [type,stance] of [['scout','sleep'],['builder','sleep'],['scout','alert']]){
+ const {g,p,u,sim,tile}=fixture(type);
+ const issue=type=>sim.command(p,{type,unit:u.id});
+ issue(stance);issue('wake');
+ assert.equal(u.moves,0);assert(u.acted,'Same-turn wake cannot refund movement');
+ await sim.endTurn(p.id);issue(stance);
+ await sim.endTurn(p.id);await sim.endTurn(p.id);
+ assert.equal(u.stance,stance);assert(u.acted);
+ const copy=E.restore(E.serialize(g)),loaded=new GameSimulation(copy);
+ const actor=copy.units.find(v=>v.id===u.id);
+ loaded.command(copy.players[p.id],{type:'wake',unit:u.id});
+ assert.equal(actor.moves,E.movementAllowance(copy,actor));assert(!actor.acted);
+ loaded.dispose();
+ issue('wake');const allowance=E.movementAllowance(g,u);
+ assert.equal(u.moves,allowance);assert(!u.acted);
+ sim.command(p,{type:'move',unit:u.id,tile:tile(9,8).id});
+ issue('wake');assert.equal(u.moves,allowance-1);
+ sim.dispose();pass(type+' '+stance+' preserves fresh movement after waiting and reloading');
+}
+for(const [terrain,steps,left] of [[{},3,0],[{feature:'forest'},1,1],[{hill:true},1,1],[{road:true},5,0]]){
+ const {g,p,u,sim,tile}=fixture('scout',terrain);
+ const end=tile(17,8).id,route=unitRoute(g,p,u,end);
+ assert.equal(route.arrivals.filter(v=>v===1).length-1,steps);
+ if(left){
+  assert.deepEqual(route.budgetStop,{remaining:1,cost:2});
+  if(frontend)assert.match(frontend.marchHint(route),/本回合余 1，下一格需 2 移动力/);
+ }else assert.equal(route.budgetStop,undefined);
+ sim.command(p,{type:'route',unit:u.id,tile:end});
+ assert.equal(u.tile,tile(8+steps,8).id);assert.equal(u.moves,left);
+ await sim.endTurn(p.id);
+ assert.equal(u.tile,tile(Math.min(17,8+steps*2),8).id);
+ assert(Math.abs(u.moves-(steps===5 ? 0.6 : left))<1e-9);
+ if(left){
+  const remaining=E.reachable(g,p,u);
+  assert(!remaining.length);assert(!u.acted);
+ }
+ sim.dispose();pass('scout continuous march '+JSON.stringify(terrain)+' follows terrain costs and preview across turns');
+}
+{
+ const {g,p,u,sim,tile}=fixture('scout',{road:true,railroad:true});
+ const end=tile(17,8).id;
+ sim.command(p,{type:'route',unit:u.id,tile:end});
+ assert.equal(u.tile,end);assert.equal(u.moves,.75);assert.equal(u.moveOrder,undefined);
+ sim.dispose();pass('railway march keeps fractional movement on arrival');
+}
 {
  const {g,p,u,sim,to}=fixture(),start=u.tile,initial=unitRoute(g,p,u,to),r=g.turn;assert(initial.turns>2);const initialCountdown=frontend?.marchStops(initial).at(-1)?.remaining;if(frontend)assert.equal(initialCountdown,initial.turns-1);
  sim.command(p,{type:'route',unit:u.id,tile:to});assert.notEqual(u.tile,start);assert.equal(u.tile,initial.path.filter((_,i)=>initial.arrivals[i]===1).at(-1));assert.equal(g.turn,r);

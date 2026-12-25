@@ -1,3 +1,43 @@
+@layer gallery {
+  #atlas-lenses { display:none; }
+  @media(max-width:620px) {
+    #app:not(.right-hidden):is(:not(.has-unit-command),.unit-details-open):has(#inspector.b-has-selection) #atlas-lenses { display:none !important; }
+  }
+  html[data-ui="b"] #app:not(.menu-open):not(:has(.land-toggle[aria-pressed="true"])):has(.map-tools.b-collapsed) #atlas-lenses {
+    display:block; position:absolute; z-index:62; left:55px;
+    bottom:calc(var(--b4-map-bottom) + var(--b4-map-height) + 9px);
+    width:36px !important; height:36px !important; pointer-events:auto;
+    @supports (bottom:anchor(top)) {position-anchor:--mini-chart;bottom:calc(anchor(top) + 5px);}
+    & > button {
+      display:grid; place-items:center; border-radius:50% !important; width:36px !important; height:36px !important; padding:0 !important;
+      border:1px solid #ddba72 !important; color:#f2d390 !important;
+      background:radial-gradient(circle at 38% 25%,#485c73,#112237 62%,#101624) !important;
+      box-shadow:inset 0 0 0 2px #151721,inset 0 0 0 3px #a5824f,0 2px 5px #100e0b63 !important;
+      & svg { width:21px !important; height:21px !important; }
+      &:hover,&[aria-expanded="true"],&:not([data-active="none"]) {
+        color:#fff3bb !important; background:radial-gradient(circle at 40% 20%,#79aaa6,#1b595d 58%,#071e31) !important;
+      }
+    }
+    & #atlas-lens-list:not([hidden]) {
+      display:grid; grid-template-columns:repeat(3,1fr); gap:3px; position:absolute; bottom:43px; left:-43px;
+      width:min(236px,calc(100vw - 24px)) !important; padding:6px !important; border:1px solid #b8975d !important; border-radius:12px !important;
+      background:linear-gradient(155deg,#1d2e3d,#091421 85%) !important; box-shadow:0 4px 14px #03060982 !important;
+      & button {
+        display:flex; align-items:center; justify-content:center; gap:5px; padding:0 !important; height:38px !important;
+        color:#e7d8b8 !important; background:none !important; border:1px solid transparent !important; border-radius:8px !important; font-size:13px !important;
+        &:hover { background:#ffefae14 !important; color:white !important; }
+        &[aria-pressed="true"] { color:#ffedb1 !important; background:#d9ae5026 !important; border-color:#d8b76d91 !important; }
+      }
+      & i {
+        display:grid; place-items:center; width:24px !important; height:24px !important; border-radius:50% !important; color:#fff2c7 !important;
+        background:radial-gradient(circle at 34% 20%,#ffffff78,var(--glass) 47%,#071422) !important;
+        box-shadow:0 0 0 1px #ae9668,inset 0 0 3px #071825 !important;
+        & svg { width:16px !important; height:16px !important; }
+      }
+    }
+  }
+}
+
 /* Real controls remain in the tracker header when the research rows collapse. */
 @layer gallery {
   #app #b4-left #b4-tracker {
@@ -137,11 +177,13 @@
         & > span {display:none}
         & > div {max-width:100%;grid-template-rows:repeat(2,24px)}
       }
-      & .gazette { height: 22px; padding: 0 3px 0 5px !important; border-left: 1px solid #d3ad6540 !important; border-radius: 0; }
+      & .gazette { height: 22px; flex: none; padding: 0 3px 0 5px !important; border-left: 1px solid #d3ad6540 !important; border-radius: 0; }
       & .gazette strong { font: 600 11px/1 var(--an-display,serif); white-space: nowrap; letter-spacing: .05em; }
-      & .gazette b { top: -5px; right: -9px; font: bold 10px/14px Georgia; min-width: 14px; padding: 0 2px; }
+      & .gazette b { position: static; font: bold 10px/14px Georgia; min-width: 14px; padding: 0 2px; }
       & .gazette :is(.wax,.ticker,.broadsheet,.scope) { width: 16px; height: 16px; padding:0; font-size:10px; }
       & .gazette .scope {font-size:0; border:0; width:10px}
+      &:has(.gazette b) .trade-summary summary i { width: 14px; }
+      &:has(.gazette b) .gazette i { display:none; }
       & .gazette:is(:hover,:focus-visible), & summary:hover {color:#fff3c8;filter:brightness(1.22)}
     }
 }

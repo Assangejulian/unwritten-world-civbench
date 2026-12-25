@@ -1,5 +1,6 @@
 import {sourceText} from '../i18n.js';
 import {landButton,orderArt} from '../order-art.js';
+import {progress as unitExperience} from '../veterans.js';
 import {unitModelKey} from '../great-person-art.js';
 import {cityOwnerView} from '../city-owner-view.js';
 // Universe presentation: layout and views use the shared game command bridge.
@@ -44,6 +45,7 @@ function build(){
     handle.setAttribute('aria-expanded','false');
     tools.classList.add('b-collapsed');
     tools.prepend(handle);
+    addAtlasLenses(tools);
   }
   // Leaders are optional streamed artwork. Keep a readable coat of arms when an image fails.
   roster.addEventListener('error',e=>{if(e.target.matches?.('.nation-sigil img'))e.target.hidden=true;},true);
@@ -52,6 +54,63 @@ function build(){
   for(const sel of ['.perspective','#takeover','#rankings']){const el=document.querySelector('#council '+sel)||document.querySelector(sel);if(el){$('b-roster-foot').append(el);}}
 }
 function forward(e){const b=e.target.closest('[data-b-click]');if(!b)return;document.querySelector(b.dataset.bClick)?.click();}
+// The renderer owns the exclusive lens. The original chart buttons own
+// independent overlay settings, persistence and renderer invalidation.
+function addAtlasLenses(tools){
+  const items=[
+    ['none','原图','#78928c','M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14m6-12v14'],
+    ['loyalty','忠诚','#43845e','M12 3l8 3v6q-1 6-8 9-7-3-8-9V6z M8 11l3 3 5-5'],
+    ['opinion','舆论','#597ac2','M4 9h4l11-5v15L8 14H4z M8 14l2 6H7l-2-6'],
+    ['toggle-yields','产出','#a98632','M4 20L16 8M6 17Q1 5 20 4q0 18-14 13Z'],
+    ['toggle-resources','资源','#995f92','M3 9l5-5h8l5 5-9 11z M3 9h18M8 4l4 16 4-16'],
+    ['toggle-grid','网格','#567a8d','M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10']
+  ];
+  const icon=d=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`;
+  const tray=document.createElement('div');
+  tray.id='atlas-lenses';
+  tray.innerHTML=`<button type="button" aria-expanded="false" aria-controls="atlas-lens-list" title="地图滤镜" aria-label="地图滤镜">${icon('M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M6 10q0-4 4-4')}</button>
+    <div hidden id="atlas-lens-list" role="group" aria-label="地图滤镜">
+    ${items.map(([key,name,tint,d])=>`<button type="button" data-atlas-layer="${key}" style="--glass:${tint}"><i>${icon(d)}</i>${name}</button>`).join('')}</div>`;
+  tools.after(tray);
+  const trigger=tray.firstElementChild,list=tray.lastElementChild;
+  const sync=()=>{
+    const lens=window.__civ?.renderer?.mapLens||'none';
+    trigger.dataset.active=lens;
+    trigger.title=lens==='none'?'地图滤镜':'地图滤镜 · '+items.find(i=>i[0]===lens)?.[1];
+    if(!list.hidden)for(const button of list.children){
+      const key=button.dataset.atlasLayer;
+      button.setAttribute('aria-pressed',key.startsWith('toggle-')?$(key).getAttribute('aria-pressed'):String(key===lens));
+    }
+  };
+  const close=()=>{list.hidden=true;trigger.setAttribute('aria-expanded','false');};
+  trigger.onclick=()=>{
+    if(!list.hidden)return close();
+    list.hidden=false;trigger.setAttribute('aria-expanded','true');sync();
+  };
+  list.onclick=e=>{
+    const key=e.target.closest('button')?.dataset.atlasLayer;
+    if(!key)return;
+    if(key.startsWith('toggle-'))$(key).click();
+    else window.__civ?.renderer?.setMapLens?.(key);
+    sync();
+  };
+  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!tray.contains(e.target))close();});
+  // The map quality popover replaces the clicked row before this event bubbles.
+  document.addEventListener('click',e=>{if(e.target.closest('[data-lens]'))sync();});
+  tray.addEventListener('focusout',e=>{if(!tray.contains(e.relatedTarget))close();});
+  window.addEventListener('keydown',e=>{
+    if(list.hidden||e.key!=='Escape')return;
+    e.preventDefault();e.stopPropagation();close();trigger.focus({preventScroll:true});
+  },true);
+  const watch=new MutationObserver(()=>{
+    if($('app').classList.contains('menu-open')||!tools.classList.contains('b-collapsed'))close();
+    else sync();
+  });
+  watch.observe($('app'),{attributes:true,attributeFilter:['class']});
+  watch.observe(tools,{attributes:true,subtree:true,attributeFilter:['aria-pressed','aria-expanded']});
+  watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-renderer']});
+  sync();
+}
 /* ---------- HUD ---------- */
 function spark(key,val){const g=state.game,k=g.id+':'+key;let h=history.get(k);if(!h){h=[];history.set(k,h);}const last=h[h.length-1];if(!last||last.t!==g.turn)h.push({t:g.turn,v:+val||0});else last.v=+val||0;if(h.length>24)h.shift();
   if(h.length<2)return '<svg class="b-spark" viewBox="0 0 60 16"></svg>';const vs=h.map(x=>x.v),lo=Math.min(...vs),hi=Math.max(...vs),r=hi-lo||1;return `<svg class="b-spark" viewBox="0 0 60 16" preserveAspectRatio="none"><polyline points="${vs.map((v,i)=>(i/(vs.length-1)*60).toFixed(1)+','+(15-(v-lo)/r*14).toFixed(1)).join(' ')}"/></svg>`;}
@@ -128,8 +187,8 @@ function dossier(){
   let html='';const more='<button class="b-more" data-b-more title="展开全部详情">⋯</button>';
   if(sel?.type==='unit'){const u=g.units.find(x=>x.id===sel.id),spec=u&&UNITS[u.type];if(u&&spec){const o=g.players[u.owner]||g.cityStates?.states.find(s=>-s.id-1===u.owner),hp=u.hp??100,person=GREAT_PEOPLE.find(p=>p.key===u.greatPerson);
     const busy=u.activity?.action?.type||u.receivingTreatment||u.acted;
-    html=`<h2><button type="button" data-unit-view="${esc(unitModelKey(u))}" title="查看单位" aria-label="${esc(person?.name||spec.name)} · 查看单位">${esc(person?.name||spec.name)}<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M10 1 18 5.5v9L10 19l-8-4.5v-9Z M2 5.5l8 4.6 8-4.6M10 10v9"/></svg></button></h2><p class="b-owner" style="--civ:${esc(o?.color||(u.cityState?'#adbdc1':'#a55'))}" title="${esc(o?.name||(u.mutiny?'叛军':'蛮族'))}"><i class="b-dot"></i>${esc(o?.short||o?.name||'—')}${u.level?`<span class="b-pips" title="晋升 ${u.level} 级">${'▴'.repeat(Math.min(5,u.level))}</span>`:''}<span class="b-state ${busy?'busy':'ready'}" title="${busy?'行动中 / 冷却':'待命'}"></span>${more}</p>
-${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['战力',spec.strength??spec.combat],['远程',u.ranged===false?0:spec.ranged],['移动',u.moves!==undefined?u.moves+'/'+(u.movementAllowance??spec.moves??'—'):spec.moves]].filter(([,v])=>v!==undefined&&v!==null&&v!==0).slice(0,3).map(([k,v])=>`<div><dd>${esc(v)}</dd><dt>${k}</dt></div>`).join('')}</dl>${(u.zocUntil||0)>(g.realtime?.time??g.turn*20)?'<p class="b-person-charge">控制区停步 · '+num(u.zocUntil-(g.realtime?.time??g.turn*20))+' 秒</p>':''}${ins.querySelector('[data-civilian-mission]')?'<p class="b-person-charge">剩余 '+u.charges+' 次任务</p><button class="b-person-activate" data-b-mission>'+esc(sourceText(ins.querySelector('[data-civilian-mission]')))+'</button>':''}${u.type==='giantdeathrobot'?'<p class="b-person-charge">'+(u.ranged?'远程火炮 · 3 格':'远程火炮与跳跃 · 未来科技解锁')+'</p><button class="b-person-activate" data-b-jump '+(!ins.querySelector('[data-unit-action="jump"]')||ins.querySelector('[data-unit-action="jump"]').disabled?'disabled':'')+'>动力跳跃 · 2 移动力</button>':''}${spec.engineer?'<p class="b-person-charge b-works-left">工务次数 '+u.charges+'</p><div class="b-works">'+[...ins.querySelectorAll('[data-engineer-action]')].map(b=>'<button class="b-person-activate" data-b-engineer="'+esc(b.dataset.engineerAction)+'" '+(b.disabled?'disabled':'')+'>'+esc(sourceText(b))+'</button>').join('')+'</div>':''}${person?'<p class="b-person-charge">剩余 '+u.charges+' 次能力</p>'+(ins.querySelector('[data-open-great-person]')?'<button class="b-person-activate" data-b-great-person>能力档案 · 激活</button>':''):''}`;}}
+    html=`<h2><button type="button" data-unit-view="${esc(unitModelKey(u))}" title="查看单位" aria-label="${esc(person?.name||spec.name)} · 查看单位">${esc(person?.name||spec.name)}<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M10 1 18 5.5v9L10 19l-8-4.5v-9Z M2 5.5l8 4.6 8-4.6M10 10v9"/></svg></button></h2><p class="b-owner" style="--civ:${esc(o?.color||(u.cityState?'#adbdc1':'#a55'))}" title="${esc(o?.name||(u.mutiny?'叛军':'蛮族'))}"><i class="b-dot"></i>${esc(o?.short||o?.name||'—')}${u.level?`<span class="b-pips" title="晋升 ${u.level} 级">${'▴'.repeat(Math.min(5,u.level))}</span>`:''}<span class="b-state ${busy?'busy':'ready'}" title="${busy?'行动中 / 冷却':'待命'}"></span>${!spec.civilian&&u.owner>=0&&Number.isFinite(u.xp)?'<b class="b-unit-progress">'+unitExperience(u)+'</b>':''}${more}</p>
+${bar('生命',hp,100,hp<34?'bad':hp<67?'warn':'ok')}<dl class="b-stats">${[['战力',spec.strength??spec.combat],['远程',u.ranged===false?0:spec.ranged],['移动',u.moves!==undefined?u.moves+'/'+(u.movementAllowance??spec.moves??'—'):spec.moves]].filter(([,v])=>v!==undefined&&v!==null&&v!==0).slice(0,3).map(([k,v])=>`<div><dd>${esc(v)}</dd><dt>${k}</dt></div>`).join('')}</dl>${(u.zocUntil||0)>(g.realtime?.time??g.turn*20)?'<p class="b-person-charge">控制区停步'+(g.settings?.playMode==='turns'?'':' · '+num(u.zocUntil-(g.realtime?.time??g.turn*20))+' 秒')+'</p>':''}${ins.querySelector('[data-civilian-mission]')?'<p class="b-person-charge">剩余 '+u.charges+' 次任务</p><button class="b-person-activate" data-b-mission>'+esc(sourceText(ins.querySelector('[data-civilian-mission]')))+'</button>':''}${u.type==='giantdeathrobot'?'<p class="b-person-charge">'+(u.ranged?'远程火炮 · 3 格':'远程火炮与跳跃 · 未来科技解锁')+'</p><button class="b-person-activate" data-b-jump '+(!ins.querySelector('[data-unit-action="jump"]')||ins.querySelector('[data-unit-action="jump"]').disabled?'disabled':'')+'>动力跳跃 · 2 移动力</button>':''}${spec.engineer?'<p class="b-person-charge b-works-left">工务次数 '+u.charges+'</p><div class="b-works">'+[...ins.querySelectorAll('[data-engineer-action]')].map(b=>'<button class="b-person-activate" data-b-engineer="'+esc(b.dataset.engineerAction)+'" '+(b.disabled?'disabled':'')+'>'+esc(sourceText(b))+'</button>').join('')+'</div>':''}${person?'<p class="b-person-charge">剩余 '+u.charges+' 次能力</p>'+(ins.querySelector('[data-open-great-person]')?'<button class="b-person-activate" data-b-great-person>能力档案 · 激活</button>':''):''}`;}}
   else if(sel?.type==='city'){const c=g.cities.find(x=>x.id===sel.id);if(c){const o=cityOwnerView(g,c.owner),y=c.yields||{},w=c.production,ps=c.productionStatus,spec=w&&(ps?.cost??w.cost),mhp=c.maxHp||200,gs=c.growthStatus,mine=c.owner===state.selectedPlayer&&!!window.__hexUi?.canControl?.(c.owner);
     const growth=gs?(gs.starvationTurns?['饥荒 '+gs.starvationTurns+' 周期','bad']:gs.turns?[gs.turns+' 周期',gs.multiplier<1?'warn':'']:['停滞','warn']):null;
     // Annals: a compact city card in the unit-card slot; the production gear opens the workshop list.

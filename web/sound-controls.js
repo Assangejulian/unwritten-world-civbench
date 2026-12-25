@@ -37,6 +37,9 @@ export function bindSoundControls(audio){
     const button=event.target.closest?.(controls);
     if(!button||button.closest(inert)||!button.getClientRects().length||
        button.matches('#audio-preview,#settings-preview,[data-bead],[data-world-tab]'))return;
+    // These controls are acknowledged by an actual panel transition or server
+    // receipt, which can arrive well after the generic click's 38 ms window.
+    if(button.matches('[data-unit-panel],[data-unit-upgrade],[data-veteran],.citizen-priorities [data-yield]'))return;
     // The receipt owns the seal. Never play a generic click while the vote is pending.
     if(button.matches('.wc [data-submit-slate]')){audio.prime('desk-vote-seal');return;}
     if(button.matches('.wc-budget [data-step]')){
@@ -51,7 +54,7 @@ export function bindSoundControls(audio){
       button.matches('[data-deal-kind="tradeDeal"]')?'wood':
       button.matches('[data-deal-kind="demand"],[data-lm-kind="denounce"],[data-lm-kind$="War"]')?'press':
       button.matches('.lm [data-imperial-action],.lm #leader-activate,.lm #ic-alliance-send,.lm #ic-deal-send,.lm #lm-accept')?'seal':
-      button.matches('[data-lm-back],.lm-chip')?'latch':
+      button.matches('[data-lm-back],.lm-chip,[data-up-close]')?'latch':
       button.closest('.ws[data-tab="cyber"]')?'data':
       button.closest('.cab-case,.cab-drawer,[data-scroll-case]')?'glass':
       button.closest('[data-trade],.trade-rack')?'wood':
@@ -65,7 +68,7 @@ export function bindSoundControls(audio){
     },38);
   },true);
   document.addEventListener('change',event=>{
-    if(event.target.matches?.('select,input[type="checkbox"],input[type="radio"]')&&!event.target.closest(inert))
+    if(event.target.matches?.('select,input[type="checkbox"],input[type="radio"]')&&!event.target.matches('[data-cw-work-focus]')&&!event.target.closest(inert))
       accent(tab==='cyber'?'data':'switch');
   },true);
   return changeTab;

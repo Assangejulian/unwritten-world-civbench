@@ -53,25 +53,25 @@ dialog.construction-consent [data-site-accept]:hover{background:#edcf94;border-c
 dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outline-offset:2px}
 
 /* City workforce focus: compact enough to leave the production list visible. */
-#modal[data-workshop] .cw-work-focus{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 15px;border-bottom:1px solid #987b3f55}
-#modal[data-workshop] .cw-work-focus span{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
-#modal[data-workshop] .cw-work-focus b{font-size:12px;font-weight:600}
-#modal[data-workshop] .cw-work-focus small{font-size:10px;opacity:.85}
-#modal[data-workshop] .cw-work-focus em{font-style:normal;color:#9d3e28;font-weight:700}
-#modal[data-workshop] .cw-work-focus select{max-width:50%;font:inherit;font-size:12px;border:1px solid #9f815777;border-radius:4px;padding:4px 6px;color:inherit;background:#d2ba8144}
+
+#app:has(>#modal[data-workshop][open]) :is(#inspector,#city-workshop-launcher,#right-panel-tab){display:none!important}
+#modal[data-workshop] .cw-work-focus{flex:none;display:flex;align-items:center;gap:6px;padding:4px 10px;border-block:1px solid #987b3f55}
+#modal[data-workshop] .cw-work-focus select{flex:none;width:92px;max-width:32%;font:inherit;font-size:12px;border:1px solid #9f815777;border-radius:4px;padding:4px 6px;color:inherit;background:#d2ba8144}
 #modal[data-workshop] .cw-work-focus option{background:#e8ddc2;color:#3f3426}
 #modal[data-workshop] .cw-work-focus select:focus-visible{outline:2px solid #b69064;outline-offset:2px}
-
-/* Compact work-tile ledger, following the city's existing parchment and brass rules. */
-#modal[data-workshop] .cw-worker-controls{display:flex;align-items:flex-start;gap:6px;padding:5px 15px 6px;border-bottom:1px solid #987b3f55}
-#modal[data-workshop] .cw-worker-locks{min-width:0;flex:1;color:inherit;font-size:12px}
-#modal[data-workshop] .cw-worker-locks summary{cursor:pointer;padding:2px 0}
-#modal[data-workshop] .cw-worker-locks summary b{margin-left:3px;padding:0 5px;border:1px solid #9f815777;border-radius:8px;font-size:10px}
-#modal[data-workshop] .cw-worker-locks>div{display:flex;gap:6px;align-items:center;margin-top:5px}
-#modal[data-workshop] .cw-worker-locks select{min-width:0;flex:1;font:inherit;padding:3px 6px;border:1px solid #9f815777;border-radius:4px;color:inherit;background:#d2ba8144}
-#modal[data-workshop] .cw-worker-locks option{background:#e8ddc2;color:#3f3426}
-#modal[data-workshop] .cw-worker-locks button{white-space:nowrap;padding:4px 7px}
-
+#modal[data-workshop] .cw-city-name{min-width:0}
+#modal[data-workshop] .cw-city-name em{margin-left:6px;color:#ffb39e;font-style:normal}
+#modal[data-workshop] .cw-map-actions{display:flex;align-items:center;gap:9px}
+#modal[data-workshop] #modal-body .cw-map-actions button{
+ display:grid;place-items:center;gap:2px;padding:0 1px!important;
+ border:none!important;background:transparent!important;box-shadow:none!important;
+ color:#efd492!important;font:600 11px/1.2 "Microsoft YaHei",sans-serif;cursor:pointer
+}
+#modal[data-workshop] .cw-map-actions .order-art{
+ width:28px;height:28px;object-fit:contain;border-radius:50%;background:#15304a;
+ box-shadow:0 0 0 1px #d8b169,0 1px 5px #00111b
+}
+#modal[data-workshop] .cw-map-actions button:is(:hover,:focus-visible) img{filter:brightness(1.15);box-shadow:0 0 0 2px #ffdf9e,0 0 9px #dba45b80}
 /* The repeat pill uses the current order's existing title row, not another panel. */
 .cw-current-title{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
 .cw-current-title>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -82,48 +82,60 @@ dialog.construction-consent button:focus-visible{outline:2px solid #f3e6b4;outli
 #modal[data-workshop] .cw-repeat:focus-visible{outline:2px solid #c59b4d;outline-offset:2px}
 #modal[data-workshop] .cw-repeat:hover:not(:disabled){box-shadow:0 0 0 1px currentColor}
 
-#app #inspector .land-toggle,#modal[data-workshop] #modal-body .cw-heading .land-toggle{
+#app #inspector .land-toggle{
   flex:none;min-height:30px;padding:0 12px!important;white-space:nowrap;border:1px solid #c5a260!important;border-radius:16px!important;
   background:#382b1a!important;color:#ffe29c!important;-webkit-text-fill-color:currentColor!important;font:700 13px/1.2 "Microsoft YaHei",sans-serif;
 }
-#app #inspector .land-toggle:is([aria-pressed="true"],:hover),#modal[data-workshop] #modal-body .cw-heading .land-toggle:hover{
+#app #inspector .land-toggle:is([aria-pressed="true"],:hover){
   background:#f3d181!important;color:#30240f!important;
 }
 #app #inspector .inspector-head .land-toggle{margin-top:8px}
 #app:has(.land-toggle[aria-pressed="true"]) .map-tools{visibility:hidden;pointer-events:none}
 #app:has(.land-toggle[aria-pressed="true"]) #order-hint{bottom:auto;top:66px;padding:7px 15px;pointer-events:none}
 @media(max-width:760px){#app:has(.land-toggle[aria-pressed="true"]) #order-hint{top:auto;bottom:calc(50vh + 113px);pointer-events:none}}
-#app #order-hint:has(.citizen-priorities){
-  box-sizing:border-box; width:max-content; max-width:calc(100vw - 16px); padding:5px 7px !important;
-  color:#d9cdaa; font-size:11px; text-align:center; border-radius:10px; white-space:normal;
+#app #order-hint:has(.citizen-bar){
+ box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);padding:7px 12px 9px!important;
+ font:13px/1.3 "Microsoft YaHei",sans-serif;letter-spacing:0;white-space:normal;
+ background:linear-gradient(105deg,#10232afc,#111820fa)!important;color:#e9ddc1!important;
+ border:1px solid #baa06eb0!important;border-radius:10px!important;pointer-events:auto
 }
-#order-hint .citizen-priorities{
-  display:flex;align-items:center;gap:2px;margin:0 0 3px;pointer-events:auto;
+.citizen-bar{font-variant-numeric:tabular-nums;pointer-events:auto}
+.citizen-title,.citizen-priorities,.citizen-priorities button{display:flex;align-items:center}
+.citizen-title{gap:14px;margin-bottom:6px;white-space:nowrap}
+.citizen-title strong{max-width:10em;overflow:hidden;text-overflow:ellipsis;color:#ffde92;font-size:15px}
+.citizen-title span:last-of-type{color:#e4c384}
+#order-hint .citizen-bar button{
+ appearance:none;padding:3px 6px;min-width:0;border:1px solid transparent;background:none;
+ border-radius:5px;cursor:pointer;color:#fff5de;font:600 13px/1.2 "Microsoft YaHei",sans-serif
 }
-#order-hint .citizen-priorities button{
-  display:flex; align-items:center; justify-content:center; gap:2px; width:38px;
-  appearance:none; min-width:0; min-height:33px; padding:3px; white-space:nowrap;
-  font:600 12px/1.15 "Microsoft YaHei",sans-serif; color:#f0e7cf; border:1px solid transparent;
-  border-radius:6px; background:#e0d9c30e; cursor:pointer;
-}
-#order-hint .citizen-priorities button :is(img,svg){width:22px;height:22px;pointer-events:none}
-#order-hint .citizen-priorities button:is(:hover,:focus-visible){border-color:#e2c27a}
-#order-hint .citizen-priorities button[data-preference="1"]{color:#b7efcf;background:#226451a8}
-#order-hint .citizen-priorities button[data-preference="-1"]{color:#ffd3b2;background:#824433af}
+#order-hint .citizen-title button{margin-left:auto;padding:5px 12px;border-color:#c4a56488;color:#ffdd98}
+#order-hint .citizen-bar button:is(:hover,:focus-visible){background:#fff1c220;outline:1px solid #e2c27a}
+.citizen-priorities{gap:3px;border-top:1px solid #dfc69740;padding-top:6px}
+#order-hint .citizen-priorities button{position:relative;justify-content:center;gap:4px;flex:1 0 auto;min-height:34px}
+#order-hint .citizen-priorities img{width:21px;height:21px;object-fit:contain;pointer-events:none}
+.citizen-priorities i{position:absolute;top:-3px;left:0;font:900 14px/1 sans-serif;text-shadow:0 1px 3px #000}
+#order-hint .citizen-priorities button[data-preference="1"]{color:#c8ffe5;background:#20584e;border-color:#81d9b1}
+#order-hint .citizen-priorities button[data-preference="-1"]{color:#ffd3b2;background:#682e29;border-color:#db997a}
 #order-hint .citizen-priorities button[data-yield="auto"]{color:#e4c17b}
+#order-hint .citizen-priorities button[data-yield="auto"][aria-pressed="true"]{background:#efcb8221}
 @media(max-width:940px){
   #app:has(#order-hint:not([hidden]) .citizen-priorities) #b4-tracker{visibility:hidden;pointer-events:none}
 }
 #app:has(#order-hint:not([hidden]) .citizen-priorities) #toast:not([hidden]){top:150px!important}
-@media(max-width:520px){
-  #app:has(.land-toggle[aria-pressed="true"]) #order-hint:has(.citizen-priorities){
-    bottom:auto;top:90px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 10px);
+@media(max-width:760px){
+  #app:has(.land-toggle[aria-pressed="true"]) #order-hint:has(.citizen-bar){
+    bottom:auto;top:91px;left:9px;transform:none;width:min(406px,calc(100vw - 120px));max-width:none;
+    padding:5px 8px 7px!important;z-index:22;
   }
-  #order-hint .citizen-priorities button{font-size:11px;padding-inline:3px;flex:1}
+  .citizen-title{gap:7px;font-size:11px}
+  #order-hint .citizen-priorities button[data-yield="auto"]{white-space:nowrap;min-width:30px}
+  .citizen-title strong{font-size:13px;max-width:6em}
+  #order-hint .citizen-title button{padding-inline:6px}
+  #order-hint .citizen-priorities button{font-size:11px;padding-inline:1px;flex:1;gap:2px;flex-direction:column}
+  #order-hint .citizen-priorities img{width:18px;height:18px}
 }
 
-#app #inspector .land-toggle:has(.order-art),
-#modal[data-workshop] #modal-body .cw-heading .land-toggle:has(.order-art) {
+#app #inspector .land-toggle:has(.order-art) {
   display:inline-grid !important; place-items:center; flex:0 0 34px; box-sizing:border-box !important;
   min-width:0 !important; width:34px !important; height:34px !important; padding:0 !important;
   border:1px solid #d9ae65 !important; border-radius:50% !important;

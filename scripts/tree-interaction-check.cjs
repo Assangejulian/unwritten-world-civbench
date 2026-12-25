@@ -14,6 +14,7 @@ const check=(name,ok,data)=>{checks.push({name,passed:!!ok,data});if(!before)ass
   for(const p of g.players)E.foundCity(g,p,g.units.find(u=>u.owner===p.id&&u.type==='settler'));
   g.players[0].manual=true;g.players[0].met=g.players.slice(1,11).map(p=>p.id);g.players[11].name='UNMET-SENTINEL';
   const sim=new RealtimeSimulation(g),page=await browser.newPage({viewport:{width,height}}),origin='http://tree-check.local';
+  if(process.argv.includes('--2d'))await page.addInitScript(()=>localStorage.setItem('hex-civilizations-renderer','2d'));
   page.on('pageerror',e=>errors.push(e.stack));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.addInitScript(()=>{localStorage.setItem('hex.uiStyle','B');localStorage.setItem('hex.audio.music','0');});
   await page.route(origin+'/**',async route=>{const u=new URL(route.request().url());let result;
@@ -42,6 +43,10 @@ const check=(name,ok,data)=>{checks.push({name,passed:!!ok,data});if(!before)ass
     await page.mouse.wheel(0,-240);await wait(100);await body.evaluate(b=>b.scrollLeft=0);await wait(120);
     const marker=page.locator('.b4-pm.b6').first(),m=await marker.boundingBox();await page.mouse.move(m.x+m.width*.6,m.y+m.height/2);await wait(150);
     const pop=marker.locator('.b4-pm-pop'),pr=await pop.boundingBox();assert(pr,'Marker opens its list');
+    if(!before){
+     const lines=await pop.locator('li small').allTextContents();
+     check(`${width}/${tab}: public progress on a shared marker`,lines.length===11&&lines.every(s=>s.includes(tab==='tech'?'项科技':'项市政')&&s.includes('/周期')),lines);
+    }
     let stable=true;const px=m.x+m.width*.6,from=m.y+2,to=pr.y+pr.height-24;
     for(let i=0;i<=12;i++){await page.mouse.move(px,from+(to-from)*i/12);await wait(22);stable&&=await pop.isVisible();}
     check(`${width}/${tab}: continuous pointer passage into list`,stable);

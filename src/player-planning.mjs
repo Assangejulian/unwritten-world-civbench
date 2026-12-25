@@ -92,17 +92,28 @@ function routeSearch(g,p,u,goal){
  const w=planningWorld(g,p),actor=w.units.find(v=>v.id===u.id),partner=E.linkedPartner(w,actor),escort=partner?.tile===actor.tile,limit=Math.min(E.movementAllowance(w,actor),escort?E.movementAllowance(w,partner):Infinity),controls=zocField(w,actor),otherControls=escort?zocField(w,partner):new Set();
  if(!Number.isFinite(limit)||limit<=0)return null;
  const remaining=u.acted||movementBlocked(g,u)?0:Math.min(u.moves,escort?partner.moves:Infinity,limit),round=remaining>0?0:1,start={tile:u.tile,round,remaining:remaining||limit,steps:0,parent:null,rank:round*(limit+1)},queue=new Queue(),best=new Map();queue.push(start);let reached;
- const key=n=>n.tile+':'+n.steps+':'+Math.round(n.remaining*1000);best.set(key(start),start.rank);
+ // Continuous routes issue a validated move for each edge. A single
+ // move's range cap does not limit the number of affordable road edges.
+ // An earlier arrival can always wait for the same future budget.
+ best.set(start.tile,start.rank);
  for(let visited=0;queue.nodes.length&&visited<Math.min(120000,g.map.tiles.length*40);visited++){
-  const n=queue.pop();if(n.rank>best.get(key(n))+1e-9)continue;if(n.tile!==u.tile&&goal(n.tile,w)){reached=n;break;}if(n.round>=100)continue;
+  const n=queue.pop();if(n.rank>best.get(n.tile)+1e-9)continue;if(n.tile!==u.tile&&goal(n.tile,w)){reached=n;break;}if(n.round>=100)continue;
   const from=w.map.tiles[n.tile];if(n.tile!==u.tile&&from.cityId!==null&&from.owner!==p.id)continue;
   for(const raw of neighbors(w.map,from)){const to=w.map.tiles[raw.id];if(!w.known.has(to.id))continue;const step=Math.max(E.movementCost(w,p,actor,from,to),escort?E.movementCost(w,p,partner,from,to):0);if(!Number.isFinite(step)||step>limit+1e-9)continue;
-   let turn=n.round,left=n.remaining,steps=n.steps;if(step>left+1e-9||steps>=limit){turn++;left=limit;steps=0;}
+   let turn=n.round,left=n.remaining,steps=n.steps;if(step>left+1e-9){turn++;left=limit;steps=0;}
    left=Math.max(0,left-step);steps++;if(controls.has(to.id)||otherControls.has(to.id)||w.units.some(v=>v.tile===to.id&&E.canCaptureCivilian(w,actor,v)))left=0;
-   const next={tile:to.id,round:turn,remaining:left,steps,parent:n,rank:turn*(limit+1)+limit-left+steps*.00001},k=key(next);if(next.rank>=(best.get(k)??Infinity)-1e-9)continue;best.set(k,next.rank);queue.push(next);
+   const next={tile:to.id,round:turn,remaining:left,steps,step,parent:n,rank:turn*(limit+1)+limit-left+steps*.00001},k=next.tile;if(next.rank>=(best.get(k)??Infinity)-1e-9)continue;best.set(k,next.rank);queue.push(next);
   }
  }
- if(!reached)return null;const nodes=[];for(let n=reached;n;n=n.parent)nodes.unshift(n);return {path:nodes.map(n=>n.tile),arrivals:nodes.map(n=>n.round+1),turns:reached.round+1,destination:reached.tile,knownOnly:true};
+ if(!reached)return null;
+ const nodes=[];
+ for(let n=reached;n;n=n.parent)nodes.push(n);
+ nodes.reverse();
+ const route={path:nodes.map(n=>n.tile),arrivals:nodes.map(n=>n.round+1),turns:reached.round+1,destination:reached.tile,knownOnly:true};
+ // Quote only what the owner's remembered map predicted, not a hidden tile.
+ const stop=nodes.find(n=>n.round===1&&n.parent?.round===0);
+ if(stop?.parent.remaining>1e-9)route.budgetStop={remaining:stop.parent.remaining,cost:stop.step};
+ return route;
 }
 
 // Civ6 automated exploration: the cheapest reachable remembered tile that borders unexplored ground and is free of

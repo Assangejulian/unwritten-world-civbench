@@ -22,7 +22,12 @@ await check('Owner task ledger exposes real founding, equipment upgrades and vet
  const {g,p,tile}=field();p.techs=Object.keys(R.TECHS);const settler=E.addUnit(g,p.id,'settler',tile(9,12).id),scout=E.addUnit(g,p.id,'scout',tile(4,3).id);scout.level=1;scout.xp=25;E.refreshVisibility(g);const tasks=playerTasks(g,p.id);assert(tasks.unitActions[settler.id].some(a=>a.action?.type==='found'));assert(tasks.unitActions[scout.id].some(a=>a.action?.type==='upgrade'));assert(tasks.unitActions[scout.id].some(a=>a.command==='trainVeteran'));scout.acted=true;assert.deepEqual(playerTasks(g,p.id).unitActions[scout.id],[]);assert.deepEqual(playerTasks(g,-1).tasks,[]);
 });
 await check('Task ledger switches between pantheon, production and actual city-defense targets without hidden units',()=>{
- const {g,p,q,home,tile}=field();p.faith=100;beginWar(g,p,q,E.event);home.walls=100;const enemy=E.addUnit(g,q.id,'warrior',tile(4,3).id);E.refreshVisibility(g);let t=playerTasks(g,p.id).tasks;assert(t.some(v=>v.kind==='pantheon'));assert(t.some(v=>v.kind==='production'));assert(t.find(v=>v.kind==='defense').targets.includes(enemy.id));home.attacked=true;assert.equal(playerTasks(g,p.id).tasks.find(v=>v.kind==='defense').targets.length,0);p.visible=p.visible.filter(id=>id!==enemy.tile);assert(!playerTasks(g,p.id).tasks.some(v=>v.kind==='defense'));
+ const {g,p,q,home,tile}=field();p.faith=100;beginWar(g,p,q,E.event);home.walls=100;const enemy=E.addUnit(g,q.id,'warrior',tile(4,3).id);E.refreshVisibility(g);let t=playerTasks(g,p.id).tasks;assert(t.some(v=>v.kind==='pantheon'));assert(t.some(v=>v.kind==='production'));assert(t.find(v=>v.kind==='defense').targets.includes(enemy.id));
+ const canFire=()=>playerTasks(g,p.id).tasks.some(v=>v.kind==='defense');
+ home.attacked=true;assert(!canFire());
+ home.attacked=false;home.walls=0;assert(!canFire());
+ home.walls=100;assert(canFire());
+ p.visible=p.visible.filter(id=>id!==enemy.tile);assert(!playerTasks(g,p.id).tasks.some(v=>v.kind==='defense'));
 });
 await check('Capture creates an owned pending decision and blocks End Turn until resolved',async()=>{
  const {g,p,c,u}=capture(),s=new GameSimulation(g);s.command(p,{type:'move',unit:u.id,tile:c.tile});assert.equal(c.owner,p.id);assert(c.capturePending);assert(playerTasks(g,p.id).tasks.some(t=>t.kind==='capture'&&t.city===c.id));await assert.rejects(s.endTurn(p.id),/请先决定/);s.command(p,{type:'keepCity',city:c.id});assert(!c.capturePending);assert.equal(c.owner,p.id);assert.throws(()=>s.command(p,{type:'razeCity',city:c.id}));s.dispose();

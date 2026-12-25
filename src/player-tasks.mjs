@@ -1,8 +1,8 @@
 import {maxUnitHp} from './air-warfare.mjs';
-import {unitDetected,movementBlocked} from './movement-rules.mjs';
-import {governorActions,governorHas} from './governors.mjs';
+import {movementBlocked} from './movement-rules.mjs';
+import {governorActions} from './governors.mjs';
 import {tradeDestinations} from './trade-destinations.mjs';
-import {usesTraders} from './traders.mjs';
+import {usesTraders,traderSlotsUsed} from './traders.mjs';
 import {coastalWorkBlocked} from './climate.mjs';
 import * as E from './engine.mjs';
 import {cityStateEnvoyBlock,UNITS,RESOURCES,IMPROVEMENTS,dist,isWater,unitTransport,veteranChoices,improvementFor,improvementName,canChop} from './rules.mjs';
@@ -28,8 +28,11 @@ function councilTasks(g,p,tasks){
 
 function tradeTasks(g,p,cities,traders,tasks){
  const staffed=usesTraders(g);
- if(staffed&&!traders.length||!p.techs.includes('trade')&&!p.civics.includes('trade')||
-    g.routes.filter(r=>r.owner===p.id).length>=E.tradeCapacity(g,p))return;
+ if(!p.techs.includes('trade')&&!p.civics.includes('trade'))return;
+ const capacity=E.tradeCapacity(g,p);
+ if(g.routes.filter(r=>r.owner===p.id).length>=capacity)return;
+ const vacancies=staffed?capacity-traderSlotsUsed(g,p):0;
+ if(staffed&&!traders.length&&vacancies<=0)return;
  const markets=tradeDestinations(g,p),known=new Set(p.explored),viable=new Map();
  const hasRoute=c=>{
   if(!viable.has(c.id))viable.set(c.id,markets.some(target=>E.tradeQuote(g,p,c,target,known,true)));
@@ -39,12 +42,21 @@ function tradeTasks(g,p,cities,traders,tasks){
   for(const c of cities)if(hasRoute(c))tasks.push({id:'trade:city:'+c.id,kind:'trade',city:c.id,tile:c.tile,title:'建立贸易路线',subtitle:c.name});
   return;
  }
+ let dispatchable=false;
  for(const u of traders){
   const home=cities.find(c=>c.id===u.tradeHome);
   if(!home)continue;
   const direct=hasRoute(home);
   if(!direct&&!cities.some(c=>c!==home&&E.unitDeployment(g,p,c,'trader')&&hasRoute(c)))continue;
+  dispatchable=true;
   tasks.push({id:'trade:'+u.id,kind:'trade',unit:u.id,tile:u.tile,title:direct?'建立贸易路线':'商人改驻',subtitle:home.name});
+ }
+ // A vacant slot needs a trader first. Offer one viable workshop, never
+ // an empty ledger or a duplicate of an order already in the queue.
+ if(!dispatchable&&vacancies>0){
+  const city=cities.find(c=>!c.capturePending&&E.buildable(g,p,c,'trader')&&hasRoute(c));
+  if(city)tasks.push({id:'trade:train',kind:'trade',city:city.id,tile:city.tile,command:'trainTrader',vacancies,
+   title:'商路空缺 · 训练商人',subtitle:city.name});
  }
 }
 export function playerTasks(g,view){
@@ -52,15 +64,17 @@ export function playerTasks(g,view){
  const p=g.players[view],time=g.realtime?.time??g.turn*20;
  const active=!!p?.manual&&p.alive&&(!g.turnOrder||g.turnOrder.order[g.turnOrder.index]===view);
  const result={player:view,active,tasks:[],unitActions:{}};if(!active||g.winner)return result;
- const own=g.cities.filter(c=>c.owner===view),visible=new Set(p.visible),traders=[];
+ const own=g.cities.filter(c=>c.owner===view),traders=[];
  const offer=p.age?.pending;
  if(offer)result.tasks.push({id:'age:'+offer.index,kind:'age',modal:'age',title:'时代献礼'});
  councilTasks(g,p,result.tasks);
  for(const c of E.cityDispositionOptions(g,p))result.tasks.push({id:'capture:'+c.city,kind:'capture',city:c.city,tile:c.tile,title:'城市占领处置',subtitle:c.name,choices:[{label:'占领城市',action:{type:'keepCity',city:c.city}},...(c.canLiberate?[{label:'解放归还 '+c.originalName,action:{type:'liberateCity',city:c.city}}]:[]),{label:'摧毁城市',disabled:!c.canRaze,reason:c.reason||'摧毁城市及其中的建筑、巨作，原有领土恢复无主。',action:{type:'razeCity',city:c.city}}]});
  if(religionActions(g,p).some(a=>a.type==='pantheon'))result.tasks.push({id:'pantheon',kind:'pantheon',title:'选择万神殿',subtitle:'信仰已足够',modal:'religion'});
  for(const c of own){
-  const nearby=g.units.filter(u=>u.owner!==view&&!UNITS[u.type].civilian&&E.atWar(g,view,u.owner)&&visible.has(u.tile)&&u.hp>0&&dist(g.map.tiles[c.tile],g.map.tiles[u.tile],g.map)<=(governorHas(g,c,'gov_warlord','b')?3:2)&&unitDetected(g,u,view));const targets=nearby.filter(u=>E.canCityAttackUnit(g,p,c,u));
-  if(nearby.length)result.tasks.push({id:'defense:'+c.id,kind:'defense',city:c.id,tile:c.tile,title:targets.length?'城市可攻击':'敌军逼近',subtitle:c.name,command:'cityAttack',targets:targets.map(u=>u.id)});
+  if(c.walls>0&&!c.attacked&&!c.capturePending){
+   const targets=g.units.filter(u=>u.owner!==view&&!UNITS[u.type].civilian&&E.canCityAttackUnit(g,p,c,u));
+   if(targets.length)result.tasks.push({id:'defense:'+c.id,kind:'defense',city:c.id,tile:c.tile,title:'城市可攻击',subtitle:c.name,command:'cityAttack',targets:targets.map(u=>u.id)});
+  }
   if(!c.capturePending&&!c.production&&E.productionOptions(g,p,c).length)result.tasks.push({id:'production:'+c.id,kind:'production',city:c.id,tile:c.tile,title:'选择城市生产',subtitle:c.name});
  }
  for(const u of g.units.filter(u=>u.owner===view&&u.hp>0)){

@@ -7,7 +7,9 @@ export function marchArrivalText(arrival){
 }
 export function marchHint(route){
  if(route.nearbyHostile)return '附近有已发现的敌军，按当前敌情不能自动续走 · 可手动逐格移动';
- return (marchArrivalText(route.turns)||'预计路线')+(route.cost!==undefined?' · 消耗 '+Number(route.cost.toFixed(1))+' 移动力':'');
+ const stop=route.budgetStop;
+ const budget=stop?' · 本回合余 '+Number(stop.remaining.toFixed(2))+'，下一格需 '+Number(stop.cost.toFixed(2))+' 移动力':'';
+ return (marchArrivalText(route.turns)||'预计路线')+(route.cost!==undefined?' · 消耗 '+Number(route.cost.toFixed(1))+' 移动力':'')+budget;
 }
 function futureStop(route,i){
  const arrival=route.arrivals?.[i],remaining=remainingMarchTurns(arrival),end=i===route.path.length-1;

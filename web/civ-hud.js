@@ -1,6 +1,6 @@
 import {patronIcon} from './patron-art.js';
 import {unitModelKey} from './great-person-art.js';
-import {veteranRank} from './veterans.js';
+import {veteranRank,experienceLine} from './veterans.js';
 import {orderArt} from './order-art.js';
 import {ruleHelp} from './rule-help.js';
 import {flightText,scienceClock,spaceRacePanel,raceSignalName} from '/space-race.js';
@@ -49,7 +49,7 @@ const LINE_ICONS={
  unlinkUnits:'M10 5L12 3A5 5 0 0 1 21 10L19 12M5 10L3 12A5 5 0 0 0 10 21L12 19M3 3L21 21',
  separate:'M10 4L3 10 10 16M3 10H12M14 8L21 14 14 20M21 14H12',
  swap:'M7 7L3 11 7 15M3 11H21M17 17L21 13 17 9',
- mergeCorps:'M12 3l2.2 4.5 5 .7-3.6 3.5.9 5L12 14.3 7.5 16.7l.9-5L4.8 8.2l5-.7z',
+ mergeCorps:'M4 20V5L11 8 4 11M13 20V3L21 6.5 13 10M6 16H11M8 13L11 16 8 19',
  buildRailroad:'M8 3v18M16 3v18M6 6h12M6 12h12M6 18h12',
  sleep:'M19 14A7.5 7.5 0 0 1 10 5a7.5 7.5 0 1 0 9 9z',
  rebase:'M2 18H22M12 3V14M5 8L12 4 19 8M8 13L12 11 16 13',
@@ -81,11 +81,11 @@ addEventListener('resize',()=>requestAnimationFrame(positionUnitDock));
 export function updateUnitDock(u,options={}){
  const {spec,glyph,name,control,esc,ownerColor,allowance,loadActions,actionKey}=options;
  const d=dockEl();document.getElementById('app')?.classList.toggle('has-unit-command',!!(u&&spec));
- if(!u||!spec){d.currentUnit=null;d.actionKey=null;d.legalActions=null;d.hidden=true;d.innerHTML='';delete d.dataset.sig;return;}
+ if(!u||!spec){d.currentUnit=null;d.actionKey=null;d.legalActions=null;d.hidden=true;d.innerHTML='';delete d.dataset.sig;options.syncPanel?.();return;}
  d.currentUnit=u?.id;if(!control){d.actionKey=null;d.legalActions=null;}
  if(control&&loadActions&&actionKey!==d.actionKey){
   d.actionKey=actionKey;d.legalActions=null;
-  loadActions().then(obs=>{if(d.actionKey!==actionKey||d.currentUnit!==u.id||d.hidden)return;d.legalActions=obs.legalActions.filter(a=>a.unit===u.id);updateUnitDock(u,options);}).catch(()=>{if(d.actionKey===actionKey){d.actionKey=null;d.legalActions=null;}});
+  loadActions().then(obs=>{if(d.actionKey!==actionKey||d.currentUnit!==u.id||d.hidden)return;d.legalActions=obs.legalActions.filter(a=>a.unit===u.id);updateUnitDock(u,options);}).catch(()=>{if(d.actionKey===actionKey){d.actionKey=null;d.legalActions=[];options.syncPanel?.();}});
  }
  const mission=d.legalActions?.find(a=>['excavate','establishPark','concert','theologicalDuel','religiousHeal','report'].includes(a.type))?.type;
  const allowed=b=>{if(b.disabled)return b.hasAttribute('data-horse-site')||b.hasAttribute('data-relief-wait');if(!loadActions)return true;const list=d.legalActions;if(!list)return false;
@@ -101,7 +101,7 @@ export function updateUnitDock(u,options={}){
  const inspector=document.getElementById('inspector'),maxHp=u.maxHp||spec.maxHp||100,hp=Math.round(u.hp),pct=Math.max(0,Math.min(100,hp/maxHp*100));
  const sources=control&&inspector?[...inspector.querySelectorAll('[data-unit-action],[data-unit-upgrade],[data-engineer-action],[data-civilian-mission],[data-open-great-person],#cancel-unit-order')]:[];
  const keyOf=b=>b.dataset.site?'site:'+b.dataset.site:b.dataset.unitAction?'a:'+b.dataset.unitAction+(b.dataset.device==='hydrogenbomb'?':fusion':''):b.dataset.engineerAction?'e:'+b.dataset.engineerAction:b.dataset.unitUpgrade?'u:'+b.dataset.unitUpgrade:b.hasAttribute('data-civilian-mission')?'m':b.hasAttribute('data-open-great-person')?'g':'c',iconOf=b=>b.dataset.unitAction||b.dataset.engineerAction||(b.dataset.unitUpgrade?'upgrade':b.hasAttribute('data-civilian-mission')?'mission':b.hasAttribute('data-open-great-person')?'greatPerson':'cancel');
- const seen=new Set(),buttons=sources.filter(allowed).filter(b=>b.dataset.unitAction!=='attackCityState'||!sources.some(s=>s.dataset.unitAction==='attack')).filter(b=>{const k=keyOf(b);if(seen.has(k))return false;seen.add(k);return true;});
+ const seen=new Set(),buttons=sources.filter(allowed).filter(b=>b.dataset.unitAction!=='attackCityState'||!sources.some(s=>s.dataset.unitAction==='attack')).filter(b=>{const k=b.dataset.unitUpgrade?'upgrade':keyOf(b);if(seen.has(k))return false;seen.add(k);return true;});
  const stats=[['hp',`${hp}/${maxHp}`,'生命值'],['mv',`${Math.max(0,Math.round((u.moves??0)*10)/10)}/${allowance??'—'}`,'移动力 / 单次上限'],spec.strength?['st',spec.strength,'近战强度']:null,spec.ranged&&u.ranged!==false?['rg',spec.ranged,'远程强度']:null,spec.defense?['df',spec.defense,'防御']:null].filter(Boolean);
  const model=unitModelKey(u);
  const bust=/^[a-z_]+$/.test(model)?`<img class="cud-bust" src="/assets/unit-busts/${model}.webp" alt="">`:glyph;
@@ -116,15 +116,17 @@ export function updateUnitDock(u,options={}){
   const key=iconOf(b);
   const name=(b.textContent||'').replace(/^[^\p{L}\p{N}]+/u,'').trim();
   const quote=b.dataset.unitUpgrade&&u.upgradeOptions?.find(op=>op.item===b.dataset.unitUpgrade);
-  const label=b.dataset.site?name+' · '+b.title:quote?name+' · '+quote.goldCost+' 金币':key==='fortRelief'&&b.title?b.title:name;
+  const label=b.dataset.site?name+' · '+b.title:quote?b.firstChild.textContent+' · '+quote.goldCost+' 金币':key==='fortRelief'&&b.title?b.title:name;
   const wait=b.dataset.reliefWait?`<span class="cud-relief-wait" aria-hidden="true">${esc(b.dataset.reliefWait)}</span>`:'';
-  return `<button type="button" class="cud-act cud-${key}" data-cud-key="${esc(keyOf(b))}" aria-label="${esc(label)}" ${b.disabled?'disabled':''}>${artwork(key,b)}${wait}</button>`;
+  return `<button type="button" class="cud-act cud-${key}" data-cud-key="${esc(keyOf(b))}" ${quote?'data-unit-panel="upgrade"':''} aria-label="${esc(label)}" ${b.disabled?'disabled':''}>${artwork(key,b)}${wait}</button>`;
  };
+ const merge=control&&d.legalActions?.some(a=>a.type==='mergeCorps')?
+   '<button type="button" class="cud-act cud-mergeCorps" data-unit-panel="mergeCorps" aria-label="合编部队">'+icon('mergeCorps')+'</button>':'';
  const line=u.supply;
  const status=line&&({linked:'补给通畅',strained:'补给吃紧',cut:'断供'})[line.state];
  const note=line&&[status,options.hubName,line.via!=null?'途经前线补给站':'',line.cost!=null?'运距 '+line.cost:'补给线中断',line.penalty?'战斗力 '+line.penalty:'', spec.engineer?'军工兵可沿途修路或建立补给站。补给站须在城市运距 24 内，可缩短最多 12 运距。':'驻防每回合额外恢复 5 点。运距超过 12 吃紧，恢复 3 点。超过 24 或中断时恢复 1 点。连续断供两回合战斗力 −2，三回合 −4，补给恢复后结算解除。'].filter(Boolean).join(' · ');
  const supply=line?`<button type="button" class="cud-supply" data-line="${line.state}" aria-pressed="${!!options.supplyVisible?.()}" title="${esc(note)}" aria-label="补给线 · ${status}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.6 8 1.5l6.2 3.1v6.8L8 14.5l-6.2-3.1zM2 4.6l6 3.1 6-3.1M8 7.7v6.4M5 3l6 3v3"/></svg>${status}</button>`:'';
- const html=`<div class="cud-medal" title="${esc(name)} · 生命值 ${hp}/${maxHp}">${bust}</div><div class="cud-body"><header><strong>${esc(name)}</strong>${supply}${veteranRank(u,control)}</header><div class="cud-health" title="生命值 ${hp} / ${maxHp}"><span style="width:${pct}%;--hpc:${pct>60?'#5f9c6a':pct>30?'#c9a24a':'#b7412e'}"></span></div><dl class="cud-stats">${stats.map(([k,v,t])=>`<div class="cud-${k}" title="${t}"><dt>${statIcons[k]}</dt><dd>${v}</dd></div>`).join('')}</dl>${options.care||''}<div class="cud-actions" role="toolbar" aria-label="单位指令">${buttons.map(commandButton).join('')||`<span class="cud-readonly" title="${control?'当前没有可用指令':'只读视角 · 不能下达指令'}">${icon('eye')}</span>`}<button type="button" class="cud-details" data-cud-details aria-controls="inspector" title="单位详情" aria-label="单位详情">${svg('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 11v6 M12 7v.3','fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"')}</button></div></div>`;
+ const html=`<div class="cud-medal" title="${esc(name)} · 生命值 ${hp}/${maxHp}">${bust}</div><div class="cud-body"><header><strong>${esc(name)}</strong>${supply}${veteranRank(u,control)}</header><div class="cud-health" title="生命值 ${hp} / ${maxHp}"><span style="width:${pct}%;--hpc:${pct>60?'#5f9c6a':pct>30?'#c9a24a':'#b7412e'}"></span></div>${experienceLine(u,control)}<dl class="cud-stats">${stats.map(([k,v,t])=>`<div class="cud-${k}" title="${t}"><dt>${statIcons[k]}</dt><dd>${v}</dd></div>`).join('')}</dl>${options.care||''}<div class="cud-actions" role="toolbar" aria-label="单位指令">${merge}${buttons.map(commandButton).join('')||`<span class="cud-readonly" title="${control?'当前没有可用指令':'只读视角 · 不能下达指令'}">${icon('eye')}</span>`}<button type="button" class="cud-details" data-cud-details aria-controls="inspector" title="单位详情" aria-label="单位详情">${svg('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 11v6 M12 7v.3','fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"')}</button></div></div>`;
  d.style.setProperty('--civ',ownerColor||'#a7834f');d.style.setProperty('--hp-angle',(pct*3.6)+'deg');d.style.setProperty('--hp-color',pct>60?'#48e3be':pct>30?'#ff9138':'#ff5042');
  // Keyed, diffed update: unchanged heartbeat renders keep DOM, focus and hover intact.
  if(d.dataset.sig!==html){d.dataset.sig=html;d.innerHTML=html;
@@ -133,20 +135,17 @@ export function updateUnitDock(u,options={}){
  d.querySelectorAll('[data-cud-key]').forEach(btn=>btn.onclick=()=>{const k=btn.dataset.cudKey,src=[...(document.getElementById('inspector')?.querySelectorAll('[data-unit-action],[data-unit-upgrade],[data-engineer-action],[data-civilian-mission],[data-open-great-person],#cancel-unit-order')||[])].find(b=>keyOf(b)===k);if(src&&!src.disabled)src.click();});}
  for(const b of d.querySelectorAll('[data-care]'))b.onclick=()=>options.onCare?.(b.dataset.care);
  const toggle=d.querySelector('.cud-supply');if(toggle)toggle.onclick=options.onSupply;
- const rank=d.querySelector('[data-cud-rank]');
- if(rank)rank.onclick=()=>{
-   if(!document.getElementById('app').classList.contains('unit-details-open'))options.onDetails?.();
-   inspector?.classList.add('b-expanded');
-   requestAnimationFrame(()=>{
-     if(d.currentUnit===u.id)inspector?.querySelector('.veteran-training')?.scrollIntoView({block:'center'});
-   });
- };
+ const careUpgrade=d.querySelector('[data-care="upgrade"]');
+ if(careUpgrade)careUpgrade.dataset.unitPanel='upgrade';
+ for(const button of d.querySelectorAll('[data-unit-panel]')){
+   button.onclick=()=>options.onPanel?.(button.dataset.unitPanel);
+ }
  const detail=d.querySelector('[data-cud-details]');
  if(detail){
   detail.setAttribute('aria-expanded',String(document.getElementById('app').classList.contains('unit-details-open')));
   detail.onclick=options.onDetails;
  }
- d.hidden=false;requestAnimationFrame(positionUnitDock);
+ d.hidden=false;requestAnimationFrame(positionUnitDock);options.syncPanel?.();
 }
 
 /* ---------------- World Rankings: one readable ledger, details on demand ---------------- */
@@ -181,7 +180,24 @@ function victoryMedal(key){
 const rankNumber=n=>Number(n??0).toLocaleString('zh-CN',{maximumFractionDigits:0});
 const shortVictory=key=>VICTORY_NAMES[key]?.replace('胜利','')||key;
 const metricRatio=m=>m?.[1]?m[0]/m[1]:m?.[0]??0;
-function rankingRows(g,key){return g.players.filter(o=>o.victory).map(o=>({o,m:METRIC[key](o)})).filter(r=>r.m).sort((a,b)=>metricRatio(b.m)-metricRatio(a.m)||(key==='science'?(a.o.victory.science.expedition?.remaining??Infinity)-(b.o.victory.science.expedition?.remaining??Infinity):0)||(b.o.score??0)-(a.o.score??0)||a.o.id-b.o.id);}
+function rankingRows(g,key){
+ const count=key==='science'?'techs':key==='culture'?'civics':null;
+ return g.players.filter(o=>o.victory).map(o=>({o,m:METRIC[key](o)})).filter(r=>r.m).sort((a,b)=>{
+  const progress=metricRatio(b.m)-metricRatio(a.m);
+  if(progress)return progress;
+  if(key==='science'){
+   const distance=(a.o.victory.science.expedition?.remaining??Infinity)-(b.o.victory.science.expedition?.remaining??Infinity);
+   if(distance)return distance;
+  }
+  // Before the first milestone use public development, not points from unrelated victories.
+  if(count&&a.m[0]===0&&b.m[0]===0){
+   const x=a.o.publicProgress,y=b.o.publicProgress;
+   const difference=(y?.[count]??-1)-(x?.[count]??-1)||(y?.[key]??0)-(x?.[key]??0);
+   if(difference)return difference;
+  }
+  return (b.o.score??0)-(a.o.score??0)||a.o.id-b.o.id;
+ });
+}
 function rankPortrait(o,esc){return LEADERS.some(l=>l.key===o.leaderKey)?`<img class="cr-face" src="/assets/leaders/${esc(o.leaderKey)}-small.webp" alt="${esc(leaderFor(o).name)}" decoding="async">`:`<span class="cr-face cr-sigil" aria-hidden="true">${rankIcon('crown')}</span>`;}
 function nextStep(k,p){
  const v=p?.victory;if(!v)return '选择一种胜利，查看各文明进度';
@@ -219,16 +235,66 @@ function breakdownMarkup(key,p,esc){
  if(key==='diplomacy'&&p){const entries=p.diplomaticLedger||[];return `<details class="cr-breakdown" data-cr-disclosure="breakdown"><summary>积分来源 ${rankIcon('chevron')}</summary><ol class="cr-awards">${entries.map(a=>`<li><span>${esc(a.label)}</span><small>第 ${a.turn} ${drawerCtx.g.settings.playMode==='turns'?'回合':'周期'}</small><b>${a.delta>=0?'+':''}${a.delta}</b></li>`).join('')||'<li>尚未获得积分</li>'}</ol></details>`;}
  return '';
 }
-let drawerTab='overview',drawerCtx=null,returnFocus=null,progressSort='science';
+let drawerTab='overview',drawerCtx=null,returnFocus=null,progressSort='science',drawerSignature='';
+// Share exactly the same perspective-filtered numbers across the drawer, ribbon and trees.
+const yieldFormat=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1});
+export function researchSummary(g,o,civic=false){
+ const r=o.publicProgress;
+ if(!o.victory||!r)return '';
+ const count=civic?r.civics:r.techs,rate=civic?r.culture:r.science;
+ if(!Number.isFinite(count)||!Number.isFinite(rate))return '';
+ const en=document.documentElement.lang==='en',live=g.settings.playMode==='realtime',amount=(rate>0?'+':'')+yieldFormat.format(rate);
+ if(en)return `${amount} ${civic?'culture':'science'}/${live?'20s':'turn'} · ${count} ${civic?'civics':'techs'}`;
+ return `${amount} ${civic?'文化':'科技'}/${live?'周期':'回合'} · ${count} 项${civic?'市政':'科技'}`;
+}
+function researchLine(g,o,key){
+ if(key!=='science'&&key!=='culture')return '';
+ const summary=researchSummary(g,o,key==='culture');
+ return summary?`<small class="cr-research">${summary}</small>`:'';
+}
+function cultureRival(g,p,esc){
+ const rivals=g.tourism?.filter(t=>t.player!==p?.id&&Number.isFinite(t.domestic)&&g.players[t.player]?.alive&&g.players[t.player].victory);
+ if(!rivals?.length)return '';
+ const max=Math.max(...rivals.map(t=>t.domestic));
+ if(!max)return '';
+ const top=rivals.filter(t=>t.domestic===max),leader=g.players[top[0].player];
+ return `<p class="cr-rival">已知对手 · 国内游客最多　${esc(leader.short||leader.name)}${top.length>1?'等 '+top.length+' 国':''} <b>${rankNumber(max)}</b></p>`;
+}
+// Keep the aggregate victory counters authoritative. Only annotate what this view can verify.
+function visibleMilestones(g,key,esc){
+ const notes={};
+ if(key==='domination'){
+  for(const city of g.cities||[]){
+   const origin=g.players[city.originalOwner];
+   if(!city.isCapital||!origin?.victory||!g.players[city.owner]?.victory)continue;
+   const label=esc(city.name+' · '+origin.name+'原始首都');
+   notes[city.owner]=(notes[city.owner]||'')+`<i title="${label}" aria-label="${label}" role="img">${city.owner===origin.id?rankIcon('crown')+esc(city.name):rankPortrait(origin,esc)}</i>`;
+  }
+  for(const id in notes)notes[id]=`<small class="cr-capitals" role="group" aria-label="视野内已确认的原始首都">${notes[id]}</small>`;
+ }else if(key==='religion'){
+  const counts=new Map();
+  for(const city of g.cities||[]){
+   if(city.religion==null||!g.players[city.owner]?.victory||!g.players[city.religion]?.victory)continue;
+   const total=g.players[city.owner].victory.scoreDetails?.parts?.find(p=>p.key==='cities')?.count;
+   if(!total)continue;
+   const id=city.owner+':'+city.religion,n=(counts.get(id)||0)+1;
+   counts.set(id,n);
+   if(n<=total/2)continue;
+   const creed=g.religions?.religions?.find(r=>r.founder===city.religion);
+   if(creed)notes[city.owner]=`<small class="cr-faith" title="超过半数城市信奉">${victoryGlyph('religion')}${esc(creed.name)}</small>`;
+  }
+ }
+ return notes;
+}
 function progressTable(g,p,esc){
  const en=document.documentElement.lang==='en',period=g.settings.playMode==='realtime'?(en?'20s':'周期'):(en?'turn':'回合');
  const columns=[['science',en?'Sci/'+period:'科技/'+period],['techs',en?'Techs':'科技数'],['culture',en?'Cul/'+period:'文化/'+period],['civics',en?'Civics':'市政数']];
  const rows=g.players.filter(o=>o.publicProgress&&o.victory).sort((a,b)=>b.publicProgress[progressSort]-a.publicProgress[progressSort]||a.id-b.id);
  if(!rows.length)return '';
- const value=n=>Number(n).toLocaleString(en?'en':'zh-CN',{maximumFractionDigits:1});
- return `<table class="cr-progress"><thead><tr><th scope="col">${en?'Civilization':'文明'}</th>${columns.map(([key,label])=>
+ const value=n=>yieldFormat.format(n);
+ return `<div class="cr-progress-scroll" tabindex="0" role="region" aria-label="${en?'Civilization progress':'文明发展进度'}"><table class="cr-progress"><thead><tr><th scope="col">${en?'Civilization':'文明'}</th>${columns.map(([key,label])=>
   `<th scope="col" aria-sort="${key===progressSort?'descending':'none'}"><button type="button" data-progress-sort="${key}">${label}</button></th>`).join('')}</tr></thead>
-  <tbody>${rows.map(o=>`<tr class="${o.id===p?.id?'cr-current':''}" data-progress-player="${o.id}" style="--civ:${esc(o.color)}"><th scope="row" title="${esc(o.name)}">${esc(o.short||o.name)}</th>${columns.map(([key])=>`<td>${value(o.publicProgress[key])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  <tbody>${rows.map(o=>`<tr class="${o.id===p?.id?'cr-current':''}" data-progress-player="${o.id}" style="--civ:${esc(o.color)}"><th scope="row" title="${esc(o.name)}">${esc(o.short||o.name)}</th>${columns.map(([key])=>`<td>${value(o.publicProgress[key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const disclosures=new Map();
 export function rankingsOpen(){return !!document.getElementById('civ-rankings')?.classList.contains('open');}
@@ -239,7 +305,7 @@ function drawerEl(){
  d.innerHTML=`<header class="cr-head"><span class="cr-seal">${rankIcon('laurel')}</span><div><h2>世界排名</h2></div><button type="button" class="cr-close" data-cr-close aria-label="关闭世界排名" title="关闭 · Esc">×</button></header><nav class="cr-tabs" role="tablist" aria-label="胜利类型">${TABS.map(([k,label,icon])=>`<button type="button" role="tab" data-cr-tab="${k}" class="cr-t-${k}" title="${label}" aria-label="${label}">${VICTORY_GLYPHS[k]?victoryGlyph(k):rankIcon(icon)}<span>${label}</span></button>`).join('')}</nav><div class="cr-body" role="tabpanel"></div>`;
  document.body.append(d);
  d.addEventListener('click',e=>{if(e.target.closest('[data-cr-close]'))closeRankings();const tab=e.target.closest('[data-cr-tab]');if(tab){drawerTab=tab.dataset.crTab;renderDrawer();}});
- d.addEventListener('click',e=>{const button=e.target.closest('[data-progress-sort]');if(!button)return;progressSort=button.dataset.progressSort;renderDrawer();d.querySelector('[aria-sort="descending"] button')?.focus({preventScroll:true});});
+ d.addEventListener('click',e=>{const button=e.target.closest('[data-progress-sort]');if(!button)return;progressSort=button.dataset.progressSort;button.closest('.cr-progress-scroll').scrollTop=0;renderDrawer();d.querySelector('[aria-sort="descending"] button')?.focus({preventScroll:true});});
  d.querySelector('.cr-tabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const tabs=[...d.querySelectorAll('.cr-tabs button')],at=tabs.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(at+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].focus();tabs[next].click();});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&rankingsOpen()){e.preventDefault();e.stopImmediatePropagation();closeRankings();}},true);
  return d;
@@ -248,8 +314,10 @@ function bindDisclosures(body){for(const detail of body.querySelectorAll('[data-
 function renderDrawer(force=false){
  const d=drawerEl(),body=d.querySelector('.cr-body');if(!drawerCtx)return;
  const {g,p,esc,observer,openCongress}=drawerCtx,enabled=g.settings.victories||Object.keys(VICTORY_NAMES);
- const sig=JSON.stringify([drawerTab,progressSort,observer,p?.id,enabled,g.settings.playMode,g.settings.spaceRace,g.scienceRace,p?.diplomaticFavor,p?.diplomaticLedger,g.players.map(o=>[o.id,o.alive,o.score,o.victory,o.publicProgress,o.leaderKey,o.name,o.controller?.displayName])]);
- if(!force&&d.dataset.sig===sig)return;d.dataset.sig=sig;const scroll=body.scrollTop,same=d.dataset.tab===drawerTab;
+ const notes=visibleMilestones(g,drawerTab,esc);
+ const sig=JSON.stringify([drawerTab,notes,progressSort,observer,p?.id,enabled,g.settings.playMode,g.settings.spaceRace,g.scienceRace,p?.diplomaticFavor,p?.diplomaticLedger,drawerTab==='culture'&&g.tourism?.map(t=>[t.player,t.domestic]),g.players.map(o=>o.victory?[o.id,o.alive,o.score,o.victory,o.publicProgress,o.leaderKey,o.name,o.controller?.displayName]:null)]);
+ if(!force&&drawerSignature===sig)return;drawerSignature=sig;const scroll=body.scrollTop,same=d.dataset.tab===drawerTab;
+ const table=body.querySelector('.cr-progress-scroll'),top=table?.scrollTop,focused=table?.contains(document.activeElement),sortKey=document.activeElement?.dataset.progressSort;
  d.querySelectorAll('.cr-tabs button').forEach(b=>{const selected=b.dataset.crTab===drawerTab,off=b.dataset.crTab!=='overview'&&!enabled.includes(b.dataset.crTab);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;b.classList.toggle('cr-off',off);b.title=b.getAttribute('aria-label')+(off?' · 本局未启用':'');});
  d.dataset.tab=drawerTab;d.style.setProperty('--cr-accent',ACCENT[drawerTab]||'#c6ae7d');
  const unknown=g.players.filter(o=>!o.victory).length;
@@ -258,7 +326,13 @@ function renderDrawer(force=false){
   body.innerHTML=progressTable(g,p,esc)+`<div class="cr-overview">${TABS.filter(([k])=>k!=='overview'&&enabled.includes(k)).map(([key,label,icon])=>{const rows=rankingRows(g,key),leading=rows[0]?.m?.[0]>0?rows[0]:null,flight=key==='science'?g.scienceRace?.signals[0]:null,front=flight?(flight.player==null?null:g.players.find(p=>p.id===flight.player)):leading?.o,m=leading?.m||(p?.victory?METRIC[key](p):null);return `<button type="button" class="cr-race" data-cr-tab="${key}" style="--race:${ACCENT[key]}">${victoryMedal(key)}<span class="cr-race-main"><strong>${label}</strong><small title="${unknown?'已知文明中的领先者':'当前领先者'}">${flight?esc(raceSignalName(g,flight)):front?esc(front.short||front.name):'—'}</small>${m?rankTrack(m,key):''}</span><span class="cr-race-value">${scienceRankValue(g,flight)??(m?rankNumber(m[0]):'—')}${flight?'':m?.[1]?`<small> / ${rankNumber(m[1])}</small>`:'<small> 分</small>'}</span>${front?rankPortrait(front,esc):''}<span class="cr-race-arrow">›</span></button>`;}).join('')}</div>`;
  }else{
   const key=drawerTab,rows=rankingRows(g,key),own=p?.victory?METRIC[key](p):null,off=!enabled.includes(key),icon=TABS.find(t=>t[0]===key)[2];
-  body.innerHTML=`<section class="cr-req"><div class="cr-req-top">${victoryMedal(key)}<div>${off?'<small>本局未启用</small>':''}<h3>${shortVictory(key)}${key==='science'?scienceHelp(g,p):''}</h3></div><b title="${esc(p?.short||p?.name||'所选文明')}的进度">${own?rankNumber(own[0]):'—'}<small>${own?.[1]?` / ${rankNumber(own[1])}`:key==='score'?' 分':''}</small></b></div><p class="cr-next" aria-label="下一步"><span aria-hidden="true">↗</span><strong>${esc(nextStep(key,p))}</strong></p></section>${key==='science'?spaceRacePanel(g,esc):''}${key==='science'?`<div class="cr-milestones" data-space-version="${(own?.[1]||(g.settings.spaceRace===2?4:3))===4?2:1}">${spaceSteps(own?.[1]||(g.settings.spaceRace===2?4:3)).map((item,i)=>`<span data-space-item="${item}" class="${i<(own?.[0]??0)?'complete':''}"><i>${stageIcon(i)}</i>${esc(PROJECTS[item].name.replace('发射人造卫星','卫星').replace('载人登月','登月').replace('发射系外远征','系外远征').replace('外星殖民','殖民'))}</span>`).join('')}</div>`:''}<div class="cr-section-title"><h4>文明</h4><span>${key==='score'?'分数':'进度'}</span></div><ol class="cr-rank">${rows.map(({o,m},i)=>{const flight=key==='science'?o.victory.science.expedition:null;return `<li style="--civ:${esc(o.color)}" class="${o.id===p?.id?'cr-self':''}${o.alive?'':' cr-gone'}"><i class="cr-place">${String(i+1).padStart(2,'0')}</i>${rankPortrait(o,esc)}<div class="cr-identity" title="${esc(LEADERS.some(l=>l.key===o.leaderKey)?leaderFor(o).name:'')}${o.controller?.displayName?' · '+esc(o.controller.displayName):''}"><strong><span>${esc(o.short||o.name)}</span>${o.id===p?.id?`<small>${observer?'所选':'你'}</small>`:''}</strong>${o.controller?.displayName||!o.alive?`<span>${esc(o.controller?.displayName||'')}${o.alive?'':' · 已退场'}</span>`:''}${rankTrack(m,key)}</div><b class="cr-value">${scienceRankValue(g,flight)??rankNumber(m[0])}${!flight&&m[1]?`<small> / ${rankNumber(m[1])}</small>`:''}</b></li>`;}).join('')}</ol>${rulesMarkup(key,p,esc)}${breakdownMarkup(key,p,esc)}${key==='diplomacy'&&!observer?`<button type="button" class="cr-congress" data-cr-congress>${rankIcon('scales')}前往世界大会<span>↗</span></button>`:''}`;
+  body.innerHTML=`<section class="cr-req"><div class="cr-req-top">${victoryMedal(key)}<div>${off?'<small>本局未启用</small>':''}<h3>${shortVictory(key)}${key==='science'?scienceHelp(g,p):''}</h3></div><b title="${esc(p?.short||p?.name||'所选文明')}的进度">${own?rankNumber(own[0]):'—'}<small>${own?.[1]?` / ${rankNumber(own[1])}`:key==='score'?' 分':''}</small></b></div><p class="cr-next" aria-label="下一步"><span aria-hidden="true">↗</span><strong>${esc(nextStep(key,p))}</strong></p>${key==='culture'?cultureRival(g,p,esc):''}</section>${key==='science'?spaceRacePanel(g,esc):''}${key==='science'?`<div class="cr-milestones" data-space-version="${(own?.[1]||(g.settings.spaceRace===2?4:3))===4?2:1}">${spaceSteps(own?.[1]||(g.settings.spaceRace===2?4:3)).map((item,i)=>`<span data-space-item="${item}" class="${i<(own?.[0]??0)?'complete':''}"><i>${stageIcon(i)}</i>${esc(PROJECTS[item].name.replace('发射人造卫星','卫星').replace('载人登月','登月').replace('发射系外远征','系外远征').replace('外星殖民','殖民'))}</span>`).join('')}</div>`:''}<div class="cr-section-title"><h4>文明</h4><span>${key==='score'?'分数':'进度'}</span></div><ol class="cr-rank">${rows.map(({o,m},i)=>{const flight=key==='science'?o.victory.science.expedition:null;return `<li style="--civ:${esc(o.color)}" class="${o.id===p?.id?'cr-self':''}${o.alive?'':' cr-gone'}"><i class="cr-place">${String(i+1).padStart(2,'0')}</i>${rankPortrait(o,esc)}<div class="cr-identity" title="${esc(LEADERS.some(l=>l.key===o.leaderKey)?leaderFor(o).name:'')}${o.controller?.displayName?' · '+esc(o.controller.displayName):''}"><strong><span>${esc(o.short||o.name)}</span>${o.id===p?.id?`<small>${observer?'所选':'你'}</small>`:''}</strong>${o.controller?.displayName||!o.alive?`<span>${esc(o.controller?.displayName||'')}${o.alive?'':' · 已退场'}</span>`:''}${researchLine(g,o,key)}${notes[o.id]||''}${rankTrack(m,key)}</div><b class="cr-value">${scienceRankValue(g,flight)??rankNumber(m[0])}${!flight&&m[1]?`<small> / ${rankNumber(m[1])}</small>`:''}</b></li>`;}).join('')}</ol>${rulesMarkup(key,p,esc)}${breakdownMarkup(key,p,esc)}${key==='diplomacy'&&!observer?`<button type="button" class="cr-congress" data-cr-congress>${rankIcon('scales')}前往世界大会<span>↗</span></button>`:''}`;
+ }
+ if(unknown)body.insertAdjacentHTML('beforeend',`<p class="cr-unmet-note">另有 ${unknown} 个文明尚未相遇</p>`);
+ if(same&&table){
+  const next=body.querySelector('.cr-progress-scroll');
+  if(next)next.scrollTop=top;
+  if(focused)(sortKey?next?.querySelector(`[data-progress-sort="${sortKey}"]`):next)?.focus({preventScroll:true});
  }
  bindDisclosures(body);body.querySelector('[data-cr-congress]')?.addEventListener('click',()=>{closeRankings();openCongress();});body.scrollTop=same?scroll:0;
 }

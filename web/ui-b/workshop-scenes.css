@@ -16,7 +16,7 @@
   --ws-rule:#b0a4c2; --ws-legend:#d6cadd; --ws-wash:#302d3d; --ws-band:#2c2a38;
 }
 #modal[data-workshop] .cw6[data-cw-scene] .ws-scene {
-  position:relative; isolation:isolate; flex:0 0 75px; box-sizing:border-box; min-height:0;
+  position:relative; isolation:isolate; flex:0 0 clamp(65px,9.5dvh,75px); box-sizing:border-box; min-height:0;
   display:flex; align-items:center; padding:3px 16px; overflow:hidden;
   background:linear-gradient(100deg,var(--ws-sheet),var(--ws-fade) 58%,var(--ws-sheet-hi));
   color:#f4e8d0; text-align:left; pointer-events:none;
@@ -70,7 +70,7 @@ html #modal[data-workshop]:not(#w6a):not(#w6b):not(#w6c):not(#w6d):not(#w6e):not
   & .cw-yields {border-bottom:0!important}
   & .cw-current {border-bottom:0!important;background:linear-gradient(90deg,var(--ws-sheet),transparent)!important}
   & .cw-tabs button[aria-selected="true"] {border-bottom-color:var(--ws-glint)!important;background:linear-gradient(0deg,var(--ws-wash),transparent)!important}
-  & .cw-group-head { padding:7px 13px 5px!important; border:0!important; background:linear-gradient(90deg,var(--ws-band),#19242c 90%)!important; }
+  & .cw-group-head { padding:4px 13px 3px!important; border:0!important; background:linear-gradient(90deg,var(--ws-band),#19242c 90%)!important; }
   & .cw-group-head span { color:var(--ws-legend)!important; }
   & .cw-group-head small { letter-spacing:.07em }
   & .cw-entry {border:0!important}

@@ -292,6 +292,8 @@ try{
         assert.equal(await upgrade.getAttribute('aria-label'),`升级为剑士 · ${quote.goldCost} 金币`);
         assert.equal(commands.length,1);
         await upgrade.click();
+        assert.equal(commands.length,1);
+        await page.locator('#unit-panel [data-commit-order="swordsman"]').click();
         await page.waitForFunction(id=>__civ.game.units.find(u=>u.id===id)?.type==='swordsman',a.id);
         assert.equal(commands.length,2);
         assert.equal(commands[1].expectedCost,quote.goldCost);

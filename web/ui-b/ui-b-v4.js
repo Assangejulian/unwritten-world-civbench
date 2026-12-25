@@ -1,3 +1,4 @@
+import {researchSummary} from '../civ-hud.js';
 import {avatar as opponentAvatar} from '../opponent-picker.js';
 import {leaderMood,moodBadge as face} from '../leader-meeting.js';
 import {eraClock} from './era-clock.js';
@@ -121,6 +122,8 @@ function build(){
   const desk=$('dispatch-desk');
   if(desk)left.querySelector('header').append(desk);
   const ribbon=document.createElement('nav');ribbon.id='b4-ribbon';ribbon.className='b-layer';ribbon.setAttribute('aria-label','外交丝带');bindWatch(ribbon);
+  ribbon.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))leaderTip(e.target);});
+  for(const type of ['pointerleave','pointerdown','focusout'])ribbon.addEventListener(type,hideLeaderTip);
   const feed=document.createElement('aside');feed.id='b4-feed';feed.className='b-layer';
   const codexEl=document.createElement('section');codexEl.id='b4-codex';codexEl.hidden=true;codexEl.setAttribute('role','dialog');codexEl.setAttribute('aria-modal','true');
   const menu=document.createElement('dialog');menu.id='b4-mainmenu-dlg';
@@ -156,7 +159,7 @@ const YI=[['science','科技','#8fc4f2'],['culture','文化','#c9a2ec'],['gold',
 const ANI='/assets/ui/annals/',YART={science:'orb-research',culture:'orb-culture',gold:'ic-gold',faith:'orb-faith',route:'ic-route',horses:'ic-horses',iron:'ic-iron',niter:'ic-niter',coal:'ic-coal',oil:'ic-oil',aluminum:'ic-aluminum',uranium:'ic-uranium',lux:'ic-gem'};
 const yart=k=>YART[k]?`<i class="an-yic" style="--art:url(${ANI}${YART[k]}.webp)" aria-hidden="true"></i>`:`<i class="b4-resource-glyph" aria-hidden="true">${esc(RESOURCES[k]?.icon||'◇')}</i>`;
 function yieldTip(p,k,label,v,stock){let t=label+(stock!==null?' 储备 '+num(stock):'')+' · 每周期 '+sgn(v||0);const f=p.finance;
-  if(k==='gold'&&f)t+=' · 毛收入 '+num(f.grossGold)+' − 军费 '+num(f.upkeep)+((f.arrears||0)>0?' · 欠饷 '+num(f.arrears):'');
+  if(k==='gold'&&f)t+=' · 毛收入 '+num(f.grossGold)+' − 军费 '+num(f.upkeep)+'（军饷 '+num(f.salary||0)+'、装备维护 '+num(f.maintenance||0)+'）'+((f.arrears||0)>0?' · 欠饷 '+num(f.arrears):'');
   if(k==='science'||k==='culture'){const civic=k==='culture',key=civic?p.civic:p.research,pr=key&&progressOf(p,key,civic);t+=pr?' · 正在'+(civic?'推进':'研究')+' '+pr.spec.name+(pr.turns?' · '+pr.turns+' 周期':''):control(p)?' · 尚未选择'+(civic?'市政':'科技'):'';}
   return t;}
 // Hover/focus breakdown: which of the viewer's own cities produce the yield, the remainder from routes/policies,
@@ -167,7 +170,7 @@ function yieldBreakdown(p,k,label,v,stock){const g=S.game,f=p.finance,rows=g.cit
   const shares=cityStateShare(p,k);if(shares.length){const sum=g.cities.reduce((n,c)=>n+(c.owner===p.id?+(c.cityStateYields?.[k]||0):0),0)||shares.reduce((n,s)=>n+s.v,0);lines.push(`<li class="an-cs tot"><span>其中来自城邦</span><b>${sgn(sum)}</b></li>`,...shares.map(s=>`<li class="an-cs"><span><i style="--d:${s.color}"></i>${esc(s.name)}${s.suz?' · 宗主':' · 使节 '+s.n}</span><b>${sgn(s.v)}</b></li>`));}
   if(Math.abs(other)>=.05)lines.push(`<li class="muted"><span>${k==='gold'?'商路与其他收入':'商路、政策与其他'}</span><b>${sgn(other)}</b></li>`);
   let foot='';
-  if(k==='gold'&&f)foot=`<ul class="an-pop-sub"><li><span>总收入</span><b>${sgn(f.grossGold??total)}</b></li><li class="neg"><span>军队薪饷</span><b>−${num(f.salary||0)}</b></li>${(f.maintenance||0)>0?`<li class="neg"><span>军备维护</span><b>−${num(f.maintenance)}</b></li>`:''}<li class="tot"><span>每周期净收入</span><b>${sgn(f.netGold??v??0)}</b></li>${(f.arrears||0)>0?`<li class="neg"><span>欠饷</span><b>${num(f.arrears)}</b></li>`:''}</ul>`;
+  if(k==='gold'&&f)foot=`<ul class="an-pop-sub"><li><span>总收入</span><b>${sgn(f.grossGold??total)}</b></li><li class="neg"><span>军饷</span><b>−${num(f.salary||0)}</b></li>${(f.maintenance||0)>0?`<li class="neg"><span>装备维护</span><b>−${num(f.maintenance)}</b></li>`:''}<li class="tot"><span>每周期净收入</span><b>${sgn(f.netGold??v??0)}</b></li>${(f.arrears||0)>0?`<li class="neg"><span>连续欠饷 ${f.unpaidPeriods||1} 周期</span><b>${num(f.arrears)}</b></li>`:''}</ul>${f.projectedUpkeep>f.upkeep?`<p class="an-pop-note">含待造部队的军费 <b>${num(f.projectedUpkeep)}</b></p>`:''}`;
   else if(k==='science'||k==='culture'){const civic=k==='culture',key=civic?p.civic:p.research,pr=key&&progressOf(p,key,civic);foot=`<p class="an-pop-note">${pr?`正在${civic?'推进':'研究'} <b>${esc(pr.spec.name)}</b> · ${Math.round(pr.pct)}%${pr.turns?' · '+pr.turns+' 周期':''}`:control(p)?'尚未选择'+(civic?'市政':'科技'):'自动研究中'}</p>`;}
   else if(k==='faith')foot=`<p class="an-pop-note">储备 <b>${num(p.faith||0)}</b> · 用于万神殿、宗教与信仰购买</p>`;
   return `<div class="an-pop" role="tooltip"><header>${yart(k)}<strong>${label}</strong><span>${stock!==null?num(stock)+' · ':''}${sgn(v||0)} / 周期</span></header>${lines.length?`<ul>${lines.join('')}</ul>`:'<p class="an-pop-note">暂无可见的城市产出</p>'}${foot}</div>`;}
@@ -292,8 +295,10 @@ function ribbon(me){const g=S.game,runs=S.session?.managedRuns||[],list=g.player
     const bot=seats.get(o.id),group=bot&&groups.get(bot.portrait);
     const number=group?.length>1?group.indexOf(o.id)+1:0;
     const credit=bot?' · '+esc(bot.name)+(number?' '+number+'/'+group.length:'')+' · '+esc(bot.author):'';
+    const score=o.victory&&Number.isFinite(o.score)?' · '+(language()==='en'?'Score ':'总分 ')+o.score:'';
+    const brief=[researchSummary(g,o),researchSummary(g,o,true)].filter(Boolean).map(line=>'&#10;'+esc(line)).join('');
     const badge=bot?opponentAvatar(bot.portrait)+(number?'<b class="bot-index" aria-hidden="true">'+number+'</b>':''):'';
-    const m=me?.id===o.id?{k:'home',t:'本国 · 领袖技能'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" ${watch?'data-watch aria-keyshortcuts="Shift+Enter"':''} ${active?'aria-current="true"':''} style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${credit}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}${hint}">${portrait(o)}${badge}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('')+indicator;}
+    const m=me?.id===o.id?{k:'home',t:'本国 · 领袖技能'}:leaderMood(g,me,o),age=o.age?.tier,run=runs.find(run=>run.seat===o.id),broken=run&&(run.state==='failed'||!run.paused&&(run.error||run.connection==='disconnected'));return `<button class="b4-rb m-${m.k}" data-b4-leader="${o.id}" ${watch?'data-watch aria-keyshortcuts="Shift+Enter"':''} ${active?'aria-current="true"':''} style="--civ:${esc(o.color)}" title="${esc(o.name)} · ${esc(leaderFor(o).name)} · ${esc(m.t)}${credit}${age&&age!=='normal'?' · '+esc(AGE_TIERS[age]?.name):''}${score}${hint}${brief}">${portrait(o)}${badge}${face(m.k)}${broken?'<span class="b4-model-error" title="模型连接或输出异常，打开模型观察查看">!</span>':''}${age==='golden'||age==='heroic'?'<i class="b4-rb-age g"></i>':age==='dark'?'<i class="b4-rb-age d"></i>':''}</button>`;}).join('')+indicator;}
 
 /* ---------------- notification feed ---------------- */
 const EV={science:'flask',culture:'lyre',battle:'swords',military:'sword',conquest:'swords',wonder:'pyramid',greatperson:'star',age:'hourglass',religion:'temple',congress:'scales',diplomacy:'seal',city:'house',growth:'wheat',eliminated:'skull',trade:'route',space:'rocket',victory:'laurel',explore:'compass',build:'hammer',production:'hammer',world:'compass',leader:'crown'};
@@ -349,18 +354,30 @@ function treeHtml(p,civic){const g=S.game,cat=civic?CIVICS:TECHS,L=layout(civic)
   lastStrip=`<div class="b4-cs-in" style="width:${L.width}px">${progressStrip(p,civic,L)}</div>`;
   return `<div class="b5-tree routed${L.compact?' compact':''}${L.cardH<46?' dense':''}${L.scrollVertically?' tall':''}" data-height-budget="${L.budget}" style="width:${L.width}px;height:${L.height}px;--tree-card-width:${L.cardW}px;--tree-card-height:${L.cardH}px">${eras}${lanes}<svg class="b5-links" aria-hidden="true" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" viewBox="0 0 ${L.width} ${L.height}"><defs><marker id="b5-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>${links}</svg>${cards}</div>`;}
 let lastStrip='',lastRail='',lastEras=[];
-// Civ progress strip: civs at the same era collapse into one marker (portrait, or a count medallion);
-// markers keep a minimum spacing and a hover/focus popover lists who is there. Rivals expose only their era.
+// Order public completion counts within each era, without inferring a rival's current node.
 function progressStrip(p,civic,L){const g=S.game,full=S.view<0,known=g.players.filter(o=>o.alive&&(full||o.id===p.id||p.met?.includes(o.id))),groups=new Map();
+  const field=civic?'civics':'techs';
+  known.sort((a,b)=>(b.publicProgress?.[field]??-1)-(a.publicProgress?.[field]??-1));
   for(const o of known){const era=o.era??0;if(!groups.has(era))groups.set(era,[]);groups.get(era).push(o);}
-  const MIN=96,marks=[...groups.entries()].sort((a,b)=>a[0]-b[0]).map(([era,list])=>{const band=L.eras.filter(x=>x.e<=era).pop()||L.eras[0];return {era,list,x:band.x+20};});
-  for(let i=1;i<marks.length;i++)marks[i].x=Math.max(marks[i].x,marks[i-1].x+MIN);
+  const marks=[];
+  for(const [era,list] of [...groups].sort((a,b)=>a[0]-b[0])){
+    const band=L.eras.filter(x=>x.e<=era).pop()||L.eras[0];
+    const counts=[...new Set(list.map(o=>o.publicProgress?.[field]))].reverse();
+    const slots=Math.min(counts.length,Math.max(1,Math.floor((band.w-20)/104)));
+    const piles=Array.from({length:slots},()=>[]);
+    for(const o of list){
+      const rank=counts.indexOf(o.publicProgress?.[field]);
+      piles[Math.floor(rank*slots/counts.length)].push(o);
+    }
+    piles.forEach((pile,i)=>marks.push({era,list:pile,x:band.x+20+104*i}));
+  }
   // r6b: ruled track with era segments aligned to the tree's era columns
   const myEra=p.era??0,segs=L.eras.map(b=>`<div class="b6-seg${b.e===myEra?' cur':''}" style="left:${b.x}px;width:${b.w}px"><span><i>${ROMAN[b.e]||''}</i>${esc((b.name||'').replace('时代',''))}</span></div>`).join('');
+  const self=full?'所选':'你';
   const pins=marks.map(m=>{const me=m.list.some(o=>o.id===p.id),n=m.list.length,list=me?[m.list.find(o=>o.id===p.id),...m.list.filter(o=>o.id!==p.id)]:m.list;
-    const rows=list.map(o=>{const cnt=o.id===p.id||full?((civic?o.civics:o.techs)?.length):null;return `<li class="${o.id===p.id?'me':''}" style="--civ:${esc(o.color)}">${portrait(o)}<span><b>${esc(o.name)}${o.id===p.id?' <em>（你）</em>':''}</b><small>${esc(ERAS[o.era??0]||'')}${cnt!==null&&cnt!==undefined?' · 已完成 '+cnt+(civic?' 项市政':' 项科技'):' · 具体进度未知'}</small></span></li>`;}).join('');
+    const rows=list.map(o=>{const summary=researchSummary(g,o,civic);return `<li class="${o.id===p.id?'me':''}" style="--civ:${esc(o.color)}">${portrait(o)}<span><b>${esc(o.name)}${o.id===p.id?` <em>（${self}）</em>`:''}</b><small>${esc(summary||ERAS[o.era??0]||'')}</small></span></li>`;}).join('');
     const faces=list.slice(0,3).map((o,i)=>`<i class="b6-f${o.id===p.id?' me':''}" style="--civ:${esc(o.color)};z-index:${4-i}">${portrait(o)}</i>`).join('');
-    return `<div class="b4-pm b6 ${me?'me':''} ${n>1?'multi':''}" style="left:${m.x}px" tabindex="0" aria-label="${esc(ERAS[m.era]||'')}：${n} 个文明${me?'（含你）':''}"><span class="b6-plq">${faces}${n>3?`<b>+${n-3}</b>`:n>1?`<b>${n}</b>`:''}${me?'<em class="b6-you">你</em>':''}</span><div class="b4-pm-pop" role="tooltip"><header><small>${ROMAN[m.era]||''} · ${esc(ERA_EN[m.era]||'')} ERA</small><strong>${esc(ERAS[m.era]||'')}</strong><span>${n} 个文明</span></header><ul>${rows}</ul></div></div>`;}).join('');
+    return `<div class="b4-pm b6 ${me?'me':''} ${n>1?'multi':''}" style="--pin-x:${m.x}px;left:var(--pin-x)" tabindex="0" aria-label="${esc(ERAS[m.era]||'')}：${n} 个文明${me?`（含${self}）`:''}"><span class="b6-plq">${faces}${n>3?`<b>+${n-3}</b>`:n>1?`<b>${n}</b>`:''}${me?`<em class="b6-you">${self}</em>`:''}</span><div class="b4-pm-pop" role="tooltip"><header><small>${ROMAN[m.era]||''} · ${esc(ERA_EN[m.era]||'')} ERA</small><strong>${esc(ERAS[m.era]||'')}</strong><span>${n} 个文明</span></header><ul>${rows}</ul></div></div>`;}).join('');
   return `<div class="b6-track" aria-hidden="true">${segs}</div>${pins}`;}
 // Use the same catalogue, cost quote, and prerequisite route as the authoritative research order.
 let treeTip=null;
@@ -466,7 +483,7 @@ function govHtml(p){const g=S.game,ctl=control(p);if(!p.government||!Array.isArr
 // the viewport crossfades between the eras under the view centre with a slight parallax. Only opacity/transform
 // of a handful of fixed elements are written; nothing is re-rendered.
 let scrollRaf=0;const embState=new Map(),RM=matchMedia('(prefers-reduced-motion: reduce)');
-function syncScroll(el,b,force){const sl=b.scrollLeft,st=b.scrollTop,i=el.querySelector('.b4-cs-in'),r=el.querySelector('.b5-rail-in');if(i)i.style.transform=`translateX(${-sl}px)`;if(r)r.style.transform=`translateY(${-st}px)`;
+function syncScroll(el,b,force){const sl=b.scrollLeft,st=b.scrollTop,i=el.querySelector('.b4-cs-in'),r=el.querySelector('.b5-rail-in');if(i)i.style.setProperty('--pan-x',sl+'px');if(r)r.style.transform=`translateY(${-st}px)`;
   const svgs=el.querySelectorAll('.b5-emb-i');if(!svgs.length||!lastEras.length)return;const cx=sl+b.clientWidth*.5,F=Math.max(160,b.clientWidth*.22);
   if(force)embState.clear();
   // Annals: the era under the view centre is the dominant plate and never drops below .72, so while the next drawing is
@@ -716,8 +733,34 @@ const TIP_SRC={effect:RESEARCH_EFFECTS,project:PROJECTS,unit:UNITS,building:BUIL
 function chipTip(e){const c=e.target.closest?.(RESEARCH_NODE)?null:e.target.closest?.('.b4-u[data-tip]'),t=$('b4-tip');if(!t)return;if(!c){if(!t.hidden){t.hidden=true;t.dataset.k='';}return;}const k=c.dataset.tip;if(t.dataset.k!==k){t.dataset.k=k;const [kind,id,name]=k.split('|'),spec=TIP_SRC[kind]?.[id]||{},u={k:kind,id,n:name,t:spec.type};
     const extra=kind==='unit'&&spec.strength?`战斗力 ${spec.strength}${spec.moves?' · 移动 '+spec.moves:''}`:kind==='wonder'&&spec.englishName?esc(spec.englishName):kind==='policy'?esc(POLICY_TYPES[spec.type]||''):'';
     t.innerHTML=`${chip(u,'xl')}<div><small>${esc(UKN[kind]||'')}${extra?' · '+extra:''}</small><strong>${esc(name)}</strong>${spec.description?`<p>${esc(spec.description)}</p>`:''}</div>`;}
+  placeTip(t,c);}
+function placeTip(t,c){
   t.hidden=false;const r=c.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;let x=r.left+r.width/2-w/2,y=r.top-h-10;if(y<8)y=r.bottom+10;x=Math.max(8,Math.min(innerWidth-w-8,x));t.style.left=x+'px';t.style.top=y+'px';}
-let hovKey=null;function onOver(e){chipTip(e);const c=e.target.closest?.('#b4-codex .b5-node');const k=c?.dataset.b4Item||null;if(k===hovKey)return;const svg=$('b4-codex')?.querySelector('.b5-links');if(!svg){hovKey=null;return;}
+let briefOwner=null;
+function hideLeaderTip(){
+  if(!briefOwner)return;
+  briefOwner.title=briefOwner.dataset.brief;
+  delete briefOwner.dataset.brief;
+  briefOwner=null;
+  const tip=$('b4-tip');tip.hidden=true;tip.dataset.k='';
+}
+function leaderTip(target){
+  const button=target.closest?.('[data-b4-leader]');
+  if(!button||hold||target.closest('.b4-model-error')){hideLeaderTip();return false;}
+  if(briefOwner===button)return true;
+  hideLeaderTip();
+  if(!button.title.includes('\n'))return false;
+  const [name,science,culture]=button.title.split('\n'),tip=$('b4-tip');
+  briefOwner=button;
+  button.dataset.brief=button.title;
+  button.setAttribute('aria-label',button.title);
+  button.title='';
+  tip.dataset.k='leader';
+  tip.innerHTML=`<div class="b4-brief"><strong>${esc(name)}</strong><span>${ic('flask')}${esc(science)}</span><span>${ic('lyre')}${esc(culture)}</span></div>`;
+  placeTip(tip,button);
+  return true;
+}
+let hovKey=null;function onOver(e){if(!leaderTip(e.target))chipTip(e);const c=e.target.closest?.('#b4-codex .b5-node');const k=c?.dataset.b4Item||null;if(k===hovKey)return;const svg=$('b4-codex')?.querySelector('.b5-links');if(!svg){hovKey=null;return;}
   if(hovKey)svg.querySelectorAll('path.pv').forEach(x=>x.classList.remove('pv'));hovKey=k;if(k)svg.querySelectorAll(`path[data-t="${k}"],path[data-f="${k}"]`).forEach(x=>x.classList.add('pv'));}
 
 /* ---------------- public ---------------- */
@@ -726,7 +769,12 @@ export function mount(){if(on)return;on=true;try{trackerOpen=localStorage.getIte
 }
 export function paint(state,force){if(!on||!state?.game)return;S=state;build();const me=viewer();if(!me)return;
   const roster=$('b-roster'),rp=$('b4-rpanel');if(roster&&rp&&roster.parentNode!==rp)rp.append(roster);
-  set($('b-yields'),yieldsHtml(me));
+  const strip=$('b-yields'),values=yieldsHtml(me);
+  if(strip&&strip.dataset.h!==values){
+    const key=strip.contains(document.activeElement)&&document.activeElement.closest('.b-y')?.dataset.k;
+    set(strip,values);
+    if(key)strip.querySelector('[data-k="'+CSS.escape(key)+'"]')?.focus({preventScroll:true});
+  }
   let am=$('b4-agemeter');if(!am){const dock=$('b4-age-dock');if(dock){am=document.createElement('div');am.id='b4-agemeter';dock.append(am);}}set(am,ageMeter(me));
   const historyDialog=$('b4-age');
   if(historyDialog?.open&&historyDialog.classList.contains('t-hist')&&me.age&&historyDialog.dataset.historyKey!==historyKey(me))ageDialog(me,'hist');
@@ -745,6 +793,7 @@ export function paint(state,force){if(!on||!state?.game)return;S=state;build();c
   set(track.querySelector('.b4-tr-body'),tracker(me));
   if(hold&&!watchValid())cancelWatch();
   if(!hold)set($('b4-ribbon'),ribbon(me));
+  if(briefOwner&&!briefOwner.isConnected)hideLeaderTip();
   set($('b4-feed'),feed(me));
   codexPaint(me);
   const pd=me.age?.pending,key=offerKey(me);if(!state.game.winner&&pd&&control(me)&&!ageDismissed.has(key)&&lastAgeShown!==key&&!$('b4-age')?.open&&!document.querySelector('#modal[open],#peace-audience[open]')&&$('start-menu')?.hidden!==false){lastAgeShown=key;agePick=[];ageDialog(me,'pick');}

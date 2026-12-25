@@ -54,13 +54,13 @@ export class PlayerTaskDock{
  sync(){
   const {game,session,view,menuShown}=this.ctx.state(),human=session?.role!=='observer'&&session?.role!=='host'&&view>=0&&game?.players[view]?.manual&&session?.mode==='turns';
   document.getElementById('app').classList.toggle('player-controls',human);this.root.hidden=!human||menuShown;
-  const identity=[game?.id,session?.world,view,game?.visuals?.epoch].join(':');if(this.identity!==identity){this.identity=identity;this.seenEnvoys=null;this.data=null;this.key='';this.index=0;this.battles=[];this.focusStamp='';this.focusTask=null;this.stamp='';}
+  const identity=[game?.id,session?.world,view,game?.visuals?.epoch].join(':');if(this.identity!==identity){this.identity=identity;this.seenEnvoys=null;this.seenTrades=new Map();this.data=null;this.key='';this.index=0;this.battles=[];this.focusStamp='';this.focusTask=null;this.stamp='';}
   if(!human){this.data=null;this.key='';return;}
   // The dock is hidden at the title and disabled while AI seats resolve.
   // Fetch the final revision once control returns to the player.
   if(menuShown)return;
   if(session.busy){this.render();return;}
-  const key=[game.id,session.world,session.revision,view].join(':');if(this.key!==key&&!this.loading){this.key=key;this.loading=this.ctx.api('tasks?view='+view).then(data=>{const now=this.ctx.state();if(this.key===key&&data.game===now.game.id&&data.world===now.session.world&&data.player===now.view){this.filterEnvoys(data,now);const currentTask=this.data?.tasks[this.index],current=currentTask?.id,newTurn=this.taskTurn!==now.game.turn,rank=t=>TASK_RANK[t?.kind]??99,urgent=data.tasks.findIndex(t=>(t.kind==='capture'||rank(t)<rank(currentTask))&&!this.data?.tasks.some(old=>old.id===t.id)),same=data.tasks.findIndex(t=>t.id===current);this.taskTurn=now.game.turn;this.data=data;
+  const key=[game.id,session.world,session.revision,view].join(':');if(this.key!==key&&!this.loading){this.key=key;this.loading=this.ctx.api('tasks?view='+view).then(data=>{const now=this.ctx.state();if(this.key===key&&data.game===now.game.id&&data.world===now.session.world&&data.player===now.view){this.filterEnvoys(data,now);this.filterTrades(data);const currentTask=this.data?.tasks[this.index],current=currentTask?.id,newTurn=this.taskTurn!==now.game.turn,rank=t=>TASK_RANK[t?.kind]??99,urgent=data.tasks.findIndex(t=>(t.kind==='capture'||rank(t)<rank(currentTask))&&!this.data?.tasks.some(old=>old.id===t.id)),same=data.tasks.findIndex(t=>t.id===current);this.taskTurn=now.game.turn;this.data=data;
     // A new turn starts at the most important decision; a newly appeared, more important task takes over the orb.
     this.index=newTurn?0:urgent>=0?urgent:same>=0?same:Math.min(this.index,Math.max(0,data.tasks.length-1));this.render();this.focusCurrent();}}).catch(()=>{this.key='';}).finally(()=>{this.loading=null;if(key!==[this.ctx.state().game.id,this.ctx.state().session.world,this.ctx.state().session.revision,this.ctx.state().view].join(':'))this.sync();});}
   this.render();this.focusCurrent();
@@ -74,6 +74,19 @@ export class PlayerTaskDock{
   const seen=review||!!prior&&reserve<=prior.reserve&&[...eligible].every(id=>prior.eligible.has(id));
   this.seenEnvoys=seen?{reserve,eligible}:null;
   if(data)data.tasks=data.tasks.filter(t=>t.kind!=='envoy'||!seen&&eligible.has(t.state));
+ }
+ // Dismiss a reviewed opportunity until a new merchant, route or slot appears.
+ filterTrades(data){
+  if(!data.active)return;
+  const pending=new Set(data.tasks.filter(t=>t.kind==='trade').map(t=>t.id));
+  for(const id of this.seenTrades.keys())if(!pending.has(id))this.seenTrades.delete(id);
+  data.tasks=data.tasks.filter(t=>{
+   if(t.kind!=='trade')return true;
+   const prior=this.seenTrades.get(t.id);
+   if(!prior)return true;
+   if(prior.title===t.title&&prior.tile===t.tile&&(t.vacancies||0)<=(prior.vacancies||0))return false;
+   this.seenTrades.delete(t.id);return true;
+  });
  }
  reviewedEnvoys(){
   this.filterEnvoys(this.data,this.ctx.state(),true);
@@ -96,7 +109,7 @@ export class PlayerTaskDock{
   const {revision:transportRevision,...taskState}=data||{};
   const stamp=JSON.stringify([taskState,unit?.id,session.busy,session.canEndTurn,this.index,this.battles.at(-1)]);if(this.stamp===stamp)return;this.stamp=stamp;
   const disabled=session.busy||!session.canEndTurn,endDisabled=disabled||tasks.some(t=>t.kind==='capture'),icon=task?.kind||'end';
-  this.root.innerHTML=`${this.battles.length?`<button class="pt-battle" title="定位最近受袭地点">${taskIcon('battle')}<span>${this.battles.at(-1).captured?'单位被俘':this.battles.at(-1).dead?'单位阵亡':'部队受袭'}</span></button>`:''}<div class="pt-quick">${quick.map((a,i)=>`<button data-pt-quick="${i}" aria-label="${esc(a.label)}" ${disabled?'disabled':''}>${taskIcon(a.icon)}</button>`).join('')}</div><div class="pt-mainrow">${tasks.length>1?'<button class="pt-cycle" data-pt-cycle="-1" aria-label="上一个待办">'+controlGlyph('prev')+'</button>':''}<button class="pt-main k-${icon}" ${disabled?'disabled':''} aria-label="${esc(task?.title||'结束回合')}">${taskIcon(icon)}<span>${esc(task?.title||'结束回合')}<small>${tasks.length?(this.index+1)+' / '+tasks.length:''}</small></span></button>${tasks.length>1?'<button class="pt-cycle" data-pt-cycle="1" aria-label="下一个待办">'+controlGlyph('next')+'</button>':''}</div>${tasks.length?`<button class="pt-end" title="${esc(pendingSummary(tasks))}" aria-label="${esc(pendingSummary(tasks))}" ${endDisabled?'disabled':''}>${taskIcon('end')}<b class="pt-end-count">${tasks.length}</b></button>`:''}<div class="pt-choices"></div>`;
+  this.root.innerHTML=`${this.battles.length?`<button class="pt-battle" title="定位最近受袭地点">${taskIcon('battle')}<span>${this.battles.at(-1).captured?'单位被俘':this.battles.at(-1).dead?'单位阵亡':'部队受袭'}</span></button>`:''}<div class="pt-quick">${quick.map((a,i)=>`<button data-pt-quick="${i}" ${a.command==='trainVeteran'?'data-unit-panel="trainVeteran"':''} aria-label="${esc(a.label)}" ${disabled?'disabled':''}>${taskIcon(a.icon)}</button>`).join('')}</div><div class="pt-mainrow">${tasks.length>1?'<button class="pt-cycle" data-pt-cycle="-1" aria-label="上一个待办">'+controlGlyph('prev')+'</button>':''}<button class="pt-main k-${icon}" ${disabled?'disabled':''} aria-label="${esc(task?.title||'结束回合')}">${taskIcon(icon)}<span>${esc(task?.title||'结束回合')}<small>${tasks.length?(this.index+1)+' / '+tasks.length:''}</small></span></button>${tasks.length>1?'<button class="pt-cycle" data-pt-cycle="1" aria-label="下一个待办">'+controlGlyph('next')+'</button>':''}</div>${tasks.length?`<button class="pt-end" title="${esc(pendingSummary(tasks))}" aria-label="${esc(pendingSummary(tasks))}" ${endDisabled?'disabled':''}>${taskIcon('end')}<b class="pt-end-count">${tasks.length}</b></button>`:''}<div class="pt-choices"></div>`;
   this.root.querySelector('.pt-main').onclick=()=>task?this.open(task):this.ctx.endTurn();this.root.querySelector('.pt-end')?.addEventListener('click',()=>this.ctx.endTurn());
   this.root.querySelectorAll('[data-pt-cycle]').forEach(b=>b.onclick=()=>{this.index=(this.index+Number(b.dataset.ptCycle)+tasks.length)%tasks.length;this.render();this.focusCurrent(true);});
   this.root.querySelectorAll('[data-pt-quick]').forEach(b=>b.onclick=()=>this.perform(unit,quick[Number(b.dataset.ptQuick)]));
@@ -106,9 +119,18 @@ export class PlayerTaskDock{
  open(task){
   if(task.modal){this.ctx.modal(task.modal,task);return;}
   if(task.city)this.ctx.selectCity(task.city);else if(task.unit)this.ctx.selectUnit(task.unit);
-  if(task.kind==='trade')this.ctx.trade(task);
+  if(task.kind==='trade'){
+   const identity=this.identity;
+   return Promise.resolve(this.ctx.trade(task)).then(opened=>{
+    if(opened!==true||identity!==this.identity||!this.data)return;
+    this.seenTrades.set(task.id,task);
+    this.filterTrades(this.data);
+    this.index=Math.min(this.index,Math.max(0,this.data.tasks.length-1));
+    this.render();
+   });
+  }
   else if(task.kind==='production')this.ctx.workshop(task.city);
-  else if(task.kind==='defense'){if(task.targets.length)this.ctx.cityAttack(task.city);else this.ctx.defenseWarning();}
+  else if(task.kind==='defense')this.ctx.cityAttack(task.city);
   else if(task.kind==='unit'){
    const unit=this.ctx.state().game.units.find(u=>u.id===task.unit);if(!unit)return;
    const special=task.actions.find(a=>a.action?.type==='found');if(special)this.render();else this.ctx.command(unit,'move');

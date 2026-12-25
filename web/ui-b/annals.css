@@ -770,6 +770,11 @@ html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app .pt-dock .pt-
     & .an-yic { width: 20px; height: 20px; }
     & #b-yields .b-y b { font-size: 14px !important; }
     & :is(.an-pop, .b4-lux-pop) { display: none !important; }
+    & #b-yields .b-y[data-k]:is(:focus-within,:hover) > .an-pop {
+      display: block !important; position: fixed; top: 86px; left: 8px; right: auto;
+      width: min(320px, 100vw - 16px); min-width: 0; max-height: calc(100dvh - 100px); overflow-y: auto;
+      overscroll-behavior: contain; pointer-events: auto;
+    }
   }
 }
 @media (min-width: 761px) { html[data-ui="b"]:not(#an-a):not(#an-b):not(#an-c):not(#an-d) #app #b4-left { top: 54px !important; } }

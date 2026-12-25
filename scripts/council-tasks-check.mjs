@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url';
 import * as E from '../src/engine.mjs';
 import {cityStateEnvoyBlock,dist,dedicationOptions} from '../src/rules.mjs';
 import {ageTurn} from '../src/ages.mjs';
+import {field} from './imperial-fixture.mjs';
+import {beginWar} from '../src/warfare.mjs';
 import {initializeGovernors} from '../src/governors.mjs';
 import {playerTasks} from '../src/player-tasks.mjs';
 import {assignController} from '../src/environment/controllers.mjs';
@@ -95,11 +97,30 @@ console.log('PASS read-only task generation, reload, title, vacant office, known
 {
  const {g,merchant}=fixture();
  g.units=g.units.filter(u=>u!==merchant);
- assert(!kinds(g).includes('trade'));
+ const opportunities=tasks(g).filter(t=>t.kind==='trade');
+ assert.equal(opportunities.length,1);
+ const reminder=opportunities[0];
+ assert.equal(reminder.command,'trainTrader');assert.equal(reminder.vacancies,1);
+ const copy=E.restore(E.serialize(g));
+ E.applyAction(copy,copy.players[0],{type:'produce',item:'trader',city:reminder.city,queue:true});
+ assert(!kinds(copy).includes('trade'));
+ const fogged=E.restore(E.serialize(g));fogged.players[0].explored=[];
+ assert(!kinds(fogged).includes('trade'));
  delete g.settings.traderRules;
  assert.equal(tasks(g).filter(t=>t.kind==='trade'&&t.city&&!t.unit).length,2);
 }
-console.log('PASS no phantom tasks for uncontacted, hostile or capped states, idle capacity, fog, spent merchants or inactive seats, plus legacy routes');
+console.log('PASS usable trade slots, no duplicate training or hidden markets, spent merchants, inactive seats and legacy routes');
+{
+ const {g,p,q,home,tile}=field();
+ beginWar(g,p,q,E.event);
+ const enemy=E.addUnit(g,q.id,'warrior',tile(4,3).id);E.refreshVisibility(g);
+ const defense=()=>tasks(g).find(t=>t.kind==='defense'&&t.city===home.id);
+ home.walls=0;assert(!defense());
+ home.walls=100;assert(defense()?.targets.includes(enemy.id));
+ home.attacked=true;assert(!defense());
+ home.attacked=false;p.visible=p.visible.filter(id=>id!==enemy.tile);assert(!defense());
+ console.log('PASS city defense only queues visible legal shots, never mere proximity');
+}
 for(const tier of ['normal','golden','heroic','dark']){
  const {g,p}=fixture();
  const choices=offer(g,tier),saved=E.serialize(g);
@@ -248,7 +269,18 @@ async function render(){
   assert.match(await page.locator('.trade-overview').innerText(),/0\s*\/\s*2\b/);
   assert.match(await page.locator('.relocations').innerText(),/有可用线路/);
   assert((await offer.innerText()).includes(away.name));
+  // Reviewing a real route clears the reminder even across a refresh.
+  await page.locator('.pt-main.k-end').waitFor({state:'attached'});
   await offer.click();
+  await page.locator('.pt-main.k-trade[aria-label*="训练商人"]').waitFor();
+  await check('trade','ic-route');
+  await orb.click();
+  await page.locator('#modal .cw-search').waitFor();
+  assert.equal(await page.locator('.cw-search').inputValue(),'商人');
+  assert.equal(await page.locator('.cw-row').count(),1);
+  await shot('train-trader');
+  await close();
+  await page.evaluate(()=>__civ.refresh(true));
   await page.locator('.pt-main.k-end').waitFor();
   await check('end');
   assert.equal(await page.locator('.pt-end').count(),0);

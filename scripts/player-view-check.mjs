@@ -80,11 +80,21 @@ async function render(){
    const r=__civ.renderer,h=r.unitHits?.findLast(h=>h.unit?.id===u.id);
    return h?{x:h.x+h.width/2,y:h.y+h.height/2}:r.screen(__civ.game.map.tiles[u.tile]);
   },settler);
+  // The opening settler may already be selected with a linked escort. A second
+  // right-click on a selected stack intentionally cycles to the other unit.
+  if(await page.evaluate(id=>__civ.selection?.id===id,settler.id)){
+   await page.waitForFunction(()=>__civ.renderer.settlementLens?.size>0);
+   await page.mouse.click(point.x,point.y);
+   await page.waitForFunction(()=>!__civ.selection&&!__civ.renderer.settlementLens);
+  }
+  const beforeSelect=calls;
   await page.mouse.click(point.x,point.y,{button:'right'});
-  await page.waitForFunction(()=>__civ.renderer.settlementLens?.size>0);
+  await page.waitForFunction(id=>__civ.selection?.id===id&&__civ.renderer.settlementLens?.size>0,settler.id);
+  const selectedCalls=calls;
+  assert(selectedCalls>=1&&selectedCalls<=beforeSelect+1,'selection must reuse or fetch a single unit plan');
   await page.evaluate(()=>__civ.refresh(true));
   await page.waitForTimeout(850);
-  assert.equal(calls,1,'unchanged state polls should reuse the selected lens');
+  assert.equal(calls,selectedCalls,'unchanged state polls should reuse the selected lens');
   assert.deepEqual(await page.evaluate(()=>[...__civ.renderer.settlementLens.values()]),expected);
   assert(await page.locator('#settlement-legend').isVisible());await shot('settler');
   await page.mouse.click(point.x,point.y);

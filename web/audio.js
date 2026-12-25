@@ -14,6 +14,9 @@ const ARCHIVE={
   moon:[['肯尼迪 · 1962','我们选择登月。'],['John F. Kennedy · 1962','We choose to go to the Moon.']]
 };
 const TITLE_TRACK='lake-aria';
+// Mechanical catch, glass medal case, and unfolding standards.
+const UNIT_PANEL_CUES={upgrade:'gear-ratchet',trainVeteran:'desk-glass',mergeCorps:'gear-canvas'};
+const PANEL_CUES=new Set(['desk-hall','desk-boot','desk-off','desk-scroll',...Object.values(UNIT_PANEL_CUES)]);
 const clamp=n=>Math.max(0,Math.min(1,Number(n)||0));
 const shuffled=items=>{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;};
 export function encounteredMusicPlayers(game,view){
@@ -83,6 +86,12 @@ export class GameAudio {
     this.unlocking=(async()=>{
       try{
         if(this.preferences.effects>0&&this.context?.state!=='running'){const Context=window.AudioContext||window.webkitAudioContext;if(Context){this.context??=new Context({latencyHint:'interactive'});await this.context.resume();}}
+        // The first research tree can saturate the renderer while its icons
+        // decode. Warm its short paper sound while idle, never delay a click.
+        if(!this.unlocked&&this.context)window.requestIdleCallback?.(async()=>{
+          if(this.pending.size)await Promise.allSettled(this.pending.values());
+          if(!this.hidden)this.prime('desk-scroll');
+        },{timeout:1200});
         // Every pointer press and key calls unlock. Retry blocked playback without
         // overwriting the volume of a playing track halfway through a fade.
         if(!this.unlocked||this.music.paused){this.unlocked=true;this.updateMusic();}
@@ -279,8 +288,14 @@ export class GameAudio {
     if(!valid()||performance.now()-now>(id.startsWith('desk-')?350:1000))return false;
     return this.play(id,{ui:true,gain,valid});
   }
+  openUnitPanel(kind){
+    if(!Object.hasOwn(UNIT_PANEL_CUES,kind)||this.menuShown)return false;
+    const scope=this.worldKey;
+    return this.accent(UNIT_PANEL_CUES[kind],.8,()=>scope===this.worldKey&&!this.menuShown);
+  }
   receipt(action,tone,immediate){
     if(tone!=='confirm')return this.feedback(tone);
+    if(Object.hasOwn(UNIT_PANEL_CUES,action.type))this.releasePanelCue();
     // Successful map actions already have an audible animation. Avoid a second fanfare.
     if(immediate&&['move','jump','attack','attackCityState','cityAttack','heal','found','chop','improve','leaderAbility',
       'activateGreatPerson','establishPark','excavate','spread','theologicalDuel','concert','report',
@@ -293,7 +308,11 @@ export class GameAudio {
     if(action.type==='cyberOp')return this.accent('desk-data');
     if(['purchase','buyTile','trade','donateDisasterRelief'].includes(action.type))return this.accent('trade',.85);
     if(action.type==='relocateTrader')return this.accent('desk-wood');
-    if(['setCityWorkTile','setCityWorkFocus'].includes(action.type))return this.accent('desk-switch');
+    if(action.type==='setCityWorkTile'){
+      const cue=action.mode==='lock'?'desk-vote-up':action.mode==='unlock'?'desk-vote-down':'desk-wood';
+      return this.accent(cue,.82);
+    }
+    if(action.type==='setCityWorkFocus')return this.accent(action.focus==='auto'?'desk-inlay':'desk-switch');
     return this.accent('desk-seal',.9);
   }
   primeUnit(actor){
@@ -460,7 +479,7 @@ export class GameAudio {
     const speech=kind.startsWith('archive-');
     // A new page supersedes the previous page sound. Don't let several
     // overlapping tails crowd out input feedback during rapid navigation.
-    const panel=ui&&['desk-hall','desk-boot','desk-off','desk-scroll','desk-glass'].includes(kind);
+    const panel=ui&&PANEL_CUES.has(kind);
     const request=panel?{}:null;
     if(panel&&!this.cooling(kind)){this.releasePanelCue();this.panelRequest=request;}
     const urgent=speech||kind==='launch'||kind.startsWith('alert-')||kind==='city-found'||kind==='city-collapse';

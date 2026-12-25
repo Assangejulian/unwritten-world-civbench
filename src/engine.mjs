@@ -61,7 +61,7 @@ import {withObservedEpochSpecs,VERSION,MAP_SIZES,CIVS,TECHS,CIVICS,UNITS,BUILDIN
 export {improvementFor} from './rules.mjs';
 import {PATRON_SITES,patronSiteAllowed} from './rules.mjs';
 import {CITY_MAX_HP,cityWallCapacity,cityWallTier,WALL_TIERS,WALL_REPAIR,cityAttackDamage,cityDamageMultiplier,wallDamageMultiplier,occupationUnit,siegeSupportEligible,siegeAidFits,canonicalTileKey,DIRECTIONS} from './rules.mjs';
-import {VETERAN_TRAITS,VETERAN_RANK_XP,addUnitExperience,carrierCapacity,veteranCapacity,veteranChoices,VETERAN_TRAINING_SECONDS} from './rules.mjs';
+import {mergedTraining,formationStrength,VETERAN_TRAITS,VETERAN_RANK_XP,addUnitExperience,carrierCapacity,veteranCapacity,veteranChoices,VETERAN_TRAINING_SECONDS} from './rules.mjs';
 import {strengthAdjustment} from './rules.mjs';
 import {generateMap,populateLandforms,neighbors,tilesInRange,tileYield,seedNumber,gameRandom,indexMap} from './world.mjs';
 import {cityGrowth,movementDuration,leaderFor,nationalEffects,LEADERS,LEGACY_LEADERS,selectLeaderKeys,NATIONAL_POLICIES,NATIONAL_STRATEGIES} from './rules.mjs';
@@ -625,12 +625,6 @@ export function canSwapUnits(g,p,u,v){
     return true;
   };
   return canStand(u,su,tv)&&canStand(v,sv,tu);
-}
-function mergedTraining(u,v){
-  const level=Math.max(u.level||0,v.level||0);
-  const traits=[...new Set([...(u.veteranTraits||[]),...(v.veteranTraits||[])])];
-  const kept=traits.slice(0,veteranCapacity({...u,level}));
-  return {kept,omitted:traits.length-kept.length};
 }
 export function canMergeCorps(g,p,u,v){
   if(!p?.alive||!u||!v||u.id===v.id||u.owner!==p.id||v.owner!==p.id||u.hp<=0||v.hp<=0)return false;
@@ -1686,7 +1680,7 @@ export function unitCombatProfile(g,u,defending=false,opponent=null,{viewer=null
    const service=resolution(g,'forces')?.target==='land'&&!['naval','siege','air'].includes(role)?'land':role;
    add('congress',4*accord(g,'forces',service));
   }
-  if(u.formation==='corps')add('formation',10);else if(u.formation==='army')add('formation',17);
+  if(u.formation)add('formation',formationStrength(u.formation));
   add('cityState',charterCombat(g,p,u,defending,opponent,ranged));
   if(u.levied&&p&&ownedCities(g,p).some(o=>operationalBuilding(g,o,'foreignministry')))add('foreignMinistry',4);
   if(!defending&&u.veteranTraits?.includes('assault'))add('assault',2);
@@ -2935,12 +2929,12 @@ function applyActionInternal(g,p,action,plannedMove,{nuclearReserved=false}={}){
   if(type==='found'){checkUnit();const city=foundCity(g,p,u);refreshVisibility(g);noticeSettlement(g,p,city,event);return;}
   if(type==='move'){
     checkUnit();const move=plannedMove;if(!move)throw new Error(diagnoseMoveFailure(g,p,u,action.tile));const partner=linkedPartner(g,u),escort=partner?.tile===u.tile&&!action.detach;if(action.detach&&(!partner||partner.activity||move.tile===partner.tile))throw Error('编队无法在此处分离。');
-    if(escort){if(partner.acted||partner.activity||receivingTreatment(g,partner)||!reachable(g,p,partner,true).some(m=>m.tile===move.tile))throw Error('编队成员尚未就绪。');partner.tile=move.tile;partner.moves=Math.max(0,partner.moves-move.cost);partner.fortified=false;partner.acted=true;}
+    if(escort){if(partner.acted||partner.activity||receivingTreatment(g,partner)||!reachable(g,p,partner,true).some(m=>m.tile===move.tile))throw Error('编队成员尚未就绪。');partner.tile=move.tile;partner.moves-=move.cost;if(partner.moves<1e-9)partner.moves=0;partner.fortified=false;partner.acted=true;}
     const captive=g.units.find(v=>v.tile===move.tile&&canCaptureCivilian(g,u,v));if(captive)captureCivilian(g,p,u,captive);
     const deck=UNITS[u.type].airCapacity?deckAircraft(g,u):[];
     if(UNITS[u.type].airCapacity&&carrierBusy(g,u))throw Error('舰载机正在出击或转场，请等待甲板空闲。');
     recordVoyage(g,p,u,move.tile);
-    u.tile=move.tile;if(captive)u.moves=move.cost;for(const plane of deck)plane.tile=u.tile;if(action.detach){delete u.linkedUnit;delete partner.linkedUnit;}if(g.map.tiles[u.tile].owner!==u.borderExitOwner)delete u.borderExitOwner;u.moves-=move.cost;u.fortified=false;u.acted=true;stopInZoc(g,u);if(escort)stopInZoc(g,partner);
+    u.tile=move.tile;if(captive)u.moves=move.cost;for(const plane of deck)plane.tile=u.tile;if(action.detach){delete u.linkedUnit;delete partner.linkedUnit;}if(g.map.tiles[u.tile].owner!==u.borderExitOwner)delete u.borderExitOwner;u.moves-=move.cost;if(u.moves<1e-9)u.moves=0;u.fortified=false;u.acted=true;stopInZoc(g,u);if(escort)stopInZoc(g,partner);
     const tile=tileOf(g,u),city=g.cities.find(c=>c.tile===u.tile&&c.owner!==p.id);if(city&&occupyCity(g,p,u,city))u.moves=0;envoyArrival(g,u,event);
     // Only traverse validated waypoints, after resolving hostile occupants.
     if(p.id>=0)for(let i=1;i<move.path.length-1;i++){
