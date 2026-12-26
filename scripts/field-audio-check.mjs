@@ -175,6 +175,8 @@ try{
   const result=await page.evaluate(async orders=>{
     const {GameAudio,AUDIO_LIMITS}=await import('/audio.js');
     const {CUES}=await import('/soundscape.js');
+    const {blastDuration}=await import('/nuke-fx.js');
+    const blasts={'alert-atomic':blastDuration('atomicbomb'),'alert-fusion':blastDuration('hydrogenbomb')};
     const a=new GameAudio();a.preferences.music=0;
     await a.unlock();
     const wait=t=>new Promise(done=>setTimeout(done,t));
@@ -183,7 +185,13 @@ try{
     for(const id of Object.keys(CUES)){
       const b=await a.buffer(CUES[id].files[0]);
       const channels=id.startsWith('era-')?2:1;
-      check(b&&b.duration>.08&&b.duration<(id.startsWith('archive-')||id==='alert-launch'||id==='era-stars'?6:4)&&b.numberOfChannels===channels,'decode '+id);
+      const max=id.startsWith('weather-')?14:id.startsWith('archive-')||id==='alert-launch'||id==='era-stars'?6:4;
+      check(b&&b.duration>.08&&b.numberOfChannels===channels,'decode '+id);
+      if(blasts[id]){
+        check(Math.abs(b.duration-blasts[id])<.01,'plume sync '+id);
+        const data=b.getChannelData(0),peak=(start,end)=>data.subarray(Math.floor(start*data.length),Math.floor(end*data.length)).reduce((v,x)=>Math.max(v,Math.abs(x)),0);
+        check(peak(0,.01)>.25&&peak(.78,.88)>.04&&peak(.99,1)<.015,'impact and decay '+id);
+      }else check(b.duration<max,'duration '+id);
       for(let i=0;i<channels;i++){
         const top=b.getChannelData(i).reduce((v,x)=>Math.max(v,Math.abs(x)),0);
         check(top>.2&&top<1,'invalid samples '+id);peak=Math.max(peak,top);
@@ -250,6 +258,22 @@ try{
     emit('militaryengineer','work',0,{action:'buildDepot'});await expect('gear-crate');
     emit('nuclearsubmarine','nuke',0,{target:{tile:0}});await expect('alert-atomic');
     check(cues.indexOf('alert-launch')>=0&&cues.indexOf('alert-launch')<cues.indexOf('alert-atomic'),'nuclear timing');
+    r.turnPresentation=true;r.simulationClock={autonomous:true,rate:.5};
+    let time=performance.now()/1000,base=20;
+    Object.defineProperty(r,'actionTime',{configurable:true,get:()=>base+(performance.now()/1000-time)*r.simulationClock.rate});
+    r.effects=[{kind:'nuke',id:g.visuals.sequence+1,started:base+.8}];
+    emit('city','nuke',0,{target:{tile:0},item:'hydrogenbomb'});
+    await wait(95);check(!a.blasts.size,'premature second strike');
+    base=r.actionTime;time=performance.now()/1000;r.simulationClock.rate=2;sync();
+    for(let i=0;i<55&&!a.blasts.size;i++)await wait(20);
+    const [blast]=a.blasts;
+    check(blast&&blast.playbackRate.value===2&&Math.abs(r.actionTime-20.8)<.38,'spectator impact clock');
+    for(const rate of [.25,1,2]){
+      r.simulationClock.rate=rate;sync();
+      check(blast.playbackRate.value===rate,'plume rate '+rate);
+    }
+    a.stopVoices();check(!a.blasts.size&&!a.cueTimers.size,'stale explosion');
+    r.effects=[];delete r.actionTime;delete r.turnPresentation;delete r.simulationClock;
     emit('city','site',0,{action:'settled'});await expect('city-found');
     emit('city','site',0,{action:'razed'});await expect('city-collapse');
     emit('frigate','move');await expect('city-sail');

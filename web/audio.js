@@ -1,6 +1,7 @@
 import {language} from './i18n.js';
-import {UNIT_SOUNDS} from './unit-sounds.js';
-import {CUES,sceneCues,weatherCues,selectionCue,audibleAt,soundForEvent} from './soundscape.js';
+import {UNIT_SOUNDS,motionEvent} from './unit-sounds.js';
+import {WeatherBed,plotCue} from './field-foley.js';
+import {CUES,actionRate,sceneCues,weatherCues,selectionCue,audibleAt,soundForEvent} from './soundscape.js';
 import {historicalNation} from '/nations.mjs';
 import {TRACKS,PLAYLISTS,SOUND_SETS} from './audio-catalogue.js';
 
@@ -13,6 +14,7 @@ const ARCHIVE={
   satellite:[['加加林 · 1961','出发！'],['Yuri Gagarin · 1961','Let’s go!']],
   moon:[['肯尼迪 · 1962','我们选择登月。'],['John F. Kennedy · 1962','We choose to go to the Moon.']]
 };
+const isBlast=id=>id==='alert-atomic'||id==='alert-fusion';
 const TITLE_TRACK='lake-aria';
 // Mechanical catch, glass medal case, and unfolding standards.
 const UNIT_PANEL_CUES={upgrade:'gear-ratchet',trainVeteran:'desk-glass',mergeCorps:'gear-canvas'};
@@ -31,7 +33,8 @@ export class GameAudio {
     this.preferences={music:.25,effects:.55,muted:false,mood:'auto'};
     try{const saved=JSON.parse(localStorage.getItem('hex-civilizations-audio'));if(saved){this.preferences.music=clamp(saved.music);this.preferences.effects=clamp(saved.effects);this.preferences.muted=!!saved.muted;if(['auto','soft','majestic','heroic'].includes(saved.mood))this.preferences.mood=saved.mood;}}catch{}
     this.context=null;this.unlocked=false;this.unlocking=null;this.voices=new Map();this.uiVoices=new Set();this.uiPlayed=0;this.lastUiSound=-Infinity;this.buffers=new Map();this.pending=new Map();this.lastVariant=new Map();this.cooldowns=new Map();this.bufferBytes=0;this.played=0;this.dropped=0;this.failed=new Set();this.music=null;this.gameMusic=null;this.titleMusic=null;this.handoff=null;this.track=null;this.desired=null;this.worldKey=null;this.sequence=0;this.menuShown=true;this.hidden=document.hidden;this.fadeTimer=null;this.switchTimer=null;this.transition=0;
-    this.cueTimers=new Set();this.soundGeneration=0;this.uiGeneration=0;
+    this.weather=new WeatherBed(this,CUES);
+    this.cueTimers=new Set();this.blasts=new Set();this.soundGeneration=0;this.uiGeneration=0;
     this.film=null;this.launchSerial=0;
     this.preview=null;this.previewResume=null;this.previewError='';this.previewSerial=0;this.previewLoading=false;
     this.gameMusic=this.makeMusicElement();this.music=this.gameMusic;
@@ -130,7 +133,7 @@ export class GameAudio {
     this.onChange?.();
   }
   setMenuScene(menuShown){
-    if(menuShown)this.film?.stop();
+    if(menuShown){this.weather.stop();this.film?.stop();}
     this.menuShown=menuShown;
     if(menuShown&&this.watching){this.watching=false;this.stopVoices({ui:false});}
     if(this.desired?.menu===menuShown)return;
@@ -163,8 +166,10 @@ export class GameAudio {
     this.desired=desired;if(changed)this.updateMusic(true);this.onChange?.();
     const journal=game.visuals,key=[scope,journal?.epoch,journal?.view].join(':');
     const fresh=this.worldKey!==key||(journal?.sequence||0)<this.sequence||game.turn<this.lastTurn;
-    const watching=live&&!menuShown&&!this.hidden&&!renderer?.liveSpectatorSuspended;
+    const watching=live&&!menuShown&&!this.hidden&&!renderer?.liveSpectatorSuspended&&!renderer?.simulationClock?.presentationPaused&&!session?.presentationPaused;
     if(fresh||!watching&&this.watching)this.stopVoices({ui:false});
+    // A spectator can change speed while the plume is still on screen.
+    for(const source of this.blasts)source.playbackRate.value=actionRate(game,renderer);
     const follow=!fresh&&this.watching&&watching;
     this.watching=watching;this.lastTurn=game.turn;
     const events=follow?(journal?.events||[]).filter(e=>e.id>this.sequence):[];
@@ -179,6 +184,8 @@ export class GameAudio {
     const notices=follow&&this.chronicleKey===chronicleKey?(game.events||[]).filter(e=>e.id>(this.noticeSequence||0)&&(e.player===p.id||e.type==='space'&&e.player===null)):[];
     this.chronicleKey=chronicleKey;this.noticeSequence=newest;
     this.worldKey=key;this.sequence=journal?.sequence||0;
+    this.weather.sync();
+    if(watching&&!follow)void this.warmScene(key);
     const firsts=game.worldFirsts||[];
     const premieres=firsts.filter(k=>Object.hasOwn(ARCHIVE,k)&&!this.knownFirsts?.has(k));
     this.knownFirsts=new Set(firsts);
@@ -208,8 +215,7 @@ export class GameAudio {
         }
       }
     }
-    // Movement activities have no journal entry in realtime. A new transfer
-    // or march gets one cue, even when the journey takes several updates.
+    // Realtime movement lives in the activity stream, not the combat journal.
     if(renderer&&lastWorld!==game&&lastWorld?.units&&game.units){
       const active=game.units.filter(u=>(view<0||u.owner===view)&&(
         ['move','rebase'].includes(u.activity?.action?.type)||
@@ -221,8 +227,8 @@ export class GameAudio {
           const old=prior.get(u.id),activity=u.activity;
           if(!old||old.type!==u.type||moved.has(u.id)||old.returnSequence!==u.returnSequence)continue;
           if(activity?.action?.type==='move'){
-            if(!activity.index&&old.activity?.started!==activity.started)
-              events.push({kind:'move',actor:u,path:activity.path});
+            const move=motionEvent(old,u);
+            if(move)events.push(move);
           }else if(activity?.action?.type==='rebase'?old.activity?.started!==activity.started:
             old.carrierId!==u.carrierId||u.carrierId==null&&old.tile!==u.tile){
             events.push({kind:'work',action:'rebase',actor:{...old,carrierId:old.carrierId??activity?.action?.carrier??u.carrierId}});
@@ -231,19 +237,21 @@ export class GameAudio {
       }
     }
     if(renderer&&(events.length||weather.length)){
+      const clock=renderer.simulationClock;
+      const speed=clock?.autonomous&&clock.rate>0?Math.min(1,clock.rate):1;
       for(const cue of sceneCues(game,session,renderer,events,weather)){
         if(seen.size>=AUDIO_LIMITS.eventsPerSnapshot)break;
         const {id,tile,pan,gain,variant,delay=0}=cue;
-        if(seen.has(id)||delay>(cue.follows!=null&&id.startsWith('alert-')?9:3)||this.cooling(id))continue;
+        if(seen.has(id)||delay>(cue.follows!=null&&id.startsWith('alert-')?9:3)/speed||this.cooling(id))continue;
         const valid=()=>stillLive()&&audibleAt(this.world,this.renderer,tile);
         // Keep each contact behind its own weapon on cold decodes.
         const release=cue.attack!=null?{}:null;
         // Match perceived contact to the screen. Only pre-roll events that
         // have a real wind-up. Direct clicks stay immediate.
         const output=Math.min(.09,(this.context?.outputLatency||0)+(this.context?.baseLatency||0));
-        const transient=id==='alert-atomic'||id==='alert-fusion' ? .031 : 0;
+        const transient=isBlast(id) ? .008 : 0;
         const lead=Math.min(delay*.45,output+transient);
-        if(!this.schedule(id,{pan,endPan:cue.endPan,launchAt:cue.launchAt,gain,variant,valid,after:releases.get(cue.follows)},delay-lead,release))continue;
+        if(!this.schedule(id,{pan,endPan:cue.endPan,launchAt:cue.launchAt,blastAt:cue.blastAt,gain,variant,valid,after:releases.get(cue.follows)},delay-lead,release))continue;
         if(release)releases.set(cue.attack,release);
         seen.add(id);
       }
@@ -262,8 +270,16 @@ export class GameAudio {
   }
   schedule(id,options,delay,release){
     const start=()=>{
+      // A realtime blast can arrive in a new snapshot while its long
+      // warning is still decoding. A cached blast must not overtake it.
+      if(isBlast(id))options.after??=this.pendingWarning;
       const ready=this.play(id,options);
       if(release)release.ready=ready;
+      if(id==='alert-launch'){
+        const warning=this.pendingWarning={ready};
+        const clear=()=>{if(this.pendingWarning===warning)this.pendingWarning=null;};
+        ready.then(clear,clear);
+      }
     };
     if(delay<.025){start();return true;}
     if(this.cueTimers.size>=AUDIO_LIMITS.voices)return false;
@@ -274,11 +290,21 @@ export class GameAudio {
       options.variant??=i>=0?i:Math.max(0,spec.files.findIndex(f=>f!==this.lastVariant.get(id)));
       void this.buffer(spec.files[options.variant]);
     }
-    const timer=setTimeout(()=>{
-      this.cueTimers.delete(timer);
-      if(options.valid())start();
-    },delay*1000);
-    this.cueTimers.add(timer);return true;
+    // Recheck the flight clock if a spectator changes speed before impact.
+    const track=Number.isFinite(options.blastAt)&&this.renderer?.simulationClock?.autonomous;
+    const arm=seconds=>{
+      const timer=setTimeout(()=>{
+        this.cueTimers.delete(timer);
+        if(track){
+          const left=(options.blastAt-this.renderer.actionTime)/actionRate(this.world,this.renderer);
+          const lead=Math.min(.09,(this.context?.outputLatency||0)+(this.context?.baseLatency||0))+.008;
+          if(left>lead+.012){arm(left-lead);return;}
+        }
+        if(options.valid())start();
+      },1000*(track?Math.min(.16,seconds):seconds));
+      this.cueTimers.add(timer);
+    };
+    arm(delay);return true;
   }
   async accent(id,gain=1,valid=()=>true){
     const now=performance.now();
@@ -315,6 +341,36 @@ export class GameAudio {
     if(action.type==='setCityWorkFocus')return this.accent(action.focus==='auto'?'desk-inlay':'desk-switch');
     return this.accent('desk-seal',.9);
   }
+  selectPlot(tile,selected){
+    const id=plotCue(tile),scope=this.worldKey;
+    if(!id||this.menuShown)return;
+    return this.accent(id,1,()=>scope===this.worldKey&&!this.menuShown&&selected());
+  }
+  // Warm only the first handful of visible companies while the map loads.
+  // A silent decoder can start before the first gesture without opening an
+  // output device. Leave the other decode slot for live input.
+  async warmScene(key){
+    if(!this.world?.map?.tiles||!this.world.units?.length||this.hidden||
+       this.preferences.muted||!this.preferences.effects)return;
+    const ids=new Set();
+    for(const unit of this.world.units){
+      const tile=this.world.map.tiles[unit.tile];
+      if(!tile||tile.hidden||tile.visible===false||this.view>=0&&unit.owner!==this.view)continue;
+      ids.add(selectionCue(unit));
+      if(ids.size===6)break;
+    }
+    const generation=this.soundGeneration;
+    let decoder=this.context;
+    if(!decoder){
+      try{decoder=new OfflineAudioContext(1,1,44100);}catch{return;}
+    }
+    for(const id of [...ids,'desk-scroll','desk-hall','desk-inlay','desk-latch']){
+      if(this.pending.size)await Promise.allSettled(this.pending.values());
+      if(this.worldKey!==key||this.soundGeneration!==generation||this.hidden||this.menuShown||this.pending.size)break;
+      const file=CUES[id]?.files[0];
+      if(file&&!this.buffers.has(file))await this.buffer(file,decoder);
+    }
+  }
   primeUnit(actor){
     if(!actor||!this.context||this.hidden||this.preferences.muted||!this.preferences.effects)return;
     const spec=CUES[selectionCue(actor)];
@@ -348,6 +404,7 @@ export class GameAudio {
     try{this.context??=new Context({latencyHint:'interactive'});}catch{return inert;}
     const ctx=this.context,gain=ctx.createGain(),controller=new AbortController(),started=performance.now();
     const film=this.film={kind,music,gain,controller,layers:new Map()};
+    this.weather.stop();
     const stop=film.stop=()=>{
       if(this.film!==film)return;
       this.film=null;controller.abort();clearTimeout(film.deadline);
@@ -420,14 +477,21 @@ export class GameAudio {
     }
     return this.effectsBus;
   }
-  async buffer(file){
-    if(this.buffers.has(file)){const record=this.buffers.get(file);this.buffers.delete(file);this.buffers.set(file,record);return record.buffer;}
+  cachedBuffer(file){
+    const record=this.buffers.get(file);
+    if(!record)return null;
+    this.buffers.delete(file);
+    this.buffers.set(file,record);
+    return record.buffer;
+  }
+  async buffer(file,decoder=this.context){
+    if(this.buffers.has(file))return this.cachedBuffer(file);
     if(this.pending.has(file))return this.pending.get(file);
     if(this.pending.size>=AUDIO_LIMITS.pending)return null;
     const task=(async()=>{
       try{
-        const response=await fetch('/assets/audio/sfx/'+file,{cache:'force-cache'});if(!response.ok)throw new Error('Sound unavailable');
-        const buffer=await this.context.decodeAudioData(await response.arrayBuffer()),bytes=buffer.length*buffer.numberOfChannels*4;
+        const response=await fetch('/assets/audio/sfx/'+file+'?foley=1',{cache:'force-cache',priority:decoder===this.context?'high':'auto'});if(!response.ok)throw new Error('Sound unavailable');
+        const buffer=await decoder.decodeAudioData(await response.arrayBuffer()),bytes=buffer.length*buffer.numberOfChannels*4;
         if(bytes>AUDIO_LIMITS.pcmBytes)return null;
         while(this.buffers.size&&(this.buffers.size>=AUDIO_LIMITS.buffers||this.bufferBytes+bytes>AUDIO_LIMITS.pcmBytes)){const first=this.buffers.keys().next().value;this.bufferBytes-=this.buffers.get(first).bytes;this.buffers.delete(first);}
         this.buffers.set(file,{buffer,bytes});this.bufferBytes+=bytes;return buffer;
@@ -483,23 +547,31 @@ export class GameAudio {
     const request=panel?{}:null;
     if(panel&&!this.cooling(kind)){this.releasePanelCue();this.panelRequest=request;}
     const urgent=speech||kind==='launch'||kind.startsWith('alert-')||kind==='city-found'||kind==='city-collapse';
-    if(urgent&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=[...this.voices.keys()].find(v=>v!==this.announcer?.source);if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
-    if(this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices||now-(this.cooldowns.get(kind)??-Infinity)<spec.cooldown){this.dropped++;return false;}
+    if(urgent&&this.voices.size+this.uiVoices.size+this.pending.size>=AUDIO_LIMITS.voices){const oldest=[...this.voices.keys()].find(v=>v!==this.announcer?.source&&!this.blasts.has(v));if(oldest){try{oldest.stop();}catch{}this.voices.delete(oldest);}}
+    // Reserve one voice for direct interaction during large engagements.
+    const limit=AUDIO_LIMITS.voices-(ui||urgent?0:1);
+    if(this.voices.size+this.uiVoices.size>=limit||now-(this.cooldowns.get(kind)??-Infinity)<spec.cooldown){this.dropped++;return false;}
     const candidates=spec.files.filter(file=>file!==this.lastVariant.get(kind));
     const choice=candidates.length?candidates:spec.files;
     const file=spec.files[variant]??choice[Math.floor(Math.random()*choice.length)];
     if(!this.buffers.has(file)&&!this.pending.has(file)&&this.pending.size>=AUDIO_LIMITS.pending){
-      if(!urgent){this.dropped++;return false;}
+      if(!urgent&&!ui){this.dropped++;return false;}
       await Promise.race(this.pending.values());
-      if(generation!==this.soundGeneration||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
+      if(generation!==(ui?this.uiGeneration:this.soundGeneration)||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
     }
     this.lastVariant.set(kind,file);this.cooldowns.set(kind,now);
-    const buffer=await this.buffer(file);
+    // Start cached feedback in this task, before a large panel redraw.
+    const buffer=this.cachedBuffer(file)??await this.buffer(file);
     if(after?.ready)await after.ready;
     if(panel&&this.panelRequest!==request)return false;
     if((ui?this.uiGeneration:this.soundGeneration)!==generation||performance.now()-now>(speech?8000:ui&&kind.startsWith('desk-')?450:1300))return false;
-    if(!buffer||signal?.aborted||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=AUDIO_LIMITS.voices)return false;
-    const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;source.playbackRate.value=speech||kind==='alert-launch'||kind.startsWith('era-')?1:.97+Math.random()*.06;volume.gain.value=spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.output());
+    if(!buffer||signal?.aborted||!valid()||this.hidden||this.preferences.muted||!this.preferences.effects||this.context.state!=='running'||this.voices.size+this.uiVoices.size>=limit)return false;
+    const source=this.context.createBufferSource(),volume=this.context.createGain(),panner=this.context.createStereoPanner();source.buffer=buffer;
+    // The detonation and its aftershock are mastered to the animation clock.
+    const blast=isBlast(kind);
+    source.playbackRate.value=blast?actionRate(this.world,this.renderer):
+      speech||kind==='alert-launch'||kind.startsWith('era-')?1:.97+Math.random()*.06;
+    volume.gain.value=spec.volume*clamp(gain);panner.pan.value=pan;source.connect(volume);volume.connect(panner);panner.connect(this.output());
     if(ui){
       const release=()=>{
         const at=this.context.currentTime;
@@ -516,12 +588,14 @@ export class GameAudio {
     }
     else{
       this.voices.set(source,volume.gain);
+      if(blast)this.blasts.add(source);
       if(kind==='launch')this.eventLaunch={source,volume};
       if(speech)this.caption(kind.slice(8),source);
       source.onended=()=>{
         if(source===this.announcer?.source)this.clearCaption();
         if(source===this.eventLaunch?.source)this.eventLaunch=null;
         if(source===this.warning?.source)this.warning=null;
+        if(blast)this.blasts.delete(source);
         this.voices.delete(source);source.disconnect();volume.disconnect();panner.disconnect();finish?.();
       };
     }
@@ -538,8 +612,11 @@ export class GameAudio {
         panner.pan.linearRampToValueAtTime(pan+.27*(endPan-pan),start+3.8);
         panner.pan.linearRampToValueAtTime(endPan,start+5.6);
       }
+    }else if(Number.isFinite(endPan)){
+      panner.pan.setValueAtTime(pan,this.context.currentTime);
+      panner.pan.linearRampToValueAtTime(endPan,this.context.currentTime+Math.min(.8,buffer.duration*.88));
     }
-    if((kind==='alert-atomic'||kind==='alert-fusion')&&this.warning){
+    if(blast&&this.warning){
       const {source:horn,volume:level}=this.warning;
       level.gain.setTargetAtTime(0,this.context.currentTime,.009);
       horn.stop(this.context.currentTime+.045);
@@ -554,6 +631,7 @@ export class GameAudio {
     const requested=performance.now(),urgent=kind==='era'||kind==='turn'||kind==='intro';if(this.hidden||this.preferences.muted||!this.preferences.effects||(!urgent&&requested-this.lastUiSound<75))return false;
     if(!urgent)this.lastUiSound=requested;await this.unlock();
     if(performance.now()-requested>300||!this.context||this.context.state!=='running'||this.hidden||this.preferences.muted||!this.preferences.effects)return false;
+    if(kind==='click'||kind==='select'||kind==='bead')return this.accent(kind==='click'?'desk-inlay':'desk-switch',.82);
     // Cartographer's desk voice: parchment page, brass catch, cornet calls and a light field drum. No hover sounds; quiet by design.
     const c=this.context,now=c.currentTime,level=1;
     const noise=()=>{if(!this._noise){const b=c.createBuffer(1,Math.floor(c.sampleRate*.5),c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this._noise=b;}return this._noise;};
@@ -576,14 +654,12 @@ export class GameAudio {
     // Leaving the title: a soft air swell as the plate dissolves into the map (band-passed noise falling in pitch).
     const veil=(at,peak)=>voice(at,1.1,(out,nodes,sources)=>{const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=noise();n.loop=true;f.type='bandpass';f.Q.value=.7;f.frequency.setValueAtTime(2600,at);f.frequency.exponentialRampToValueAtTime(260,at+1);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(peak,at+.28);g.gain.exponentialRampToValueAtTime(.0001,at+1.05);n.connect(f);f.connect(g);g.connect(out);nodes.push(n,f,g);sources.push(n);});
     let admitted=0;const count=ok=>{if(ok)admitted++;};
-    if(kind==='bead'){count(tap(610,now,.065));count(tap(410,now+.065,.04));}
-    else if(kind==='courier'){count(drum(now,.09));count(page(now+.15,.045));}
+    if(kind==='courier'){count(drum(now,.09));count(page(now+.15,.045));}
     else if(kind==='woodcut')count(chime([990,1485],now,.032));
     else if(kind==='press'){count(shutter(now,.05));count(page(now+.14,.06));count(tap(510,now+.26,.055));}
     else if(kind==='signal'){count(veil(now,.032));count(tap(1200,now+.2,.035));}
     else if(kind==='confirm'){count(tap(1240,now,.035));count(cornet([523.25,783.99],now+.03,.018,.14));}
     else if(kind==='decline'||kind==='error'){count(cornet([233.08,277.18],now,.02,.18));count(drum(now,.07));}
-    else if(kind==='select')count(tap(1480,now,.04));
     else if(kind==='turn'){count(drum(now,.12));count(drum(now+.16,.08));count(cornet([392,587.33],now+.3,.02,.42));}
     else if(kind==='intro'){count(rumble(now,.05));count(drum(now+.12,.09));count(chime([523.25,659.25,783.99,1046.5],now+.5,.03));count(cornet([261.63,392,523.25],now+.95,.014,1.1));}
     else if(kind==='shutter')count(shutter(now,.05));
@@ -593,9 +669,10 @@ export class GameAudio {
     if(!admitted)return false;this.uiPlayed++;return true;
   }
   stopVoices({ui=true,film=true}={}){
+    this.weather.stop();
     if(film)this.film?.stop();
     if(this.menuShown&&!ui)this.releasePanelCue();
-    this.archiveQueue=null;this.warning=null;this.clearCaption();
+    this.archiveQueue=null;this.pendingWarning=null;this.warning=null;this.clearCaption();
     this.soundGeneration++;if(ui)this.uiGeneration++;
     for(const timer of this.cueTimers)clearTimeout(timer);
     this.cueTimers.clear();
@@ -610,7 +687,7 @@ export class GameAudio {
         voice.stop(now+.05);
       }else voice.stop();
     }catch{try{voice.stop();}catch{}}
-    this.voices.clear();
+    this.voices.clear();this.blasts.clear();
     if(ui){for(const entry of this.uiVoices){for(const src of entry.sources)try{src.stop();}catch{}try{entry.out.disconnect();}catch{}for(const n of entry.nodes)try{n.disconnect();}catch{}}this.uiVoices.clear();}
   }
   playlist(){
@@ -649,6 +726,7 @@ export class GameAudio {
     // Preview on the game deck while in the title. Never replace the retained Lake Aria source.
     if(this.music===this.titleMusic)this.music=this.gameMusic;
     this.pauseMusic(this.music);
+    this.weather.stop();
     this.preview=track;this.previewError='';this.previewLoading=true;this.music.pause();this.music.loop=false;this.track={...track,preview:true};this.music.src='/assets/audio/music/'+track.key+'.ogg';this.music.volume=this.preferences.music;this.onChange?.();
     try{
       await this.unlock();

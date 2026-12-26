@@ -1,4 +1,4 @@
-import {TURN_LAUNCH_SECONDS,UNIT_SOUNDS,impactCue,soundForEvent} from './unit-sounds.js';
+import {TURN_LAUNCH_SECONDS,UNIT_SOUNDS,impactCue,soundForEvent,strideVariant} from './unit-sounds.js';
 export {selectionCue,soundForEvent} from './unit-sounds.js';
 
 // These extra banks are kept separate from the generated soundtrack catalogue.
@@ -15,7 +15,13 @@ bank('field',[
   ['eruption',2300,.76],['flood',2100,.61],['blizzard',2300,.52],
   ['duststorm',2100,.51],['hurricane',2400,.62],['drought',1900,.49]
 ]);
+bank('tile',[
+  ['grass',108,.26],['brush',108,.24],['stone',108,.24],
+  ['sand',108,.25],['snow',108,.24],['water',108,.23]
+]);
+bank('weather',[['rain',0,.3],['snow',0,.095]]);
 bank('desk',[
+  ['page',85,.26],
   ['boot',480,.47],['off',240,.35],['data',74,.28],['wood',370,.46],['glass',320,.38],
   ['press',320,.36],['scroll',190,.34],['hall',330,.38],['inlay',75,.22],
   ['seal',120,.32],['latch',105,.24],['switch',100,.24],
@@ -62,7 +68,7 @@ bank('hit',[
   ['arc',260,.46],['wreckage',440,.49],['pebble',165,.42]
 ]);
 bank('archive',[['atomicbomb',0,.96],['satellite',0,.93],['moon',0,.94]]);
-bank('alert',[['launch',640,.98],['atomic',1200,.77],['fusion',1200,.83]]);
+bank('alert',[['launch',640,.98],['atomic',1200,.84],['fusion',1200,.89]]);
 bank('city',[
   ['found',900,.69],['collapse',1550,.71],['districtfall',760,.5],['rubble',420,.42],
   ['building',420,.44],['district',600,.49],['recruit',410,.4],['keel',620,.42],['sail',860,.29],['work',440,.41]
@@ -91,26 +97,32 @@ const windup={'arms-blade':.146,'arms-spear':.1,'arms-axe':.16,'company-charge':
 const releaseLead={'arms-bow':.06,'arms-longbow':.06,'arms-crossbow':.045,'arms-volley':.025,'arms-catapult':.1,'arms-trebuchet':.15};
 const city=a=>a?.type==='city'||a?.population!=null||a?.walls!=null;
 const rank={site:5,attack:7,death:5,work:5,hurt:4,move:2};
+export function actionRate(game,renderer){
+  const playback=renderer?.simulationClock;
+  const scaled=(game?.realtime&&game.settings?.playMode!=='turns')||(renderer?.turnPresentation&&playback?.autonomous);
+  return scaled&&playback?.rate>0?playback.rate:1;
+}
 export function sceneCues(game,session,renderer,events,weather){
   const realtime=!!(game.realtime&&game.settings?.playMode!=='turns');
-  const cues=[],clock=game.realtime?renderer.actionTime:performance.now()/1000;
-  const speed=realtime&&renderer.simulationClock?.rate>0?renderer.simulationClock.rate:1;
-  const wait=time=>Number.isFinite(time-clock)?Math.max(0,time-clock):0;
-  function emit(id,tile,priority,delay,extra={}){
-    const pos=id&&spatial(game,renderer,tile);
+  const cues=[],clock=game.realtime||renderer.turnPresentation?renderer.actionTime:performance.now()/1000;
+  const speed=actionRate(game,renderer);
+  // Convert presentation time to seconds before subtracting a recording's
+  // wind-up. The animation can run in slow motion, the recording does not.
+  const wait=time=>Number.isFinite(time-clock)?Math.max(0,(time-clock)/speed):0;
+  function emit(id,tile,priority,delay,extra={},pos=id&&spatial(game,renderer,tile)){
     if(!pos)return;
     if(id==='alert-launch'){
       pos.gain=Math.max(.92,pos.gain);
       pos.endPan=spatial(game,renderer,extra.destination)?.pan??pos.pan;
     }
-    cues.push({id,tile,...pos,priority,delay:delay/speed,...extra});
+    cues.push({id,tile,...pos,priority,delay,...extra});
   }
   for(const d of weather){
     const tile=spatial(game,renderer,d.center)?d.center:d.tiles.find(id=>spatial(game,renderer,id));
     const pos=spatial(game,renderer,tile);
     if(pos)cues.push({id:weatherKey(d),tile,...pos,gain:pos.gain*(.8+.1*(d.severity||2)),priority:8});
   }
-  // Realtime damage can arrive one snapshot after the shot. Only reuse active
+  // Realtime damage can arrive one snapshot after the shot. Only reuse
   // attacks from this camera's visual stream, never a hidden unit lookup.
   const fx=new Map(),engaged=new Map(),aim=new Map(),contacts=new Map();
   const first=events[0]?.id;
@@ -126,16 +138,33 @@ export function sceneCues(game,session,renderer,events,weather){
       contacts.set(aim.get(effect.actor.id),effect.started);aim.delete(effect.actor.id);
     }
   }
+  // With reduced motion or delayed snapshots the renderer may have already
+  // discarded the shot. Search only recent, unconsumed projected attacks.
+  const history=game.visuals?.events;
+  if(realtime&&history?.length&&events.some(e=>e.kind==='hurt'&&!e.source&&!engaged.has(e.actor?.id))){
+    const spent=new Set();
+    for(let i=history.length-1;i>=0;i--){
+      const shot=history[i];
+      if(shot.id>=first||!Number.isFinite(shot.time))continue;
+      if(session.time-shot.time>1.5)break;
+      if(shot.kind==='hurt')spent.add(shot.actor.id);
+      if(shot.kind!=='attack'||!(session.time>=shot.time))continue;
+      const origin=game.map.tiles[shot.actor?.tile];
+      if(!origin||origin.hidden||origin.visible===false)continue;
+      for(const unit of [shot.actor,shot.target])
+        if(unit?.id!=null&&!city(unit)&&!spent.has(unit.id)&&!engaged.has(unit.id))engaged.set(unit.id,shot);
+    }
+  }
   for(const e of events){
-    if(e.linkedWith!=null||Number.isFinite(e.time)&&Number.isFinite(session.time)&&Math.abs(session.time-e.time)>1.5)continue;
+    if(e.linkedWith!=null||realtime&&Number.isFinite(e.time)&&Number.isFinite(session.time)&&Math.abs(session.time-e.time)>1.5)continue;
     const a=e.actor,tile=a?.tile,effect=fx.get(e.id),id=soundForEvent(e);
     if(e.kind==='nuke'){
       const launch=!realtime;
       if(launch){
-        const lead=effect?effect.started-clock-TURN_LAUNCH_SECONDS:0;
+        const lead=effect?(effect.started-clock-TURN_LAUNCH_SECONDS)/speed:0;
         emit('alert-launch',tile,11,Math.max(0,lead),{attack:e.id,destination:e.target?.tile,launchAt:performance.now()/1000+lead});
       }
-      emit(id,e.target?.tile,10,effect?wait(effect.started):launch ? TURN_LAUNCH_SECONDS : 0,{follows:e.id});
+      emit(id,e.target?.tile,10,effect?wait(effect.started):launch ? TURN_LAUNCH_SECONDS/speed : 0,{follows:e.id,blastAt:effect?.started});
       continue;
     }
     if(!rank[e.kind]||!a)continue;
@@ -163,12 +192,18 @@ export function sceneCues(game,session,renderer,events,weather){
       const sound=e.kind==='hurt'?impactCue(source,a):id;
       const priority=direct?(id==='fleet-sinking'||id==='hit-wreckage'?6.5:6):rank[e.kind];
       emit(sound,tile,priority,delay,{follows:attack?.id});
-    }else if(id==='horse'){
-      const t=game.map.tiles[tile];
-      if(!t)continue;
-      const variant=t.road?1:['snow','tundra','desert'].includes(t.terrain)?2:t.terrain==='grass'||t.feature==='forest'?0:1;
-      if(e.path?.length>=3)emit('company-charge',tile,3,delay);
-      else emit(id,tile,3,delay,{variant});
+    }else if(e.kind==='move'){
+      const pos=spatial(game,renderer,tile);
+      if(!pos)continue;
+      const dest=e.to??tile;
+      const from=e.from===tile?pos:spatial(game,renderer,e.from),to=dest===tile?pos:spatial(game,renderer,dest);
+      const extra=from&&to?{pan:from.pan,endPan:to.pan}:{};
+      const charge=id==='horse'&&e.path?.length>=3;
+      if(!charge&&(id==='horse'||id==='footsteps')){
+        const terrain=game.map.tiles[to?dest:tile];
+        extra.variant=strideVariant(id,terrain,a.activity?.index??e.id);
+      }
+      emit(charge?'company-charge':id,tile,id==='horse'?3:rank.move,delay,extra,pos);
     }else if(id==='alert-launch')emit(id,tile,11,delay,{destination:e.target?.tile});
     else emit(id,tile,rank[e.kind],delay);
   }

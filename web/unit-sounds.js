@@ -123,6 +123,25 @@ const surface=actor=>actor?.transport?'timber':UNIT_SOUNDS[actor?.type]?.surface
 export function selectionCue(actor){
   return actor?.transport?'company-rigging':UNIT_SOUNDS[actor?.type]?.select||'company-orders';
 }
+// Realtime paths use a one-based destination index. The simulation moves
+// 'started' forward at every leg, including when a poll skips the first one.
+export function motionEvent(old,actor){
+  const leg=actor?.activity,last=old?.activity;
+  if(!old||leg?.action?.type!=='move'||old.id!==actor.id||old.type!==actor.type||
+     old.owner!==actor.owner||old.returnSequence!==actor.returnSequence)return null;
+  if(last?.action?.type==='move'&&last.started===leg.started&&last.from===leg.from&&last.to===leg.to)return null;
+  // Only the issuing member of a moving formation owns the order metadata.
+  if(actor.linkedUnit!=null&&!leg.action.detach&&leg.manual===undefined)return null;
+  return {kind:'move',actor,from:leg.from,to:leg.to};
+}
+
+// Hooves have one take per surface. Boots alternate two takes on each.
+export function strideVariant(id,tile,step){
+  const surface=tile.road||tile.railroad?1:
+    ['snow','tundra','desert'].includes(tile.terrain)?2:
+    tile.terrain==='grass'||tile.feature==='forest'||tile.feature==='jungle'?0:1;
+  return id==='footsteps'?2*surface+(step&1):surface;
+}
 const projectiles=new Set(['arms-bow','arms-longbow','arms-crossbow','arms-volley']);
 const explosives=new Set(['arms-cannon','arms-howitzer','arms-tank','arms-salvo','arms-flak','arms-hwacha',
   'fleet-bomb','fleet-swarm','fleet-broadside','fleet-destroyer','fleet-frigate','fleet-carrier','fleet-torpedo']);

@@ -83,14 +83,22 @@ try{
   await page.setViewportSize({width,height});
   assert(await page.locator('#b4-tracker>header').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Multiple trade slots must not push out the gazette');
   await page.locator('#civ-rankings-btn').click();
+  const lights=new Set();
   for(const tab of ['overview','science','culture','domination','religion','diplomacy','score']){
    await page.locator(`.cr-tabs [data-cr-tab="${tab}"]`).click();
    const geometry=await page.locator('#civ-rankings').evaluate(el=>{
     const r=el.getBoundingClientRect(),body=el.querySelector('.cr-body'),bounds=body.getBoundingClientRect();
     const rows=[...body.querySelectorAll('.cr-rank li')].map(li=>li.getBoundingClientRect());
+    const title=el.querySelector('.cr-head h2').getBoundingClientRect(),close=el.querySelector('.cr-close').getBoundingClientRect();
+    const light=getComputedStyle(el.querySelector('.cr-head'),'::before');
     return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,overflow:body.scrollWidth>body.clientWidth+1,
+     centered:Math.abs(title.left+title.right-r.left-r.right)<2&&title.right<close.left,
+     tint:light.content==='none'?null:light.backgroundColor,
      visible:rows.filter(row=>row.top>=bounds.top&&row.bottom<=bounds.bottom+1).length};
    });
+   assert(geometry.centered,'The ledger title must stay centered and clear of the close button');
+   assert(geometry.tint&&geometry.tint!=='rgba(0, 0, 0, 0)','Each route needs a visible header light');
+   lights.add(geometry.tint);
    assert(geometry.width<=Math.min(448,width-28)+1);
    if(tab==='science'&&height>=720)assert(geometry.visible>=5,'At least five civilizations fit the science drawer');
    assert(geometry.left>=0&&geometry.right<=width+1&&geometry.top>=0&&geometry.bottom<=height+1);assert(!geometry.overflow,tab+' must not overflow');
@@ -120,6 +128,7 @@ try{
    if(width===1280)await drawer.screenshot({path:path.join(out,tab+'-720.png')});
    if(['overview','science','score'].includes(tab)){await shot(tab+'-'+width);if(width===1600)await page.locator('#civ-rankings').screenshot({path:path.join(out,tab+'-panel.png')});}
   }
+  assert.equal(lights.size,7,'Each ranking tab has its own light');
   await page.keyboard.press('Escape');assert.equal(await page.locator('#civ-rankings.open').count(),0);
  }
  pass('Twelve-civilization rankings fit 1600/1280/900/390 across seven tabs, with a single ledger and collapsed rules');

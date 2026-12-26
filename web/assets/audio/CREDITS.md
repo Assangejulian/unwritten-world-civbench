@@ -55,6 +55,15 @@ Music streaming uses normalized 44.1 kHz stereo Ogg Vorbis files stored in `web/
 
 ## Sound effects
 
+### Field and interface Foley — 2026-12-26
+
+Original sound effects generated with OpenAI Sound. The 112 runtime files marked
+`OpenAI Sound /` in `manifest.json` use edited, layered recordings of terrain,
+weather, equipment, weapons, impacts, vehicles, paper, wood, bells and controls.
+Rain and wind have crossfaded loop points. Asset names are stable for existing
+game events. For those files this entry supersedes the earlier recording and
+synthesis notes below. Music, archival broadcasts and film audio are unchanged.
+
 - Kenney: Interface Sounds, RPG Audio, Impact Sounds. CC0. https://kenney.nl/assets/interface-sounds ; https://kenney.nl/assets/rpg-audio ; https://kenney.nl/assets/impact-sounds ; https://creativecommons.org/publicdomain/zero/1.0/ .
 - Vehicle (Jan Schupke): Fantasy Sound Effects (Tinysized SFX), CC0. https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx ; https://creativecommons.org/publicdomain/zero/1.0/ .
 - rubberduck: 80 CC0 RPG SFX, CC0. https://opengameart.org/content/80-cc0-rpg-sfx ; https://creativecommons.org/publicdomain/zero/1.0/ .
@@ -99,7 +108,8 @@ These 91 mono 32 kHz Vorbis effects combine original synthesis with trimmed, ret
 ## City works and alerts
 
 - `city-*.ogg`: ten original mixes of synthetic resonances and the CC0 field recordings by Kenney, Jan Schupke and rubberduck credited above. Rebuild with `node scripts/prepare-city-audio.cjs`.
-- `alert-*.ogg`: three original synthetic game cues for warning, impact and aftershock. Rebuild with `node scripts/prepare-alert-audio.cjs`.
+- `alert-launch.ogg`: synthetic launch warning. Rebuild with `node scripts/prepare-alert-audio.cjs`.
+- `alert-atomic.ogg` and `alert-fusion.ogg`: layered OpenAI Sound detonations and pressure tails, mastered to the 5.65 s and 6.90 s plumes. The fusion wave repeats at 0.36 s.
 - Both scripts use the shared offline mixer in `scripts/foley-kit.cjs` and produce 32 kHz mono Ogg Vorbis.
 
 ## World-first broadcasts

@@ -413,7 +413,7 @@ function focusPlayer(id){selectedPlayer=id;desk.sync(game,currentPlayer(),view,n
 function acknowledgeUnit(unit){
   if(unit)void audio.selectUnit(unit,()=>selection?.type==='unit'&&selection.id===unit.id);
 }
-function selectTile(tile,event,hitUnit){
+function selectTile(tile,event,hitUnit,inspect=false){
   dismissHover();
   if(orderMode?.land){
     if(!event)cancelOrder();
@@ -457,6 +457,7 @@ function selectTile(tile,event,hitUnit){
   const owner=hitUnit?.owner??city?.owner??remembered?.owner??units[0]?.owner??tile.owner;if(owner>=0&&!forcePanel.ids.size&&(view<0||owner===view)&&(!currentPlayer().manual||!session.running||view<0))selectedPlayer=owner;
   modelObserver.close(false);setPanel('right',true);renderAll();
   if(event&&selection?.type==='city')void audio.accent('desk-hall',.72);
+  if((event||inspect)&&selection?.type==='tile')void audio.selectPlot(tile,()=>selection?.type==='tile'&&selection.tile===tile.id);
   if(selection?.type==='unit'){
     const unit=game.units.find(v=>v.id===selection.id);
     acknowledgeUnit(unit);
@@ -2300,7 +2301,7 @@ $('map').addEventListener('contextmenu',async e=>{
   return;
  }
  clearCombatHover();
- if(view<0||!game.players[view]?.manual){selectTile(tile,null,hit);return;}
+ if(view<0||!game.players[view]?.manual){selectTile(tile,null,hit,true);return;}
  // Explicit work/placement modes retain their own targeting. Normal unit orders
  // resolve the whole destination cell, including enemies outside painted pixels.
  if(orderMode&&orderMode.label!=='move'){
@@ -2328,7 +2329,7 @@ $('map').addEventListener('contextmenu',async e=>{
   if(canControl(view)&&friendly.type!=='trader'&&UNITS[friendly.type].domain!=='air'&&(session.mode==='turns'||!friendly.acted&&friendly.moves>0))await unitCommand(friendly,'move');
   return;
  }
- if(!unit){selectTile(tile,null,hit);return;}if(!canControl(view))return;if(tile.id===unit.tile){if(!unit.acted&&unit.moves>0||session.mode==='turns'&&UNITS[unit.type].domain!=='air')await unitCommand(unit,'move');return;}
+ if(!unit){selectTile(tile,null,hit,true);return;}if(!canControl(view))return;if(tile.id===unit.tile){if(!unit.acted&&unit.moves>0||session.mode==='turns'&&UNITS[unit.type].domain!=='air')await unitCommand(unit,'move');return;}
  const world=game.id,id=unit.id,request=++orderRequest;
  try{
   const obs=await unitObservation(unit);

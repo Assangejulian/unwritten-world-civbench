@@ -45,7 +45,7 @@ import {updateWallRearHealth} from './siege-art.js';
 import {drawSpaceLaunch} from './space-launch.js';
 import {TURN_LAUNCH_SECONDS} from './unit-sounds.js';
 import {renderStrikeModels,resetStrikeModels,disposeStrikeModels} from './strike-models.js';
-import {stageStrike,drawNuclearBlast,drawIgnition,NUKE_SECONDS} from './nuke-fx.js';
+import {stageStrike,drawNuclearBlast,drawIgnition,blastDuration} from './nuke-fx.js';
 
 import {visibleRiverEdges} from '/river-network.mjs';
 import {drawGeography} from './geography.js';
@@ -1514,7 +1514,7 @@ export class MapRenderer extends BaseRenderer{
         if(this.reduced)this.unitFacings.set(event.actor.id,heading);else this.unitTurns.set(event.actor.id,{from:startHeading,to:heading,started:start,duration:.18});
       }
       if((!this.reduced||event.kind==='launch'||event.kind==='nuke')&&event.kind!=='move'){
-        const duration=event.kind==='nuke'?NUKE_SECONDS+(event.item==='hydrogenbomb'?1.25:0):event.duration??(event.kind==='death'?PAINTED_UNITS[event.actor.type]?.deathDuration??(event.actor.type==='envoy'||UNITS[event.actor.type]?.medical?2.4:1.15):event.kind==='work'?1:event.kind==='attack'?1.1:.7);
+        const duration=event.kind==='nuke'?blastDuration(event.item):event.duration??(event.kind==='death'?PAINTED_UNITS[event.actor.type]?.deathDuration??(event.actor.type==='envoy'||UNITS[event.actor.type]?.medical?2.4:1.15):event.kind==='work'?1:event.kind==='attack'?1.1:.7);
         const hit=lastAttack.get(event.actor.id);
         const family=hit?.actor.type==='giantdeathrobot'&&hit.actor.ranged===false?'melee':UNIT_MOTIONS[hit?.actor.type]?.family;
         const impact=hit?attackTiming(hit.actor.type,family,this.painted?undefined:attackEvents(hit.actor.type)).impact*hit.duration:.78;

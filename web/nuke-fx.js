@@ -6,6 +6,7 @@ import {strikeArc} from './strike-lens.js';
 import {R,SQ,SY} from './map.js';
 
 export const NUKE_SECONDS=5.65;
+export const blastDuration=item=>item==='hydrogenbomb'?6.9:NUKE_SECONDS;
 export const dustOnset=item=>.24*(item==='hydrogenbomb'?1.14:1);
 const IGNITION=2,RISE_END=IGNITION-.5,TRAIL=2.45;
 
@@ -165,11 +166,11 @@ export function drawIgnition(r,c,event,t){
 export function drawNuclearBlast(r,c,event,f){
   const p=focus(r,event.target?.tile);if(!p||f>=1||f<0)return;
   const large=event.item==='hydrogenbomb',still=r.reduced;
-  const elapsed=f*(event.duration??NUKE_SECONDS);
+  const duration=blastDuration(event.item),elapsed=f*(event.duration??duration);
   if(!still&&elapsed<TRAIL)drawIgnition(r,c,event,1+elapsed/NUCLEAR_FLIGHT_SECONDS);
   const radius=R*SQ*(large?3.5:2.5)*(r.zoom||1);
   if(p.x<-radius*1.6||p.x>r.width+radius*1.6||p.y<-radius||p.y>r.height+radius*2.5)return;
-  const shape=particles(event.id??event.target.tile),duration=NUKE_SECONDS+(large?1.25:0);
+  const shape=particles(event.id??event.target.tile);
   const age=still?2.35:f*duration,alpha=still?Math.sin(Math.PI*f):1-phase(f,.72,1);
   const t=age/(large?1.14:1),flash=still?0:1-phase(age,.025,.53);
   const heat=1-phase(t,.38,2.25),rise=ease((t-.11)/3.58),spread=ease(t/.97);

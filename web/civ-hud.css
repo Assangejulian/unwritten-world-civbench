@@ -42,7 +42,38 @@
 #civ-rankings-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5}
 #civ-rankings-btn:hover,#civ-rankings-btn[aria-expanded="true"]{color:#fff2d5;background:#2b4150}
 html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
-#civ-rankings{--cr-accent:#c6ae7d;--cr-text:#f2ecdf;--cr-muted:#aebbc2;position:fixed;inset:14px 14px 14px auto;z-index:90;box-sizing:border-box;width:min(448px,calc(100vw - 28px));display:flex;flex-direction:column;border:1px solid #a48d645e;border-radius:5px;background-color:#17232e;background-image:linear-gradient(#192c3bdf,#12232ee8),url('/assets/ui/archival-linen-v1.webp');background-size:auto,512px;color:var(--cr-text);font-family:var(--rn-sans,'RN Source Sans','Microsoft YaHei',sans-serif);font-size:14px;line-height:1.55;box-shadow:inset 0 0 0 3px #0c141c,inset 0 0 0 4px #a48d6425,-12px 12px 40px #0007;transform:translateX(calc(100% + 28px));visibility:hidden;transition:transform .24s cubic-bezier(.2,.7,.2,1),visibility 0s linear .24s;overflow:hidden}
+#civ-rankings{
+ --cr-accent:#c6ae7d;--cr-text:#f2ecdf;--cr-muted:#afbfcc;--cr-light:#42667f;--cr-banner:58px;
+ position:fixed;inset:14px 14px 14px auto;z-index:90;box-sizing:border-box;width:min(448px,calc(100vw - 28px));
+ display:flex;flex-direction:column;overflow:hidden;
+ border:1px solid #bba172;border-radius:9px 9px 4px 4px;background:#112534;
+ color:var(--cr-text);font:14px/1.55 var(--rn-sans,'RN Source Sans','Microsoft YaHei',sans-serif);
+ box-shadow:inset 0 0 0 3px #08131d,inset 0 0 0 4px #c7b69140,-14px 14px 38px #0008;
+ transform:translateX(calc(100% + 28px));visibility:hidden;
+ transition:transform .24s cubic-bezier(.2,.7,.2,1),visibility 0s linear .24s;
+}
+/* Slice off the engraved ends so only the unprinted cloth stretches with the viewport. */
+#civ-rankings::before{
+ content:'';position:absolute;inset:4px;pointer-events:none;
+ z-index:-2;border-image:url('/assets/ui/rankings-atlas.webp') 12% 0 6.5% fill / var(--cr-banner) 0 36px stretch;
+ opacity:.88;mask-image:radial-gradient(ellipse 48px 40px at calc(100% - 23px) 25px,transparent 35%,#000);
+}
+#civ-rankings[data-tab="science"]{--cr-light:#1f7dd6}
+#civ-rankings[data-tab="culture"]{--cr-light:#a03776}
+#civ-rankings[data-tab="domination"]{--cr-light:#b13b27}
+#civ-rankings[data-tab="religion"]{--cr-light:#d59a32}
+#civ-rankings[data-tab="diplomacy"]{--cr-light:#138e79}
+#civ-rankings[data-tab="score"]{--cr-light:#ad632d}
+#civ-rankings .cr-head::before{
+ content:'';position:absolute;inset:0 0 auto;pointer-events:none;z-index:-1;height:275px;background-color:var(--cr-light);
+ mask-image:radial-gradient(ellipse 84% 100% at 50% 0,#0006,transparent);
+ transition:background-color .26s ease;
+}
+@media(prefers-reduced-motion:reduce){#civ-rankings .cr-head::before{transition:none}}
+@media(prefers-contrast:more),(forced-colors:active){
+ #civ-rankings::before,#civ-rankings .cr-head::before{content:none}
+ #civ-rankings .cr-tabs button[aria-selected="true"]{text-decoration:underline;text-underline-offset:3px}
+}
 #civ-rankings.open{transform:none;visibility:visible;transition:transform .24s cubic-bezier(.2,.7,.2,1)}
 #civ-rankings *{box-sizing:border-box}
 #civ-rankings svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
@@ -62,21 +93,41 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 #civ-rankings .cr-progress [aria-sort="descending"] button,#civ-rankings .cr-progress button:hover{border-color:currentColor}
 @media(max-width:480px){#civ-rankings .cr-progress{font-size:12px}#civ-rankings .cr-progress thead th{font-size:clamp(9px,2.85vw,12px)}#civ-rankings .cr-progress :is(th,td){padding-inline:1px}}
 #civ-rankings button:focus-visible,#civ-rankings summary:focus-visible{outline:2px solid #e2c99a;outline-offset:-3px}
-#civ-rankings .cr-head{display:flex;align-items:center;gap:16px;min-height:82px;padding:18px 22px;background:#0b131aaa;border-bottom:1px solid #b69b673b;box-shadow:inset 0 1px 0 #ffffff0c}
-#civ-rankings .cr-seal{display:grid;place-items:center;width:38px;height:38px;color:#cbb387}
-#civ-rankings .cr-seal svg{width:38px;height:38px;stroke-width:1.1}
-#civ-rankings .cr-head h2{margin:0;color:#f5ecdb;font-family:var(--serif,serif);font-size:24px;font-weight:500;letter-spacing:.12em;line-height:1.35}
-#civ-rankings .cr-close{margin-left:auto;width:34px;height:34px;padding:0;display:grid;place-items:center;border:1px solid #b7c7d036;border-radius:50%;background:none;color:#c0cbd0;font:26px/1 sans-serif;transition:background .15s,color .15s}
-#civ-rankings .cr-close:hover{color:#fff;background:#ffffff14}
-#civ-rankings .cr-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 12px;background:#e8dfcd;border-block:1px solid #fff4d580;box-shadow:0 3px 8px #0003;flex-shrink:0}
-#civ-rankings .cr-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:61px;padding:9px 2px 8px;border:0;border-radius:0;clip-path:none;background:none;color:#6e6a5e;transition:background .15s,color .15s}
-#civ-rankings .cr-tabs button svg{width:20px;height:20px}
+#civ-rankings .cr-head{
+ position:relative;display:grid;place-items:center;flex:none;height:var(--cr-banner);margin-inline:4px;
+ background:linear-gradient(0deg,#03101d70,transparent 45%);
+}
+#civ-rankings[data-tab="overview"] .cr-head{background:radial-gradient(ellipse 38% 92% at 50% 50%,#dfac5138,transparent)}
+#civ-rankings .cr-head::after{
+ content:'';position:absolute;inset:auto 0 0;height:1px;
+ background:linear-gradient(90deg,transparent,#9c8359 28%,#f7dfa3 50%,#9c8359 72%,transparent);
+}
+#civ-rankings .cr-head h2{
+ margin:0;padding:4px 0 0 .2em;font:500 23px/1.35 var(--serif,serif);letter-spacing:.2em;
+ color:#fff1ce;text-shadow:0 2px 3px #040b14,0 0 12px #ecc57f4a;
+}
+#civ-rankings .cr-close{
+ position:absolute;right:6px;width:34px;height:34px;padding:0;display:grid;place-items:center;cursor:pointer;
+ border:1px solid #b89e6e;border-radius:50%;color:#f5ddb5;background:#091826eb;box-shadow:0 1px 5px #000b;
+ font:24px/1 sans-serif;transition:background .15s,color .15s;
+}
+#civ-rankings .cr-close:hover{color:#fffbef;background:#554327}
+#civ-rankings .cr-tabs{
+ display:grid;grid-template-columns:repeat(7,minmax(0,1fr));flex:none;margin-inline:4px;padding:3px 6px;
+ background:linear-gradient(#08142133,#0614227a);border-bottom:1px solid #beaf8940;
+}
+#civ-rankings .cr-tabs button{
+ --tab-ink:#f0ce86;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ gap:4px;min-width:0;min-height:57px;padding:4px 1px;border:0;border-radius:0;clip-path:none;color:#c8d2db;
+ background:none;box-shadow:none;transition:color .15s;
+}
 #civ-rankings .cr-tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px;white-space:nowrap;letter-spacing:.08em;line-height:1.3}
-#civ-rankings .cr-tabs button:hover{color:#253d4d;background:#d5cebd}
-#civ-rankings .cr-tabs button[aria-selected="true"]{color:#fff6e6;background:#293e4c;box-shadow:inset 0 -2px 0 #c6ae7d}
-#civ-rankings .cr-tabs button.cr-off{color:#8a8477}
-#civ-rankings .cr-tabs button.cr-off[aria-selected="true"]{color:#e5ddce}
-#civ-rankings .cr-body{flex:1;min-height:0;overflow:auto;padding:23px 24px 26px;scrollbar-width:thin;scrollbar-color:#7f8e946b transparent}
+#civ-rankings .cr-tabs button:hover{color:#fff4d8}
+#civ-rankings .cr-body{
+ flex:1;min-height:0;overflow:auto;scroll-padding-top:44px;padding:10px 18px 18px;
+ background:linear-gradient(#152b3c35,#12263880 62%,#11253792);
+ scrollbar-width:thin;scrollbar-color:#93887092 transparent;
+}
 #civ-rankings .cr-race{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) 72px 34px 12px;align-items:center;gap:13px;padding:19px 0;border:0;border-bottom:1px solid #adc4ce20;text-align:left;background:none;color:var(--cr-text);transition:background .16s,transform .16s}
 #civ-rankings .cr-race:first-child{padding-top:7px}
 #civ-rankings .cr-race:hover{background:#ffffff06;transform:translateX(2px)}
@@ -177,23 +228,12 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 #civ-rankings .cr-race-arrow{grid-column:5}
 
 /* Heraldic instruments: enamel faces, cut-metal rims and engraved progress. */
-#civ-rankings{border:1px solid #9cacaf8c;border-radius:9px 9px 3px 3px;box-shadow:inset 0 0 0 3px #08131d,inset 0 0 0 4px #c7b69140,-14px 14px 38px #0008;background-image:radial-gradient(ellipse 120% 380px at 12% 0,color-mix(in srgb,var(--cr-accent) 23%,transparent),transparent 86%),linear-gradient(#142735e8,#0c1a26ed),url('/assets/ui/archival-linen-v1.webp')}
-#civ-rankings .cr-head{position:relative;isolation:isolate;min-height:58px;padding:9px 17px;gap:12px;background:linear-gradient(100deg,#603b47e6,#302733d9 70%,#172735),url('/assets/ui/archival-linen-v1.webp');border-bottom:1px solid #c1ad8780;box-shadow:inset 0 2px 0 #e7cb9d55,inset 0 -4px 0 #0a172a66,0 3px 9px #0006}
-#civ-rankings:not([data-tab="overview"]) .cr-head{background:linear-gradient(100deg,color-mix(in srgb,var(--cr-accent) 33%,#111828),#101a29d9 75%),url('/assets/ui/archival-linen-v1.webp')}
-#civ-rankings .cr-head::after{content:'';z-index:-1;position:absolute;inset:7px 7px 6px;border:1px solid #dfc7a12d;border-radius:5px;pointer-events:none}
-#civ-rankings .cr-head h2{font-size:22px;letter-spacing:.15em;text-shadow:0 2px 1px #0008}
-#civ-rankings .cr-seal{width:32px;height:36px;padding:5px 4px;color:#f3dfb8;background:linear-gradient(120deg,#a57b55,#563d36);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);filter:drop-shadow(0 2px 1px #0009)}
-#civ-rankings .cr-seal svg{width:24px;height:24px;stroke-width:1.6}
-#civ-rankings .cr-close{background:radial-gradient(at 35% 20%,#53606a,#1a2933 75%);box-shadow:inset 0 1px 0 #fff4,0 2px 4px #0006;border-color:#b4bec15e}
-#civ-rankings .cr-tabs{padding:3px 10px;background:#0b1724b3;border-top:0;border-bottom:1px solid #9aafba40;box-shadow:inset 0 -3px 0 #030a0f55,0 3px 9px #0003}
-#civ-rankings .cr-tabs button{--tab-ink:#d9c28a;gap:4px;min-height:57px;padding:4px 1px;color:#b8c5cc;background:none!important;box-shadow:none!important}
 #civ-rankings .cr-tabs .cr-t-science{--tab-ink:#8fc8e5}#civ-rankings .cr-tabs .cr-t-culture{--tab-ink:#dfabdf}#civ-rankings .cr-tabs .cr-t-domination{--tab-ink:#e7a292}#civ-rankings .cr-tabs .cr-t-religion{--tab-ink:#e5d4a2}#civ-rankings .cr-tabs .cr-t-diplomacy{--tab-ink:#99d6c9}
 #civ-rankings .cr-tabs button>svg{box-sizing:content-box;width:18px;height:18px;padding:5px;border-radius:50%;border:1px solid #bacad354;stroke-width:1.6;background:radial-gradient(at 30% 10%,#3b5263,#152635 70%);box-shadow:0 0 0 2px #07121e,inset 0 1px 2px #ffffff35,0 3px 4px #0007;transition:transform .18s,box-shadow .18s,color .18s;color:#b7c9d0}
-#civ-rankings .cr-tabs button[aria-selected="true"]{color:var(--tab-ink);box-shadow:inset 0 -2px var(--tab-ink)!important}
+#civ-rankings .cr-tabs button[aria-selected="true"]{color:var(--tab-ink);background:linear-gradient(transparent 45%,color-mix(in srgb,var(--tab-ink) 12%,transparent));box-shadow:inset 0 -2px var(--tab-ink)}
 #civ-rankings .cr-tabs button[aria-selected="true"]>svg{color:#fff8dc;border-color:var(--tab-ink);background:radial-gradient(at 30% 10%,color-mix(in srgb,var(--tab-ink) 62%,#234259),#182f42 76%);box-shadow:0 0 0 2px #07121e,0 0 0 3px color-mix(in srgb,var(--tab-ink) 65%,transparent),inset 0 1px 2px #fff8,0 4px 6px #0007;transform:translateY(-2px)}
 #civ-rankings .cr-tabs button:hover>svg{color:#fff3d8;transform:translateY(-2px)}
-#civ-rankings .cr-tabs button.cr-off{opacity:.48}
-#civ-rankings .cr-body{padding:10px 18px 18px;scroll-padding-top:44px}
+#civ-rankings .cr-tabs button.cr-off:not([aria-selected="true"]){opacity:.66}
 #civ-rankings .cr-medallion{--medal:var(--race,var(--cr-accent));position:relative;isolation:isolate;display:grid;place-items:center;flex-shrink:0;width:56px;height:64px;filter:drop-shadow(0 3px 2px #0007)}
 #civ-rankings .cr-pennant{position:absolute;top:28px;bottom:0;left:16px;right:16px;background:linear-gradient(90deg,#0c202e,color-mix(in srgb,var(--medal) 52%,#12222c),#0c202e);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
 #civ-rankings .cr-pennant::after{content:'';position:absolute;inset:4px;border-inline:1px solid #dcc39280}
@@ -211,7 +251,7 @@ html[data-ui="b"] #b4-ribbon{right:74px!important;max-width:calc(100vw - 820px)}
 #civ-rankings .cr-race-value{color:var(--race);font-size:23px;text-shadow:0 2px 1px #0008}
 #civ-rankings .cr-face{width:38px;height:38px;border:2px solid #c0ad86;box-shadow:0 0 0 2px #081621,inset 0 1px 0 #fff5,0 3px 5px #0008}
 #civ-rankings .cr-req{position:relative;isolation:isolate;overflow:hidden;padding:0 0 10px;margin:0 0 10px}
-#civ-rankings .cr-req::before{content:'';position:absolute;z-index:-1;right:22px;top:-42px;width:205px;height:205px;border:1px solid color-mix(in srgb,var(--cr-accent) 14%,transparent);border-radius:50%;box-shadow:0 0 0 15px #162b3a,0 0 0 16px color-mix(in srgb,var(--cr-accent) 8%,transparent),0 0 0 48px #11233033;pointer-events:none}
+#civ-rankings .cr-req::before{content:'';position:absolute;z-index:-1;right:22px;top:-42px;width:205px;height:205px;border:1px solid color-mix(in srgb,var(--cr-accent) 14%,transparent);border-radius:50%;outline:1px solid color-mix(in srgb,var(--cr-accent) 9%,transparent);outline-offset:14px;pointer-events:none}
 #civ-rankings .cr-req-top{grid-template-columns:58px minmax(0,1fr) auto;gap:14px;min-height:68px}
 #civ-rankings .cr-req h3{font-size:24px;letter-spacing:.11em;text-shadow:0 2px 1px #0009}
 #civ-rankings .cr-req h3>span{display:block;margin-top:2px;font-size:12px;letter-spacing:.6em;color:#c9bda3}

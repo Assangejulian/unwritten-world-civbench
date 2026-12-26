@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "date": "2026-12-19",
+  "date": "2026-12-26",
   "normalization": "loudnorm I=-22 LUFS, TP=-2 dBTP, LRA=9 LU, 44.1 kHz stereo Vorbis q2",
   "records": [
     {
@@ -47,73 +47,73 @@
       "kind": "sfx",
       "category": "footsteps",
       "file": "sfx/footsteps-0.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/footstep00.ogg",
-      "sha256": "23786e4e86296eb0788fa053c4c53d12b164de55ce428b00f8dfbfc42ff12a16",
-      "bytes": 5678
+      "original": "OpenAI Sound / hike + march",
+      "sha256": "86703dd991b660658731ed50d3e67fbf08636e8d2552d8cee1cb3479075b3785",
+      "bytes": 10306
     },
     {
       "kind": "sfx",
       "category": "footsteps",
       "file": "sfx/footsteps-1.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/footstep01.ogg",
-      "sha256": "3f90f407358b521e0ca1669288f3285af9449520526bcbbdfb40c34c0aabcb74",
-      "bytes": 5900
+      "original": "OpenAI Sound / march + hike",
+      "sha256": "662de5446005b0525998bb56088e1ec8616732703d1446270094955f93427d93",
+      "bytes": 10647
     },
     {
       "kind": "sfx",
       "category": "footsteps",
       "file": "sfx/footsteps-2.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/footstep02.ogg",
-      "sha256": "7e8a54c974334460abaf6315cf58fb96da1d228e9840e1cc93c70fb751383f94",
-      "bytes": 5653
+      "original": "OpenAI Sound / march + workbench",
+      "sha256": "2784a6d6b7deac1b84bbce20b1e0d67db294dc977ccbe27ee21a61668cfd3400",
+      "bytes": 9455
     },
     {
       "kind": "sfx",
       "category": "footsteps",
       "file": "sfx/footsteps-3.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/footstep03.ogg",
-      "sha256": "8533f8fd7633235182d39148ed62cad2581d166e0cb604607a6d8aefad9a510c",
-      "bytes": 6153
+      "original": "OpenAI Sound / march + bridle",
+      "sha256": "e40d4053e57cc01ecc98a74d80d359dbfcd8215702075ee1d299f77e840bcdeb",
+      "bytes": 10000
     },
     {
       "kind": "sfx",
       "category": "footsteps",
       "file": "sfx/footsteps-4.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/footstep04.ogg",
-      "sha256": "b570f5df537fb262d197e5eb5e7d520fe3dfa9d702e1517a8a4856210d7b8b98",
-      "bytes": 6455
+      "original": "OpenAI Sound / frost + march",
+      "sha256": "d01b910484f7976ff5638513a88f8da696489efddfce521a6a0d571b3d5e7e92",
+      "bytes": 10115
     },
     {
       "kind": "sfx",
       "category": "footsteps",
       "file": "sfx/footsteps-5.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/footstep05.ogg",
-      "sha256": "fe2e10c573b4e5bd6efc186a4a515d5c478c2cabc6edb5117fb9f59c0407763f",
-      "bytes": 6045
+      "original": "OpenAI Sound / frost + hike",
+      "sha256": "8ed3bc8f9a010ae9dbf2a819b3e472386e771839a1f1068a0b248a0de9781591",
+      "bytes": 10090
     },
     {
       "kind": "sfx",
       "category": "horse",
       "file": "sfx/horse-0.ogg",
-      "original": "art-source/audio/horse/grass.mp3",
-      "sha256": "ec17bd1319b41426bba7f4fce7e31c0a97a006d1bb386f2ed7d5fa18759f2bde",
-      "bytes": 7582
+      "original": "OpenAI Sound / bridle + hike + workbench",
+      "sha256": "068e17ea245ec1dde0600be3ffac00b54660e148204e2ebcb9f1f62f10e7244b",
+      "bytes": 12425
     },
     {
       "kind": "sfx",
       "category": "horse",
       "file": "sfx/horse-1.ogg",
-      "original": "art-source/audio/horse/ground.mp3",
-      "sha256": "5632adda0ecd71cbc4232d99c98e6d49231ab07fb2033a6d78dfd0eb204f9c5a",
-      "bytes": 7259
+      "original": "OpenAI Sound / bridle + march",
+      "sha256": "0f119fa9a68b97d4e43a13f025a4f29c311fd9763fa72deba286c92abb9160af",
+      "bytes": 13203
     },
     {
       "kind": "sfx",
       "category": "horse",
       "file": "sfx/horse-2.ogg",
-      "original": "art-source/audio/horse/muffled.mp3",
-      "sha256": "cbca8c932c26e23be53242ddda7fe197ea0be90bc89bb5fbe96e2c4c0b353b62",
-      "bytes": 7878
+      "original": "OpenAI Sound / bridle + frost",
+      "sha256": "2b7ee30e9affb4c22821755e71b3138a50d46b98e66b0a85d2d4ad4e10f77f77",
+      "bytes": 12841
     },
     {
       "kind": "sfx",
@@ -287,41 +287,41 @@
       "kind": "sfx",
       "category": "wheels",
       "file": "sfx/wheels-0.ogg",
-      "original": "art-source/audio/impact-sounds/Audio/impactPlate_medium_002.ogg",
-      "sha256": "c61a67e69b37a8308a9acc3ba935628e18c2366c32dc1aeabc90252c0580ae02",
-      "bytes": 7317
+      "original": "OpenAI Sound / march + workbench",
+      "sha256": "4459775e44802cfc587777b618fd43f1f40f51f047fa96b45352dc62cae12971",
+      "bytes": 13090
     },
     {
       "kind": "sfx",
       "category": "wheels",
       "file": "sfx/wheels-1.ogg",
-      "original": "art-source/audio/impact-sounds/Audio/impactPlate_medium_003.ogg",
-      "sha256": "1862bfae8100e7e207166436ef4a9fd4f08aa5545e8ea77361ac192368f7c4fc",
-      "bytes": 8052
+      "original": "OpenAI Sound / march + bridle",
+      "sha256": "2bd3a99145c437c9128b186b8b591ee3d878ae895bdb07f673b27dc0f057d785",
+      "bytes": 13875
     },
     {
       "kind": "sfx",
       "category": "wheels",
       "file": "sfx/wheels-2.ogg",
-      "original": "art-source/audio/impact-sounds/Audio/impactPlate_medium_004.ogg",
-      "sha256": "74348cfb7f25c27160e215458287bff2fe5d41a091a64c253c68d49b536b7c30",
-      "bytes": 7516
+      "original": "OpenAI Sound / march + workbench + terrain",
+      "sha256": "a8b7ef93593e365cf71ebe1c6351c3219079982566930af5197e0f9264f13af4",
+      "bytes": 14430
     },
     {
       "kind": "sfx",
       "category": "water",
       "file": "sfx/water-0.ogg",
-      "original": "art-source/audio/fantasy/sfx-cc0/water-pour-01.wav",
-      "sha256": "335469a29466a80afb2cd875bb3721db1a8ef6132a92d7bd3bcc6a060f9e3f6f",
-      "bytes": 20103
+      "original": "OpenAI Sound / surf",
+      "sha256": "03c57ea86bfd8b8cfbe99242b33e6fe8f05b9d7416b82eaa709f521ad69faa53",
+      "bytes": 13640
     },
     {
       "kind": "sfx",
       "category": "water",
       "file": "sfx/water-1.ogg",
-      "original": "art-source/audio/fantasy/sfx-cc0/water-vial-fill-01.wav",
-      "sha256": "5939ecd1bbb172d42ff5b877dac59712e025ceb23a521868e7f6dace67e92693",
-      "bytes": 20071
+      "original": "OpenAI Sound / surf",
+      "sha256": "a9f556d63a64ac300d2e5cae1ccf63699828535115e8d8ec00167c7c1871cdbc",
+      "bytes": 14342
     },
     {
       "kind": "sfx",
@@ -335,9 +335,9 @@
       "kind": "sfx",
       "category": "water",
       "file": "sfx/water-2.ogg",
-      "original": "art-source/audio/fantasy/sfx-cc0/water-drop-03.wav",
-      "sha256": "75554c430e72fcd60554537975860834dc0b8089eba2034561b62d700dc6879a",
-      "bytes": 8914
+      "original": "OpenAI Sound / surf",
+      "sha256": "ffff1dd3d9f125ab5d39e00309f79cb1819ef35166016fd6d0a61c5f763f922a",
+      "bytes": 11622
     },
     {
       "kind": "sfx",
@@ -455,17 +455,17 @@
       "kind": "sfx",
       "category": "trade",
       "file": "sfx/trade-0.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/handleCoins.ogg",
-      "sha256": "836171eb0705f810e20b26f966b4b49369bea59cdd7cc57c6720c76bef7654fe",
-      "bytes": 11540
+      "original": "OpenAI Sound / folio + terrain",
+      "sha256": "7da07d0040bbe51688a603a6afe9413c2ec62eac6d285df2a50d463f8372f026",
+      "bytes": 12798
     },
     {
       "kind": "sfx",
       "category": "trade",
       "file": "sfx/trade-1.ogg",
-      "original": "art-source/audio/rpg-audio/Audio/handleCoins2.ogg",
-      "sha256": "193c5ed5c4497e9f90bf5fc737576be24cc57c4a3a3b19de2f1ba36edf468fb4",
-      "bytes": 7086
+      "original": "OpenAI Sound / folio + cabinet",
+      "sha256": "1468f110d89680c75e4238f4aba2ee3e5f0e3ac5f271c3c269c6bd46b0ff4eb0",
+      "bytes": 15170
     },
     {
       "kind": "sfx",
@@ -487,33 +487,33 @@
       "kind": "sfx",
       "category": "desk-glass",
       "file": "sfx/desk-glass.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "f2761312f28cb9fbaad9549e63e1d7622c21b3d00afa78dd0da64d2e2f987c58",
-      "bytes": 8525
+      "original": "OpenAI Sound / bells + cabinet + parchment",
+      "sha256": "368843a462227a18b1c7ba63650a0b7f044216314109b24beffddf8d76bc2ec5",
+      "bytes": 8879
     },
     {
       "kind": "sfx",
       "category": "desk-hall",
       "file": "sfx/desk-hall.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "66765c6be88ebb796905ca8b2daabb958e6090d936294b7196c65b7c41294a33",
-      "bytes": 12328
+      "original": "OpenAI Sound / folio + bells",
+      "sha256": "1ec968555fe44c540b004587a2bddec0b00f714b5f089653b6813227c412d600",
+      "bytes": 12153
     },
     {
       "kind": "sfx",
       "category": "desk-inlay",
       "file": "sfx/desk-inlay.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "190af372fad3c034027ba4ad2b057eddb9391004d8a4f47e3d6f516f6ac4de9a",
-      "bytes": 5998
+      "original": "OpenAI Sound / cabinet",
+      "sha256": "906b7f45b9c82faf6e0d598ee0d56da4e9cd11977153c9561ab89c3a1ea93b8e",
+      "bytes": 5652
     },
     {
       "kind": "sfx",
       "category": "desk-latch",
       "file": "sfx/desk-latch.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "33c569af6abf6b959ff8d27aebd47e68c1135a2190a8e0c284edf642f3379471",
-      "bytes": 6790
+      "original": "OpenAI Sound / cabinet + terrain",
+      "sha256": "aad068993c053fbf931865d75ad37843ec58f399a7c32f0d55e7b90f3cf4fcba",
+      "bytes": 5738
     },
     {
       "kind": "sfx",
@@ -527,89 +527,89 @@
       "kind": "sfx",
       "category": "desk-press",
       "file": "sfx/desk-press.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "38a65128d06d9774d8491c645fa08bad62131a44ed08cda528d11f421fadb164",
-      "bytes": 9277
+      "original": "OpenAI Sound / folio + parchment + cabinet",
+      "sha256": "984039669b3985379858a733616047ae2a6d44ef0d71c4a4210d579cd93dae2a",
+      "bytes": 8215
     },
     {
       "kind": "sfx",
       "category": "desk-scroll",
       "file": "sfx/desk-scroll.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "4e7febc1afb2c1ed3b0e529c7d55f0150c8d8ba5ae99a8f6a75259c4b2f74aa6",
-      "bytes": 9045
+      "original": "OpenAI Sound / parchment + cabinet",
+      "sha256": "524a417cb8a4ea29afe15cf5902b00f6ab6772252b33003ee5de8fa6266a0df4",
+      "bytes": 8765
     },
     {
       "kind": "sfx",
       "category": "desk-seal",
       "file": "sfx/desk-seal.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "1ac26fb8bb7996ab85f96f4d8697339892a77849ad770c762020a5ac1f6755de",
-      "bytes": 7723
+      "original": "OpenAI Sound / terrain + cabinet + bells",
+      "sha256": "66e5f2079b0fa4b5cb0d87486926aa20e6e403c71486e42677427f5dbb487b87",
+      "bytes": 7390
     },
     {
       "kind": "sfx",
       "category": "desk-switch",
       "file": "sfx/desk-switch.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "ae9b08db489fb5fc33c5fc514d69d008f69f1b9f94b7d71d1e04190d09515503",
-      "bytes": 5970
+      "original": "OpenAI Sound / cabinet",
+      "sha256": "f37e943ad68923b2cf965a3714b9e13b2a72c9dba8b16e6489cb1be25bedd978",
+      "bytes": 6021
     },
     {
       "kind": "sfx",
       "category": "desk-vote-down",
       "file": "sfx/desk-vote-down.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "288d05c0f919ed08ab6471e8aec9762fa6af0d8658acf84bff7fb8cb5b9c5257",
-      "bytes": 6305
+      "original": "OpenAI Sound / cabinet + bells",
+      "sha256": "6b59e2b433cdcf156d1f81d9987476cd28c085348c94aafe793478cd60967397",
+      "bytes": 6142
     },
     {
       "kind": "sfx",
       "category": "desk-vote-seal",
       "file": "sfx/desk-vote-seal.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "2abff6a55606907c304d13953814c7122af94a917fbe4cf75ba5763a90c994dd",
-      "bytes": 12444
+      "original": "OpenAI Sound / terrain + folio + bells",
+      "sha256": "445a2c70359fc771758cbf33fa00ba78892151f0ea413d9386031eded8e0c453",
+      "bytes": 12470
     },
     {
       "kind": "sfx",
       "category": "desk-vote-up",
       "file": "sfx/desk-vote-up.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "847b4ed86da931ca68fce1eb65bf26c26fabec07477f7213aeb760b7aa08e8bc",
-      "bytes": 6186
+      "original": "OpenAI Sound / cabinet + bells",
+      "sha256": "4d19e060ec7f0da43904ed374242e60fe3e152ac7f8e475350aface30595ec37",
+      "bytes": 5547
     },
     {
       "kind": "sfx",
       "category": "desk-wood",
       "file": "sfx/desk-wood.ogg",
-      "original": "scripts/prepare-interface-audio.cjs",
-      "sha256": "248a715d960afd39229cb45b6139702242fbf22058652b03b08f74e7aa5368f2",
-      "bytes": 10746
+      "original": "OpenAI Sound / folio + terrain",
+      "sha256": "f9522bac983dadb0dbf8197d33cab76c16aa99ad191cedbae20037eaaa80de42",
+      "bytes": 8541
     },
     {
       "kind": "sfx",
       "category": "company-armor",
       "file": "sfx/company-armor.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "aafad72ff8c18334c4381c33c4a57775d92edf1e5afaeaa93c3492f31ce9c350",
-      "bytes": 11329
+      "original": "OpenAI Sound / steel + terrain + bridle",
+      "sha256": "a553cc9d903db1daee7799c0e76baadd747eb79e6423d43a467d7782671c99f4",
+      "bytes": 9529
     },
     {
       "kind": "sfx",
       "category": "company-book",
       "file": "sfx/company-book.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "596455461481b079e856923ba8e43ffa4d2e92d2ccce8185c03254b5baff1bde",
-      "bytes": 11105
+      "original": "OpenAI Sound / parchment + folio",
+      "sha256": "902dd04b65f7968b23b7b5d8bf7f12902bc9964c50d1042597ed10db05c4597e",
+      "bytes": 9548
     },
     {
       "kind": "sfx",
       "category": "company-charge",
       "file": "sfx/company-charge.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "00b7290db5c0b27d99d72f9d4cdd260f976b637257f734dedb5ac4e070a13685",
-      "bytes": 21935
+      "original": "OpenAI Sound / bridle + steel",
+      "sha256": "121d27b9a809a44b3eb00ef5c2ebdb0ee6161b9d68e5140cc6df189d8ef453b6",
+      "bytes": 22710
     },
     {
       "kind": "sfx",
@@ -639,9 +639,9 @@
       "kind": "sfx",
       "category": "company-engine",
       "file": "sfx/company-engine.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "b5e8146e6e258967a5e4ce9f9100ae8d89027327fdeb90401d7b567abf6e21f2",
-      "bytes": 11163
+      "original": "OpenAI Sound / traction + workbench",
+      "sha256": "37a83b88ad47f68378c91a797cf269c113e41187b4fe5e85472e0d1aa8a78420",
+      "bytes": 12023
     },
     {
       "kind": "sfx",
@@ -687,25 +687,25 @@
       "kind": "sfx",
       "category": "company-orders",
       "file": "sfx/company-orders.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "58448a4d351c6a7bbc67e56fe1fd49419f08f151fe5f11e18b0e6e3ecfd3d946",
-      "bytes": 11254
+      "original": "OpenAI Sound / cabinet + parchment",
+      "sha256": "4d8df1a51aaa2b94198c080ce05f7565c0a07465322f00d6c8ac8362386e2d07",
+      "bytes": 8285
     },
     {
       "kind": "sfx",
       "category": "company-quiver",
       "file": "sfx/company-quiver.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "a2bb0f6ac347d87512a15b5374119fac3a208b3a55e9e12cf0b81a94a6c01b29",
-      "bytes": 10378
+      "original": "OpenAI Sound / workbench",
+      "sha256": "a9ee79ea2173f22993fbbfbd8207b0c6a69254c94e17c2091752f4112d6b22db",
+      "bytes": 9850
     },
     {
       "kind": "sfx",
       "category": "company-rigging",
       "file": "sfx/company-rigging.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "c39ad96fcd0945b5fc36a1ae273dce6cc9817fc5b895c07a0b85a1df762fc97a",
-      "bytes": 10507
+      "original": "OpenAI Sound / surf + bridle + workbench",
+      "sha256": "b7a9541f996eb94967ff1b8bfa13d774e6215b5633dc0cf7f625ed8a7ca724d1",
+      "bytes": 15148
     },
     {
       "kind": "sfx",
@@ -727,9 +727,9 @@
       "kind": "sfx",
       "category": "company-tack",
       "file": "sfx/company-tack.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "2b04ee1ac100b9186e41d83c77ca59800ae76596e6b81327d9ec80747ec81a54",
-      "bytes": 11821
+      "original": "OpenAI Sound / workbench + bridle + march",
+      "sha256": "ab74d80df7a7f6bc945a827f0893f4f4b09ec5b9e42202dc7c436da69d2abfc7",
+      "bytes": 10451
     },
     {
       "kind": "sfx",
@@ -743,9 +743,9 @@
       "kind": "sfx",
       "category": "company-tools",
       "file": "sfx/company-tools.ogg",
-      "original": "scripts/prepare-company-audio.cjs",
-      "sha256": "97680ef43c5517ec73776e18b7324388313487256ddaa6f466dfca9fdeb3bb0f",
-      "bytes": 9007
+      "original": "OpenAI Sound / workbench + steel + cabinet",
+      "sha256": "2158bf552c470a9e29750d262d0a9d8dc0b8bd1adc9cd84ee71418fd8d2b3912",
+      "bytes": 9536
     },
     {
       "kind": "sfx",
@@ -799,41 +799,41 @@
       "kind": "sfx",
       "category": "arms-axe",
       "file": "sfx/arms-axe.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "5f3c247954c7261ac3f6d6569a803ead52e7410a98c12c54b6c8cf6e79027691",
-      "bytes": 8538
+      "original": "OpenAI Sound / arsenal + terrain + steel",
+      "sha256": "a710d9c227a98124d98b1b4b66d8436bd6a24606aa1efb8357b411fa7fe23232",
+      "bytes": 10308
     },
     {
       "kind": "sfx",
       "category": "arms-blade",
       "file": "sfx/arms-blade.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "91eb95f2dfc376c78e1ba72dcd6e31b56bfc18215c09608b6d3f9c3343f397f6",
-      "bytes": 9074
+      "original": "OpenAI Sound / arsenal",
+      "sha256": "14f9c41eb9b3577c3abce195d41eab31862a3ec3f817634dd6af768b4b191ae0",
+      "bytes": 10455
     },
     {
       "kind": "sfx",
       "category": "arms-bow",
       "file": "sfx/arms-bow.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "f54a682d5b7b6cf22e924e4b2d7939cc0aed0d919e8d578898434626f5aa56f1",
-      "bytes": 9312
+      "original": "OpenAI Sound / longbow + arsenal + terrain",
+      "sha256": "b0debcc8f143a0c93a1b26d203928aff665e313c1c7a400c99c4366f480bcf06",
+      "bytes": 10490
     },
     {
       "kind": "sfx",
       "category": "arms-burst",
       "file": "sfx/arms-burst.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "16fab9c1005855f567b85dd82dcce9ab7597f130a273ceaf574776248ad18f59",
-      "bytes": 12025
+      "original": "OpenAI Sound / powder",
+      "sha256": "c68b67f92c71ba2a9939ce94da6e155cc9ed9b2a585a5986029fbe3c6a6428e4",
+      "bytes": 12604
     },
     {
       "kind": "sfx",
       "category": "arms-cannon",
       "file": "sfx/arms-cannon.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "861494b0173dbf49ffcc7bc27d24251b86ba9dc44e473cf78aa7429f5d2a4e06",
-      "bytes": 17622
+      "original": "OpenAI Sound / powder + blasts + arsenal",
+      "sha256": "433eefbb25ca4e0d3da10f51ad80fb228913df3d79bb836b76dfcac3e95588f0",
+      "bytes": 16558
     },
     {
       "kind": "sfx",
@@ -847,25 +847,25 @@
       "kind": "sfx",
       "category": "arms-crossbow",
       "file": "sfx/arms-crossbow.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "0bfddd931e23d6ce3f337b971db329e8dd0457505c10cf65ce83b06aed43fe5b",
-      "bytes": 8789
+      "original": "OpenAI Sound / workbench + longbow",
+      "sha256": "023187b2e5a107f08eb4421fcc562377931b4e07d2ea4d2f66a71d077e619082",
+      "bytes": 9799
     },
     {
       "kind": "sfx",
       "category": "arms-flak",
       "file": "sfx/arms-flak.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "cb590c51073c4522d9a12c17001f26b15c1dcae7397d1ffcb648b543c9db3d70",
-      "bytes": 15510
+      "original": "OpenAI Sound / powder",
+      "sha256": "6c0289b94725218be1f35bb556cd5cd5f6382ea13d647aeeebce8798b88f3ea4",
+      "bytes": 15165
     },
     {
       "kind": "sfx",
       "category": "arms-howitzer",
       "file": "sfx/arms-howitzer.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "b2475426ddabc8158dfd9a66a31ef226c514afdd71f95aefa02d3e66c8425ebe",
-      "bytes": 21574
+      "original": "OpenAI Sound / powder + blasts + detonation",
+      "sha256": "317b9b0f28942523aac0a0b4e583d164d0e0a07097f0e05f5142b50623674da7",
+      "bytes": 21533
     },
     {
       "kind": "sfx",
@@ -879,25 +879,25 @@
       "kind": "sfx",
       "category": "arms-longbow",
       "file": "sfx/arms-longbow.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "5b94cd4b568014a3b6932da7a8c976897c0109862daaff94ad8a222a3a95bae2",
-      "bytes": 10126
+      "original": "OpenAI Sound / longbow + arsenal + terrain",
+      "sha256": "b69f62ba8e5a1398d8b9c386f1a8bce87bd1d4c10095713f961c77781003d625",
+      "bytes": 12679
     },
     {
       "kind": "sfx",
       "category": "arms-machinegun",
       "file": "sfx/arms-machinegun.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "ecfb9836dfa9c94a99e744448e0d5b795d3e59fbd63d1d4717ee7c667878cc44",
-      "bytes": 16637
+      "original": "OpenAI Sound / powder",
+      "sha256": "6e90c23e265adae0be93e6c73597e0b0e2794193d3164b71839faff934a7f75b",
+      "bytes": 15771
     },
     {
       "kind": "sfx",
       "category": "arms-musket",
       "file": "sfx/arms-musket.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "392c922681d143ceb6177372cce562b65af2b745cbb8b5fcefcd20413f6d09c7",
-      "bytes": 14919
+      "original": "OpenAI Sound / powder",
+      "sha256": "32ba4a1902d9fb64db4f2c26bc678c3e2be5bbbb126383202d3da4d7ce4dc6ca",
+      "bytes": 14338
     },
     {
       "kind": "sfx",
@@ -911,9 +911,9 @@
       "kind": "sfx",
       "category": "arms-rifle",
       "file": "sfx/arms-rifle.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "89a27a3e7569af7973e275f9abb197b597e2b7866c4770e73d3e2a2e543d7b58",
-      "bytes": 16883
+      "original": "OpenAI Sound / powder + blasts",
+      "sha256": "23454e2cdc288d42dc0acbcf542fddb33c4479fe561edbe2ba748d50eaf8f893",
+      "bytes": 10942
     },
     {
       "kind": "sfx",
@@ -943,17 +943,17 @@
       "kind": "sfx",
       "category": "arms-spear",
       "file": "sfx/arms-spear.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "3240f964443eef199d8b82930dc456c358beef60f954f33c978f11e1c84b45bc",
-      "bytes": 7649
+      "original": "OpenAI Sound / arsenal + terrain",
+      "sha256": "fea7f8d13faf1a8b39249fbd7f62116cb320c5c3e76ff4389d2995ec9aec95ec",
+      "bytes": 7189
     },
     {
       "kind": "sfx",
       "category": "arms-tank",
       "file": "sfx/arms-tank.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "9b8960e4b91f177f01c7dfa6f026f217431fac0374ab6a607631caac28e44bca",
-      "bytes": 14116
+      "original": "OpenAI Sound / powder + steel",
+      "sha256": "dafb176a21f2e53ff124cbaf45ae4f6c308c63399f64ba94d976de3cecc6394a",
+      "bytes": 16491
     },
     {
       "kind": "sfx",
@@ -967,17 +967,17 @@
       "kind": "sfx",
       "category": "arms-volley",
       "file": "sfx/arms-volley.ogg",
-      "original": "scripts/prepare-arms-audio.cjs",
-      "sha256": "feda67f44276cf1dabb14a1f13286c4759e7762d971bfb4c511274e446581f24",
-      "bytes": 10786
+      "original": "OpenAI Sound / longbow + arsenal",
+      "sha256": "9b13b95253bc4a824ab752df8fa0a0b5697226e1c30cf0d03cd65e156cf84e8b",
+      "bytes": 12053
     },
     {
       "kind": "sfx",
       "category": "fleet-bomb",
       "file": "sfx/fleet-bomb.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "910c214d6314427e8ddc86343555a08c0a0eea35de31357e027bb9c16c703d60",
-      "bytes": 13757
+      "original": "OpenAI Sound / arsenal + detonation + blasts",
+      "sha256": "1c8f3c5b52ef0caf7c79bd27ddf4d090c3284ff474c1f29f8d3fdf2323c9fe2c",
+      "bytes": 20591
     },
     {
       "kind": "sfx",
@@ -991,9 +991,9 @@
       "kind": "sfx",
       "category": "fleet-broadside",
       "file": "sfx/fleet-broadside.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "ef6dc4eaf5d34b16cc7f79a9eb91b69db4cbfc816560d8290190a41f51bd64d9",
-      "bytes": 21346
+      "original": "OpenAI Sound / powder",
+      "sha256": "53b893eba95459e57bff6aa13a2c4eb576d52c8bd77fa46ee851848bab1aeaaa",
+      "bytes": 21078
     },
     {
       "kind": "sfx",
@@ -1007,25 +1007,25 @@
       "kind": "sfx",
       "category": "fleet-depth",
       "file": "sfx/fleet-depth.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "67d2b2e9bb15c2de4b3cdd3d76e8cc860f6f549166c10dbee011794110618ecd",
-      "bytes": 17521
+      "original": "OpenAI Sound / detonation + surf",
+      "sha256": "4f25f75f085f09bf89e1c26e8b9161a908f3538f8bf90609412d8526805c01dd",
+      "bytes": 24924
     },
     {
       "kind": "sfx",
       "category": "fleet-destroyer",
       "file": "sfx/fleet-destroyer.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "f04ba30533284a25eded8be3e657a5d67df240fe52387ed7beae81e634467f07",
-      "bytes": 14561
+      "original": "OpenAI Sound / powder",
+      "sha256": "b00c7ed310283e083c685d16c98e0d9a592a0d2ec8cbaa409ff142a0e189eaa7",
+      "bytes": 18215
     },
     {
       "kind": "sfx",
       "category": "fleet-frigate",
       "file": "sfx/fleet-frigate.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "ba811792431953e3570aea8893e2dd8fa5a983a58085e27cded4d938837ff47a",
-      "bytes": 17452
+      "original": "OpenAI Sound / powder + workbench",
+      "sha256": "addab3cbf357055572b5d28e06909b59c063085916d00bfaf3ba213336c7c870",
+      "bytes": 15580
     },
     {
       "kind": "sfx",
@@ -1055,9 +1055,9 @@
       "kind": "sfx",
       "category": "fleet-oars",
       "file": "sfx/fleet-oars.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "b252adc3e8dc1443c73ecd43bad59a87a747b9b31f86ed12445ce5f244c492ae",
-      "bytes": 17447
+      "original": "OpenAI Sound / surf + terrain",
+      "sha256": "5469d0ea8f83629377c0fb9a6f8e36c01c1b7c7d3474342d1b4f879d6b21fbb2",
+      "bytes": 18495
     },
     {
       "kind": "sfx",
@@ -1071,17 +1071,17 @@
       "kind": "sfx",
       "category": "fleet-ram",
       "file": "sfx/fleet-ram.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "0324a8b3de1360cfa86054745b6ac45b276710cf0c2839900e85878cc28d61ec",
-      "bytes": 19346
+      "original": "OpenAI Sound / workbench + terrain + surf",
+      "sha256": "818434a091eaac7c9664d9d7e48478a654877d6f057dd4ffb76c8951cabddea3",
+      "bytes": 13741
     },
     {
       "kind": "sfx",
       "category": "fleet-rotor",
       "file": "sfx/fleet-rotor.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "032fadf9960365c2e7833b6f60b7d1216ce9497c5433f04f63fc1e959af4f6c9",
-      "bytes": 21945
+      "original": "OpenAI Sound / traction",
+      "sha256": "af5f1cd0dde08aa1307ebbe8979b4f24dd5001102a1f5e439e174b31673d2215",
+      "bytes": 19876
     },
     {
       "kind": "sfx",
@@ -1119,49 +1119,49 @@
       "kind": "sfx",
       "category": "fleet-wake",
       "file": "sfx/fleet-wake.ogg",
-      "original": "scripts/prepare-fleet-audio.cjs",
-      "sha256": "c86129a4c49d8ba552c32ceab34cebb2e51b8d860f86f81043a142f927d3ca40",
-      "bytes": 16266
+      "original": "OpenAI Sound / surf",
+      "sha256": "d61f0b5a7638864661d177dd488258ab1cb7d7c5109f47338aeefda5daccde6c",
+      "bytes": 17883
     },
     {
       "kind": "sfx",
       "category": "gear-bolt",
       "file": "sfx/gear-bolt.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "c779acb752406d5b0930bc6ddff85243f748268fac2f7e561db39b165e7ca230",
-      "bytes": 13099
+      "original": "OpenAI Sound / arsenal + workbench",
+      "sha256": "b899efb9cf0e7e44c4218f1a87d14c39b58c69bf727ba528c4015c4d93540c13",
+      "bytes": 8679
     },
     {
       "kind": "sfx",
       "category": "gear-breech",
       "file": "sfx/gear-breech.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "5a1657d870abda55e84c6bfd0bdf16cb99161586e20a9a5623875e00abcb1b48",
-      "bytes": 12645
+      "original": "OpenAI Sound / workbench + cabinet + terrain",
+      "sha256": "3feb97e80579414fc243765956e75f19fcb7286d4e892332ca4d3a4151796707",
+      "bytes": 9595
     },
     {
       "kind": "sfx",
       "category": "gear-canvas",
       "file": "sfx/gear-canvas.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "306b43438cd6f853df3379b6827d6ae2bcbb1ac35a6fe4acb0a8df36a7442c4e",
-      "bytes": 12036
+      "original": "OpenAI Sound / parchment + bridle + march",
+      "sha256": "a9d567d458721062580ec3c1dc715cbc9ebcea730c652d41a4b6ea320bbb6be4",
+      "bytes": 10465
     },
     {
       "kind": "sfx",
       "category": "gear-chisel",
       "file": "sfx/gear-chisel.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "afb70c8ca5b7e9535aa1ccad97c045a24f60f57f5590e60a95aeb0e24d2dc7f1",
-      "bytes": 16437
+      "original": "OpenAI Sound / workbench + cabinet + bells",
+      "sha256": "003601318c6ef05d6248d0b43bc2ad836844457d1f6105fdc65d0a9d63170c99",
+      "bytes": 7810
     },
     {
       "kind": "sfx",
       "category": "gear-crate",
       "file": "sfx/gear-crate.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "d7d1a8c78adc66cce271dc7eaaee353ef222eff9b8a77d32961a5c4ab1f96f52",
-      "bytes": 14254
+      "original": "OpenAI Sound / workbench + terrain + parchment",
+      "sha256": "c6fe5d4359f4480c267549d0afdd5efebd8530b42edb97484d2c97aaf07ab493",
+      "bytes": 9911
     },
     {
       "kind": "sfx",
@@ -1175,33 +1175,33 @@
       "kind": "sfx",
       "category": "gear-film",
       "file": "sfx/gear-film.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "6dea50da9911186c56e8a1696f4486586c96a68b729dd97458e675ee37491768",
-      "bytes": 11562
+      "original": "OpenAI Sound / cabinet + workbench",
+      "sha256": "37a2e56031c408fe6fe9674e71e629885403b13b5b8902588aae6a97f455ca51",
+      "bytes": 7813
     },
     {
       "kind": "sfx",
       "category": "gear-fuse",
       "file": "sfx/gear-fuse.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "9e0e1ba996942584f281d25cf786807dc8f30b61bbcd1f5877d7dfc4348375e6",
-      "bytes": 13930
+      "original": "OpenAI Sound / terrain + cabinet",
+      "sha256": "f34d1e4d3eeac1565aa908d46a3ea239451fe5395e11f9bb88e740decb438a98",
+      "bytes": 7924
     },
     {
       "kind": "sfx",
       "category": "gear-harness",
       "file": "sfx/gear-harness.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "446bb694714789c2c8b693748d01cedc4cb4fad184f30a7b166dabe58f9e207f",
-      "bytes": 13148
+      "original": "OpenAI Sound / steel + bridle + march",
+      "sha256": "498cbfa8fafedb02561e81772bc082b1283104f3e30c0446c2cd4776c4070910",
+      "bytes": 9643
     },
     {
       "kind": "sfx",
       "category": "gear-herbs",
       "file": "sfx/gear-herbs.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "e7d647ab8a1f15be942d621643cad6b328ad1b9b8f9d8270f2082521556fbac6",
-      "bytes": 13944
+      "original": "OpenAI Sound / terrain + bridle",
+      "sha256": "9cc0a42660337f065b4cc0b5da1b281cf778bd57e097ab455e4a4a0da2a9a6dc",
+      "bytes": 10343
     },
     {
       "kind": "sfx",
@@ -1215,17 +1215,17 @@
       "kind": "sfx",
       "category": "gear-mallet",
       "file": "sfx/gear-mallet.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "a9d932760a326dc63fb9d27ba9dba58f57f18e4568099160c698523f873ea109",
-      "bytes": 19986
+      "original": "OpenAI Sound / terrain + march",
+      "sha256": "000db356a6af25f558f0897535df0f81188f5b20bfd4bcb27780699c8911aa73",
+      "bytes": 7805
     },
     {
       "kind": "sfx",
       "category": "gear-medkit",
       "file": "sfx/gear-medkit.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "497c41c92f4183b86f53d651519f8dc5e1174523544a99228b69534ecc982bae",
-      "bytes": 12251
+      "original": "OpenAI Sound / folio + workbench + cabinet",
+      "sha256": "b13deeb2efea268af29614cef2596b17059f156f7e9994b40ee4678906b2369e",
+      "bytes": 8402
     },
     {
       "kind": "sfx",
@@ -1239,17 +1239,17 @@
       "kind": "sfx",
       "category": "gear-pick",
       "file": "sfx/gear-pick.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "76b3c82e3f8eb9db91045224b70d5120d9421dd281d6e389df66be7fbdad5512",
-      "bytes": 19121
+      "original": "OpenAI Sound / steel + terrain + bells",
+      "sha256": "b2e080d27c2ab12cf05c84ec1735fd978cb50ab7fc5b6ff059e5148b10133939",
+      "bytes": 8931
     },
     {
       "kind": "sfx",
       "category": "gear-quill",
       "file": "sfx/gear-quill.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "d6e97a6833fd06f9c24ef0011e4ce4f6b54fcbbf0c00a504ae0c58304a054e9b",
-      "bytes": 14150
+      "original": "OpenAI Sound / terrain + parchment + cabinet",
+      "sha256": "d0410cdd0ae448da97bdfd688f413b018694ddc4769913325f6f11b8ac842f11",
+      "bytes": 10631
     },
     {
       "kind": "sfx",
@@ -1263,49 +1263,49 @@
       "kind": "sfx",
       "category": "gear-ratchet",
       "file": "sfx/gear-ratchet.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "a9c81654a8d3f629a37eeb2571b5d021525833e1bade32be64992f382784cba3",
-      "bytes": 14924
+      "original": "OpenAI Sound / workbench",
+      "sha256": "fdd81594ef1aa2056d15672ccfb77627e490c523b6cfe077e7f3f550a58232de",
+      "bytes": 9616
     },
     {
       "kind": "sfx",
       "category": "gear-relic",
       "file": "sfx/gear-relic.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "7086032316aba24778960c62186fadffef416025f4c84089d057cee9122b9174",
-      "bytes": 11652
+      "original": "OpenAI Sound / bells + workbench + parchment",
+      "sha256": "0ccb997a8dfeca2ce4f84ae010a1881fde7aaf8c21ab07321da0d78f5002bfa2",
+      "bytes": 13582
     },
     {
       "kind": "sfx",
       "category": "gear-saddle",
       "file": "sfx/gear-saddle.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "6111236159f1509565d09aa5f075bca3e843a25fc4125bc7602f188838eac1a8",
-      "bytes": 13745
+      "original": "OpenAI Sound / bridle + cabinet",
+      "sha256": "28053567d52e17fae1e5c76edcccf42b54e8e3d5ab8e6f451acfe3564a5290e7",
+      "bytes": 10136
     },
     {
       "kind": "sfx",
       "category": "gear-scope",
       "file": "sfx/gear-scope.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "fe40bfee5b0700c298c32886e1fe37b87839462ea56b463afd890e5218c25205",
-      "bytes": 9125
+      "original": "OpenAI Sound / workbench + cabinet",
+      "sha256": "a64c49565358b0182817126b0eee5043726ff4e5e7eb168e3dfc0953673121b2",
+      "bytes": 9203
     },
     {
       "kind": "sfx",
       "category": "gear-shovel",
       "file": "sfx/gear-shovel.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "020d5ebf04b59867059f086b9fc8c70e6322c2946ad890e7fa680c47dc8d76e6",
-      "bytes": 18828
+      "original": "OpenAI Sound / frost + hike + terrain",
+      "sha256": "6628ce385091c438e06d54feb06c1f04a7faedde21214639d80eea09445f92c0",
+      "bytes": 10038
     },
     {
       "kind": "sfx",
       "category": "gear-tracks",
       "file": "sfx/gear-tracks.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "50e8121a065a747e60144ad6435af6de8778d25b2485eaed6a9e6facdf9e6ec7",
-      "bytes": 15028
+      "original": "OpenAI Sound / traction",
+      "sha256": "0f4de9da67a3671a13cb71efc939bac99564c34287b6b414ff62395a32c87180",
+      "bytes": 16973
     },
     {
       "kind": "sfx",
@@ -1319,17 +1319,17 @@
       "kind": "sfx",
       "category": "gear-whet",
       "file": "sfx/gear-whet.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "30ada04d67411144922c4204e9286cb6d7a952b405be61ec359d0a25e0602976",
-      "bytes": 11603
+      "original": "OpenAI Sound / arsenal + steel + terrain",
+      "sha256": "3c51f7067dab968587ba32d408e13346ffaea6929704b98f441cbb983b11e571",
+      "bytes": 9611
     },
     {
       "kind": "sfx",
       "category": "gear-wrench",
       "file": "sfx/gear-wrench.ogg",
-      "original": "scripts/prepare-gear-audio.cjs",
-      "sha256": "6f4359ba3b342c9c5aec4fbcbce2d39968cfc0c8c85ef5534c993fe5e7042cb0",
-      "bytes": 16013
+      "original": "OpenAI Sound / steel + terrain + workbench",
+      "sha256": "e56ec263adf7d79ee8e227522d4302213222874fcee1b24865e4b0be1616c396",
+      "bytes": 11746
     },
     {
       "kind": "sfx",
@@ -1343,41 +1343,41 @@
       "kind": "sfx",
       "category": "hit-breach",
       "file": "sfx/hit-breach.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "aad03d98f14faa36597a885f6708adc0751eedb149010f3266734b632522ecde",
-      "bytes": 24498
+      "original": "OpenAI Sound / blasts + workbench",
+      "sha256": "6b1f889cfe4bd55d4427e70a4678b3571109c869dffca74820b3ebf2391630c5",
+      "bytes": 22069
     },
     {
       "kind": "sfx",
       "category": "hit-cloth",
       "file": "sfx/hit-cloth.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "7c526c4db45ad08d739db2f54e54117589ed689389d8b30998cae31b87a748b3",
-      "bytes": 8063
+      "original": "OpenAI Sound / march + hike + terrain",
+      "sha256": "f0290304e638f5e119e95f48bb92cb8c2da0c7cfc476a0d417b29f8815e03082",
+      "bytes": 7070
     },
     {
       "kind": "sfx",
       "category": "hit-crush",
       "file": "sfx/hit-crush.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "fea5fec95b2e12360e2cdf06b3729f2e4ab9bedd021dce9a6feef436fca2a3de",
-      "bytes": 19759
+      "original": "OpenAI Sound / arsenal + blasts + workbench",
+      "sha256": "b17f58fd6447d36b533632cfbf82e6cc58d117ba9292b002006647d928150e5f",
+      "bytes": 16635
     },
     {
       "kind": "sfx",
       "category": "hit-deflect",
       "file": "sfx/hit-deflect.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "4f820fada09336341628f6689ad9a6d750871c02de159264e4923efd5d2fc84f",
-      "bytes": 8626
+      "original": "OpenAI Sound / arsenal + workbench",
+      "sha256": "0dbe79f48af2f7ef7f54a402309b32602fdb6bb3f1cca5bb19587f12f218ac18",
+      "bytes": 8473
     },
     {
       "kind": "sfx",
       "category": "hit-embed",
       "file": "sfx/hit-embed.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "7f109957406ea2cbbe418c657aa380f372c30ddc9dce8d53db6fc852b19d8fdb",
-      "bytes": 10076
+      "original": "OpenAI Sound / terrain + workbench",
+      "sha256": "1ac96b6e0bf897eb0d0c09e07c9e1734e7704422e64983e7a30d4f03e879a92e",
+      "bytes": 6910
     },
     {
       "kind": "sfx",
@@ -1391,25 +1391,25 @@
       "kind": "sfx",
       "category": "hit-lance",
       "file": "sfx/hit-lance.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "7bd34d615ae350397af30567c053ba98df3d02632ef95a9282b20e2d62ba7a90",
-      "bytes": 13891
+      "original": "OpenAI Sound / arsenal + terrain",
+      "sha256": "a0a898d858b0aefb1764e8b9e78e141560b6bc14e05b2c0b56c7d13659011366",
+      "bytes": 10125
     },
     {
       "kind": "sfx",
       "category": "hit-leather",
       "file": "sfx/hit-leather.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "b8f029b869d67d7aebacc52125b0f1267f0232ff5dc1713d2afc8763b837dee6",
-      "bytes": 9232
+      "original": "OpenAI Sound / arsenal + bridle",
+      "sha256": "c5f6df009fe039dc50ed3f64e2bb9ed36b896b8528a06734e754599e4f1d24f1",
+      "bytes": 9600
     },
     {
       "kind": "sfx",
       "category": "hit-mail",
       "file": "sfx/hit-mail.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "4210d5a893eb1accf5a8bc11df949a6407484c79919634b9e2978daf9b8132d9",
-      "bytes": 9459
+      "original": "OpenAI Sound / steel + arsenal",
+      "sha256": "d1a0ecb51fff7eaaaf16bd54258bdee779f2f5240231a835fc1a5786a473530e",
+      "bytes": 9701
     },
     {
       "kind": "sfx",
@@ -1423,17 +1423,17 @@
       "kind": "sfx",
       "category": "hit-pierce",
       "file": "sfx/hit-pierce.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "9cb337df8c5910a3f3428f97de91135f3ae6bd0c8558adef42bb4cbf684a8b95",
-      "bytes": 8343
+      "original": "OpenAI Sound / bridle + terrain",
+      "sha256": "9778d41f3f455d1131871746e4dd57154e8c569c22b3c472a1d65c9885a72179",
+      "bytes": 7878
     },
     {
       "kind": "sfx",
       "category": "hit-plate",
       "file": "sfx/hit-plate.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "f18c6ce8262c74553697819ae4366bc17eb4d79c3c01e4bf177bb8970f218642",
-      "bytes": 12680
+      "original": "OpenAI Sound / steel + arsenal + terrain",
+      "sha256": "3b481271da80091c607f60cbbb30f537a9bcbcb48602861a19445e492bbf9299",
+      "bytes": 10552
     },
     {
       "kind": "sfx",
@@ -1447,41 +1447,41 @@
       "kind": "sfx",
       "category": "hit-rounds",
       "file": "sfx/hit-rounds.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "5d08bde79a36ed9e1f7654a144e83a055bfe7ae634343a4ac4ae57fb5052dd50",
-      "bytes": 8786
+      "original": "OpenAI Sound / terrain + march + hike",
+      "sha256": "1f8503cf81ccfc1b40d453d22a32e357e023b075e669c1f377c84a0d94b134c0",
+      "bytes": 8714
     },
     {
       "kind": "sfx",
       "category": "hit-sea",
       "file": "sfx/hit-sea.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "1db9f10003f26a22759df0dd768ef9f908ec0ae6439496537c86eb75baf11cf5",
-      "bytes": 20398
+      "original": "OpenAI Sound / powder + surf",
+      "sha256": "0a88fa74578579cbb391e050402ad4840e127afb13e05990b700c40b01cf5082",
+      "bytes": 20906
     },
     {
       "kind": "sfx",
       "category": "hit-shatter",
       "file": "sfx/hit-shatter.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "caae3325d7630af9a489afae8565aa95e36c22eaa90877cc9cf4db04891c6d60",
-      "bytes": 21440
+      "original": "OpenAI Sound / powder + steel + blasts",
+      "sha256": "c619ec3e9a780902bc90c00dd86860ea177c3e44cd9b9981b8413573ada395d4",
+      "bytes": 16387
     },
     {
       "kind": "sfx",
       "category": "hit-shell",
       "file": "sfx/hit-shell.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "b86d7e34147c680155cb2fc8991898c1eb0e0cf99d75b698b16234c8cf8d454b",
-      "bytes": 20684
+      "original": "OpenAI Sound / detonation + blasts + frost",
+      "sha256": "05f45c8b53288963ae48072805e0892b30735d26243ced8984739d72d8e419dd",
+      "bytes": 16650
     },
     {
       "kind": "sfx",
       "category": "hit-shield",
       "file": "sfx/hit-shield.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "556731ed038edee45063cac1aadf0049a722ab74571187b26463ba3317657aa9",
-      "bytes": 10629
+      "original": "OpenAI Sound / terrain + arsenal + workbench",
+      "sha256": "e514559522f13714b9162b99c90ef5746c2b30f80627496b11b6083802628f12",
+      "bytes": 9658
     },
     {
       "kind": "sfx",
@@ -1495,25 +1495,25 @@
       "kind": "sfx",
       "category": "hit-splash",
       "file": "sfx/hit-splash.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "8aad94d1310a0eaa1e40962d5dbb75c8c218a52fe99db516d416def2c0701188",
-      "bytes": 13168
+      "original": "OpenAI Sound / surf",
+      "sha256": "a59753431cb9c9e7304ba50714d1642f06ff0bfecd39f0002377f1ad081a06f9",
+      "bytes": 13800
     },
     {
       "kind": "sfx",
       "category": "hit-stone",
       "file": "sfx/hit-stone.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "a7db869a8931ef16645e30c8b301b17f052e0a53dad86f9c5ac5fbcb26287522",
-      "bytes": 14349
+      "original": "OpenAI Sound / workbench + terrain",
+      "sha256": "d2773ea739dcf042d5e4981396115a7d9712dfad0056f872cc516a283d641d29",
+      "bytes": 10008
     },
     {
       "kind": "sfx",
       "category": "hit-wreck",
       "file": "sfx/hit-wreck.ogg",
-      "original": "scripts/prepare-contact-audio.cjs",
-      "sha256": "690dc749302bf13762b2d7825415aca5aa4f069eb3fb8ec0ba923926e69698bd",
-      "bytes": 18527
+      "original": "OpenAI Sound / blasts + workbench + terrain",
+      "sha256": "adeb6d1b1703f4913fc1cbcde44e2bb933caeaabb92b863ce103ac9eaae92dc6",
+      "bytes": 18096
     },
     {
       "kind": "sfx",
@@ -1527,17 +1527,17 @@
       "kind": "sfx",
       "category": "alert-atomic",
       "file": "sfx/alert-atomic.ogg",
-      "original": "scripts/prepare-alert-audio.cjs",
-      "sha256": "54898370b6c7cd4723ab9b00ce26ebbac0d747f1c06bb4c1fc4587829d85cbda",
-      "bytes": 37691
+      "original": "OpenAI Sound / detonation + powder + valley + blasts",
+      "sha256": "b0616b24ed2aceb718e8663bad85f1a840e39773b0d2348abb648594221ef5f8",
+      "bytes": 41247
     },
     {
       "kind": "sfx",
       "category": "alert-fusion",
       "file": "sfx/alert-fusion.ogg",
-      "original": "scripts/prepare-alert-audio.cjs",
-      "sha256": "de60bb0bdc4fde9d6946914cbb77a195370e0839062f7e3471936692f903d5b8",
-      "bytes": 43306
+      "original": "OpenAI Sound / detonation + powder + valley + blasts",
+      "sha256": "856e581fecc32dcf8a74e22d27796c83d531e1085e04fcf9dad73a47670bf6f0",
+      "bytes": 48452
     },
     {
       "kind": "sfx",
@@ -2281,6 +2281,78 @@
       "original": "scripts/build-era-sounds.mjs",
       "sha256": "6ae536247622c672b27867b88e72dc8f47aa3c26fb239418f65a4a75fd403c66",
       "bytes": 26623
+    },
+    {
+      "kind": "sfx",
+      "category": "desk-page",
+      "file": "sfx/desk-page.ogg",
+      "original": "OpenAI Sound / parchment",
+      "sha256": "8c04bb85421ba83ccc805bfb889b5f5da30f3ca5af6ae39aed7d6e117365b9fa",
+      "bytes": 6599
+    },
+    {
+      "kind": "sfx",
+      "category": "tile-grass",
+      "file": "sfx/tile-grass.ogg",
+      "original": "OpenAI Sound / hike + cabinet",
+      "sha256": "4a5b7d9810c905ecbf3db1d87836e7d20a5f6d019ae7e914a64fa63959a271c7",
+      "bytes": 6453
+    },
+    {
+      "kind": "sfx",
+      "category": "tile-brush",
+      "file": "sfx/tile-brush.ogg",
+      "original": "OpenAI Sound / terrain",
+      "sha256": "acc109923a70a3458263c5dd911ed5d94bc5b55196b53bece7dde3c4ef50ddc4",
+      "bytes": 7589
+    },
+    {
+      "kind": "sfx",
+      "category": "tile-stone",
+      "file": "sfx/tile-stone.ogg",
+      "original": "OpenAI Sound / terrain + workbench",
+      "sha256": "6361fcbb0dc42ecb8da8d0f4fe820548242f5ac8e15b774eafcf588858a98e72",
+      "bytes": 6235
+    },
+    {
+      "kind": "sfx",
+      "category": "tile-sand",
+      "file": "sfx/tile-sand.ogg",
+      "original": "OpenAI Sound / hike + terrain",
+      "sha256": "17cb93503a825c3b8e877063527b6443e36d5cb83ed831d05a4a271e3296435c",
+      "bytes": 6998
+    },
+    {
+      "kind": "sfx",
+      "category": "tile-snow",
+      "file": "sfx/tile-snow.ogg",
+      "original": "OpenAI Sound / frost + cabinet",
+      "sha256": "d82296691cb4e936f30792f9389d08cc5cae53b6c0d681ae37d34d874333f533",
+      "bytes": 7183
+    },
+    {
+      "kind": "sfx",
+      "category": "tile-water",
+      "file": "sfx/tile-water.ogg",
+      "original": "OpenAI Sound / surf",
+      "sha256": "1e2dffc5146c9100a7bb93064bb65394f42a813c42a8ee9ca3ddc98fde3ae486",
+      "bytes": 8240
+    },
+    {
+      "kind": "sfx",
+      "category": "weather-rain",
+      "file": "sfx/weather-rain.ogg",
+      "original": "OpenAI Sound / rain",
+      "sha256": "ae9342d6986ec2d6c1d2f3ac910fe9559aa8683cd2c47ca2a145cb5b3faba761",
+      "bytes": 61136
+    },
+    {
+      "kind": "sfx",
+      "category": "weather-snow",
+      "file": "sfx/weather-snow.ogg",
+      "original": "OpenAI Sound / snow",
+      "sha256": "a35fbda630b8101915da5d3029e10f7e53031bfe4ca6a6d19cd6597d19f73a4a",
+      "bytes": 58590
     }
   ]
 }

@@ -22,9 +22,11 @@ async function run(){
     const port=await freePort(),url='http://127.0.0.1:'+port;
     child=spawn(process.execPath,['--preserve-symlinks','server.mjs'],{cwd:w,env:{...process.env,PORT:String(port)},stdio:'ignore'});
     let ready=false;for(let i=0;i<150;i++){try{if((await fetch(url+'/health')).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,50));}assert(ready);
-    browser=await load('playwright').chromium.launch({executablePath:chromiumExecutable(),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=user-gesture-required']});
+    const angle=process.env.HCX_CHECK_GPU?['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']:['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
+    browser=await load('playwright').chromium.launch({executablePath:chromiumExecutable(),headless:true,args:['--no-sandbox','--disable-dev-shm-usage',...angle,'--autoplay-policy=user-gesture-required']});
     const page=await browser.newPage({reducedMotion:'no-preference',viewport:{width:900,height:650}});
     page.setDefaultTimeout(30000);
+    page.on('pageerror',error=>console.error(error.message));
     await page.addInitScript(()=>{
       localStorage.setItem('hex-civilizations-audio',JSON.stringify({music:.20,effects:0,muted:false,mood:'soft'}));
       window.mediaEvents=[];window.mediaElements=[];
@@ -45,6 +47,8 @@ async function run(){
     await page.waitForFunction(()=>window.__civ.audio.track?.titleMenu&&window.__civ.audio.music.currentTime>.15);
     await page.locator('#close-modal').click();
     await page.locator('#menu-continue').click({timeout:60000});
+    // Terrain and shader preparation finish before the music handoff starts.
+    await page.waitForFunction(()=>!window.__civ.menuShown,null,{timeout:90000});
     await page.waitForFunction(()=>!window.__civ.menuShown&&!window.__civ.audio.track?.titleMenu&&window.__civ.audio.music.currentTime>.25&&window.__civ.audio.music.volume>.15);
     const before=titleRequests;returning=true;
     await page.evaluate(()=>{

@@ -1,8 +1,7 @@
 'use strict';
 
-// node scripts/prepare-alert-audio.cjs [launch atomic fusion]
-// Original offline synthesis. All three cues share the foley kit's seeded
-// noise, soft limiter and decoded Vorbis peak check.
+// node scripts/prepare-alert-audio.cjs [launch]
+// Only the warning is synthesized here. Preserve the mastered blast recordings.
 const {bank, layer, noise, rate, tau} = require('./foley-kit.cjs');
 const {sin, exp, tanh} = Math;
 
@@ -81,45 +80,7 @@ function thump(at, gain, hz, decay) {
   }, .004);
 }
 
-function impact(hz) {
-  air(0, .07, .32, t => 600 + 59000 * t, 1, .026, .055);
-  air(.024, .17, 1.51, 3150, .64, .001, .017);
-  air(.025, .31, 1.36, 729, .72, .002, .049);
-  thump(.026, 1.38, hz, .145);
-  air(.03, .94, .83, t => 120 + 400 * exp(-9 * t), 1, .021, .26);
-}
-
-function atomic() {
-  impact(56);
-  air(.046, 2.36, 1.95, 83, 1.75, .096, .85);
-  air(.073, 2.14, .77, t => 260 + 1500 * exp(-3 * t), .64, .053, .57);
-  // Brittle fragments scatter across the first rolling echo.
-  for (let i = 0; i < 51; i++) {
-    const at = .19 + 1.64 * noise() ** 2;
-    air(at, .14, (.21 + .12 * noise()) * exp(-at), 2240 + 1730 * noise(), 1.8, .001, .019);
-  }
-  air(.39, 1.37, .68, 159, 1, .042, .38);
-  air(.9, 1.94, .63, 113, 1.6, .15, .71);
-  air(1.47, 1.84, .55, 68, 1.7, .24, .52);
-}
-
-function fusion() {
-  impact(43);
-  // A second, wider front opens out of the first. A high, distant
-  // whine hangs over the turbulent low end before the final aftershock.
-  air(.043, 2.91, 1.84, 60, 2, .084, 1.25);
-  air(.065, 2.58, .72, t => 183 + 820 * exp(-2.8 * t), 1, .092, 1.08);
-  air(.18, 2.7, .164, t => 890 + 450 * exp(-1.7 * t), 73, .24, .93);
-  thump(.362, 1.03, 39, .23);
-  air(.36, 1.81, 1.18, t => 216 + 2140 * exp(-4 * t), .77, .035, .53);
-  air(.423, 2.72, 1.6, 92, 1.72, .15, .86);
-  air(1.49, 2.34, .85, 63, 1.7, .24, .98);
-  air(1.94, 1.81, .47, t => 82 + 250 * exp(-3 * t), 1.1, .09, .52);
-  air(2.39, 1.44, .64, 88, 1.42, .098, .52);
-}
-
-// Allow for 0.97x playback at the slow end of the game's pitch variation.
-bank('alert', [[launch, 5.72], [atomic, 3.31], [fusion, 3.83]]);
+bank('alert', [[launch, 5.72]]);
 
 // Keep the offline catalogue valid even when only the launch cue is rebuilt.
 const {readFileSync,writeFileSync}=require('node:fs');
